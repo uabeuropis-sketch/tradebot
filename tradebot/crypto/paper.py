@@ -1,0 +1,138 @@
+"""Бумажный счёт фьючерсов: у каждого бота своя «полка» капитала, позиции со знаком (шорт < 0).
+
+Equity бота = выделенный капитал + реализованный P&L − комиссии − фандинг + нереализованный P&L.
+Именно equity (а не «прибыль по закрытым сделкам») показывается в отчётах.
+"""
+from __future__ import annotations
+
+import csv
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+
+
+@dataclass
+class Position:
+    qty: float = 0.0     # >0 лонг, <0 шорт, в монетах
+    avg: float = 0.0
+
+    def to_dict(self):
+        return {"qty": self.qty, "avg": self.avg}
+
+
+@dataclass
+class Sleeve:
+    capital: float
+    realized: float = 0.0
+    fees: float = 0.0
+    funding: float = 0.0
+    positions: dict = field(default_factory=dict)  # coin -> Position
+    wins: int = 0
+    losses: int = 0
+
+    def pos(self, coin: str) -> Position:
+        return self.positions.setdefault(coin, Position())
+
+    def unrealized(self, prices: dict) -> float:
+        return sum(p.qty * (prices[c] - p.avg) for c, p in self.positions.items() if p.qty and c in prices)
+
+    def equity(self, prices: dict) -> float:
+        return self.capital + self.realized - self.fees - self.funding + self.unrealized(prices)
+
+    def notional(self, prices: dict) -> float:
+        return sum(abs(p.qty) * prices[c] for c, p in self.positions.items() if p.qty and c in prices)
+
+
+class PaperAccount:
+    def __init__(self, capital_by_bot: dict, maker: float, taker: float, slippage: float,
+                 journal: Path | None = None, clock=None):
+        self.sleeves = {b: Sleeve(c) for b, c in capital_by_bot.items()}
+        self.maker, self.taker, self.slip = maker, taker, slippage
+        self.journal = journal
+        self.clock = clock or (lambda: datetime.now(timezone.utc))
+        self.gate = None          # мозг: gate(bot, coin, qty, price, maker, reason) -> одобренное qty
+        self.last_filled = 0.0    # сколько реально исполнено последней заявкой (0 = мозг отклонил)
+
+    # ---- исполнение ----
+    def fill(self, bot: str, coin: str, qty: float, price: float, maker: bool, reason: str) -> float:
+        """qty > 0 купить, < 0 продать. Маркет-заявки получают проскальзывание. Возвращает цену исполнения.
+        Если подключён мозг, он может урезать или отклонить открывающую часть заявки (см. last_filled)."""
+        if qty and self.gate is not None:
+            qty = self.gate(bot, coin, qty, price, maker, reason)
+        self.last_filled = qty
+        if qty == 0:
+            return price
+        if not maker:
+            price = price * (1 + self.slip) if qty > 0 else price * (1 - self.slip)
+        s = self.sleeves[bot]
+        p = s.pos(coin)
+        fee = abs(qty) * price * (self.maker if maker else self.taker)
+        s.fees += fee
+        pnl = 0.0
+        if p.qty == 0 or (p.qty > 0) == (qty > 0):           # открываем / добавляем
+            new = p.qty + qty
+            p.avg = (p.avg * p.qty + price * qty) / new
+            p.qty = new
+        else:                                                   # сокращаем / закрываем / переворачиваем
+            close = min(abs(qty), abs(p.qty)) * (1 if p.qty > 0 else -1)
+            pnl = close * (price - p.avg)
+            s.realized += pnl
+            p.qty -= close
+            rest = qty + close
+            if abs(p.qty) < 1e-12:
+                p.qty, p.avg = 0.0, 0.0
+                if pnl - fee >= 0:
+                    s.wins += 1
+                else:
+                    s.losses += 1
+            if rest:
+                p.qty, p.avg = rest, price
+        self._log(bot, coin, qty, price, fee, pnl, reason)
+        return price
+
+    def close(self, bot: str, coin: str, price: float, reason: str, maker: bool = False) -> None:
+        q = self.sleeves[bot].pos(coin).qty
+        if q:
+            self.fill(bot, coin, -q, price, maker, reason)
+
+    def charge_funding(self, prices: dict, annual: float, hours: float) -> None:
+        rate = annual / (365 * 24) * hours
+        for s in self.sleeves.values():
+            for c, p in s.positions.items():
+                if p.qty and c in prices:
+                    s.funding += p.qty * prices[c] * rate   # лонг платит, шорт получает
+
+    # ---- отчёты ----
+    def equity(self, prices: dict) -> float:
+        return sum(s.equity(prices) for s in self.sleeves.values())
+
+    def notional(self, prices: dict) -> float:
+        return sum(s.notional(prices) for s in self.sleeves.values())
+
+    def _log(self, bot, coin, qty, price, fee, pnl, reason):
+        if not self.journal:
+            return
+        self.journal.parent.mkdir(parents=True, exist_ok=True)
+        new = not self.journal.exists()
+        with self.journal.open("a", newline="") as f:
+            w = csv.writer(f)
+            if new:
+                w.writerow(["time_utc", "bot", "coin", "side", "qty", "price", "notional", "fee", "realized_pnl", "reason"])
+            w.writerow([self.clock().isoformat(timespec="seconds"), bot, coin, "buy" if qty > 0 else "sell",
+                        f"{abs(qty):.8g}", f"{price:.8g}", f"{abs(qty) * price:.2f}", f"{fee:.4f}", f"{pnl:.2f}", reason])
+
+    # ---- сохранение ----
+    def to_dict(self):
+        return {b: {"capital": s.capital, "realized": s.realized, "fees": s.fees, "funding": s.funding,
+                    "wins": s.wins, "losses": s.losses,
+                    "positions": {c: p.to_dict() for c, p in s.positions.items() if p.qty}}
+                for b, s in self.sleeves.items()}
+
+    def load(self, d: dict) -> None:
+        for b, v in d.items():
+            if b not in self.sleeves:
+                continue
+            s = self.sleeves[b]
+            s.capital, s.realized, s.fees, s.funding = v["capital"], v["realized"], v["fees"], v["funding"]
+            s.wins, s.losses = v.get("wins", 0), v.get("losses", 0)
+            s.positions = {c: Position(**p) for c, p in v["positions"].items()}

@@ -1,0 +1,164 @@
+"""Выгрузка отчётов ботов в закрытый GitHub-репозиторий (с v1.6).
+
+Раз в час (systemd-таймер tradebot-export.timer) копирует журнал сделок, решения мозга,
+состояние счёта и короткую сводку в отдельный git-репозиторий и отправляет его на GitHub.
+Так Claude видит результаты сам, без пересылки отчётов вручную.
+
+Безопасность:
+- копируются только файлы из белого списка (EXPORT_FILES), .env не копируется никогда;
+- во всём выгружаемом тексте значения из .env и всё, похожее на токены/ключи, заменяется на ***;
+- торговый процесс не трогается: выгрузка только читает папку state/crypto.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+EXPORT_FILES = ("journal.csv", "decisions.csv", "state.json")
+LOG_LINES = 400
+
+# Telegram-токен, ключи Anthropic/OpenAI/GitHub, PEM-ключи, токен в адресе api.telegram.org/bot...
+_PATTERNS = [
+    re.compile(r"\b\d{6,12}:[A-Za-z0-9_-]{30,}\b"),
+    re.compile(r"sk-ant-[A-Za-z0-9_-]{10,}"),
+    re.compile(r"\bsk-[A-Za-z0-9_-]{20,}"),
+    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}"),
+    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.S),
+    re.compile(r"(api\.telegram\.org/bot)[^/\s]+"),
+]
+# Значения этих полей .env не секретны и нужны в отчёте как есть.
+_PUBLIC_ENV = {"CRYPTO_MODE", "CRYPTO_LEVERAGE", "CRYPTO_PAPER_CAPITAL", "BRAKE_HALF_DD", "BRAKE_STOP_DD",
+               "REPORT_HOUR_UTC", "ALPACA_PAPER", "LIVE_TRADING_CONFIRMED", "REPORTS_REPO",
+               "BUDGET_S1", "BUDGET_S2", "BUDGET_S3", "BUDGET_S4", "BUDGET_S5"}
+
+
+def env_secrets(env_file: Path) -> list[str]:
+    """Значения из .env, которые нельзя выпускать наружу (всё, кроме явно публичных настроек)."""
+    out = []
+    if not env_file.exists():
+        return out
+    for line in env_file.read_text(errors="replace").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        k, v = k.strip(), v.split(" #")[0].strip().strip('"').strip("'")
+        if k in _PUBLIC_ENV or len(v) < 6:
+            continue
+        out.append(v)
+    return sorted(set(out), key=len, reverse=True)
+
+
+def scrub(text: str, secrets: list[str]) -> str:
+    for s in secrets:
+        text = text.replace(s, "***")
+    for p in _PATTERNS:
+        text = p.sub(lambda m: (m.group(1) + "***") if p.groups else "***", text)
+    return text
+
+
+def summary(state_dir: Path, now: float | None = None) -> str:
+    """Короткая сводка для человека и для Claude: баланс, просадка, паузы, позиции, сутки сделок."""
+    from .review import digest
+
+    now = now or time.time()
+    stamp = datetime.fromtimestamp(now, timezone.utc)
+    lines = [f"# Сводка ботов, {stamp:%Y-%m-%d %H:%M} UTC", ""]
+    f = state_dir / "state.json"
+    if not f.exists():
+        lines.append("Файла state.json нет: боты ещё не сохраняли состояние.")
+        return "\n".join(lines)
+    d = json.loads(f.read_text())
+    eq = d.get("equity_log") or []
+    last = eq[-1][1] if eq else None
+    peak = d.get("peak") or last
+    age_min = (now - d.get("now", now)) / 60
+    lines.append(f"- Состояние сохранено {age_min:.0f} мин назад" + ("  ⚠️ боты, похоже, стоят" if age_min > 30 else ""))
+    if last is not None:
+        dd = (last / peak - 1) * 100 if peak else 0.0
+        day_ago = [v for t, v in eq if t <= d.get("now", now) - 86400]
+        chg = f", за сутки {((last / day_ago[-1]) - 1) * 100:+.2f}%" if day_ago else ""
+        lines.append(f"- Баланс ${last:,.2f}, пик ${peak:,.2f}, просадка от пика {dd:.1f}%{chg}")
+    lines.append(f"- Плечо: множитель {d.get('mult')}, цель {d.get('lev_target')}, тормоз уровень {d.get('brake_level')}")
+    paused = [k for k, v in (d.get("bot_paused") or {}).items() if v]
+    lines.append(f"- Пауза всего: {'да' if d.get('paused') else 'нет'}; боты на паузе: {', '.join(paused) or 'нет'}")
+    lines += ["", "## Боты", "| бот | капитал | закрыто P&L | комиссии | фандинг | плюс/минус | позиции |", "|---|---|---|---|---|---|---|"]
+    for b, s in (d.get("account") or {}).items():
+        pos = ", ".join(f"{c} {'лонг' if p['qty'] > 0 else 'шорт'} {abs(p['qty']):.6g} по {p['avg']:.6g}"
+                        for c, p in (s.get("positions") or {}).items()) or "—"
+        lines.append(f"| {b} | {s['capital']:,.2f} | {s['realized']:+,.2f} | {s['fees']:,.2f} | {s['funding']:+,.2f} "
+                     f"| {s.get('wins', 0)}/{s.get('losses', 0)} | {pos} |")
+    since = (stamp - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M")
+    lines += ["", "## Сутки", "```", digest(state_dir, since), "```"]
+    return "\n".join(lines)
+
+
+def service_log(unit: str = "tradebot-crypto", n: int = LOG_LINES) -> str:
+    try:
+        r = subprocess.run(["journalctl", "-u", unit, "-n", str(n), "--no-pager", "-o", "short-iso"],
+                           capture_output=True, text=True, timeout=60)
+        return r.stdout or r.stderr or "(журнал службы пуст)"
+    except Exception as e:  # noqa: BLE001 — нет journalctl на Маке/в тестах
+        return f"(журнал службы недоступен: {type(e).__name__})"
+
+
+def build(state_dir: Path, out_dir: Path, env_file: Path, log_text: str | None = None) -> list[str]:
+    """Собирает папку latest/ в репозитории. Возвращает список записанных файлов."""
+    secrets = env_secrets(env_file)
+    dst = out_dir / "latest"
+    dst.mkdir(parents=True, exist_ok=True)
+    written = []
+    for name in EXPORT_FILES:
+        src = state_dir / name
+        if src.exists():
+            (dst / name).write_text(scrub(src.read_text(errors="replace"), secrets))
+            written.append(f"latest/{name}")
+    (dst / "summary.md").write_text(scrub(summary(state_dir), secrets))
+    written.append("latest/summary.md")
+    if log_text is not None:
+        (dst / "service_log.txt").write_text(scrub(log_text, secrets))
+        written.append("latest/service_log.txt")
+    (out_dir / "README.md").write_text(
+        "# Отчёты торговых ботов (paper)\n\nОбновляется сервером раз в час. Ключей и .env здесь нет.\n"
+        "- `latest/summary.md` — сводка\n- `latest/journal.csv` — сделки\n- `latest/decisions.csv` — решения мозга\n"
+        "- `latest/state.json` — состояние счёта\n- `latest/service_log.txt` — последние строки журнала службы\n")
+    (out_dir / ".gitignore").write_text(".env\n*.env\n*.pem\nid_*\n")
+    return written
+
+
+def _git(repo: Path, *args: str, env: dict | None = None) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, env=env, timeout=300)
+
+
+def push(repo: Path, remote: str, key: Path | None, branch: str = "reports") -> str:
+    """Отправляет папку в ветку `branch` (по умолчанию reports; код живёт в main и сюда не смешивается)."""
+    env = git_env(key)
+    if not (repo / ".git").exists():
+        repo.mkdir(parents=True, exist_ok=True)
+        _git(repo, "init", "-q", "-b", branch)
+        _git(repo, "config", "user.name", "tradebot-server")
+        _git(repo, "config", "user.email", "tradebot@localhost")
+        _git(repo, "remote", "add", "origin", remote)
+        if _git(repo, "fetch", "-q", "origin", branch, env=env).returncode == 0:
+            _git(repo, "reset", "-q", "--soft", f"origin/{branch}")
+    _git(repo, "remote", "set-url", "origin", remote)
+    _git(repo, "add", "-A")
+    if _git(repo, "diff", "--cached", "--quiet").returncode == 0:
+        return "нет изменений"
+    _git(repo, "commit", "-q", "-m", f"отчёт {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC")
+    r = _git(repo, "push", "-q", "origin", f"HEAD:{branch}", env=env)
+    if r.returncode != 0:
+        raise RuntimeError("git push не удался: " + scrub(r.stderr.strip()[-500:], []))
+    return "отправлено"
+
+
+def git_env(key: Path | None) -> dict:
+    env = dict(os.environ)
+    if key:
+        env["GIT_SSH_COMMAND"] = f"ssh -i {key} -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+    return env

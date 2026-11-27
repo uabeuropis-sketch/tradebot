@@ -1,0 +1,12 @@
+[Unit]
+Description=tradebot: выгрузка отчётов в закрытый GitHub-репозиторий
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=bot
+WorkingDirectory=/home/bot/tradebot
+ExecStart=/home/bot/tradebot/.venv/bin/python scripts/export_reports.py
+TimeoutStartSec=300
+Nice=10

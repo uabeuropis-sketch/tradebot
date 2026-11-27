@@ -1,0 +1,180 @@
+"""Контролёр («мозг»): каждая новая сделка бота проходит через него ДО исполнения.
+
+Бот присылает заявку: бот, монета, направление, размер, цена и обоснование (почему он входит).
+Мозг за доли миллисекунды проверяет правила и отвечает: одобрить, урезать размер или отклонить.
+Каждое решение с причиной пишется в state/crypto/decisions.csv и видно в Telegram (/brain).
+
+Выходы из позиций (тейк, стоп, закрытие) мозг НЕ блокирует никогда: запрет выхода опаснее любой ошибки.
+Он только записывает их и проверяет цену.
+
+Надзор: если бот ведёт себя странно (цена заявки вне рынка, слишком частые заявки, заявки на паузе),
+мозг считает это «аномалией». 3 аномалии за час → бот на автопаузу и тревога в Telegram.
+"""
+from __future__ import annotations
+
+import csv
+from collections import Counter, deque
+from datetime import datetime, timezone
+
+# заявок на открытие в час на бота, выше считаем сбоем (грид в обвал делает много покупок)
+MAX_OPENS_PER_HOUR = {"grid": 40, "ladder": 20, "breakout": 8, "trend": 8}
+MIN_ORDER_USD = 5.0
+
+
+class Brain:
+    def __init__(self, eng):
+        self.eng = eng
+        self.recent: deque = deque(maxlen=200)                 # последние решения для /brain
+        self.opens: dict[str, deque] = {}                      # время одобренных открытий по ботам
+        self.anomalies: dict[str, deque] = {}
+        self.day = Counter()                                   # счётчики решений за день
+        self.day_reasons = Counter()
+        self.last_alert = {}
+
+    # ---------- лимиты (зависят от текущего плеча) ----------
+    def limits(self, eq: float) -> dict:
+        m = self.eng.mult
+        return {
+            "order": 0.10 * m * eq,          # одна сделка не больше 10% счёта на каждый 1x плеча
+            "gross": 1.25 * m * eq,          # все позиции вместе
+            "coin": 0.60 * m * eq,           # все боты по одной монете
+            "net": 1.00 * m * eq,            # перекос в одну сторону (лонг минус шорт)
+            "day_loss": 0.04 * self.eng.lev_target,   # 4x → новые входы стоп при −16% за день
+        }
+
+    # ---------- главная проверка ----------
+    def review(self, bot: str, coin: str, qty: float, price: float, maker: bool, reason: str) -> float:
+        """Вызывается бумажным счётом перед исполнением. Возвращает одобренное количество (0 = отказ)."""
+        e = self.eng
+        acc = e.account
+        p = acc.sleeves[bot].pos(coin)
+        reducing = p.qty != 0 and (p.qty > 0) != (qty > 0)
+        close_part = (1 if qty > 0 else -1) * min(abs(qty), abs(p.qty)) if reducing else 0.0
+        open_part = qty - close_part
+        bad_px = self._price_bad(coin, price)
+        if close_part:
+            if bad_px:
+                self._anomaly(bot, f"выход по цене {price:.6g} вне свечи")
+            self._log(bot, coin, close_part, price, close_part, "выход", "выходы всегда разрешены", reason)
+        if abs(open_part) < 1e-12:
+            return qty
+        approved, verdict, why = self._check_open(bot, coin, open_part, price, bad_px)
+        self._log(bot, coin, open_part, price, approved, verdict, why, reason)
+        if approved:
+            self.opens.setdefault(bot, deque()).append(e.now)
+        return close_part + approved
+
+    def _check_open(self, bot, coin, q, price, bad_px):
+        e = self.eng
+        acc = e.account
+        usd = abs(q) * price
+        if e.paused:
+            self._anomaly(bot, "заявка на открытие во время паузы")
+            return 0.0, "отклонено", f"портфель на паузе ({e.paused})"
+        if bot in e.bot_paused:
+            self._anomaly(bot, "заявка на открытие, хотя бот на паузе")
+            return 0.0, "отклонено", "бот на паузе"
+        if e.stale:
+            return 0.0, "отклонено", "нет свежих цен"
+        if e.blocked.get(coin, 0) > e.now:
+            return 0.0, "отклонено", f"{coin} заблокирована после обвала"
+        if bad_px:
+            self._anomaly(bot, f"цена заявки {price:.6g} вне рынка")
+            return 0.0, "отклонено", "цена заявки вне текущей свечи (похоже на ошибку)"
+        if self._too_frequent(bot):
+            self._anomaly(bot, "слишком частые заявки")
+            return 0.0, "отклонено", f"больше {MAX_OPENS_PER_HOUR.get(bot, 10)} открытий за час"
+        prices = e.prices
+        eq = acc.equity(prices)
+        if eq <= 0:
+            return 0.0, "отклонено", "счёт ≤ 0"
+        L = self.limits(eq)
+        if e.day_start_equity and eq / e.day_start_equity - 1 <= -L["day_loss"]:
+            return 0.0, "отклонено", f"дневной лимит убытка −{L['day_loss']:.0%} исчерпан"
+        sign = 1 if q > 0 else -1
+        caps = {"размер одной сделки": L["order"],
+                "общий лимит позиций": L["gross"] - acc.notional(prices)}
+        coin_gross = sum(abs(s.pos(coin).qty) for s in acc.sleeves.values()) * price
+        caps["лимит на одну монету"] = L["coin"] - coin_gross
+        net = sum(s.pos(c).qty * prices.get(c, 0) for s in acc.sleeves.values() for c in list(s.positions))
+        caps["перекос в одну сторону"] = L["net"] - sign * net
+        name, room = min(caps.items(), key=lambda kv: kv[1])
+        if room >= usd:
+            return q, "одобрено", "в пределах всех лимитов"
+        if room < MIN_ORDER_USD:
+            return 0.0, "отклонено", f"нет места: {name}"
+        return sign * room / price, "урезано", f"{name}: ${usd:,.0f} → ${room:,.0f}"
+
+    # ---------- надзор ----------
+    def _price_bad(self, coin, price) -> bool:
+        bar = self.eng.bar_now.get(coin)
+        if bar is None:
+            last = self.eng.prices.get(coin)
+            return bool(last) and abs(price / last - 1) > 0.03
+        return not (bar.low * 0.99 <= price <= bar.high * 1.01)
+
+    def _too_frequent(self, bot) -> bool:
+        dq = self.opens.setdefault(bot, deque())
+        while dq and dq[0] <= self.eng.now - 3600:
+            dq.popleft()
+        return len(dq) >= MAX_OPENS_PER_HOUR.get(bot, 10)
+
+    def _anomaly(self, bot, what):
+        e = self.eng
+        dq = self.anomalies.setdefault(bot, deque())
+        dq.append(e.now)
+        while dq and dq[0] <= e.now - 3600:
+            dq.popleft()
+        self.day["аномалий"] += 1
+        if len(dq) >= 3 and bot not in e.bot_paused:
+            for b in e.bots:
+                if b.name == bot:
+                    b.close_all(e._ctx(), f"мозг: автопауза {bot}")
+            e.bot_paused[bot] = f"автопауза мозга: {what}"
+            e.events.append(f"🧠🛑 Мозг поставил бота «{bot}» на паузу: 3 странных действия за час (последнее: {what}). "
+                            f"Его позиции закрыты. Разберём журнал, включить: /resume_bot {bot}")
+            dq.clear()
+        elif e.now - self.last_alert.get(bot, -10 ** 9) >= 3600:
+            self.last_alert[bot] = e.now
+            e.events.append(f"🧠⚠️ Бот «{bot}»: {what}. Заявка отклонена, слежу дальше.")
+
+    # ---------- журнал и отчёты ----------
+    def _log(self, bot, coin, q, price, approved, verdict, why, basis):
+        e = self.eng
+        t = datetime.fromtimestamp(e.now or 0, timezone.utc).isoformat(timespec="seconds")
+        row = [t, bot, coin, "buy" if q > 0 else "sell", f"{abs(q) * price:.2f}", f"{abs(approved) * price:.2f}",
+               verdict, why, basis]
+        self.recent.append(row)
+        self.day[verdict] += 1
+        if verdict in ("урезано", "отклонено"):
+            self.day_reasons[why.split(":")[0].split(" (")[0]] += 1
+        if not e.persist:
+            return
+        f = e.cfg.state_dir / "decisions.csv"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        new = not f.exists()
+        with f.open("a", newline="") as fh:
+            w = csv.writer(fh)
+            if new:
+                w.writerow(["time_utc", "bot", "coin", "side", "asked_usd", "approved_usd", "verdict", "why", "bot_basis"])
+            w.writerow(row)
+
+    def day_summary(self, reset=True) -> str:
+        d = self.day
+        s = (f"🧠 Мозг за день: одобрено {d['одобрено']}, урезано {d['урезано']}, отклонено {d['отклонено']}, "
+             f"выходов {d['выход']}, аномалий {d['аномалий']}")
+        if self.day_reasons:
+            s += "\n   причины: " + ", ".join(f"{k} ×{v}" for k, v in self.day_reasons.most_common(4))
+        if reset:
+            self.day, self.day_reasons = Counter(), Counter()
+        return s
+
+    def recent_text(self, n=10) -> str:
+        rows = [r for r in self.recent if r[6] != "выход"][-n:]
+        if not rows:
+            return "Мозг ещё не рассматривал заявок на открытие."
+        out = ["🧠 Последние решения мозга:"]
+        for t, bot, coin, side, ask, ok, verdict, why, basis in rows:
+            out.append(f"{t[5:16]} {bot} {coin} {'покупка' if side == 'buy' else 'продажа'} ${float(ask):,.0f} → "
+                       f"{verdict} (${float(ok):,.0f}): {why}. Бот: {basis}")
+        return "\n".join(out)

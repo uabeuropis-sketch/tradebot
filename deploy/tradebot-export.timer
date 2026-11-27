@@ -1,0 +1,11 @@
+[Unit]
+Description=tradebot: выгрузка отчётов раз в час
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=1h
+RandomizedDelaySec=60
+Persistent=true
+
+[Install]
+WantedBy=timers.target

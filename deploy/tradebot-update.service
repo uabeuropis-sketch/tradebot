@@ -1,0 +1,12 @@
+[Unit]
+Description=tradebot: самообновление из GitHub (тесты + откат)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=bot
+WorkingDirectory=/home/bot/tradebot
+ExecStart=/home/bot/tradebot/.venv/bin/python scripts/self_update.py
+TimeoutStartSec=1800
+Nice=10

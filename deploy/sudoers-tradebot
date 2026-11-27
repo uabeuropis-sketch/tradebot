@@ -1,0 +1,2 @@
+# Разрешает пользователю bot только перезапускать службу ботов (нужно самообновлению). Больше ничего.
+bot ALL=(root) NOPASSWD: /usr/bin/systemctl restart tradebot-crypto

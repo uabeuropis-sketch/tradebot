@@ -1,0 +1,132 @@
+"""Самообновление из GitHub с тестами и откатом. Подробно: tradebot/selfupdate.py, docs/SERVER_GUIDE_RU.md шаг 12.
+
+Вручную на сервере (под bot):  .venv/bin/python scripts/self_update.py
+Только посмотреть, что будет:   .venv/bin/python scripts/self_update.py --dry-run
+"""
+from __future__ import annotations
+
+import argparse
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+LIVE = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(LIVE))
+
+from tradebot.crypto.export import git_env, scrub, env_secrets  # noqa: E402
+from tradebot.selfupdate import allowed, decide, read_env, sync_tree  # noqa: E402
+
+HOME = Path.home()
+SRC, NEXT, RELEASES = HOME / "tradebot-src", HOME / "tradebot-next", HOME / "releases"
+MARK, BAD = HOME / ".tradebot_deployed", HOME / ".tradebot_bad"
+KEY = HOME / ".ssh" / "reports_key"
+PY = LIVE / ".venv" / "bin" / "python"
+SERVICE = "tradebot-crypto"
+
+
+def run(cmd, cwd=None, env=None, timeout=900):
+    return subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout)
+
+
+def tell(env: dict, text: str) -> None:
+    print(text, flush=True)
+    token = env.get("CRYPTO_TELEGRAM_BOT_TOKEN") or env.get("TELEGRAM_BOT_TOKEN")
+    chat = env.get("TELEGRAM_ALLOWED_CHAT_ID")
+    if not token or not chat:
+        return
+    try:
+        import requests
+        requests.post(f"https://api.telegram.org/bot{token}/sendMessage",
+                      data={"chat_id": chat, "text": text[:3500]}, timeout=20)
+    except Exception as e:  # noqa: BLE001
+        print(f"telegram: не отправилось ({type(e).__name__})", flush=True)
+
+
+def restart_ok(since: float) -> bool:
+    r = run(["sudo", "-n", "/usr/bin/systemctl", "restart", SERVICE], timeout=120)
+    if r.returncode != 0:
+        print("restart не удался:", r.stderr.strip()[-300:], flush=True)
+        return False
+    state = LIVE / "state" / "crypto" / "state.json"
+    for _ in range(30):                       # до 5 минут ждём признаков жизни
+        time.sleep(10)
+        alive = run(["/usr/bin/systemctl", "is-active", SERVICE]).stdout.strip() == "active"
+        if not alive:
+            continue
+        if state.exists() and state.stat().st_mtime > since:
+            return True
+    return False
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--dry-run", action="store_true")
+    a = ap.parse_args()
+    env = read_env(LIVE / ".env")
+    remote = env.get("REPORTS_REPO", "").strip()
+    if not remote:
+        print("В .env нет REPORTS_REPO, автообновление выключено.")
+        return 0
+    ok, why = allowed(env)
+    if not ok:
+        print(why)
+        return 0
+    genv = git_env(KEY if KEY.exists() else None)
+    if not (SRC / ".git").exists():
+        r = run(["git", "clone", "-q", "--branch", "main", "--single-branch", remote, str(SRC)], env=genv)
+    else:
+        r = run(["git", "-C", str(SRC), "fetch", "-q", "origin", "main"], env=genv)
+        if r.returncode == 0:
+            r = run(["git", "-C", str(SRC), "reset", "-q", "--hard", "origin/main"])
+    if r.returncode != 0:
+        print("не удалось забрать main:", scrub(r.stderr.strip()[-300:], env_secrets(LIVE / ".env")))
+        return 1
+    new = run(["git", "-C", str(SRC), "rev-parse", "HEAD"]).stdout.strip()
+    msg = run(["git", "-C", str(SRC), "log", "-1", "--format=%s"]).stdout.strip()
+    deployed = MARK.read_text().strip() if MARK.exists() else None
+    bad = set(BAD.read_text().split()) if BAD.exists() else set()
+    what = decide(new, deployed, bad)
+    print(f"в репозитории {new[:8]}, стоит {(deployed or 'нет')[:8]}: {what}")
+    if what != "install" or a.dry_run:
+        return 0
+
+    # 1) собрать и проверить в отдельной папке
+    shutil.rmtree(NEXT, ignore_errors=True)
+    NEXT.mkdir(parents=True)
+    sync_tree(SRC, NEXT)
+    pip = run([str(PY), "-m", "pip", "install", "-q", "-r", str(NEXT / "requirements.txt")])
+    tests = run([str(PY), "-m", "pytest", "-q", "-x"], cwd=NEXT)
+    if pip.returncode != 0 or tests.returncode != 0:
+        with BAD.open("a") as f:
+            f.write(new + "\n")
+        tail = (tests.stdout + tests.stderr if pip.returncode == 0 else pip.stderr).strip()[-1500:]
+        tell(env, f"⚠️ Обновление {new[:8]} не поставлено: тесты не прошли. Боты работают на старой версии.\n{tail}")
+        return 1
+
+    # 2) копия текущей версии и установка новой
+    backup = RELEASES / (deployed[:12] if deployed else time.strftime("before-%Y%m%d-%H%M"))
+    backup.mkdir(parents=True, exist_ok=True)
+    sync_tree(LIVE, backup)
+    sync_tree(NEXT, LIVE)
+    since = time.time()
+    if restart_ok(since):
+        MARK.write_text(new + "\n")
+        tell(env, f"🔄 Боты обновлены до {new[:8]}: {msg}\nТесты прошли, служба работает. Счёт и настройки не тронуты.")
+        for old in sorted(RELEASES.iterdir(), key=lambda p: p.stat().st_mtime)[:-5]:
+            shutil.rmtree(old, ignore_errors=True)          # храним 5 последних копий
+        return 0
+
+    # 3) откат
+    sync_tree(backup, LIVE)
+    with BAD.open("a") as f:
+        f.write(new + "\n")
+    back = restart_ok(time.time())
+    tell(env, f"⚠️ Обновление {new[:8]} не запустилось, вернул прошлую версию. "
+              + ("Боты снова работают." if back else "ВНИМАНИЕ: служба не поднялась и после отката, нужна проверка."))
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

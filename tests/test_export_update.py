@@ -1,0 +1,106 @@
+"""v1.6: выгрузка отчётов без секретов и правила самообновления."""
+import json
+import subprocess
+import time
+
+from tradebot.crypto.export import build, env_secrets, push, scrub, summary
+from tradebot.selfupdate import allowed, decide, read_env, sync_tree
+
+TOKEN = "8123456789:AAH-fake_token_for_tests_0123456789abc"
+
+
+def _state(tmp_path):
+    st = tmp_path / "state"
+    st.mkdir()
+    now = time.time()
+    (st / "state.json").write_text(json.dumps({
+        "now": now, "peak": 10500.0, "mult": 1.0, "lev_target": 4, "brake_level": 0, "paused": False,
+        "bot_paused": {"grid": True}, "equity_log": [[now - 90000, 10000.0], [now, 10200.0]],
+        "account": {"ladder": {"capital": 2500, "realized": 12.5, "fees": 1.2, "funding": -0.3, "wins": 3, "losses": 1,
+                               "positions": {"SOL": {"qty": -2.0, "avg": 150.0}}}}}))
+    (st / "journal.csv").write_text("time_utc,bot,coin,side,realized_pnl,fee\n2099-01-01T00:00,ladder,SOL,sell,1.0,0.1\n")
+    (st / "decisions.csv").write_text(
+        "time_utc,bot,coin,side,asked_usd,verdict,why,bot_basis\n"
+        f"2099-01-01T00:00,ladder,SOL,sell,100,одобрено,ok,ошибка https://api.telegram.org/bot{TOKEN}/getUpdates\n")
+    env = tmp_path / ".env"
+    env.write_text(f"TELEGRAM_BOT_TOKEN={TOKEN}\nANTHROPIC_API_KEY=sk-ant-api03-SECRETSECRET\nCRYPTO_MODE=paper\n"
+                   "CRYPTO_LEVERAGE=4\nTELEGRAM_ALLOWED_CHAT_ID=589121388\n")
+    return st, env
+
+
+def test_scrub_removes_env_values_and_token_shapes():
+    s = ["supersecretvalue"]
+    text = f"a supersecretvalue b {TOKEN} c sk-ant-api03-XYZXYZXYZXYZ d ghp_abcdefghijklmnopqrstuvwx"
+    out = scrub(text, s)
+    assert "supersecret" not in out and TOKEN not in out and "sk-ant" not in out and "ghp_" not in out
+    assert "a *** b" in out
+
+
+def test_env_secrets_keeps_public_settings(tmp_path):
+    _, env = _state(tmp_path)
+    sec = env_secrets(env)
+    assert TOKEN in sec and "sk-ant-api03-SECRETSECRET" in sec
+    assert "paper" not in sec and "4" not in sec
+
+
+def test_build_exports_only_whitelist_without_secrets(tmp_path):
+    st, env = _state(tmp_path)
+    (st / "secret.txt").write_text("не должен уехать")
+    out = tmp_path / "repo"
+    files = build(st, out, env, log_text=f"Traceback ... {TOKEN} ... sk-ant-api03-SECRETSECRET")
+    assert set(files) == {"latest/journal.csv", "latest/decisions.csv", "latest/state.json",
+                          "latest/summary.md", "latest/service_log.txt"}
+    blob = "".join(p.read_text() for p in out.rglob("*") if p.is_file())
+    assert TOKEN not in blob and "SECRETSECRET" not in blob and "589121388" not in blob
+    assert not (out / "latest" / "secret.txt").exists() and not (out / "latest" / ".env").exists()
+
+
+def test_summary_readable(tmp_path):
+    st, _ = _state(tmp_path)
+    s = summary(st)
+    assert "Баланс $10,200.00" in s and "за сутки +2.00%" in s and "grid" in s and "SOL шорт" in s
+
+
+def test_push_to_local_bare_repo(tmp_path):
+    st, env = _state(tmp_path)
+    bare = tmp_path / "remote.git"
+    subprocess.run(["git", "init", "-q", "--bare", str(bare)], check=True)
+    repo = tmp_path / "work"
+    build(st, repo, env)
+    assert push(repo, str(bare), None) == "отправлено"
+    assert push(repo, str(bare), None) == "нет изменений"
+    log = subprocess.run(["git", "-C", str(bare), "log", "--oneline", "reports"], capture_output=True, text=True)
+    assert log.returncode == 0 and "отчёт" in log.stdout
+
+
+def test_update_rules(tmp_path):
+    assert allowed({"CRYPTO_MODE": "paper"})[0]
+    assert not allowed({"CRYPTO_MODE": "live"})[0]
+    assert allowed({"CRYPTO_MODE": "live", "AUTO_UPDATE_LIVE": "yes"})[0]
+    assert not allowed({"CRYPTO_MODE": "paper", "AUTO_UPDATE": "off"})[0]
+    assert not allowed({"CRYPTO_MODE": "paper", "ALPACA_PAPER": "false"})[0]
+    assert decide("abc", None, set()) == "install"
+    assert decide("abc", "abc", set()) == "skip-same"
+    assert decide("abc", "old", {"abc"}) == "skip-bad"
+    e = tmp_path / ".env"
+    e.write_text("# c\nCRYPTO_MODE=paper  # бумага\nAUTO_UPDATE=off\n")
+    assert read_env(e) == {"CRYPTO_MODE": "paper", "AUTO_UPDATE": "off"}
+
+
+def test_sync_keeps_env_state_venv(tmp_path):
+    src, dst = tmp_path / "src", tmp_path / "dst"
+    (src / "tradebot").mkdir(parents=True)
+    (src / "tradebot" / "x.py").write_text("new")
+    for p in (".env", "state/crypto/state.json", ".venv/bin/python", "data/a.csv", "old.py"):
+        f = dst / p
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("keep")
+    sync_tree(src, dst)
+    assert (dst / "tradebot" / "x.py").read_text() == "new"
+    for p in (".env", "state/crypto/state.json", ".venv/bin/python", "data/a.csv"):
+        assert (dst / p).read_text() == "keep", p
+    assert not (dst / "old.py").exists()      # старые файлы кода удаляются
+    (src / "tradebot" / "__pycache__").mkdir()
+    (src / "tradebot" / "__pycache__" / "x.pyc").write_text("c")
+    sync_tree(src, dst)
+    assert not (dst / "tradebot" / "__pycache__").exists()

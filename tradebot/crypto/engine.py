@@ -1,0 +1,339 @@
+"""Движок + «мозг» (риск-менеджер портфеля ботов).
+
+Мозг НЕ угадывает, какой бот сейчас лучше (в тестах это работало хуже фиксированных долей).
+Он держит риск: фиксированные доли по риску и ребаланс, общий лимит позиций, тормоз на весь счёт,
+пауза бота при большой месячной потере, аварийные правила, честный учёт и отчёты.
+"""
+from __future__ import annotations
+
+import json
+import threading
+from datetime import datetime, timezone
+
+from .config import CryptoConfig
+from .market import Bar
+from .brain import Brain
+from .paper import PaperAccount
+from .strategies import BreakoutBot, Ctx, GridBot, LadderBot, TrendBot
+
+HIST_HOURS = 1300
+NAMES = {"ladder": "Лесенка", "grid": "Грид 2%", "breakout": "Пробой", "trend": "Тренд 4ч"}
+
+
+class Engine:
+    def __init__(self, cfg: CryptoConfig | None = None, persist: bool = True):
+        self.cfg = cfg = cfg or CryptoConfig()
+        self.persist = persist
+        self.lock = threading.RLock()
+        self.now = 0
+        w = cfg.weights
+        self.target_w = {b: w[b] / sum(w.values()) for b in ("ladder", "grid", "breakout", "trend")}
+        caps = {b: cfg.paper_capital * self.target_w[b] for b in self.target_w}
+        self.account = PaperAccount(caps, cfg.maker_fee, cfg.taker_fee, cfg.slippage,
+                                    journal=cfg.state_dir / "journal.csv" if persist else None,
+                                    clock=lambda: datetime.fromtimestamp(self.now or 0, timezone.utc))
+        self.bots = [LadderBot(cfg.coins), GridBot(cfg.coins), BreakoutBot(cfg.coins), TrendBot(cfg.trend_coins)]
+        self.all_coins = sorted(set(cfg.coins) | set(cfg.trend_coins))
+        self.hist: dict[str, list[Bar]] = {c: [] for c in self.all_coins}
+        self.cur: dict[str, Bar | None] = {c: None for c in self.all_coins}
+        self.prices: dict[str, float] = {}
+        self.lev_target = cfg.leverage           # можно только понизить из Telegram
+        self.peak = cfg.paper_capital
+        self.mult = cfg.leverage
+        self.paused = ""                         # пауза всего портфеля ("" = работает)
+        self.bot_paused: dict[str, str] = {}     # пауза отдельных ботов
+        self.blocked: dict[str, int] = {}        # монета -> до какого времени не торгуем (обвал)
+        self.brake_level = 0
+        self.stale = False                       # нет свежих данных (ставит запускатель)
+        self.events: list[str] = []
+        self.equity_log: list[tuple[int, float]] = []          # почасовой баланс счёта
+        self.bot_daily: list[tuple[int, dict]] = []             # ежедневный баланс ботов
+        self.last_report_day = None
+        self.last_rebalance = None
+        self.last_week_report = None
+        self.day_start_equity = cfg.paper_capital
+        self.week_start = None
+        self.bar_now: dict[str, Bar] = {}        # текущая минутная/часовая свеча по монете (для проверки цен мозгом)
+        self.brain = Brain(self)
+        self.account.gate = self.brain.review
+        self.review_due = False                  # пора делать ежедневный ИИ-разбор (ставится вместе с дневным отчётом)
+
+    # ---------- контекст для ботов ----------
+    def _ctx(self, bot: str | None = None, coin: str | None = None) -> Ctx:
+        eq = self.account.equity(self.prices) if self.prices else self.cfg.paper_capital
+        room = self.account.notional(self.prices) < 1.25 * self.mult * max(eq, 0)
+        ok = (not self.paused and not self.stale and room
+              and (bot is None or bot not in self.bot_paused)
+              and (coin is None or self.blocked.get(coin, 0) <= self.now))
+        return Ctx(self.account, self.prices, self.mult, ok, self.now)
+
+    # ---------- данные ----------
+    def seed_history(self, coin: str, hourly: list[Bar]) -> None:
+        with self.lock:
+            self.hist[coin] = hourly[-HIST_HOURS:]
+            if hourly:
+                self.prices[coin] = hourly[-1].close
+                self.now = max(self.now, hourly[-1].t + 3600)
+                for bot in self.bots:
+                    if coin in bot.coins:
+                        bot.on_hour(coin, self.hist[coin], self._ctx(bot.name, coin))
+
+    def on_bar(self, coin: str, bar: Bar, seconds: int) -> None:
+        """Подать закрытую свечу длиной seconds (60 в живом режиме, 3600 в бэктесте)."""
+        with self.lock:
+            self.now = bar.t + seconds
+            self.prices[coin] = bar.close
+            self.bar_now[coin] = bar
+            for bot in self.bots:
+                if coin in bot.coins:
+                    bot.on_bar(coin, bar, self._ctx(bot.name, coin))
+            hb = self.cur[coin]
+            hstart = bar.t - bar.t % 3600
+            if hb is not None and hb.t != hstart:   # пропущены минуты на стыке часов: закрываем прошлый час
+                self._close_hour(coin, hb)
+                hb = None
+            if hb is None:
+                hb = Bar(hstart, bar.open, bar.high, bar.low, bar.close)
+            else:
+                hb = Bar(hb.t, hb.open, max(hb.high, bar.high), min(hb.low, bar.low), bar.close)
+            self.cur[coin] = hb
+            if self.now % 3600 == 0:              # час закрылся
+                self._close_hour(coin, hb)
+
+    def _close_hour(self, coin: str, hb: Bar) -> None:
+        self.hist[coin].append(hb)
+        del self.hist[coin][:-HIST_HOURS]
+        self.cur[coin] = None
+        if hb.close / hb.open - 1 <= -self.cfg.crash_1h:
+            for bot in self.bots:
+                if coin in bot.coins:
+                    self.account.close(bot.name, coin, hb.close, "АВАРИЯ: монета −20% за час")
+                    bot.st[coin] = {}
+            self.blocked[coin] = self.now + 24 * 3600
+            self.events.append(f"🚨 {coin} упала на {hb.close / hb.open - 1:.0%} за час. Позиции по ней закрыты, "
+                               f"монета заблокирована на 24 часа.")
+        for bot in self.bots:
+            if coin in bot.coins:
+                bot.on_hour(coin, self.hist[coin], self._ctx(bot.name, coin))
+
+    # ---------- мозг: вызывать после свечей всех монет за отрезок ----------
+    def end_of_slice(self, hours: float) -> None:
+        with self.lock:
+            p = self.prices
+            self.account.charge_funding(p, self.cfg.funding_annual, hours)
+            eq = self.account.equity(p)
+            self.peak = max(self.peak, eq)
+            dd = eq / self.peak - 1
+            self._brake(dd)
+            if not self.equity_log or self.now - self.equity_log[-1][0] >= 3600:
+                self.equity_log.append((self.now, round(eq, 2)))
+                del self.equity_log[:-24 * 400]
+            day = self.now // 86400
+            if not self.bot_daily or self.bot_daily[-1][0] != day:
+                self.bot_daily.append((day, {b: s.equity(p) for b, s in self.account.sleeves.items()}))
+                del self.bot_daily[:-400]
+                self._bot_month_check()
+            if self.last_rebalance is None:
+                self.last_rebalance = day
+            elif day - self.last_rebalance >= self.cfg.rebalance_days:
+                self.events.append(self.rebalance())
+                self.last_rebalance = day
+            if self.now % 86400 >= self.cfg.report_hour_utc * 3600 and self.last_report_day != day:
+                if self.last_report_day is not None:
+                    self.events.append(self.report(daily=True) + "\n\n" + self.brain.day_summary())
+                    self.review_due = True
+                self.last_report_day = day
+                self.day_start_equity = eq
+                if self.week_start is None:
+                    self.week_start = (day, eq, {b: s.equity(p) for b, s in self.account.sleeves.items()},
+                                       {b: (s.wins, s.losses) for b, s in self.account.sleeves.items()})
+                elif day - self.week_start[0] >= 7:
+                    self.events.append(self.weekly_review())
+                    self.week_start = (day, eq, {b: s.equity(p) for b, s in self.account.sleeves.items()},
+                                       {b: (s.wins, s.losses) for b, s in self.account.sleeves.items()})
+            if self.persist:
+                self.save()
+
+    def _brake(self, dd: float) -> None:
+        c = self.cfg
+        if self.brake_level < 2 and dd <= -c.brake_stop_dd:
+            for bot in self.bots:
+                bot.close_all(self._ctx(), f"ТОРМОЗ −{c.brake_stop_dd:.0%}")
+            self.paused = f"тормоз: просадка {dd:.1%} от пика"
+            self.brake_level = 2
+            self.events.append(f"🛑 ТОРМОЗ: счёт упал на {dd:.1%} от максимума. Все позиции закрыты, боты на паузе. "
+                               f"Перезапуск только командой /resume_all после разбора.")
+        elif self.brake_level < 2:
+            lvl = 1 if dd <= -c.brake_half_dd else 0
+            if lvl != self.brake_level:
+                self.events.append(f"⚠️ Просадка {dd:.1%} от максимума: плечо урезано вдвое." if lvl
+                                   else f"✅ Просадка меньше {c.brake_half_dd:.0%}: плечо снова {self.lev_target:.1f}x.")
+            self.brake_level = lvl
+            self.mult = self.lev_target / 2 if lvl else self.lev_target
+
+    def _bot_month_check(self) -> None:
+        if len(self.bot_daily) < 31:
+            return
+        old, new = self.bot_daily[-31][1], self.bot_daily[-1][1]
+        for b in new:
+            if b in self.bot_paused or old.get(b, 0) <= 0:
+                continue
+            ch = new[b] / old[b] - 1
+            if ch <= -self.cfg.bot_month_stop:
+                for bot in self.bots:
+                    if bot.name == b:
+                        bot.close_all(self._ctx(), f"бот {b}: −{self.cfg.bot_month_stop:.0%} за 30 дней")
+                self.bot_paused[b] = f"{ch:.0%} за 30 дней"
+                self.events.append(f"⏸ {NAMES[b]} потерял {ch:.0%} за 30 дней: позиции закрыты, бот на паузе. "
+                                   f"Разберём вместе; включить: /resume_bot {b}")
+
+    def rebalance(self) -> str:
+        """Вернуть доли ботов к целевым: прибыль лидеров уходит отстающим (без угадывания будущего)."""
+        with self.lock:
+            p = self.prices
+            active = {b: s for b, s in self.account.sleeves.items()}
+            total = sum(s.equity(p) for s in active.values())
+            moves = []
+            for b, s in active.items():
+                delta = total * self.target_w[b] - s.equity(p)
+                s.capital += delta
+                if abs(delta) >= 1:
+                    moves.append(f"{NAMES[b]} {delta:+,.0f}")
+            msg = "🔄 Ребаланс долей: " + (", ".join(moves) if moves else "без изменений")
+            return msg
+
+    # ---------- команды ----------
+    def pause(self, reason="пауза из Telegram"):
+        with self.lock:
+            self.paused = reason
+
+    def resume(self) -> str:
+        with self.lock:
+            if self.brake_level == 2:
+                return "Сработал тормоз. Чтобы перезапустить, отправь /resume_all (пик счёта сбросится на текущий)."
+            self.paused = ""
+            return "▶️ Боты снова открывают сделки."
+
+    def resume_all(self) -> str:
+        with self.lock:
+            self.paused = ""
+            self.brake_level = 0
+            self.mult = self.lev_target
+            self.peak = self.account.equity(self.prices)
+            return f"▶️ Перезапуск после тормоза. Новый пик счёта ${self.peak:,.2f}."
+
+    def resume_bot(self, name: str) -> str:
+        with self.lock:
+            if name not in self.bot_paused:
+                return f"Бот {name} не на паузе. Боты: " + ", ".join(NAMES)
+            del self.bot_paused[name]
+            return f"▶️ {NAMES[name]} снова работает."
+
+    def set_leverage(self, x: float) -> str:
+        with self.lock:
+            if not 0 < x <= self.cfg.leverage:
+                return (f"Можно только от 0 до {self.cfg.leverage:g}x (потолок из настроек). "
+                        f"Поднять потолок можно только в .env на сервере.")
+            self.lev_target = x
+            self.mult = x / 2 if self.brake_level == 1 else x
+            return f"Плечо портфеля теперь {x:g}x (новые сделки)."
+
+    def kill(self) -> str:
+        with self.lock:
+            for bot in self.bots:
+                bot.close_all(self._ctx(), "KILL из Telegram")
+            self.paused = "kill из Telegram"
+            return "🛑 Все позиции закрыты, боты на паузе. /resume чтобы продолжить."
+
+    # ---------- отчёты ----------
+    def _head(self, title):
+        p = self.prices
+        eq = self.account.equity(p)
+        cap = self.cfg.paper_capital
+        mode = "ЖИВЫЕ ДЕНЬГИ" if self.cfg.live else "БУМАГА"
+        return eq, [f"{title} ({mode})",
+                    f"Счёт: ${eq:,.2f}  ({eq / cap - 1:+.2%} с начала)",
+                    f"Просадка от пика: {eq / self.peak - 1:.1%} | плечо {self.mult:g}x (цель {self.lev_target:g}x) | "
+                    f"позиции {self.account.notional(p) / max(eq, 1):.2f}x счёта",
+                    f"Пауза: {self.paused}" if self.paused else "Статус: работает"]
+
+    def report(self, daily=False) -> str:
+        with self.lock:
+            p = self.prices
+            eq, lines = self._head("📊 Дневной отчёт" if daily else "📊 Состояние")
+            if daily:
+                lines.insert(2, f"За день: {eq / self.day_start_equity - 1:+.2%}")
+            lines += ["", "Бот: баланс (реализовано / открыто / комиссии) · закрытых в плюсе"]
+            for b, s in self.account.sleeves.items():
+                n = s.wins + s.losses
+                pz = f" ⏸ {self.bot_paused[b]}" if b in self.bot_paused else ""
+                lines.append(f"{NAMES[b]}: ${s.equity(p):,.0f} ({s.realized:+,.0f} / {s.unrealized(p):+,.0f} / "
+                             f"−{s.fees + s.funding:,.0f}) · {s.wins}/{n}{pz}")
+            lines.append("Смотри на «Счёт»: убытки открытых позиций уже внутри баланса.")
+            return "\n".join(lines)
+
+    def weekly_review(self) -> str:
+        with self.lock:
+            p = self.prices
+            d0, eq0, bots0, wl0 = self.week_start
+            eq, lines = self._head("🗓 Недельный разбор")
+            lines.insert(2, f"За неделю: {eq / eq0 - 1:+.2%}")
+            lines.append("")
+            for b, s in self.account.sleeves.items():
+                w0, l0 = wl0.get(b, (0, 0))
+                dw, dl = s.wins - w0, s.losses - l0
+                r = s.equity(p) / bots0[b] - 1 if bots0.get(b) else 0
+                lines.append(f"{NAMES[b]}: {r:+.2%} за неделю · закрыто {dw + dl}, в плюсе {dw}")
+            lines += ["", "Ориентир из тестов при 4x: обычная неделя от −8% до +10%, в среднем около +2%.",
+                      "Правило: стратегию меняем только после проверки на свежих данных, не после одной плохой недели."]
+            return "\n".join(lines)
+
+    def positions_text(self) -> str:
+        with self.lock:
+            out = []
+            for b, s in self.account.sleeves.items():
+                for c, pos in s.positions.items():
+                    if pos.qty:
+                        pnl = pos.qty * (self.prices[c] - pos.avg)
+                        out.append(f"{NAMES[b]} {c}: {'лонг' if pos.qty > 0 else 'шорт'} ${abs(pos.qty) * self.prices[c]:,.0f} "
+                                   f"по {pos.avg:.6g}, сейчас {self.prices[c]:.6g} ({pnl:+,.0f})")
+            return "\n".join(out) or "Открытых позиций нет."
+
+    # ---------- состояние ----------
+    def to_dict(self):
+        return {"now": self.now, "peak": self.peak, "mult": self.mult, "lev_target": self.lev_target,
+                "paused": self.paused, "bot_paused": self.bot_paused, "blocked": self.blocked,
+                "brake_level": self.brake_level, "account": self.account.to_dict(),
+                "bots": {b.name: b.to_dict() for b in self.bots}, "ladder_day": self.bots[0].day,
+                "equity_log": self.equity_log, "bot_daily": self.bot_daily,
+                "last_report_day": self.last_report_day, "last_rebalance": self.last_rebalance,
+                "day_start_equity": self.day_start_equity, "week_start": self.week_start}
+
+    def save(self):
+        d = self.cfg.state_dir
+        d.mkdir(parents=True, exist_ok=True)
+        tmp = d / "state.json.tmp"
+        tmp.write_text(json.dumps(self.to_dict()))
+        tmp.replace(d / "state.json")
+
+    def load(self) -> bool:
+        f = self.cfg.state_dir / "state.json"
+        if not f.exists():
+            return False
+        d = json.loads(f.read_text())
+        self.now, self.peak, self.mult = d["now"], d["peak"], d["mult"]
+        self.lev_target = min(d.get("lev_target", self.cfg.leverage), self.cfg.leverage)
+        self.paused, self.bot_paused, self.blocked = d["paused"], d.get("bot_paused", {}), d.get("blocked", {})
+        self.brake_level = d["brake_level"]
+        self.account.load(d["account"])
+        for b in self.bots:
+            b.load(d["bots"].get(b.name, {}))
+        self.bots[0].day = d.get("ladder_day", self.bots[0].day)
+        self.equity_log = [tuple(x) for x in d.get("equity_log", [])]
+        self.bot_daily = [tuple(x) for x in d.get("bot_daily", [])]
+        self.last_report_day = d.get("last_report_day")
+        self.last_rebalance = d.get("last_rebalance")
+        self.day_start_equity = d.get("day_start_equity", self.cfg.paper_capital)
+        ws = d.get("week_start")
+        self.week_start = tuple(ws) if ws else None
+        return True

@@ -130,6 +130,14 @@ def build(state_dir: Path, out_dir: Path, env_file: Path, log_text: str | None =
         if src.exists():
             (dst / name).write_text(scrub(src.read_text(errors="replace"), secrets))
             written.append(f"latest/{name}")
+    arena = state_dir / "arena"                    # арена агрессивных ботов (с 28.11.2026), те же файлы
+    if arena.is_dir():
+        (dst / "arena").mkdir(exist_ok=True)
+        for name in EXPORT_FILES:
+            src = arena / name
+            if src.exists():
+                (dst / "arena" / name).write_text(scrub(src.read_text(errors="replace"), secrets))
+                written.append(f"latest/arena/{name}")
     (dst / "summary.md").write_text(scrub(summary(state_dir), secrets))
     written.append("latest/summary.md")
     if log_text is not None:

@@ -28,6 +28,7 @@ HELP = """Команды крипто-ботов:
 /leverage 2 — плечо портфеля (только вниз от потолка в .env)
 /rebalance — вернуть доли ботов к целевым сейчас
 /brain — последние решения мозга по заявкам ботов
+/arena — арена агрессивных ботов: таблица, у каждого свой счёт
 /kill — закрыть ВСЁ (попросит подтверждение)"""
 
 VIEW_HELP = """У тебя доступ только на просмотр. Команды:
@@ -36,9 +37,10 @@ VIEW_HELP = """У тебя доступ только на просмотр. Ко
 /report — отчёт по каждому боту
 /week — недельный разбор
 /brain — последние решения мозга по заявкам ботов
+/arena — арена агрессивных ботов
 Дневные и недельные отчёты и тревоги будут приходить сами."""
 
-VIEW_CMDS = {"/start", "/help", "/status", "/positions", "/report", "/week", "/brain"}
+VIEW_CMDS = {"/start", "/help", "/status", "/positions", "/report", "/week", "/brain", "/arena"}
 
 VIEW_DENIED = ("🙏 Извини, у тебя доступ только на просмотр, менять ничего нельзя. "
                "Доступные команды: /status, /positions, /report, /week, /brain. "
@@ -67,6 +69,11 @@ def handle(eng: Engine, text: str, state: dict, viewer: bool = False) -> str:
         return eng.report(daily=False)
     if cmd == "/week":
         return eng.weekly_review() if eng.week_start else "Недельный разбор появится после первого дневного отчёта."
+    if cmd == "/arena":
+        ar = getattr(eng, "arena", None)
+        if ar is None:
+            return "Арена выключена (ARENA=off в .env)."
+        return ar.table() + "\n\n" + ar.positions_text().replace("Открытых позиций нет.", "Открытых позиций на арене нет.")
     if cmd == "/brain":
         return eng.brain.recent_text() + "\n\n" + eng.brain.day_summary(reset=False)
     if cmd == "/pause":

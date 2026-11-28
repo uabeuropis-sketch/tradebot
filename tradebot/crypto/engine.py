@@ -24,19 +24,16 @@ NAMES = {"ladder": "Лесенка", "grid": "Грид 2%", "breakout": "Про�
 class Engine:
     def __init__(self, cfg: CryptoConfig | None = None, persist: bool = True):
         self.cfg = cfg = cfg or CryptoConfig()
+        self.names = getattr(self, "names", NAMES)
         self.persist = persist
         self.lock = threading.RLock()
         self.now = 0
-        w = cfg.weights
-        self.target_w = {b: w[b] / sum(w.values()) for b in ("ladder", "grid", "breakout", "trend")}
+        self.target_w = self._target_weights()
         caps = {b: cfg.paper_capital * self.target_w[b] for b in self.target_w}
         self.account = PaperAccount(caps, cfg.maker_fee, cfg.taker_fee, cfg.slippage,
                                     journal=cfg.state_dir / "journal.csv" if persist else None,
                                     clock=lambda: datetime.fromtimestamp(self.now or 0, timezone.utc))
-        ts = cfg.two_sided
-        self.bots = [LadderBot(cfg.coins, two_sided=ts), GridBot(cfg.coins, two_sided=ts and os.getenv("CRYPTO_GRID_SHORT", "on") != "off",
-                             stop=float(os.getenv("GRID_STOP", "0"))),
-                     BreakoutBot(cfg.coins, two_sided=ts), TrendBot(cfg.trend_coins, be_atr=float(os.getenv("TREND_BE_ATR", "0")))]
+        self.bots = self._make_bots()
         self.all_coins = sorted(set(cfg.coins) | set(cfg.trend_coins))
         self.hist: dict[str, list[Bar]] = {c: [] for c in self.all_coins}
         self.cur: dict[str, Bar | None] = {c: None for c in self.all_coins}
@@ -64,7 +61,9 @@ class Engine:
         self.stale_since = None                  # с какого времени стоят цены по ВСЕМ монетам
         self.stale_alerted = False               # тревогу в Telegram уже отправили
         # микроотчёт по каждой сделке: all = все, close = только закрытия, off = выкл (в прогонах на истории выкл)
-        self.trade_alerts = os.getenv("TRADE_ALERTS", "all").lower() if persist else "off"
+        # у арены по умолчанию только закрытия: у неё 5 частых ботов (ARENA_TRADE_ALERTS=all — все сделки)
+        default_alerts = os.getenv("ARENA_TRADE_ALERTS", "close") if hasattr(self, "arena_names") else os.getenv("TRADE_ALERTS", "all")
+        self.trade_alerts = default_alerts.lower() if persist else "off"
         self.account.on_fill = self._on_fill
 
     # ---------- данные и микроотчёты ----------
@@ -100,7 +99,21 @@ class Engine:
             if r[1] == f["bot"] and r[2] == f["coin"]:
                 verdict = r[6] if r[6] == "выход" else f"{r[6]}: {r[7]}"
                 break
-        self.events.append(fill_text(f, NAMES.get(f["bot"], f["bot"]), verdict, self.prices.get(f["coin"])))
+        text = fill_text(f, self.names.get(f["bot"], f["bot"]), verdict, self.prices.get(f["coin"]))
+        self.events.append(("🏟 Арена · " + text) if hasattr(self, "arena_names") else text)
+
+    # ---------- состав (арена подменяет эти два метода) ----------
+    def _target_weights(self) -> dict:
+        w = self.cfg.weights
+        return {b: w[b] / sum(w.values()) for b in ("ladder", "grid", "breakout", "trend")}
+
+    def _make_bots(self) -> list:
+        cfg = self.cfg
+        ts = cfg.two_sided
+        return [LadderBot(cfg.coins, two_sided=ts),
+                GridBot(cfg.coins, two_sided=ts and os.getenv("CRYPTO_GRID_SHORT", "on") != "off",
+                        stop=float(os.getenv("GRID_STOP", "0"))),
+                BreakoutBot(cfg.coins, two_sided=ts), TrendBot(cfg.trend_coins, be_atr=float(os.getenv("TREND_BE_ATR", "0")))]
 
     # ---------- контекст для ботов ----------
     def _ctx(self, bot: str | None = None, coin: str | None = None) -> Ctx:
@@ -231,7 +244,7 @@ class Engine:
                     if bot.name == b:
                         bot.close_all(self._ctx(), f"бот {b}: −{self.cfg.bot_month_stop:.0%} за 30 дней")
                 self.bot_paused[b] = f"{ch:.0%} за 30 дней"
-                self.events.append(f"⏸ {NAMES[b]} потерял {ch:.0%} за 30 дней: позиции закрыты, бот на паузе. "
+                self.events.append(f"⏸ {self.names[b]} потерял {ch:.0%} за 30 дней: позиции закрыты, бот на паузе. "
                                    f"Разберём вместе; включить: /resume_bot {b}")
 
     def rebalance(self) -> str:
@@ -245,7 +258,7 @@ class Engine:
                 delta = total * self.target_w[b] - s.equity(p)
                 s.capital += delta
                 if abs(delta) >= 1:
-                    moves.append(f"{NAMES[b]} {delta:+,.0f}")
+                    moves.append(f"{self.names[b]} {delta:+,.0f}")
             msg = "🔄 Ребаланс долей: " + (", ".join(moves) if moves else "без изменений")
             return msg
 
@@ -272,7 +285,7 @@ class Engine:
     def resume_bot(self, name: str) -> str:
         with self.lock:
             if name not in self.bot_paused:
-                return f"Бот {name} не на паузе. Боты: " + ", ".join(NAMES)
+                return f"Бот {name} не на паузе. Боты: " + ", ".join(self.names)
             del self.bot_paused[name]
             return f"▶️ {NAMES[name]} снова работает."
 
@@ -314,7 +327,7 @@ class Engine:
             for b, s in self.account.sleeves.items():
                 n = s.wins + s.losses
                 pz = f" ⏸ {self.bot_paused[b]}" if b in self.bot_paused else ""
-                lines.append(f"{NAMES[b]}: ${s.equity(p):,.0f} ({s.realized:+,.0f} / {s.unrealized(p):+,.0f} / "
+                lines.append(f"{self.names[b]}: ${s.equity(p):,.0f} ({s.realized:+,.0f} / {s.unrealized(p):+,.0f} / "
                              f"−{s.fees + s.funding:,.0f}) · {s.wins}/{n}{pz}")
             lines.append("Смотри на «Счёт»: убытки открытых позиций уже внутри баланса.")
             return "\n".join(lines)
@@ -330,7 +343,7 @@ class Engine:
                 w0, l0 = wl0.get(b, (0, 0))
                 dw, dl = s.wins - w0, s.losses - l0
                 r = s.equity(p) / bots0[b] - 1 if bots0.get(b) else 0
-                lines.append(f"{NAMES[b]}: {r:+.2%} за неделю · закрыто {dw + dl}, в плюсе {dw}")
+                lines.append(f"{self.names[b]}: {r:+.2%} за неделю · закрыто {dw + dl}, в плюсе {dw}")
             lines += ["", "Ориентир из тестов при 4x: обычная неделя от −8% до +10%, в среднем около +2%.",
                       "Правило: стратегию меняем только после проверки на свежих данных, не после одной плохой недели."]
             return "\n".join(lines)
@@ -342,7 +355,7 @@ class Engine:
                 for c, pos in s.positions.items():
                     if pos.qty:
                         pnl = pos.qty * (self.prices[c] - pos.avg)
-                        out.append(f"{NAMES[b]} {c}: {'лонг' if pos.qty > 0 else 'шорт'} ${abs(pos.qty) * self.prices[c]:,.0f} "
+                        out.append(f"{self.names[b]} {c}: {'лонг' if pos.qty > 0 else 'шорт'} ${abs(pos.qty) * self.prices[c]:,.0f} "
                                    f"по {pos.avg:.6g}, сейчас {self.prices[c]:.6g} ({pnl:+,.0f})")
             return "\n".join(out) or "Открытых позиций нет."
 
@@ -351,7 +364,8 @@ class Engine:
         return {"now": self.now, "peak": self.peak, "mult": self.mult, "lev_target": self.lev_target,
                 "paused": self.paused, "bot_paused": self.bot_paused, "blocked": self.blocked,
                 "brake_level": self.brake_level, "account": self.account.to_dict(),
-                "bots": {b.name: b.to_dict() for b in self.bots}, "ladder_day": self.bots[0].day,
+                "bots": {b.name: b.to_dict() for b in self.bots}, "ladder_day": getattr(self.bots[0], "day", None),
+                "bot_days": {b.name: b.day for b in self.bots if hasattr(b, "day")},
                 "equity_log": self.equity_log, "bot_daily": self.bot_daily,
                 "last_report_day": self.last_report_day, "last_rebalance": self.last_rebalance,
                 "day_start_equity": self.day_start_equity, "week_start": self.week_start}
@@ -375,7 +389,9 @@ class Engine:
         self.account.load(d["account"])
         for b in self.bots:
             b.load(d["bots"].get(b.name, {}))
-        self.bots[0].day = d.get("ladder_day", self.bots[0].day)
+        for b in self.bots:
+            if hasattr(b, "day"):
+                b.day = d.get("bot_days", {}).get(b.name) or (d.get("ladder_day") if b is self.bots[0] else None) or b.day
         self.equity_log = [tuple(x) for x in d.get("equity_log", [])]
         self.bot_daily = [tuple(x) for x in d.get("bot_daily", [])]
         self.last_report_day = d.get("last_report_day")

@@ -24,10 +24,22 @@ def load_csv_dir(folder: str, coin: str) -> list[Bar]:
     return [out[k] for k in sorted(out)]
 
 
-def run(folder: str, cfg: CryptoConfig | None = None, warmup_h: int = 1200, quiet=True):
+def load_plain_csv(folder: str, coin: str) -> list[Bar]:
+    """Формат выгрузки сервера (ветка reports, market/1h/<COIN>.csv): t,open,high,low,close, t в секундах."""
+    out = []
+    for line in open(Path(folder) / f"{coin}.csv"):
+        x = line.strip().split(",")
+        if not x[0].isdigit():
+            continue
+        out.append(Bar(int(x[0]), float(x[1]), float(x[2]), float(x[3]), float(x[4])))
+    return out
+
+
+def run(folder: str, cfg: CryptoConfig | None = None, warmup_h: int = 1200, quiet=True, engine=None):
     cfg = cfg or CryptoConfig()
-    eng = Engine(cfg, persist=False)
-    data = {c: load_csv_dir(folder, c) for c in eng.all_coins}
+    eng = engine or Engine(cfg, persist=False)
+    plain = (Path(folder) / f"{eng.all_coins[0]}.csv").exists()
+    data = {c: (load_plain_csv if plain else load_csv_dir)(folder, c) for c in eng.all_coins}
     times = sorted(set.intersection(*[{b.t for b in v} for v in data.values()]))
     idx = {c: {b.t: b for b in v} for c, v in data.items()}
     for c in eng.all_coins:

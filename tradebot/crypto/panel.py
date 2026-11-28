@@ -37,6 +37,7 @@ HELP = """Команды крипто-ботов:
 /leverage 2 — плечо портфеля (только вниз от потолка в .env)
 /rebalance — вернуть доли ботов к целевым сейчас
 /kill — закрыть ВСЁ (попросит подтверждение)
+/arena — арена агрессивных ботов: таблица, у каждого свой счёт
 /requests — заявки партнёров; /approve N или /reject N
 Любой вопрос простым текстом или голосом: отвечает ИИ по данным бота."""
 
@@ -47,6 +48,7 @@ PARTNER_HELP = """Ты партнёр: всё видишь и можешь сп�
 /report — отчёт по каждому боту
 /week — недельный разбор
 /brain — последние решения мозга
+/arena — арена агрессивных ботов
 /idea текст — предложить изменение стратегии (уйдёт владельцу и в журнал заявок)
 /feedback текст — твои выводы и предложения за день (каждый вечер в 21:00 по Минску бот спросит сам)
 /pause, /resume, /resume_bot, /leverage, /rebalance, /kill — уйдут владельцу на подтверждение
@@ -59,13 +61,14 @@ VIEW_HELP = """У тебя доступ только на просмотр. Ко
 /report — отчёт по каждому боту
 /week — недельный разбор
 /brain — последние решения мозга по заявкам ботов
+/arena — арена агрессивных ботов
 Дневные и недельные отчёты и тревоги будут приходить сами."""
 
-VIEW_CMDS = {"/start", "/help", "/status", "/positions", "/trades", "/report", "/week", "/brain"}
+VIEW_CMDS = {"/start", "/help", "/status", "/positions", "/trades", "/report", "/week", "/brain", "/arena"}
 CONTROL_CMDS = {"/pause", "/resume", "/resume_all", "/resume_bot", "/leverage", "/rebalance", "/kill"}
 
 VIEW_DENIED = ("🙏 Извини, у тебя доступ только на просмотр, менять ничего нельзя. "
-               "Доступные команды: /status, /positions, /trades, /report, /week, /brain. "
+               "Доступные команды: /status, /positions, /trades, /report, /week, /brain, /arena. "
                "Если нужно что-то поменять, напиши владельцу.")
 
 AI_DAILY_LIMIT = int(os.getenv("AI_DAILY_LIMIT", "40"))   # вопросов ИИ в сутки на человека (защита от расходов)
@@ -128,6 +131,11 @@ def handle(eng: Engine, text: str, state: dict, viewer: bool = False) -> str:
         return eng.report(daily=False)
     if cmd == "/week":
         return eng.weekly_review() if eng.week_start else "Недельный разбор появится после первого дневного отчёта."
+    if cmd == "/arena":
+        ar = getattr(eng, "arena", None)
+        if ar is None:
+            return "Арена выключена (ARENA=off в .env)."
+        return ar.table() + "\n\n" + ar.positions_text().replace("Открытых позиций нет.", "Открытых позиций на арене нет.")
     if cmd == "/brain":
         return eng.brain.recent_text() + "\n\n" + eng.brain.day_summary(reset=False)
     if cmd == "/pause":

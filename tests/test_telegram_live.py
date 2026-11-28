@@ -123,3 +123,17 @@ def test_chat_log_and_evening_feedback(tmp_path):
     p2._call = lambda method, **kw: sent2.append(kw) or {}
     p2.tick(t + 120)
     assert sent2 == []
+
+
+def test_arena_trades_are_labelled_and_close_only_by_default(tmp_path, monkeypatch):
+    monkeypatch.delenv("ARENA_TRADE_ALERTS", raising=False)
+    from tradebot.crypto.arena import ArenaEngine
+    a = ArenaEngine(CryptoConfig(coins=["SOL", "ETH"], trend_coins=["SOL", "ETH"], state_dir=tmp_path))
+    assert a.trade_alerts == "close"
+    a.account.gate = None
+    a.prices = {"SOL": 100.0, "ETH": 3000.0}
+    bot = a.arena_names[0]
+    a.account.fill(bot, "SOL", 1, 100.0, True, "вход")
+    assert not any("Открыта" in x for x in a.events)
+    a.account.fill(bot, "SOL", -1, 105.0, True, "выход")
+    assert any(x.startswith("🏟 Арена · 🔴 Закрыта") for x in a.events)

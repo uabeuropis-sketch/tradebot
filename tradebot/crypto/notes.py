@@ -1,0 +1,77 @@
+"""Журнал работы Claude в Telegram (v1.12).
+
+Claude (в облаке) пишет выводы, изменения ботов, разборы новостей и итоги дня файлами в ветку `journal`
+репозитория: outbox/ГГГГ-ММ-ДД-ЧЧММ-вид.md (время UTC; вид: brief, review, decision, update, evening,
+weekly, alert, note). Первая строка — заголовок, текст по-русски, до 4000 символов, без секретов. Бот на сервере раз в NOTES_EVERY_MIN минут
+забирает ветку и отправляет новые заметки в общую группу (или владельцу и партнёру). Отправленные
+запоминаются в state/crypto/journal_seen.txt. При первом запуске шлём только заметки моложе 12 часов.
+Ключ тот же, что у выгрузки отчётов (REPORTS_REPO, ~/.ssh/reports_key), доступ только к этому репо.
+"""
+from __future__ import annotations
+
+import os
+import re
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+from .export import _git, git_env, scrub
+
+BRANCH = os.getenv("JOURNAL_BRANCH", "journal")
+NAME_RE = re.compile(r"^outbox/(\d{4}-\d{2}-\d{2})-(\d{4})-?([a-z]*)[^/]*\.md$")
+ICONS = {"brief": "🌅 Утренний брифинг", "review": "🔎 Разбор ботов", "decision": "🧭 Решение", "update": "🛠 Изменения ботов",
+         "evening": "🌙 Итог дня и план", "weekly": "🗓 Итог недели", "alert": "⚠️ Важно", "note": "🧠 Заметка"}
+FIRST_RUN_HOURS = 12
+
+
+def _stamp(name: str) -> float | None:
+    m = NAME_RE.match(name)
+    if not m:
+        return None
+    try:
+        return datetime.strptime(m.group(1) + m.group(2), "%Y-%m-%d%H%M").replace(tzinfo=timezone.utc).timestamp()
+    except ValueError:
+        return None
+
+
+def pick_new(names: list[str], seen: set[str] | None, now: float) -> list[str]:
+    """Какие заметки отправить. seen=None — первый запуск: только свежие."""
+    out = []
+    for n in sorted(names):
+        ts = _stamp(n)
+        if ts is None:
+            continue
+        if seen is None:
+            if now - ts <= FIRST_RUN_HOURS * 3600:
+                out.append(n)
+        elif n not in seen:
+            out.append(n)
+    return out
+
+
+def fetch_new(repo: Path, remote: str, key: Path | None, seen_file: Path, now: float | None = None) -> list[tuple[str, str]]:
+    """Забирает ветку notes и возвращает [(имя, текст)] новых заметок, отмечая их отправленными."""
+    now = now or time.time()
+    env = git_env(key)
+    if not (repo / ".git").exists():
+        repo.mkdir(parents=True, exist_ok=True)
+        _git(repo, "init", "-q")
+        _git(repo, "remote", "add", "origin", remote)
+    _git(repo, "remote", "set-url", "origin", remote)
+    r = _git(repo, "fetch", "-q", "--depth=1", "origin", BRANCH, env=env)
+    if r.returncode != 0:
+        return []                                  # ветки ещё нет или нет сети — попробуем позже
+    ls = _git(repo, "ls-tree", "-r", "--name-only", "FETCH_HEAD", "outbox/")
+    names = [x.strip() for x in ls.stdout.splitlines() if x.strip()]
+    seen = set(seen_file.read_text().split()) if seen_file.exists() else None
+    new = pick_new(names, seen, now)
+    out = []
+    for n in new:
+        show = _git(repo, "show", f"FETCH_HEAD:{n}")
+        if show.returncode == 0 and show.stdout.strip():
+            m = NAME_RE.match(n)
+            head = ICONS.get(m.group(3) if m else "", "🧠 Журнал Claude")
+            out.append((n, head + "\n" + scrub(show.stdout.strip(), [])[:3800]))
+    seen_file.parent.mkdir(parents=True, exist_ok=True)
+    seen_file.write_text("\n".join(sorted((seen or set()) | set(names))) + "\n")
+    return out

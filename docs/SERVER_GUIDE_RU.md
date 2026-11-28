@@ -254,6 +254,8 @@ printf '\nTELEGRAM_PARTNER_CHAT_IDS=его_Id\n' >> /home/bot/tradebot/.env
 3. В группе напиши `/chatid`: бот ответит строкой `TELEGRAM_GROUP_CHAT_ID=-100…`.
 4. На сервере под root: `printf '\nTELEGRAM_GROUP_CHAT_ID=-100…\n' >> /home/bot/tradebot/.env` (подставь число из шага 3),
    потом `systemctl restart tradebot-crypto`.
+Журнал работы Claude (брифинги, решения, изменения ботов, итог дня) бот сам забирает из ветки `journal`
+раз в 5 минут и публикует в группу, ничего настраивать не нужно (используется тот же ключ, что у выгрузки). Подробно: `docs/JOURNAL_RU.md`.
 Если Telegram когда-нибудь сменит группе Id (бывает при включении некоторых настроек группы), повтори шаги 3–4.
 
 ## Если что-то не так

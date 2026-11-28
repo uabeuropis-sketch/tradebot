@@ -1,0 +1,117 @@
+"""Арена агрессивных ботов: свои счета, свой тормоз, стопы, контроль «монетка», не мешает основному портфелю."""
+import math
+
+import pytest
+
+from tradebot.crypto.arena import ARENA_BOTS, ArenaEngine, CoinFlipBot, FastBreakoutBot
+from tradebot.crypto.config import CryptoConfig
+from tradebot.crypto.engine import Engine
+from tradebot.crypto.market import Bar
+from tradebot.crypto.panel import handle
+
+T0 = 1_700_000_000 - 1_700_000_000 % 86400
+
+
+def cfg(tmp_path):
+    return CryptoConfig(coins=["SOL", "ETH"], trend_coins=["SOL", "ETH"], state_dir=tmp_path)
+
+
+def wave(n, base=100.0, amp=0.08, t0=T0):
+    return [Bar(t0 + i * 3600, *(lambda p: (p, p * 1.006, p * 0.994, p))(base * (1 + amp * math.sin(i / 7))))
+            for i in range(n)]
+
+
+def run(e, bars, a=1400, b=1900):
+    for c in e.all_coins:
+        e.seed_history(c, bars[c][:a])
+    for i in range(a, b):
+        for c in e.all_coins:
+            e.on_bar(c, bars[c][i], 3600)
+        e.end_of_slice(1)
+
+
+def test_each_bot_has_own_10k_account(tmp_path):
+    e = ArenaEngine(cfg(tmp_path), persist=False)
+    assert set(e.account.sleeves) == set(ARENA_BOTS)
+    assert all(s.capital == pytest.approx(10_000) for s in e.account.sleeves.values())
+    assert e.cfg.state_dir == tmp_path / "arena"
+    assert e.cfg.no_conflict is False          # это разные счета, встречные позиции между ними не конфликт
+    assert e.cfg.leverage <= 4.0               # потолок кода не обходится
+
+
+def test_replay_runs_and_table(tmp_path):
+    e = ArenaEngine(cfg(tmp_path), persist=False)
+    run(e, {"SOL": wave(1900), "ETH": wave(1900, base=2000)})
+    assert all(s.equity(e.prices) > 0 for s in e.account.sleeves.values())
+    t = e.table()
+    assert "Монетка" in t and "Пирамида" in t
+    assert e.rebalance() == "арена: без ребаланса"
+    assert sum(s.capital for s in e.account.sleeves.values()) == pytest.approx(50_000)   # капитал не переливается
+
+
+def test_save_load_roundtrip(tmp_path):
+    e = ArenaEngine(cfg(tmp_path))
+    for c in e.all_coins:
+        e.seed_history(c, wave(1500))
+    e.account.fill("flush", "SOL", 3, e.prices["SOL"], maker=False, reason="t")
+    e.end_of_slice(1)
+    e2 = ArenaEngine(cfg(tmp_path))
+    assert e2.load()
+    assert e2.account.sleeves["flush"].positions["SOL"].qty == pytest.approx(3)
+    assert (tmp_path / "arena" / "state.json").exists()
+    assert not (tmp_path / "state.json").exists()     # основной счёт не тронут
+
+
+def test_risk_sizing_and_stop(tmp_path):
+    e = ArenaEngine(cfg(tmp_path), persist=False, bots=["fastbo"])
+    for c in e.all_coins:
+        e.seed_history(c, wave(1500))
+    bot = e.bots[0]
+    ctx = e._ctx("fastbo", "SOL")
+    px = e.prices["SOL"]
+    usd = bot.size_usd(ctx, px, px * 0.99)                   # стоп 1% → риск 1% счёта = позиция ~$10 000 (или потолок)
+    assert usd == pytest.approx(min(10_000, bot.alloc(ctx) * ctx.mult), rel=0.02)
+    assert bot.enter("SOL", 1, px, px * 0.99, px * 1.02, ctx, "тест")
+    loss_bar = Bar(e.now, px, px, px * 0.98, px * 0.985)
+    bot.manage("SOL", loss_bar, ctx)
+    assert e.account.sleeves["fastbo"].pos("SOL").qty == 0
+    assert bot.st["SOL"]["losses"] == 1
+
+
+def test_fast_breakout_pauses_after_3_stops(tmp_path):
+    e = ArenaEngine(cfg(tmp_path), persist=False, bots=["fastbo"])
+    for c in e.all_coins:
+        e.seed_history(c, wave(1500))
+    bot: FastBreakoutBot = e.bots[0]
+    bot.on_stop("SOL", e._ctx(), 3)
+    assert bot.st["SOL"]["cool_until"] > e.now
+
+
+def test_bot_brake_halves_risk_then_pauses(tmp_path):
+    e = ArenaEngine(cfg(tmp_path), persist=False)
+    for c in e.all_coins:
+        e.seed_history(c, wave(1500))
+    s = e.account.sleeves["pyramid"]
+    s.realized = -2_500
+    e.end_of_slice(1)
+    assert e.bots[0].risk_mult == 0.5 and "pyramid" not in e.bot_paused
+    s.realized = -4_000
+    e.end_of_slice(1)
+    assert "pyramid" in e.bot_paused
+    assert "dca" not in e.bot_paused            # другие боты продолжают
+
+
+def test_coin_flip_is_reproducible():
+    assert CoinFlipBot._rnd("SOL", 123) == CoinFlipBot._rnd("SOL", 123)
+    assert CoinFlipBot._rnd("SOL", 123) != CoinFlipBot._rnd("ETH", 123)
+
+
+def test_main_engine_unchanged_and_panel_arena(tmp_path):
+    main = Engine(cfg(tmp_path), persist=False)
+    assert set(main.account.sleeves) == {"ladder", "grid", "breakout", "trend"}
+    assert "/arena" in handle(main, "/help", {})
+    assert "выключена" in handle(main, "/arena", {})
+    main.arena = ArenaEngine(cfg(tmp_path), persist=False)
+    for c in main.arena.all_coins:
+        main.arena.seed_history(c, wave(1500))
+    assert "Арена" in handle(main, "/arena", {}, viewer=True)

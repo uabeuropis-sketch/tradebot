@@ -1,0 +1,412 @@
+"""Арена агрессивных ботов (идея 28.11.2026): каждый бот торгует на СВОЁМ бумажном счёте $10 000,
+мозг одобряет каждую сделку, раз в неделю таблица «кто лучше». Основной портфель (4 бота) не трогается.
+
+Принцип агрессии: большое движение берём плечом, но риск сделки ограничен стопом.
+Размер позиции = риск_на_сделку × счёт / расстояние_до_стопа (не больше плеча × доля монеты).
+
+Боты:
+- pyramid  «Пирамида»: пробой 10-дневного диапазона по режиму рынка, докупка на каждом +1 ATR в плюсе (до 4 частей),
+            общий стоп подтягивается за последней докупкой и никогда не отпускается.
+- fastbo   «Быстрый пробой»: узкий 8-часовой коридор (≤ 4%), вход на пробое в любую сторону, стоп за серединой
+            коридора, тейк 2 риска, после +1 риска стоп в безубыток; 3 стопа подряд → пауза монеты до конца суток.
+- dca      «DCA-лесенка»: агрессивное усреднение (до 6 доборов ×1.5 через 1.5%), только по режиму рынка,
+            общий стоп серии 6% за последним добором, стоп по времени 48 ч.
+- flush    «Пролив»: цена за час ушла на ≥ 4% от экстремума → ставим на отскок, стоп за экстремумом +1%,
+            тейк — возврат половины движения, стоп по времени 12 ч.
+- coin     «Монетка» (контроль): направление случайное (по хэшу монеты и часа, воспроизводимо), те же стопы/тейки
+            в ATR, что у сильных ботов. Бот, который за месяц не обогнал монетку, преимущества не имеет.
+"""
+from __future__ import annotations
+
+import hashlib
+import os
+from dataclasses import replace
+
+from .config import CryptoConfig
+from .engine import Engine
+from .market import Bar
+from .strategies import Bot, Ctx, LadderBot, market_regime, path
+
+ARENA_NAMES = {"pyramid": "Пирамида", "fastbo": "Быстрый пробой", "dca": "DCA-лесенка",
+               "flush": "Пролив", "coin": "Монетка (контроль)"}
+
+
+def atr4(hist: list[Bar], n: int = 14) -> float:
+    """ATR по 4-часовым блокам последних часов (без пропусков считаем по 4 часа подряд)."""
+    k = 4 * n
+    if len(hist) < k:
+        return 0.0
+    hs = hist[-k:]
+    rng = [max(b.high for b in hs[i:i + 4]) - min(b.low for b in hs[i:i + 4]) for i in range(0, k, 4)]
+    return sum(rng) / n
+
+
+class RiskBot(Bot):
+    """Общая часть ботов арены: размер по риску, учёт стопа/тейка, безубыток, пауза после серии стопов."""
+    risk = 0.01           # доля счёта бота, которую теряем, если сработал стоп
+
+    def size_usd(self, ctx: Ctx, px: float, stop_px: float) -> float:
+        eq = max(ctx.account.sleeves[self.name].equity(ctx.prices), 0.0)
+        dist = abs(px - stop_px) / px
+        if dist <= 0:
+            return 0.0
+        return min(self.risk * getattr(self, "risk_mult", 1.0) * eq / dist, self.alloc(ctx) * ctx.mult)
+
+    def enter(self, coin, d, px, stop_px, take_px, ctx, why, maker=False, **extra):
+        usd = self.size_usd(ctx, px, stop_px)
+        if usd <= 5:
+            return False
+        acc = ctx.account
+        fill = acc.fill(self.name, coin, d * usd / px, px, maker,
+                        f"{why}; стоп {stop_px:.6g}, цель {take_px:.6g}, риск {self.risk:.0%} счёта",
+                        edge=abs(take_px - px) / px)
+        if not acc.last_filled:
+            return False
+        s = self.st[coin]
+        s.update(d=d, entry=fill, stop=stop_px, take=take_px, t0=ctx.now, r=abs(fill - stop_px), **extra)
+        return True
+
+    def manage(self, coin, bar, ctx, be_r: float = 0.0) -> None:
+        """Стоп/тейк внутри свечи (путь open→экстремумы→close, худший порядок для нас)."""
+        s = self.st[coin]
+        acc = ctx.account
+        q = acc.sleeves[self.name].pos(coin).qty
+        if not q:
+            if "entry" in s:
+                self._flat(coin)
+            return
+        d = 1 if q > 0 else -1
+        for a, b in path(bar):
+            if (b < a) if d > 0 else (b > a):            # против нас
+                if (b <= s["stop"]) if d > 0 else (b >= s["stop"]):
+                    px = min(s["stop"], a) if d > 0 else max(s["stop"], a)
+                    acc.close(self.name, coin, px, f"{ARENA_NAMES[self.name]}: СТОП" + (" (безубыток)" if s.get("be") else ""))
+                    self._after_stop(coin, ctx, be=s.get("be", False))
+                    return
+            else:
+                if s.get("take") and ((b >= s["take"]) if d > 0 else (b <= s["take"])):
+                    acc.close(self.name, coin, s["take"], f"{ARENA_NAMES[self.name]}: ТЕЙК", maker=True)
+                    self.st[coin] = {k: v for k, v in s.items() if k in ("losses", "cool_until", "day")}
+                    self.st[coin]["losses"] = 0
+                    return
+                if be_r and not s.get("be") and abs(b - s["entry"]) >= be_r * s["r"]:
+                    s["be"] = True
+                    s["stop"] = s["entry"] * (1 + d * 0.002)   # безубыток + комиссии
+
+    def _flat(self, coin):
+        s = self.st[coin]
+        self.st[coin] = {k: v for k, v in s.items() if k in ("losses", "cool_until", "day")}
+
+    def _after_stop(self, coin, ctx, be=False):
+        s = self.st[coin]
+        losses = 0 if be else s.get("losses", 0) + 1
+        keep = {k: v for k, v in s.items() if k in ("cool_until",)}
+        keep["losses"] = losses
+        self.st[coin] = keep
+        self.on_stop(coin, ctx, losses)
+
+    def on_stop(self, coin, ctx, losses): ...
+
+    def time_stop(self, coin, ctx, hours: float, px: float) -> bool:
+        s = self.st[coin]
+        if "t0" in s and ctx.account.sleeves[self.name].pos(coin).qty and ctx.now - s["t0"] >= hours * 3600:
+            ctx.account.close(self.name, coin, px, f"{ARENA_NAMES[self.name]}: стоп по времени {hours:g} ч")
+            self._flat(coin)
+            return True
+        return False
+
+
+class PyramidBot(RiskBot):
+    name = "pyramid"
+
+    def __init__(self, coins, n=240, stop_atr=2.0, add_atr=1.0, units=4, risk=0.01):
+        super().__init__(coins)
+        self.n, self.stop_atr, self.add_atr, self.units, self.risk = n, stop_atr, add_atr, units, risk
+
+    def on_hour(self, coin, hist, ctx):
+        s = self.st[coin]
+        if len(hist) < max(self.n, 1368):
+            return
+        s["hh"] = max(b.high for b in hist[-self.n:])
+        s["ll"] = min(b.low for b in hist[-self.n:])
+        s["atr"] = atr4(hist)
+        s["reg"] = market_regime(hist)
+
+    def on_bar(self, coin, bar, ctx):
+        s = self.st[coin]
+        if "atr" not in s or not s["atr"]:
+            return
+        acc = ctx.account
+        q = acc.sleeves[self.name].pos(coin).qty
+        if q:
+            d = 1 if q > 0 else -1
+            nxt = s["last"] + d * self.add_atr * s["atr"]
+            if s["n"] < self.units and ctx.can_open and ((bar.high >= nxt) if d > 0 else (bar.low <= nxt)):
+                px = max(nxt, bar.open) if d > 0 else min(nxt, bar.open)
+                new_stop = px - d * self.stop_atr * s["atr"]
+                usd = min(self.size_usd(ctx, px, new_stop), self.alloc(ctx) * ctx.mult - abs(q) * px)
+                if usd > 5:
+                    acc.fill(self.name, coin, d * usd / px, px, False,
+                             f"пирамида: докупка {s['n'] + 1} из {self.units}, позиция в плюсе на "
+                             f"{self.add_atr:g} ATR, общий стоп подтянут до {new_stop:.6g}", edge=self.stop_atr * s["atr"] / px)
+                    if acc.last_filled:
+                        s["n"] += 1
+                s["last"] = px
+                s["stop"] = max(s["stop"], new_stop) if d > 0 else min(s["stop"], new_stop)
+            self.manage(coin, bar, ctx)
+            return
+        if "entry" in s:
+            self._flat(coin)
+        if not ctx.can_open:
+            return
+        reg = s.get("reg", 0)
+        if reg > 0 and bar.high > s["hh"]:
+            d, px = 1, max(s["hh"], bar.open)
+        elif reg < 0 and bar.low < s["ll"]:
+            d, px = -1, min(s["ll"], bar.open)
+        else:
+            return
+        stop = px - d * self.stop_atr * s["atr"]
+        why = f"пирамида: пробой 10-дневного {'максимума' if d > 0 else 'минимума'}, рынок {'растёт' if d > 0 else 'падает'}"
+        if self.enter(coin, d, px, stop, 0.0, ctx, why, n=1, last=px):
+            s["take"] = 0.0
+        s["hh"], s["ll"] = float("inf"), 0.0      # повторный вход только после пересчёта на закрытии часа
+
+
+class FastBreakoutBot(RiskBot):
+    name = "fastbo"
+
+    def __init__(self, coins, n=8, max_width=0.05, min_width=0.015, take_r=2.0, max_losses=3, risk=0.01, with_regime=True):
+        super().__init__(coins)
+        self.with_regime = with_regime
+        self.n, self.max_w, self.min_w, self.take_r, self.max_losses, self.risk = n, max_width, min_width, take_r, max_losses, risk
+
+    def on_hour(self, coin, hist, ctx):
+        s = self.st[coin]
+        if len(hist) < self.n:
+            return
+        hs = hist[-self.n:]
+        hi, lo = max(b.high for b in hs), min(b.low for b in hs)
+        mid = (hi + lo) / 2
+        w = (hi - lo) / mid
+        s["box"] = [hi, lo] if self.min_w <= w <= self.max_w else None
+        s["reg"] = market_regime(hist) if self.with_regime else 0
+        day = ctx.now // 86400
+        if s.get("day") != day:
+            s["day"], s["losses"] = day, 0
+
+    def on_stop(self, coin, ctx, losses):
+        if losses >= self.max_losses:
+            self.st[coin]["cool_until"] = (ctx.now // 86400 + 1) * 86400
+
+    def on_bar(self, coin, bar, ctx):
+        s = self.st[coin]
+        if ctx.account.sleeves[self.name].pos(coin).qty:
+            self.manage(coin, bar, ctx, be_r=1.0)
+            return
+        if "entry" in s:
+            self._flat(coin)
+        box = s.get("box")
+        if not box or not ctx.can_open or ctx.now < s.get("cool_until", 0):
+            return
+        hi, lo = box
+        mid = (hi + lo) / 2
+        reg = s.get("reg", 0)
+        if bar.high > hi and (reg >= 0 or not self.with_regime):
+            d, px = 1, max(hi, bar.open)
+        elif bar.low < lo and (reg <= 0 or not self.with_regime):
+            d, px = -1, min(lo, bar.open)
+        else:
+            return
+        stop = mid
+        take = px + d * self.take_r * abs(px - stop)
+        self.enter(coin, d, px, stop, take, ctx,
+                   f"быстрый пробой {'вверх' if d > 0 else 'вниз'}: узкий коридор 8 ч "
+                   f"{lo:.6g}–{hi:.6g} ({(hi - lo) / mid:.1%})")
+        s["box"] = None
+
+
+class DCABot(LadderBot):
+    """Агрессивная лесенка: больше доборов, крупнее множитель, плюс стоп по времени. Защиты лесенки остаются."""
+    name = "dca"
+
+    def __init__(self, coins, hours=48.0, **kw):
+        kw = {"base": 0.08, "step": 0.015, "mult": 1.5, "nmax": 6, "tp": 0.01, "stop": 0.06, **kw}
+        super().__init__(coins, **kw)
+        self.hours = hours
+
+    def on_bar(self, coin, bar, ctx):
+        s = self.st[coin]
+        q = ctx.account.sleeves[self.name].pos(coin).qty
+        if q and "t0" not in s:
+            s["t0"] = ctx.now
+        if q and ctx.now - s["t0"] >= self.hours * 3600:
+            ctx.account.close(self.name, coin, bar.close, f"DCA-лесенка: стоп по времени {self.hours:g} ч")
+            cu, reg, dr = s.get("cool_until", 0), s.get("regime"), s.get("dir")
+            s.clear()
+            s.update(cool_until=max(cu, ctx.now + self.cool), regime=reg, dir=dr)
+            return
+        super().on_bar(coin, bar, ctx)
+        if not ctx.account.sleeves[self.name].pos(coin).qty:
+            s.pop("t0", None)
+
+
+class FlushBot(RiskBot):
+    name = "flush"
+
+    def __init__(self, coins, move=0.04, window=3600, hours=12.0, retrace=0.5, risk=0.01):
+        super().__init__(coins)
+        self.move, self.window, self.hours, self.retrace, self.risk = move, window, hours, retrace, risk
+
+    def on_bar(self, coin, bar, ctx):
+        s = self.st[coin]
+        w = s.setdefault("w", [])
+        w.append([bar.t, bar.high, bar.low])
+        while w and w[0][0] <= bar.t - self.window:
+            w.pop(0)
+        if ctx.account.sleeves[self.name].pos(coin).qty:
+            if not self.time_stop(coin, ctx, self.hours, bar.close):
+                self.manage(coin, bar, ctx)
+            return
+        if "entry" in s:
+            self._flat(coin)
+            s["w"] = w
+        if not ctx.can_open or ctx.now < s.get("cool_until", 0):
+            return
+        hi, lo = max(x[1] for x in w), min(x[2] for x in w)
+        px = bar.close
+        if px <= hi * (1 - self.move) and px <= lo * 1.01:          # пролив, цена у дна окна
+            d, ext = 1, lo
+        elif px >= lo * (1 + self.move) and px >= hi * 0.99:        # вынос вверх
+            d, ext = -1, hi
+        else:
+            return
+        stop = ext * (1 - d * 0.01)
+        take = px + d * self.retrace * abs((hi if d > 0 else lo) - px)
+        if self.enter(coin, d, px, stop, take, ctx,
+                      f"пролив: цена за час {'упала' if d > 0 else 'взлетела'} на {abs(px / (hi if d > 0 else lo) - 1):.1%}, "
+                      f"ставлю на отскок половины движения", maker=False):
+            self.st[coin]["w"] = []
+            self.st[coin]["cool_until"] = ctx.now + 3 * 3600
+
+
+class CoinFlipBot(RiskBot):
+    name = "coin"
+
+    def __init__(self, coins, every_h=24, stop_atr=2.0, take_atr=3.0, risk=0.01):
+        super().__init__(coins)
+        self.every, self.stop_atr, self.take_atr, self.risk = every_h, stop_atr, take_atr, risk
+
+    @staticmethod
+    def _rnd(coin, hour) -> float:
+        h = hashlib.sha256(f"{coin}:{hour}".encode()).digest()
+        return int.from_bytes(h[:8], "big") / 2 ** 64
+
+    def on_hour(self, coin, hist, ctx):
+        s = self.st[coin]
+        s["atr"] = atr4(hist)
+        hour = ctx.now // 3600
+        s["go"] = s.get("go") or (s["atr"] > 0 and self._rnd(coin, hour) < 1 / self.every)
+        s["dir"] = 1 if self._rnd(coin + "/d", hour) < 0.5 else -1
+
+    def on_bar(self, coin, bar, ctx):
+        s = self.st[coin]
+        if ctx.account.sleeves[self.name].pos(coin).qty:
+            self.manage(coin, bar, ctx)
+            return
+        if "entry" in s:
+            self._flat(coin)
+        if not (s.get("go") and ctx.can_open and s.get("atr")):
+            return
+        s["go"] = False
+        d, px, a = s["dir"], bar.close, s["atr"]
+        self.enter(coin, d, px, px - d * self.stop_atr * a, px + d * self.take_atr * a, ctx,
+                   f"монетка: случайный {'лонг' if d > 0 else 'шорт'} (контроль для сравнения)")
+
+
+ARENA_BOTS = {"pyramid": PyramidBot, "fastbo": FastBreakoutBot, "dca": DCABot, "flush": FlushBot, "coin": CoinFlipBot}
+
+
+class ArenaEngine(Engine):
+    """Тот же движок и мозг, но: у каждого бота свой счёт, нет ребаланса, нет запрета встречных позиций
+    между ботами (это разные счета), тормоз у каждого бота свой (−50% от своего пика → закрыть и пауза)."""
+
+    def __init__(self, cfg: CryptoConfig | None = None, persist: bool = True, bots: list[str] | None = None,
+                 capital_each: float = 10_000):
+        cfg = cfg or CryptoConfig()
+        names = bots or [b.strip() for b in os.getenv("ARENA_BOTS", ",".join(ARENA_BOTS)).split(",") if b.strip()]
+        self.arena_names = [n for n in names if n in ARENA_BOTS]
+        cfg = replace(cfg, paper_capital=capital_each * len(self.arena_names), no_conflict=False,
+                      state_dir=cfg.state_dir / "arena", rebalance_days=10 ** 6,
+                      weights={n: 1.0 for n in self.arena_names})
+        cfg.leverage = min(float(os.getenv("ARENA_LEVERAGE", cfg.leverage)), cfg.max_leverage)
+        self.capital_each = capital_each
+        self.names = ARENA_NAMES
+        self.bot_peak: dict[str, float] = {}
+        self.bot_stop_dd = float(os.getenv("ARENA_BOT_STOP_DD", "0.35"))   # тормоз бота: всё закрыть и пауза
+        self.bot_half_dd = float(os.getenv("ARENA_BOT_HALF_DD", "0.20"))   # защита прибыли: риск вдвое
+        super().__init__(cfg, persist)
+
+    def _target_weights(self) -> dict:
+        return {n: 1 / len(self.arena_names) for n in self.arena_names}
+
+    def _make_bots(self) -> list:
+        coins = sorted(set(self.cfg.coins) | set(self.cfg.trend_coins))
+        return [ARENA_BOTS[n](coins) for n in self.arena_names]
+
+    def _brake(self, dd: float) -> None:
+        p = self.prices
+        for b, s in self.account.sleeves.items():
+            eq = s.equity(p)
+            self.bot_peak[b] = max(self.bot_peak.get(b, self.capital_each), eq)
+            if b in self.bot_paused:
+                continue
+            bdd = eq / self.bot_peak[b] - 1
+            for bot in self.bots:
+                if bot.name == b:
+                    half = bdd <= -self.bot_half_dd
+                    if half != (getattr(bot, "risk_mult", 1.0) < 1):
+                        self.events.append(f"🏟⚠️ «{ARENA_NAMES[b]}»: {bdd:.0%} от своего пика, риск сделок урезан вдвое"
+                                           if half else f"🏟✅ «{ARENA_NAMES[b]}» восстановился, риск снова полный")
+                    bot.risk_mult = 0.5 if half else 1.0
+            if bdd <= -self.bot_stop_dd:
+                for bot in self.bots:
+                    if bot.name == b:
+                        bot.close_all(self._ctx(), f"арена: тормоз бота −{self.bot_stop_dd:.0%}")
+                self.bot_paused[b] = f"тормоз: {bdd:.0%} от своего пика"
+                self.events.append(f"🏟🛑 Арена: «{ARENA_NAMES[b]}» потерял {bdd:.0%} от своего пика. "
+                                   f"Позиции закрыты, бот на паузе. Разберу, что пошло не так.")
+
+    def _bot_month_check(self) -> None:
+        pass                                      # у арены вместо этого свой тормоз на каждого бота
+
+    def rebalance(self) -> str:
+        return "арена: без ребаланса"
+
+    def report(self, daily=False) -> str:
+        return self.table("🏟 Арена за день" if daily else "🏟 Арена")
+
+    def weekly_review(self) -> str:
+        return self.table("🏟 Арена: итоги недели", week=True)
+
+    def table(self, title="🏟 Арена", week=False) -> str:
+        with self.lock:
+            p = self.prices
+            rows = []
+            for b, s in self.account.sleeves.items():
+                eq = s.equity(p)
+                n = s.wins + s.losses
+                dd = eq / max(self.bot_peak.get(b, self.capital_each), 1) - 1
+                txt = f"{ARENA_NAMES[b]}: ${eq:,.0f} ({eq / self.capital_each - 1:+.1%}), просадка {dd:.0%}"
+                txt += f", сделок {n}, в плюсе {s.wins / n:.0%}" if n else ", сделок пока нет"
+                rows.append((eq, b, txt))
+            rows.sort(key=lambda x: -x[0])
+            coin_eq = self.account.sleeves["coin"].equity(p) if "coin" in self.account.sleeves else None
+            lines = [f"{title} (БУМАГА, у каждого бота свой счёт ${self.capital_each:,.0f})"]
+            for i, (eq, b, r) in enumerate(rows, 1):
+                mark = ""
+                if coin_eq is not None and b != "coin":
+                    mark = " ✅ лучше монетки" if eq > coin_eq else " ❌ хуже монетки"
+                pz = f" ⏸ {self.bot_paused[b]}" if b in self.bot_paused else ""
+                lines.append(f"{i}. {r}{mark}{pz}")
+            return "\n".join(lines)

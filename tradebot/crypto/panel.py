@@ -80,6 +80,22 @@ FEEDBACK_ASK = ("🗣 {name}, вечерний вопрос: что ты вид�
                 "Что понравилось, что насторожило, что бы ты поменял? Можно голосом. "
                 "Твой ответ сохраню в журнал, его разберём при улучшении ботов.\n\n{day}")
 
+# Дружеские шутки для партнёра (просьба владельца 28.11.2026): обращение с рифмой и вечерний «главный вопрос».
+# PARTNER_JOKES=off выключает, PARTNER_NICK задаёт обращение.
+PARTNER_JOKES = os.getenv("PARTNER_JOKES", "on").lower() != "off"
+PARTNER_NICK = os.getenv("PARTNER_NICK", "Сережка")
+RHYMES = ["Сережка-картошка", "Сережка — золотая ложка", "Сережка, подожди немножко",
+          "Сережка — в кармане гармошка", "Сережка — хитрая кошка", "Сережка — рыжая морошка",
+          "Сережка — свет в окошке", "Сережка — трейдер понемножку", "Сережка — сладкая лепёшка",
+          "Сережка — крепкая ладошка", "Сережка — быстрая сороконожка", "Сережка — сыр да окрошка"]
+FUNNY_QUESTION = "\n\nИ главный вопрос дня, без него никак: как ты сегодня покакал? 💩😄"
+
+
+def joke_prefix() -> str:
+    import random
+    return f"Хорошо, {random.choice(RHYMES)}! 😄\n\n"
+
+
 # Один раз, когда партнёр впервые напишет боту: вопросы о его стратегии бокового усреднения на акциях
 SURVEY_ASK = ("📋 {name}, у меня к тебе несколько вопросов о твоём боковом усреднении на акциях, "
               "чтобы честно проверить его на истории:\n"
@@ -328,7 +344,8 @@ class CryptoPanel:
             assistant.day_trades_text(self.eng.cfg.state_dir, since)
         for cid in sorted(self.partners):
             self.awaiting_feedback[cid] = now
-            self.send_to(cid, FEEDBACK_ASK.format(name=self.names.get(cid, "Привет"), day=day_text))
+            name = PARTNER_NICK if PARTNER_JOKES else self.names.get(cid, "Привет")
+            self.send_to(cid, FEEDBACK_ASK.format(name=name, day=day_text) + (FUNNY_QUESTION if PARTNER_JOKES else ""))
 
     # ---------- заявки партнёров ----------
     def _log_request(self, r: dict, status: str) -> None:
@@ -415,7 +432,9 @@ class CryptoPanel:
         if role == "partner" and not self._survey_asked(cid):     # первый раз в чате: вопросы о его стратегии
             self._mark_survey(cid)
             self.awaiting_survey.add(cid)
-            answer = (answer + "\n\n" if answer else "") + SURVEY_ASK.format(name=who)
+            answer = (answer + "\n\n" if answer else "") + SURVEY_ASK.format(name=PARTNER_NICK if PARTNER_JOKES else who)
+        if role == "partner" and PARTNER_JOKES and answer:
+            answer = joke_prefix() + answer
         voice = bool(msg.get("voice") or msg.get("audio"))
         self._log_chat(role, who, "голос" if voice else "текст", ctx.get("text", msg.get("text", "") or ""), answer)
         return answer

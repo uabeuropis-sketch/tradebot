@@ -156,3 +156,16 @@ def test_partner_survey_once_on_first_message(tmp_path):
     assert "Как ты определяешь" not in p2.reply(m(2, "привет"))
     assert "Записал" in p2.reply(m(2, "/survey ещё: стоп −15% от средней"))
     assert "Как ты определяешь" not in p.reply(m(1, "как дела?", "Стас"))  # владельцу не задаём
+
+
+def test_partner_jokes(tmp_path, monkeypatch):
+    import tradebot.crypto.panel as P
+    monkeypatch.setattr(P, "PARTNER_JOKES", True)
+    e, p, sent = panel(tmp_path)
+    ans = p.reply(m(2, "как дела?"))
+    assert ans.startswith("Хорошо, Сережка") and ans.endswith("ответ ИИ")
+    assert not p.reply(m(1, "как дела?", "Стас")).startswith("Хорошо")      # владельцу без шуток
+    t = 1_764_000_000 - 1_764_000_000 % 86400 + 18 * 3600 + 60
+    p.tick(t)
+    ask = [kw["text"] for _, kw in sent if "вечерний вопрос" in kw.get("text", "")][0]
+    assert ask.startswith("🗣 Сережка") and "покакал" in ask

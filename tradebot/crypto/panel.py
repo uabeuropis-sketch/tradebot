@@ -42,6 +42,7 @@ HELP = """Команды крипто-ботов:
 /requests — заявки партнёров; /approve N или /reject N
 /questions — вопросы партнёра, по которым ещё нет вывода (В-N)
 /intro — ввод в курс дела для нового участника (то, что получает партнёр при входе)
+Под предложениями Claude (🗳 Р-N) кнопки ✅ / ❌: решает твоё нажатие, только для бумаги
 Любой вопрос простым текстом или голосом: отвечает ИИ по данным бота."""
 
 PARTNER_HELP = """Ты партнёр: всё видишь и можешь спрашивать, изменения подтверждает владелец.
@@ -53,7 +54,7 @@ PARTNER_HELP = """Ты партнёр: всё видишь и можешь сп�
 /week — недельный разбор
 /brain — последние решения мозга
 /arena — арена агрессивных ботов
-/idea текст — предложить изменение стратегии (уйдёт владельцу и в журнал заявок)
+/idea текст — идея по стратегии (/idea без текста — шаблон), проверим на истории за сутки
 /feedback текст — твои выводы и предложения за день (каждый вечер в 21:00 по Минску бот спросит сам)
 /survey текст — дополнить ответы о твоём боковом усреднении на акциях
 /pause, /resume, /resume_bot, /leverage, /rebalance, /kill — уйдут владельцу на подтверждение
@@ -73,6 +74,29 @@ VIEW_HELP = """У тебя доступ только на просмотр. Ко
 Дневные и недельные отчёты и тревоги будут приходить сами."""
 
 VIEW_CMDS = {"/start", "/help", "/status", "/positions", "/trades", "/trade", "/report", "/week", "/brain", "/arena", "/intro"}
+
+RELEASE = "v1.14"   # при смене версии бот один раз присылает команде вводное письмо
+
+# Шаблон идеи (v1.14): по нему Claude проверяет идею на истории за сутки и отвечает на вопрос В-N.
+IDEA_TEMPLATE = """Опиши идею по шаблону, тогда проверю её на истории с комиссиями за сутки:
+/idea
+рынок: какие монеты или акции (SOL, ETH… или «любые ликвидные»)
+таймфрейм: 1м / 15м / 1ч / 4ч / день
+вход: когда входим и в какую сторону (лонг/шорт)
+выход: где берём прибыль
+стоп: где признаём ошибку
+размер: доля счёта или плечо (необязательно)
+Можно своими словами и голосом, главное — вход, выход и стоп."""
+IDEA_PARTS = {"рынок": ("рынок", "монет", "акци", "btc", "eth", "sol", "любые", "тикер"),
+              "вход": ("вход", "входим", "покуп", "лонг", "шорт", "откр"),
+              "выход": ("выход", "тейк", "прибыль", "фикс", "закры", "продаж"),
+              "стоп": ("стоп", "убыт", "ошибк", "ликвид")}
+
+
+def idea_missing(text: str) -> list[str]:
+    t = text.lower()
+    return [k for k, keys in IDEA_PARTS.items() if not any(w in t for w in keys)]
+
 
 # Ввод в курс дела (v1.13): приходит партнёру сам, когда он входит в общую группу или впервые пишет боту,
 # и по команде /intro в любой момент. Живые цифры берутся из ботов в момент отправки.
@@ -296,6 +320,7 @@ class CryptoPanel:
         self.names: dict[str, str] = {}                  # чат -> имя из Telegram (для вечернего вопроса)
         self.awaiting_survey: set[str] = set()           # партнёр, которому задали вопросы об усреднении
         self.feedback_second = _utc_second(FEEDBACK_TIME_UTC, 18 * 3600)
+        self.on_decided = None                           # вызов после решения владельца кнопкой (быстрая выгрузка)
 
     # ---------- роли и отправка ----------
     def role(self, chat_id) -> str | None:
@@ -441,6 +466,87 @@ class CryptoPanel:
             self.send_to(self.group_id or cid,
                          FEEDBACK_ASK.format(name=name, day=day_text) + (FUNNY_QUESTION if PARTNER_JOKES else ""))
 
+    # ---------- решения кнопками (v1.14) ----------
+    # Claude кладёт предложение в ветку journal файлом outbox/…-vote-rN.md. Бот присылает его в группу
+    # с кнопками ✅ / ❌. Решает нажатие владельца, голос партнёра записывается как мнение.
+    # Кнопки только для изменений на БУМАГЕ: живые деньги, плечо на живом счёте и вывод средств решаются в проекте.
+    VOTE_HEADER = ["time_utc", "id", "from", "role", "vote", "status"]
+
+    def post_vote(self, rid: str, text: str) -> None:
+        n = rid.split("-")[-1]
+        kb = {"inline_keyboard": [[{"text": "✅ Да", "callback_data": f"v:{n}:y"},
+                                   {"text": "❌ Нет", "callback_data": f"v:{n}:n"}]]}
+        body = (f"{text}\n\n🗳 Решение {rid}. Только для бумажного счёта. "
+                f"Решает кнопка владельца, мнение партнёра тоже записываем.")
+        targets = [self.group_id] if self.group_id else [self.chat_id, *sorted(self.partners)]
+        for cid in targets:
+            if not self.enabled:
+                print(body, flush=True)
+                continue
+            try:
+                self._call("sendMessage", chat_id=cid, text=body[:3900], reply_markup=kb)
+            except requests.RequestException as e:
+                print(f"telegram vote failed: {type(e).__name__}", flush=True)
+        self._append_csv("votes.csv", self.VOTE_HEADER,
+                         [datetime.now(timezone.utc).isoformat(timespec="seconds"), rid, "Claude", "", "", "ждёт"])
+
+    def _vote_decided(self, rid: str) -> str | None:
+        f = self.eng.cfg.state_dir / "votes.csv"
+        if not f.exists():
+            return None
+        with f.open() as fh:
+            for r in csv.DictReader(fh):
+                if r["id"] == rid and r["status"] in ("одобрено", "отклонено"):
+                    return r["status"]
+        return None
+
+    def on_callback(self, cq: dict) -> None:
+        """Нажатие кнопки под решением."""
+        data = cq.get("data", "") or ""
+        uid = str((cq.get("from") or {}).get("id", ""))
+        who = (cq.get("from") or {}).get("first_name", "") or uid
+        msg = cq.get("message") or {}
+        role = self.role(uid)
+        note = ""
+        try:
+            kind, n, v = data.split(":")
+        except ValueError:
+            kind = ""
+        if kind != "v" or role not in ("owner", "partner"):
+            note = "Это решение принимает владелец."
+        else:
+            rid, yes = f"Р-{n}", v == "y"
+            done = self._vote_decided(rid)
+            now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            if done:
+                note = f"По {rid} уже решено: {done}."
+            elif role == "partner":
+                self._append_csv("votes.csv", self.VOTE_HEADER, [now, rid, who, "partner", "да" if yes else "нет", "мнение"])
+                note = "Голос записан, решает владелец."
+                self.send_to(str(msg.get("chat", {}).get("id", self.group_id or self.chat_id)),
+                             f"🗳 {who} по {rid}: {'✅ за' if yes else '❌ против'}")
+            else:
+                status = "одобрено" if yes else "отклонено"
+                self._append_csv("votes.csv", self.VOTE_HEADER, [now, rid, who, "owner", "да" if yes else "нет", status])
+                note = "Принято."
+                chat = str(msg.get("chat", {}).get("id", ""))
+                try:
+                    if chat and msg.get("message_id"):
+                        self._call("editMessageReplyMarkup", chat_id=chat, message_id=msg["message_id"],
+                                   reply_markup={"inline_keyboard": []})
+                except requests.RequestException:
+                    pass
+                self.send(f"{'✅' if yes else '❌'} {rid} {status} владельцем. "
+                          + ("Claude внесёт изменение в ботов, сообщение «боты обновлены» придёт сюда." if yes
+                             else "Оставляем как есть."))
+                if self.on_decided:
+                    self.on_decided()
+        if self.enabled and cq.get("id"):
+            try:
+                self._call("answerCallbackQuery", callback_query_id=cq["id"], text=note[:190])
+            except requests.RequestException:
+                pass
+
     # ---------- ввод в курс дела (v1.13) ----------
     def intro_text(self, name: str = "") -> str:
         parts = [INTRO_ABOUT.format(name=name or "Привет"),
@@ -457,6 +563,17 @@ class CryptoPanel:
             parts.append(self._requests_text())
         parts.append(self.questions_text())
         return "\n\n".join(parts)
+
+    def release_intro(self, version: str) -> bool:
+        """Один раз на версию: вводное письмо всей команде как знак, что система обновилась."""
+        if not self._intro_once(f"release-{version}"):
+            return False
+        text = f"🆕 Система обновлена до {version}. Ниже — вводное письмо, которое получает новый участник.\n\n"
+        self.send(text + self.intro_text("Команда"))
+        if not self.group_id:                       # партнёр получил письмо лично — второй раз при первом сообщении не шлём
+            for c in self.partners:
+                self._intro_once(c)
+        return True
 
     def remember_note(self, text: str) -> None:
         """Последние 3 заметки журнала Claude — для ввода в курс дела нового участника."""
@@ -732,9 +849,12 @@ class CryptoPanel:
             if cmd == "/idea":
                 idea = text.strip()[len("/idea"):].strip()
                 if not idea:
-                    return "Напиши идею после команды, например: /idea грид шире до 3% на PEPE"
+                    return IDEA_TEMPLATE
                 n = self._new_request(who, ctx.get("chat", cid), "идея", idea)
-                return heard + f"📝 Идея №{n} отправлена владельцу и записана в журнал заявок."
+                miss = idea_missing(idea)
+                tail = (f"\nЧтобы проверить на истории точно, допиши: {', '.join(miss)} (новой /idea со ссылкой на №{n})."
+                        if miss else "\nВсе части есть, проверим на истории с комиссиями за сутки.")
+                return heard + f"📝 Идея №{n} записана в журнал заявок.{tail} Результат придёт ответом на твоё сообщение."
             if cmd == "/kill_confirm":
                 return "Подтверждает /kill только владелец. Твой /kill уходит ему заявкой."
             if cmd in CONTROL_CMDS:
@@ -783,6 +903,12 @@ class CryptoPanel:
                 upd = self._call("getUpdates", offset=self.offset, timeout=30)
                 for u in upd.get("result", []):
                     self.offset = u["update_id"] + 1
+                    if u.get("callback_query"):
+                        try:
+                            self.on_callback(u["callback_query"])
+                        except Exception as e:   # noqa: BLE001
+                            print(f"panel callback error: {type(e).__name__}: {e}", flush=True)
+                        continue
                     msg = u.get("message") or {}
                     try:
                         answer = self.reply(msg)

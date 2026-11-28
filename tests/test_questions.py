@@ -93,3 +93,59 @@ def test_intro_on_first_private_message_and_command(tmp_path):
     p.reply({"chat": {"id": 2, "type": "private"}, "from": {"id": 2, "first_name": "Сергей"}, "text": "ещё", "message_id": 2})
     assert not any("добро пожаловать" in kw.get("text", "") for _, kw in sent)
     assert "добро пожаловать" in p.reply({"chat": {"id": 1, "type": "private"}, "from": {"id": 1}, "text": "/intro"})
+
+
+def test_release_intro_once_per_version(tmp_path):
+    e, p, sent = setup(tmp_path)
+    assert p.release_intro("v1.14")
+    txt = [kw["text"] for m, kw in sent if m == "sendMessage"]
+    assert txt and "обновлена до v1.14" in txt[0] and "Как устроено принятие решений" in txt[0]
+    assert not p.release_intro("v1.14")
+    assert p.release_intro("v1.15")
+
+
+def test_vote_buttons_owner_decides(tmp_path):
+    e, p, sent = setup(tmp_path)
+    called = []
+    p.on_decided = lambda: called.append(1)
+    p.post_vote("Р-3", "🗳 Нужно решение\nСузить грид до 1.5%?")
+    (m, kw), = sent
+    assert kw["chat_id"] == G and kw["reply_markup"]["inline_keyboard"][0][0]["callback_data"] == "v:3:y"
+    sent.clear()
+    p.on_callback({"id": "c1", "data": "v:3:y", "from": {"id": 2, "first_name": "Сергей"},
+                   "message": {"chat": {"id": int(G)}, "message_id": 10}})
+    assert not called and any("Сергей по Р-3: ✅ за" in kw.get("text", "") for _, kw in sent)
+    p.on_callback({"id": "c2", "data": "v:3:n", "from": {"id": 1, "first_name": "Стас"},
+                   "message": {"chat": {"id": int(G)}, "message_id": 10}})
+    assert called == [1] and any("Р-3 отклонено" in kw.get("text", "") for _, kw in sent)
+    p.on_callback({"id": "c3", "data": "v:3:y", "from": {"id": 1}, "message": {"chat": {"id": int(G)}, "message_id": 10}})
+    assert called == [1]                                               # повторное нажатие не меняет решение
+    log = (tmp_path / "votes.csv").read_text()
+    assert "мнение" in log and "отклонено" in log and "одобрено" not in log
+    p.on_callback({"id": "c4", "data": "v:3:y", "from": {"id": 99}, "message": {}})
+    assert "одобрено" not in (tmp_path / "votes.csv").read_text()
+
+
+def test_idea_template_and_missing_parts(tmp_path):
+    e, p, sent = setup(tmp_path)
+    assert "вход:" in p.reply(g(2, "/idea", 1))
+    ans = p.reply(g(2, "/idea грид шире на SOL", 2))
+    assert "допиши: вход, выход, стоп" in ans
+    ans = p.reply(g(2, "/idea SOL 1ч: вход лонг на откате к SMA50, тейк +3%, стоп −1.5%", 3))
+    assert "Все части есть" in ans
+
+
+def test_shadow_runs_next_to_control(tmp_path, monkeypatch):
+    from tradebot.crypto import arena as ar
+    from tradebot.crypto.config import CryptoConfig
+    monkeypatch.setattr(ar, "SHADOW_BASE", {})
+    monkeypatch.setattr(ar, "ARENA_BOTS", dict(ar.ARENA_BOTS))
+    monkeypatch.setattr(ar, "ARENA_NAMES", dict(ar.ARENA_NAMES))
+    ar.register_shadow("grid15", "grid", "грид 1.5%", {"step": 0.015})
+    a = ar.ArenaEngine(CryptoConfig(coins=["SOL"], trend_coins=["SOL"], state_dir=tmp_path), persist=False)
+    names = [b.name for b in a.bots]
+    assert "grid15" in names and "orig_grid" in names
+    sh = next(b for b in a.bots if b.name == "grid15")
+    assert sh.step == 0.015
+    assert abs(a.account.sleeves["grid15"].capital - a.account.sleeves["orig_grid"].capital) < 1e-6
+    assert "рано судить" in a.table()

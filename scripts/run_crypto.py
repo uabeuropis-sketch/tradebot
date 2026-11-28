@@ -28,10 +28,20 @@ def daily_review(eng, panel) -> None:
     panel.send("🔎 Ежедневный разбор журнала\n" + (ai if ai else text))
 
 
+def quick_export() -> None:
+    """После решения владельца кнопкой: сразу выгрузить отчёты, чтобы Claude увидел решение без ожидания часа."""
+    import subprocess
+    from pathlib import Path
+    script = Path(__file__).resolve().parent / "export_reports.py"
+    threading.Thread(target=subprocess.run, args=([sys.executable, str(script)],),
+                     kwargs={"env": dict(os.environ, EXPORT_MARKET="off"), "capture_output": True, "timeout": 300},
+                     daemon=True).start()
+
+
 def notes_loop(panel, state_dir) -> None:
     """Журнал Claude → Telegram: раз в JOURNAL_EVERY_MIN минут новые сообщения из ветки journal (outbox/)."""
     from pathlib import Path
-    from tradebot.crypto.notes import answer_ref, fetch_new
+    from tradebot.crypto.notes import answer_ref, fetch_new, vote_ref
     remote = os.getenv("REPORTS_REPO", "").strip()
     if not remote:
         return
@@ -42,6 +52,9 @@ def notes_loop(panel, state_dir) -> None:
             for name, text in fetch_new(Path.home() / "journal_repo", remote, key if key.exists() else None,
                                         state_dir / "journal_seen.txt"):
                 panel.remember_note(text)
+                if vote_ref(name):
+                    panel.post_vote(vote_ref(name), text)
+                    continue
                 q = answer_ref(name)
                 if not (q and panel.answer_question(q, text)):   # вопрос не найден — просто в общую ленту
                     panel.send(text)
@@ -87,9 +100,12 @@ def main() -> None:
     last = {c: eng.now - 60 for c in eng.all_coins}
     panel.set_menu()
     threading.Thread(target=panel.poll_forever, daemon=True).start()
+    panel.on_decided = quick_export
     threading.Thread(target=notes_loop, args=(panel, cfg.state_dir), daemon=True).start()
     panel.send(f"🤖 Крипто-боты запущены ({'продолжение' if resumed else 'новый счёт'}), режим БУМАГА, "
                f"плечо {eng.mult:g}x. /help — команды.")
+    from tradebot.crypto.panel import RELEASE
+    panel.release_intro(RELEASE)
     fails = 0
     while True:
         t0 = time.time()

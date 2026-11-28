@@ -42,7 +42,8 @@ class CryptoConfig:
     brake_stop_dd: float = field(default_factory=lambda: _f("BRAKE_STOP_DD", 0.50))   # −50% → всё закрыть и пауза
     bot_month_stop: float = field(default_factory=lambda: _f("BOT_MONTH_STOP", 0.0))  # 0 = авто: 10% + 10%×плечо (4x → −50% за 30 дней)
     rebalance_days: int = field(default_factory=lambda: int(_f("REBALANCE_DAYS", 7)))
-    stale_minutes: int = 5        # нет данных дольше → новых входов нет
+    stale_minutes: int = 5        # ни по одной монете нет данных дольше → новых входов нет
+    stale_alert_minutes: int = field(default_factory=lambda: int(_f("STALE_ALERT_MINUTES", 15)))  # тревога в Telegram только после этого
     crash_1h: float = 0.20        # монета −20% за час → по ней всё закрыть
     maker_fee: float = field(default_factory=lambda: _f("FEE_MAKER", 0.0002))
     taker_fee: float = field(default_factory=lambda: _f("FEE_TAKER", 0.0005))
@@ -53,8 +54,17 @@ class CryptoConfig:
     # v1.9: мозг не даёт одному боту открывать позицию против позиции другого бота по той же монете
     no_conflict: bool = field(default_factory=lambda: os.getenv("CRYPTO_NO_CONFLICT", "on").lower() not in ("off", "no", "0"))
     live: bool = field(default_factory=lambda: os.getenv("CRYPTO_MODE", "paper").lower() == "live")
-    report_hour_utc: int = field(default_factory=lambda: int(_f("REPORT_HOUR_UTC", 1)))  # 1:00 UTC ≈ 20:00 во Флориде зимой
+    # Итог дня: время UTC «ЧЧ:ММ». 17:30 UTC = 20:30 по Минску (v1.10). Старая REPORT_HOUR_UTC больше не используется.
+    report_time_utc: str = field(default_factory=lambda: os.getenv("REPORT_TIME_UTC", "17:30"))
     state_dir: Path = STATE_DIR
+
+    @property
+    def report_second_utc(self) -> int:
+        try:
+            h, m = (self.report_time_utc.strip().split(":") + ["0"])[:2]
+            return (int(h) % 24) * 3600 + (int(m) % 60) * 60
+        except ValueError:
+            return 17 * 3600 + 30 * 60
 
     def __post_init__(self):
         self.leverage = min(self.leverage, self.max_leverage)

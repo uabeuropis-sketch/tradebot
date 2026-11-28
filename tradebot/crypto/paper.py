@@ -53,6 +53,7 @@ class PaperAccount:
         self.gate = None          # мозг: gate(bot, coin, qty, price, maker, reason) -> одобренное qty
         self.cur_edge = None
         self.last_filled = 0.0    # сколько реально исполнено последней заявкой (0 = мозг отклонил)
+        self.on_fill = None       # колбэк после каждой сделки (микроотчёт в Telegram), см. Engine._on_fill
 
     # ---- исполнение ----
     def fill(self, bot: str, coin: str, qty: float, price: float, maker: bool, reason: str,
@@ -75,6 +76,7 @@ class PaperAccount:
         fee = abs(qty) * price * (self.maker if maker else self.taker)
         s.fees += fee
         pnl = 0.0
+        before_qty, before_avg = p.qty, p.avg
         if p.qty == 0 or (p.qty > 0) == (qty > 0):           # открываем / добавляем
             new = p.qty + qty
             p.avg = (p.avg * p.qty + price * qty) / new
@@ -94,6 +96,12 @@ class PaperAccount:
             if rest:
                 p.qty, p.avg = rest, price
         self._log(bot, coin, qty, price, fee, pnl, reason)
+        if self.on_fill is not None:
+            try:
+                self.on_fill(dict(bot=bot, coin=coin, qty=qty, price=price, fee=fee, pnl=pnl, reason=reason,
+                                  before_qty=before_qty, before_avg=before_avg, after_qty=p.qty, after_avg=p.avg))
+            except Exception as e:  # noqa: BLE001 — отчёт не должен ломать сделку
+                print(f"on_fill failed: {type(e).__name__}: {e}", flush=True)
         return price
 
     def close(self, bot: str, coin: str, price: float, reason: str, maker: bool = False) -> None:

@@ -69,6 +69,53 @@ def trades_text(state_dir: Path, n: int = 10) -> str:
     return "\n".join(out)
 
 
+def fill_text(f: dict, bot_name: str, verdict: str = "", price_now: float | None = None) -> str:
+    """Микроотчёт по одной сделке: что сделали, по какой цене, почему, что решил мозг, итог."""
+    q, bq, aq, px = f["qty"], f["before_qty"], f["after_qty"], f["price"]
+    usd = abs(q) * px
+    side = "лонг" if (aq or q) > 0 else "шорт"
+    if bq == 0 or (bq > 0) == (q > 0):
+        head = "🟢 Открыта" if bq == 0 else "➕ Добор"
+        body = (f"{head}: {bot_name} {f['coin']} {side} ${usd:,.0f} по {px:.6g}"
+                + (f", средняя {f['after_avg']:.6g}, всего ${abs(aq) * px:,.0f}" if bq else ""))
+        tail = ""
+    else:
+        net = f["pnl"] - f["fee"]
+        base = min(abs(q), abs(bq)) * f["before_avg"]
+        pct = net / base * 100 if base else 0.0
+        full = abs(aq) < 1e-12 or (aq > 0) != (bq > 0)
+        old_side = "лонг" if bq > 0 else "шорт"
+        head = "🔴 Закрыта" if full else "➖ Частично закрыта"
+        body = (f"{head}: {bot_name} {f['coin']} {old_side} ${usd:,.0f} по {px:.6g} (вход {f['before_avg']:.6g})"
+                f"\n   итог: {net:+,.2f}$ ({pct:+.2f}%) с комиссией {f['fee']:.2f}$")
+        tail = "\n   вывод: " + ("в плюс, правило выхода сработало" if net >= 0 else
+                                 "в минус: выход по правилу ограничил убыток, разбор в итоге дня")
+    out = body + f"\n   почему: {f['reason']}"
+    if verdict:
+        out += f"\n   мозг: {verdict}"
+    return out + tail
+
+
+def day_trades_text(state_dir: Path, since_iso: str) -> str:
+    """Итог сделок за сутки для дневного отчёта: сколько открыли/закрыли, плюс/минус, комиссии."""
+    rows = [r for r in _tail_csv(state_dir / "journal.csv", 5000) if r.get("time_utc", "") >= since_iso]
+    if not rows:
+        return "📒 Сделок за сутки не было."
+    fees = sum(float(r["fee"]) for r in rows)
+    pnl = sum(float(r["realized_pnl"]) for r in rows)
+    closes = [r for r in rows if abs(float(r["realized_pnl"])) >= 0.005]
+    wins = sum(1 for r in closes if float(r["realized_pnl"]) > 0)
+    best = max(closes, key=lambda r: float(r["realized_pnl"]), default=None)
+    worst = min(closes, key=lambda r: float(r["realized_pnl"]), default=None)
+    lines = [f"📒 Сделки за сутки: {len(rows)} исполнений, закрытий с результатом {len(closes)} "
+             f"(в плюс {wins}, в минус {len(closes) - wins})",
+             f"   закрыто {pnl:+,.2f}$, комиссии {fees:,.2f}$, итого {pnl - fees:+,.2f}$"]
+    for tag, r in (("лучшая", best), ("худшая", worst)):
+        if r is not None and (tag == "лучшая" or r is not best):
+            lines.append(f"   {tag}: {NAMES.get(r['bot'], r['bot'])} {r['coin']} {float(r['realized_pnl']):+,.2f}$ ({r['reason']})")
+    return "\n".join(lines)
+
+
 def context_text(eng) -> str:
     """Срез данных бота для ИИ: состояние, позиции, сделки, решения мозга."""
     from .review import digest

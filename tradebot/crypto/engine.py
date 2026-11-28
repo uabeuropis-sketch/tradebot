@@ -61,6 +61,46 @@ class Engine:
         self.brain = Brain(self)
         self.account.gate = self.brain.review
         self.review_due = False                  # пора делать ежедневный ИИ-разбор (ставится вместе с дневным отчётом)
+        self.stale_since = None                  # с какого времени стоят цены по ВСЕМ монетам
+        self.stale_alerted = False               # тревогу в Telegram уже отправили
+        # микроотчёт по каждой сделке: all = все, close = только закрытия, off = выкл (в прогонах на истории выкл)
+        self.trade_alerts = os.getenv("TRADE_ALERTS", "all").lower() if persist else "off"
+        self.account.on_fill = self._on_fill
+
+    # ---------- данные и микроотчёты ----------
+    def update_staleness(self, behind: dict, now: float) -> None:
+        """behind: монета -> сколько секунд нет свежей минутной свечи.
+        Новые входы стоят, только если молчат ВСЕ монеты дольше stale_minutes (редкие монеты без сделок
+        Coinbase не присылает, это не сбой). Тревога в Telegram, только если так длится stale_alert_minutes."""
+        freshest = min(behind.values()) if behind else 0
+        with self.lock:
+            self.stale = freshest > self.cfg.stale_minutes * 60
+            if self.stale:
+                if self.stale_since is None:
+                    self.stale_since = now - freshest
+                if not self.stale_alerted and now - self.stale_since >= self.cfg.stale_alert_minutes * 60:
+                    self.stale_alerted = True
+                    self.events.append(f"⚠️ Нет цен ни по одной монете больше {self.cfg.stale_alert_minutes} минут: "
+                                       f"новые входы остановлены, открытые позиции и стопы работают. Жду данные.")
+            else:
+                if self.stale_alerted:
+                    self.events.append("✅ Цены снова идут, боты работают.")
+                self.stale_since, self.stale_alerted = None, False
+
+    def _on_fill(self, f: dict) -> None:
+        if self.trade_alerts == "off":
+            return
+        from .assistant import fill_text
+        bq, aq = f["before_qty"], f["after_qty"]
+        closing = bq != 0 and (bq > 0) != (f["qty"] > 0)
+        if self.trade_alerts == "close" and not closing:
+            return
+        verdict = ""
+        for r in reversed(self.brain.recent):
+            if r[1] == f["bot"] and r[2] == f["coin"]:
+                verdict = r[6] if r[6] == "выход" else f"{r[6]}: {r[7]}"
+                break
+        self.events.append(fill_text(f, NAMES.get(f["bot"], f["bot"]), verdict, self.prices.get(f["coin"])))
 
     # ---------- контекст для ботов ----------
     def _ctx(self, bot: str | None = None, coin: str | None = None) -> Ctx:
@@ -142,9 +182,12 @@ class Engine:
             elif day - self.last_rebalance >= self.cfg.rebalance_days:
                 self.events.append(self.rebalance())
                 self.last_rebalance = day
-            if self.now % 86400 >= self.cfg.report_hour_utc * 3600 and self.last_report_day != day:
+            if self.now % 86400 >= self.cfg.report_second_utc and self.last_report_day != day:
                 if self.last_report_day is not None:
-                    self.events.append(self.report(daily=True) + "\n\n" + self.brain.day_summary())
+                    from .assistant import day_trades_text
+                    since = datetime.fromtimestamp(self.now - 86400, timezone.utc).isoformat(timespec="seconds")
+                    self.events.append(self.report(daily=True) + "\n\n" + day_trades_text(self.cfg.state_dir, since)
+                                       + "\n\n" + self.brain.day_summary())
                     self.review_due = True
                 self.last_report_day = day
                 self.day_start_equity = eq

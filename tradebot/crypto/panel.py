@@ -48,6 +48,7 @@ PARTNER_HELP = """Ты партнёр: всё видишь и можешь сп�
 /week — недельный разбор
 /brain — последние решения мозга
 /idea текст — предложить изменение стратегии (уйдёт владельцу и в журнал заявок)
+/feedback текст — твои выводы и предложения за день (каждый вечер в 21:00 по Минску бот спросит сам)
 /pause, /resume, /resume_bot, /leverage, /rebalance, /kill — уйдут владельцу на подтверждение
 Любой вопрос простым текстом или голосом: «почему вошли в SOL?», «как дела у грида за неделю?»"""
 
@@ -68,6 +69,30 @@ VIEW_DENIED = ("🙏 Извини, у тебя доступ только на п
                "Если нужно что-то поменять, напиши владельцу.")
 
 AI_DAILY_LIMIT = int(os.getenv("AI_DAILY_LIMIT", "40"))   # вопросов ИИ в сутки на человека (защита от расходов)
+FEEDBACK_TIME_UTC = os.getenv("FEEDBACK_TIME_UTC", "18:00")  # 18:00 UTC = 21:00 по Минску: вопрос партнёру о выводах дня
+FEEDBACK_WAIT_H = 12                                        # сколько часов следующий ответ партнёра считаем отзывом
+
+FEEDBACK_ASK = ("🗣 {name}, вечерний вопрос: что ты видишь по сегодняшней торговле?\n"
+                "Что понравилось, что насторожило, что бы ты поменял? Можно голосом. "
+                "Твой ответ сохраню в журнал, его разберём при улучшении ботов.\n\n{day}")
+
+# Меню команд (кнопка «Меню» в Telegram), своё для каждой роли
+MENU_VIEW = [("status", "счёт, просадка, плечо"), ("positions", "открытые позиции"),
+             ("trades", "сделки с пояснениями"), ("report", "отчёт по ботам"), ("week", "недельный разбор"),
+             ("brain", "решения мозга"), ("help", "все команды")]
+MENU_PARTNER = MENU_VIEW[:-1] + [("feedback", "выводы и предложения за день"), ("idea", "идея по стратегии"),
+                                 ("pause", "попросить паузу (подтвердит владелец)"), ("help", "все команды")]
+MENU_OWNER = MENU_VIEW[:-1] + [("requests", "заявки партнёров"), ("pause", "пауза новых сделок"),
+                               ("resume", "снова торговать"), ("leverage", "плечо, например /leverage 2"),
+                               ("kill", "закрыть всё"), ("help", "все команды")]
+
+
+def _utc_second(hhmm: str, default: int) -> int:
+    try:
+        h, m = (hhmm.strip().split(":") + ["0"])[:2]
+        return (int(h) % 24) * 3600 + (int(m) % 60) * 60
+    except ValueError:
+        return default
 
 
 def parse_ids(raw: str) -> set[str]:
@@ -152,6 +177,9 @@ class CryptoPanel:
         self.ai_used: dict[str, tuple[str, int]] = {}   # чат -> (день, сколько вопросов)
         self.ask_fn = assistant.ask
         self.transcribe_fn = assistant.transcribe
+        self.awaiting_feedback: dict[str, float] = {}   # партнёр -> когда спросили о выводах дня
+        self.names: dict[str, str] = {}                  # чат -> имя из Telegram (для вечернего вопроса)
+        self.feedback_second = _utc_second(FEEDBACK_TIME_UTC, 18 * 3600)
 
     # ---------- роли и отправка ----------
     def role(self, chat_id) -> str | None:
@@ -186,6 +214,72 @@ class CryptoPanel:
             return
         for cid in [self.chat_id, *sorted(self.partners), *sorted(self.viewers)]:
             self.send_to(cid, text)
+
+    # ---------- журналы чата (уходят в выгрузку отчётов, их читает Claude) ----------
+    def _append_csv(self, name: str, header: list[str], row: list) -> None:
+        if not self.eng.persist:
+            return
+        f = self.eng.cfg.state_dir / name
+        f.parent.mkdir(parents=True, exist_ok=True)
+        new = not f.exists()
+        with f.open("a", newline="") as fh:
+            w = csv.writer(fh)
+            if new:
+                w.writerow(header)
+            w.writerow(row)
+
+    def _log_chat(self, role: str, who: str, kind: str, text: str, answer: str) -> None:
+        self._append_csv("chat.csv", ["time_utc", "role", "from", "kind", "text", "answer"],
+                         [datetime.now(timezone.utc).isoformat(timespec="seconds"), role, who, kind,
+                          text, (answer or "")[:1500]])
+
+    def _save_feedback(self, who: str, text: str) -> None:
+        self._append_csv("feedback.csv", ["time_utc", "from", "text"],
+                         [datetime.now(timezone.utc).isoformat(timespec="seconds"), who, text])
+
+    # ---------- меню и вечерний вопрос ----------
+    def set_menu(self) -> None:
+        """Кнопка «Меню» в Telegram: свой список команд для владельца, партнёров и зрителей."""
+        if not self.enabled:
+            return
+        plan = [(self.chat_id, MENU_OWNER)] + [(c, MENU_PARTNER) for c in self.partners] + \
+               [(c, MENU_VIEW) for c in self.viewers]
+        for cid, menu in plan:
+            try:
+                self._call("setMyCommands", commands=[{"command": c, "description": d} for c, d in menu],
+                           scope={"type": "chat", "chat_id": int(cid) if cid.lstrip("-").isdigit() else cid})
+            except requests.RequestException as e:
+                print(f"set menu failed: {type(e).__name__}", flush=True)
+
+    def _asked_file(self):
+        return self.eng.cfg.state_dir / "feedback_asked.txt"
+
+    def tick(self, now: float) -> None:
+        """Раз в минуту из главного цикла: в FEEDBACK_TIME_UTC спросить партнёров о выводах дня (раз в сутки)."""
+        if not self.partners or now % 86400 < self.feedback_second:
+            return
+        day = datetime.fromtimestamp(now, timezone.utc).strftime("%Y-%m-%d")
+        f = self._asked_file()
+        try:
+            if f.exists() and f.read_text().strip() == day:
+                return
+        except OSError:
+            pass
+        if getattr(self, "_asked_day", None) == day:
+            return
+        self._asked_day = day
+        if self.eng.persist:
+            try:
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.write_text(day)
+            except OSError:
+                pass
+        since = datetime.fromtimestamp(now - 86400, timezone.utc).isoformat(timespec="seconds")
+        day_text = self.eng.report(daily=False).split("\n\n")[0] + "\n\n" + \
+            assistant.day_trades_text(self.eng.cfg.state_dir, since)
+        for cid in sorted(self.partners):
+            self.awaiting_feedback[cid] = now
+            self.send_to(cid, FEEDBACK_ASK.format(name=self.names.get(cid, "Привет"), day=day_text))
 
     # ---------- заявки партнёров ----------
     def _log_request(self, r: dict, status: str) -> None:
@@ -260,12 +354,20 @@ class CryptoPanel:
         return self.transcribe_fn(audio) or ""
 
     def reply(self, msg: dict) -> str | None:
-        """Ответ на одно входящее сообщение (None = чужой чат, молчим)."""
+        """Ответ на одно входящее сообщение (None = чужой чат, молчим). Всё пишется в chat.csv."""
         cid = str(msg.get("chat", {}).get("id"))
         role = self.role(cid)
         if role is None:
             return None
         who = (msg.get("from") or {}).get("first_name") or ("владелец" if role == "owner" else "партнёр")
+        self.names[cid] = who
+        ctx: dict = {}
+        answer = self._reply(msg, cid, role, who, ctx)
+        voice = bool(msg.get("voice") or msg.get("audio"))
+        self._log_chat(role, who, "голос" if voice else "текст", ctx.get("text", msg.get("text", "") or ""), answer)
+        return answer
+
+    def _reply(self, msg: dict, cid: str, role: str, who: str, ctx: dict) -> str:
         text = msg.get("text", "") or ""
         heard = ""
         if not text and (msg.get("voice") or msg.get("audio")):
@@ -276,6 +378,7 @@ class CryptoPanel:
                 return ("🎙 Не смог разобрать голосовое. Если голос ещё не подключён, владельцу нужно вписать "
                         "OPENAI_API_KEY в .env. Можно написать текстом.")
             heard = f"🎙 Услышал: «{text}»\n\n"
+        ctx["text"] = text
         if role == "viewer":
             return handle(self.eng, text, self.state, viewer=True)
         cmd, arg = _cmd(text)
@@ -302,6 +405,18 @@ class CryptoPanel:
                 return heard + f"📝 Команда ушла владельцу на подтверждение (заявка №{n}). Сообщу, когда он решит."
             if cmd in ("/requests", "/approve", "/reject"):
                 return "Заявки подтверждает только владелец."
+            fb = None
+            if cmd == "/feedback":
+                fb = text.strip()[len("/feedback"):].strip()
+                if not fb:
+                    return "Напиши выводы после команды, например: /feedback грид рано выходит, PEPE лучше не трогать"
+            elif not cmd and time.time() - self.awaiting_feedback.get(cid, 0) < FEEDBACK_WAIT_H * 3600:
+                fb = text.strip()      # первый ответ после вечернего вопроса = отзыв дня
+            if fb:
+                self.awaiting_feedback.pop(cid, None)
+                self._save_feedback(who, fb)
+                self.send_to(self.chat_id, f"🗣 Отзыв дня от {who}: {fb}")
+                return heard + "🙏 Спасибо, записал в журнал отзывов и передал владельцу. Разберём при улучшении ботов."
         if cmd:
             return heard + handle(self.eng, text, self.state)
         # простой текст или голос → ИИ (только объясняет, ничего не меняет)

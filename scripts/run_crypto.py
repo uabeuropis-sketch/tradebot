@@ -51,6 +51,7 @@ def main() -> None:
     with eng.lock:
         eng.now = max(eng.now, hour)
     last = {c: eng.now - 60 for c in eng.all_coins}
+    panel.set_menu()
     threading.Thread(target=panel.poll_forever, daemon=True).start()
     panel.send(f"🤖 Крипто-боты запущены ({'продолжение' if resumed else 'новый счёт'}), режим БУМАГА, "
                f"плечо {eng.mult:g}x. /help — команды.")
@@ -64,14 +65,8 @@ def main() -> None:
                     eng.on_bar(c, bar, 60)
                     last[c] = bar.t
                     fresh += 1
-            behind = max(time.time() - (last[c] + 60) for c in eng.all_coins)
-            with eng.lock:
-                was = eng.stale
-                eng.stale = behind > cfg.stale_minutes * 60
-                if eng.stale and not was:
-                    eng.events.append("⚠️ Нет свежих цен больше 5 минут: новые входы остановлены, жду данные.")
-                elif was and not eng.stale:
-                    eng.events.append("✅ Цены снова идут, боты работают.")
+            nowt = time.time()
+            eng.update_staleness({c: nowt - (last[c] + 60) for c in eng.all_coins}, nowt)
             if fresh:
                 eng.end_of_slice(1 / 60)
             fails = 0
@@ -85,8 +80,12 @@ def main() -> None:
             due, eng.review_due = eng.review_due, False
         if due:
             threading.Thread(target=daily_review, args=(eng, panel), daemon=True).start()
-        for m in ev:
-            panel.send(m)
+        if ev:                                  # всё за минуту одним сообщением, чтобы не засыпать чат
+            panel.send("\n\n".join(ev))
+        try:
+            panel.tick(time.time())            # вечерний вопрос партнёру о выводах дня
+        except Exception as e:  # noqa: BLE001
+            print(f"panel tick error: {type(e).__name__}: {e}", flush=True)
         time.sleep(max(5.0, 60 - (time.time() - t0)))
 
 

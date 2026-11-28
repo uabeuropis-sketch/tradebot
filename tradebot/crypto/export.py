@@ -19,7 +19,8 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-EXPORT_FILES = ("journal.csv", "decisions.csv", "state.json")
+EXPORT_FILES = ("journal.csv", "decisions.csv", "state.json",
+                "chat.csv", "requests.csv", "feedback.csv")   # переписка Telegram, заявки и отзывы партнёра (v1.10)
 LOG_LINES = 400
 
 # Telegram-токен, ключи Anthropic/OpenAI/GitHub, PEM-ключи, токен в адресе api.telegram.org/bot...
@@ -33,7 +34,8 @@ _PATTERNS = [
 ]
 # Значения этих полей .env не секретны и нужны в отчёте как есть.
 _PUBLIC_ENV = {"CRYPTO_MODE", "CRYPTO_LEVERAGE", "CRYPTO_PAPER_CAPITAL", "BRAKE_HALF_DD", "BRAKE_STOP_DD",
-               "REPORT_HOUR_UTC", "ALPACA_PAPER", "LIVE_TRADING_CONFIRMED", "REPORTS_REPO",
+               "REPORT_HOUR_UTC", "REPORT_TIME_UTC", "FEEDBACK_TIME_UTC", "TRADE_ALERTS",
+               "STALE_ALERT_MINUTES", "AI_DAILY_LIMIT", "ALPACA_PAPER", "LIVE_TRADING_CONFIRMED", "REPORTS_REPO",
                "BUDGET_S1", "BUDGET_S2", "BUDGET_S3", "BUDGET_S4", "BUDGET_S5"}
 
 
@@ -138,6 +140,8 @@ def build(state_dir: Path, out_dir: Path, env_file: Path, log_text: str | None =
     (out_dir / "README.md").write_text(
         "# Отчёты торговых ботов (paper)\n\nОбновляется сервером раз в час. Ключей и .env здесь нет.\n"
         "- `latest/summary.md` — сводка\n- `latest/journal.csv` — сделки\n- `latest/decisions.csv` — решения мозга\n"
+        "- `latest/chat.csv` — переписка с ботом в Telegram, `latest/requests.csv` — заявки партнёра, "
+        "`latest/feedback.csv` — его вечерние отзывы\n"
         "- `latest/state.json` — состояние счёта\n- `latest/service_log.txt` — последние строки журнала службы\n")
     (out_dir / ".gitignore").write_text(".env\n*.env\n*.pem\nid_*\n")
     return written

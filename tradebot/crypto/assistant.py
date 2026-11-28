@@ -1,0 +1,173 @@
+"""Помощник в Telegram: разбор сделок с пояснениями, ответы ИИ на вопросы, расшифровка голосовых.
+
+- trades_text(): последние сделки из journal.csv с причиной бота и решением мозга из decisions.csv.
+- ask(): вопрос простым текстом → Claude читает текущие данные бота и отвечает по-русски.
+  Нужен ANTHROPIC_API_KEY в .env. Помощник ТОЛЬКО объясняет: менять ботов он не может,
+  а на просьбу что-то изменить подсказывает команду (её выполнение идёт через пульт и подтверждение владельца).
+- transcribe(): голосовое → текст. Нужен OPENAI_API_KEY (модель whisper-1, около $0.006 за минуту).
+Без ключей боты работают как раньше, просто помощник отвечает, что этот режим не подключён.
+"""
+from __future__ import annotations
+
+import csv
+import os
+from collections import deque
+from pathlib import Path
+
+import requests
+
+from .engine import NAMES
+
+MODEL = os.getenv("ASSISTANT_MODEL", os.getenv("REVIEW_MODEL", "claude-opus-5-5"))
+
+SYSTEM = """Ты помощник команды, которая тестирует крипто-ботов на бумажном счёте (бессрочные фьючерсы Coinbase,
+плечо до 4x, 4 бота: лесенка, грид 2%, медленный пробой, тренд 4ч; лесенка, грид и пробой работают и на падении шортом;
+«мозг» включает сторону по режиму рынка и одобряет каждую сделку).
+В команде владелец (не трейдер) и партнёр с опытом трейдинга 7–8 лет. Отвечай по-русски, на «ты», коротко и по делу,
+простыми словами, с цифрами из данных ниже. Объясняй сделки так: что купили или продали, по какой цене, почему
+(основание бота и решение мозга), чем закончилось. Ничего не выдумывай: если данных нет, так и скажи.
+Ты НЕ можешь менять ботов. Если просят что-то изменить, предложи точную команду пульта
+(/pause, /resume, /resume_bot <бот>, /leverage <x>, /rebalance) или /idea <текст> для идеи по стратегии,
+и напомни, что изменения применяются только после подтверждения владельца, а правки стратегии сначала проверяются на истории.
+Не давай обещаний доходности. Ответ до 20 строк, без markdown-таблиц."""
+
+
+def _tail_csv(path: Path, n: int) -> list[dict]:
+    if not path.exists():
+        return []
+    with path.open() as f:
+        return list(deque(csv.DictReader(f), maxlen=n))
+
+
+def _side(s: str) -> str:
+    return "покупка" if s == "buy" else "продажа"
+
+
+def trades_text(state_dir: Path, n: int = 10) -> str:
+    """Последние сделки с пояснениями: цена, причина бота, решение мозга, результат."""
+    fills = _tail_csv(state_dir / "journal.csv", n)
+    if not fills:
+        return "Сделок пока не было."
+    dec = _tail_csv(state_dir / "decisions.csv", 500)
+    out = [f"📒 Последние сделки ({len(fills)}):"]
+    for r in fills:
+        bot = NAMES.get(r["bot"], r["bot"])
+        pnl = float(r.get("realized_pnl") or 0)
+        res = f", результат {pnl:+,.2f}$" if abs(pnl) >= 0.005 else ""
+        line = (f"{r['time_utc'][5:16]} {bot} {r['coin']}: {_side(r['side'])} ${float(r['notional']):,.0f} "
+                f"по {float(r['price']):.6g}{res}, комиссия {float(r['fee']):.2f}$\n   почему: {r['reason']}")
+        # решение мозга по этой заявке: та же минута, тот же бот, монета и сторона
+        m = [d for d in dec if d["time_utc"][:16] == r["time_utc"][:16] and d["bot"] == r["bot"]
+             and d["coin"] == r["coin"] and d["side"] == r["side"]]
+        if m:
+            d = m[-1]
+            if d["verdict"] == "выход":
+                line += "\n   мозг: выход разрешён"
+            else:
+                line += f"\n   мозг: {d['verdict']} (${float(d['approved_usd']):,.0f} из ${float(d['asked_usd']):,.0f}): {d['why']}"
+        out.append(line)
+    return "\n".join(out)
+
+
+def fill_text(f: dict, bot_name: str, verdict: str = "", price_now: float | None = None) -> str:
+    """Микроотчёт по одной сделке: что сделали, по какой цене, почему, что решил мозг, итог."""
+    q, bq, aq, px = f["qty"], f["before_qty"], f["after_qty"], f["price"]
+    usd = abs(q) * px
+    side = "лонг" if (aq or q) > 0 else "шорт"
+    if bq == 0 or (bq > 0) == (q > 0):
+        head = "🟢 Открыта" if bq == 0 else "➕ Добор"
+        body = (f"{head}: {bot_name} {f['coin']} {side} ${usd:,.0f} по {px:.6g}"
+                + (f", средняя {f['after_avg']:.6g}, всего ${abs(aq) * px:,.0f}" if bq else ""))
+        tail = ""
+    else:
+        net = f["pnl"] - f["fee"]
+        base = min(abs(q), abs(bq)) * f["before_avg"]
+        pct = net / base * 100 if base else 0.0
+        full = abs(aq) < 1e-12 or (aq > 0) != (bq > 0)
+        old_side = "лонг" if bq > 0 else "шорт"
+        head = "🔴 Закрыта" if full else "➖ Частично закрыта"
+        body = (f"{head}: {bot_name} {f['coin']} {old_side} ${usd:,.0f} по {px:.6g} (вход {f['before_avg']:.6g})"
+                f"\n   итог: {net:+,.2f}$ ({pct:+.2f}%) с комиссией {f['fee']:.2f}$")
+        tail = "\n   вывод: " + ("в плюс, правило выхода сработало" if net >= 0 else
+                                 "в минус: выход по правилу ограничил убыток, разбор в итоге дня")
+    out = body + f"\n   почему: {f['reason']}"
+    if verdict:
+        out += f"\n   мозг: {verdict}"
+    return out + tail
+
+
+def day_trades_text(state_dir: Path, since_iso: str) -> str:
+    """Итог сделок за сутки для дневного отчёта: сколько открыли/закрыли, плюс/минус, комиссии."""
+    rows = [r for r in _tail_csv(state_dir / "journal.csv", 5000) if r.get("time_utc", "") >= since_iso]
+    if not rows:
+        return "📒 Сделок за сутки не было."
+    fees = sum(float(r["fee"]) for r in rows)
+    pnl = sum(float(r["realized_pnl"]) for r in rows)
+    closes = [r for r in rows if abs(float(r["realized_pnl"])) >= 0.005]
+    wins = sum(1 for r in closes if float(r["realized_pnl"]) > 0)
+    best = max(closes, key=lambda r: float(r["realized_pnl"]), default=None)
+    worst = min(closes, key=lambda r: float(r["realized_pnl"]), default=None)
+    lines = [f"📒 Сделки за сутки: {len(rows)} исполнений, закрытий с результатом {len(closes)} "
+             f"(в плюс {wins}, в минус {len(closes) - wins})",
+             f"   закрыто {pnl:+,.2f}$, комиссии {fees:,.2f}$, итого {pnl - fees:+,.2f}$"]
+    for tag, r in (("лучшая", best), ("худшая", worst)):
+        if r is not None and (tag == "лучшая" or r is not best):
+            lines.append(f"   {tag}: {NAMES.get(r['bot'], r['bot'])} {r['coin']} {float(r['realized_pnl']):+,.2f}$ ({r['reason']})")
+    return "\n".join(lines)
+
+
+def context_text(eng) -> str:
+    """Срез данных бота для ИИ: состояние, позиции, сделки, решения мозга."""
+    from .review import digest
+    from datetime import datetime, timezone
+    since = datetime.fromtimestamp((eng.now or 0) - 7 * 86400, timezone.utc).isoformat(timespec="seconds")
+    parts = [eng.report(daily=False), "Открытые позиции:\n" + eng.positions_text(),
+             trades_text(eng.cfg.state_dir, 25), eng.brain.recent_text(15),
+             "Сводка за 7 дней:\n" + digest(eng.cfg.state_dir, since)]
+    return "\n\n".join(parts)
+
+
+def ask(question: str, context: str, who: str = "") -> str:
+    if not os.getenv("ANTHROPIC_API_KEY"):
+        return ("🤖 Вопросы простым текстом пока не подключены: владельцу нужно вписать ANTHROPIC_API_KEY в .env. "
+                "Пока работают команды: /status, /positions, /trades, /report, /week, /brain.")
+    try:
+        import anthropic
+    except ImportError:
+        return "🤖 На сервере не установлена библиотека anthropic (pip install -r requirements.txt)."
+    try:
+        client = anthropic.Anthropic()
+        msg = client.beta.messages.create(
+            model=MODEL, max_tokens=3000,
+            betas=["server-side-fallback-2026-07-01"], fallbacks="default",
+            output_config={"effort": "medium"},
+            system=SYSTEM,
+            messages=[{"role": "user", "content":
+                       f"Данные бота сейчас:\n{context}\n\nВопрос{(' от ' + who) if who else ''}: {question}"}],
+        )
+        if msg.stop_reason == "refusal":
+            return "🤖 На этот вопрос не могу ответить."
+        text = "".join(b.text for b in msg.content if b.type == "text").strip()
+        return "🤖 " + (text or "Пустой ответ, спроси ещё раз.")
+    except anthropic.APIConnectionError:
+        return "🤖 Нет связи с ИИ, попробуй через минуту."
+    except anthropic.APIStatusError as e:
+        print(f"assistant: ошибка API {e.status_code}", flush=True)
+        return f"🤖 ИИ ответил ошибкой ({e.status_code}), попробуй позже."
+
+
+def transcribe(audio: bytes, filename: str = "voice.ogg") -> str | None:
+    """Голосовое → текст. None, если ключа нет или не получилось."""
+    key = os.getenv("OPENAI_API_KEY")
+    if not key:
+        return None
+    try:
+        r = requests.post("https://api.openai.com/v1/audio/transcriptions",
+                          headers={"Authorization": f"Bearer {key}"},
+                          data={"model": os.getenv("TRANSCRIBE_MODEL", "whisper-1"), "language": "ru"},
+                          files={"file": (filename, audio, "audio/ogg")}, timeout=60)
+        r.raise_for_status()
+        return (r.json().get("text") or "").strip() or None
+    except requests.RequestException as e:   # ключ в лог не пишем
+        print(f"transcribe failed: {type(e).__name__}", flush=True)
+        return None

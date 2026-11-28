@@ -1,58 +1,129 @@
 """Пульт крипто-ботов в Telegram (long polling, без лишних библиотек).
 
-Владелец (TELEGRAM_ALLOWED_CHAT_ID) может всё.
-Зрители (TELEGRAM_VIEWER_CHAT_IDS, через запятую) только смотрят: команды просмотра работают,
-управляющие команды получают вежливый отказ. Отчёты и тревоги приходят и владельцу, и зрителям.
-Сообщения из остальных чатов игнорируются.
+Роли (всё задаётся в .env):
+- владелец, TELEGRAM_ALLOWED_CHAT_ID: может всё и подтверждает заявки партнёров;
+- партнёры, TELEGRAM_PARTNER_CHAT_IDS (через запятую): всё смотрят, разбор сделок, вопросы ИИ текстом и голосом.
+  Управляющие команды партнёра (/pause, /leverage 2 …) не выполняются сразу, а уходят владельцу заявкой:
+  владелец отвечает /approve N или /reject N. Идеи по стратегии: /idea текст (записываются в журнал заявок);
+- зрители, TELEGRAM_VIEWER_CHAT_IDS: только смотрят (команды просмотра, отчёты, тревоги).
+Отчёты и тревоги приходят всем трём ролям. Сообщения из остальных чатов игнорируются.
 """
 from __future__ import annotations
 
+import csv
 import os
 import time
+from datetime import datetime, timezone
 
 import requests
 
+from . import assistant
 from .engine import NAMES, Engine
 
 API = "https://api.telegram.org/bot{token}/{method}"
+FILE_API = "https://api.telegram.org/file/bot{token}/{path}"
 
 HELP = """Команды крипто-ботов:
 /status — счёт, просадка, плечо, паузы
 /positions — открытые позиции
+/trades — последние сделки с пояснениями (/trades 20 — больше)
 /report — отчёт по каждому боту
 /week — недельный разбор
+/brain — последние решения мозга по заявкам ботов
 /pause — не открывать новые сделки (открытые остаются)
 /resume — снова открывать сделки
 /resume_all — перезапуск после тормоза (пик счёта сбрасывается)
 /resume_bot ladder|grid|breakout|trend — включить бота после паузы
 /leverage 2 — плечо портфеля (только вниз от потолка в .env)
 /rebalance — вернуть доли ботов к целевым сейчас
-/brain — последние решения мозга по заявкам ботов
+/kill — закрыть ВСЁ (попросит подтверждение)
 /arena — арена агрессивных ботов: таблица, у каждого свой счёт
-/kill — закрыть ВСЁ (попросит подтверждение)"""
+/requests — заявки партнёров; /approve N или /reject N
+Любой вопрос простым текстом или голосом: отвечает ИИ по данным бота."""
+
+PARTNER_HELP = """Ты партнёр: всё видишь и можешь спрашивать, изменения подтверждает владелец.
+/status — счёт, просадка, плечо, паузы
+/positions — открытые позиции
+/trades — последние сделки с пояснениями (/trades 20 — больше)
+/report — отчёт по каждому боту
+/week — недельный разбор
+/brain — последние решения мозга
+/arena — арена агрессивных ботов
+/idea текст — предложить изменение стратегии (уйдёт владельцу и в журнал заявок)
+/feedback текст — твои выводы и предложения за день (каждый вечер в 21:00 по Минску бот спросит сам)
+/survey текст — дополнить ответы о твоём боковом усреднении на акциях
+/pause, /resume, /resume_bot, /leverage, /rebalance, /kill — уйдут владельцу на подтверждение
+Любой вопрос простым текстом или голосом: «почему вошли в SOL?», «как дела у грида за неделю?»"""
 
 VIEW_HELP = """У тебя доступ только на просмотр. Команды:
 /status — счёт, просадка, плечо, паузы
 /positions — открытые позиции
+/trades — последние сделки с пояснениями
 /report — отчёт по каждому боту
 /week — недельный разбор
 /brain — последние решения мозга по заявкам ботов
 /arena — арена агрессивных ботов
 Дневные и недельные отчёты и тревоги будут приходить сами."""
 
-VIEW_CMDS = {"/start", "/help", "/status", "/positions", "/report", "/week", "/brain", "/arena"}
+VIEW_CMDS = {"/start", "/help", "/status", "/positions", "/trades", "/report", "/week", "/brain", "/arena"}
+CONTROL_CMDS = {"/pause", "/resume", "/resume_all", "/resume_bot", "/leverage", "/rebalance", "/kill"}
 
 VIEW_DENIED = ("🙏 Извини, у тебя доступ только на просмотр, менять ничего нельзя. "
-               "Доступные команды: /status, /positions, /report, /week, /brain. "
+               "Доступные команды: /status, /positions, /trades, /report, /week, /brain, /arena. "
                "Если нужно что-то поменять, напиши владельцу.")
+
+AI_DAILY_LIMIT = int(os.getenv("AI_DAILY_LIMIT", "40"))   # вопросов ИИ в сутки на человека (защита от расходов)
+FEEDBACK_TIME_UTC = os.getenv("FEEDBACK_TIME_UTC", "18:00")  # 18:00 UTC = 21:00 по Минску: вопрос партнёру о выводах дня
+FEEDBACK_WAIT_H = 12                                        # сколько часов следующий ответ партнёра считаем отзывом
+
+FEEDBACK_ASK = ("🗣 {name}, вечерний вопрос: что ты видишь по сегодняшней торговле?\n"
+                "Что понравилось, что насторожило, что бы ты поменял? Можно голосом. "
+                "Твой ответ сохраню в журнал, его разберём при улучшении ботов.\n\n{day}")
+
+# Один раз, когда партнёр впервые напишет боту: вопросы о его стратегии бокового усреднения на акциях
+SURVEY_ASK = ("📋 {name}, у меня к тебе несколько вопросов о твоём боковом усреднении на акциях, "
+              "чтобы честно проверить его на истории:\n"
+              "1) Как ты определяешь, что акция в боковике?\n"
+              "2) На каких акциях торгуешь?\n"
+              "3) Какой шаг докупки и сколько раз докупаешь?\n"
+              "4) Где берёшь прибыль?\n"
+              "5) Что делаешь, если цена выходит из боковика вниз?\n"
+              "6) Какую доходность получал сам и за какой период?\n"
+              "Ответь одним сообщением, можно голосом. Дописать потом: /survey текст")
+
+# Меню команд (кнопка «Меню» в Telegram), своё для каждой роли
+MENU_VIEW = [("status", "счёт, просадка, плечо"), ("positions", "открытые позиции"),
+             ("trades", "сделки с пояснениями"), ("report", "отчёт по ботам"), ("week", "недельный разбор"),
+             ("brain", "решения мозга"), ("help", "все команды")]
+MENU_PARTNER = MENU_VIEW[:-1] + [("feedback", "выводы и предложения за день"), ("idea", "идея по стратегии"),
+                                 ("pause", "попросить паузу (подтвердит владелец)"), ("help", "все команды")]
+MENU_OWNER = MENU_VIEW[:-1] + [("requests", "заявки партнёров"), ("pause", "пауза новых сделок"),
+                               ("resume", "снова торговать"), ("leverage", "плечо, например /leverage 2"),
+                               ("kill", "закрыть всё"), ("help", "все команды")]
+
+
+def _utc_second(hhmm: str, default: int) -> int:
+    try:
+        h, m = (hhmm.strip().split(":") + ["0"])[:2]
+        return (int(h) % 24) * 3600 + (int(m) % 60) * 60
+    except ValueError:
+        return default
 
 
 def parse_ids(raw: str) -> set[str]:
     return {x.strip() for x in (raw or "").replace(";", ",").split(",") if x.strip()}
 
 
+def _cmd(text: str) -> tuple[str, str]:
+    parts = (text or "").strip().split()
+    if not parts or not parts[0].startswith("/"):
+        return "", ""
+    return parts[0].lower().split("@")[0], (parts[1].lower() if len(parts) > 1 else "")
+
+
 def handle(eng: Engine, text: str, state: dict, viewer: bool = False) -> str:
-    parts = text.strip().split()
+    """Команды пульта. viewer=True: только просмотр."""
+    parts = (text or "").strip().split()
     if not parts:
         return VIEW_HELP if viewer else HELP
     cmd = parts[0].lower().split("@")[0]
@@ -65,6 +136,9 @@ def handle(eng: Engine, text: str, state: dict, viewer: bool = False) -> str:
         return eng.report(daily=False).split("\n\n")[0]
     if cmd == "/positions":
         return eng.positions_text()
+    if cmd == "/trades":
+        n = int(arg) if arg.isdigit() else 10
+        return assistant.trades_text(eng.cfg.state_dir, max(1, min(n, 40)))
     if cmd == "/report":
         return eng.report(daily=False)
     if cmd == "/week":
@@ -107,30 +181,47 @@ def handle(eng: Engine, text: str, state: dict, viewer: bool = False) -> str:
 
 class CryptoPanel:
     def __init__(self, eng: Engine, token: str | None = None, chat_id: str | None = None,
-                 viewer_ids: str | None = None):
+                 viewer_ids: str | None = None, partner_ids: str | None = None):
         self.eng = eng
         self.token = token or os.getenv("CRYPTO_TELEGRAM_BOT_TOKEN") or os.getenv("TELEGRAM_BOT_TOKEN", "")
         self.chat_id = str(chat_id or os.getenv("TELEGRAM_ALLOWED_CHAT_ID", "")).strip()
-        raw = os.getenv("TELEGRAM_VIEWER_CHAT_IDS", "") if viewer_ids is None else viewer_ids
-        self.viewers = parse_ids(raw) - {self.chat_id}
+        raw_p = os.getenv("TELEGRAM_PARTNER_CHAT_IDS", "") if partner_ids is None else partner_ids
+        raw_v = os.getenv("TELEGRAM_VIEWER_CHAT_IDS", "") if viewer_ids is None else viewer_ids
+        self.partners = parse_ids(raw_p) - {self.chat_id}
+        self.viewers = parse_ids(raw_v) - {self.chat_id} - self.partners   # партнёр важнее зрителя
         self.enabled = bool(self.token and self.chat_id)
         self.offset = 0
         self.state: dict = {}
+        self.requests: dict[int, dict] = {}     # заявки партнёров, ждут /approve или /reject
+        self.next_req = 1
+        self.ai_used: dict[str, tuple[str, int]] = {}   # чат -> (день, сколько вопросов)
+        self.ask_fn = assistant.ask
+        self.transcribe_fn = assistant.transcribe
+        self.awaiting_feedback: dict[str, float] = {}   # партнёр -> когда спросили о выводах дня
+        self.names: dict[str, str] = {}                  # чат -> имя из Telegram (для вечернего вопроса)
+        self.awaiting_survey: set[str] = set()           # партнёр, которому задали вопросы об усреднении
+        self.feedback_second = _utc_second(FEEDBACK_TIME_UTC, 18 * 3600)
+
+    # ---------- роли и отправка ----------
+    def role(self, chat_id) -> str | None:
+        cid = str(chat_id)
+        if cid == self.chat_id:
+            return "owner"
+        if cid in self.partners:
+            return "partner"
+        if cid in self.viewers:
+            return "viewer"
+        return None
 
     def _call(self, method: str, **params):
         r = requests.post(API.format(token=self.token, method=method), json=params, timeout=40)
         r.raise_for_status()
         return r.json()
 
-    def role(self, chat_id) -> str | None:
-        cid = str(chat_id)
-        if cid == self.chat_id:
-            return "owner"
-        if cid in self.viewers:
-            return "viewer"
-        return None
-
     def send_to(self, chat_id: str, text: str) -> None:
+        if not self.enabled:
+            print(text, flush=True)
+            return
         for i in range(0, len(text), 3900):
             try:
                 self._call("sendMessage", chat_id=chat_id, text=text[i:i + 3900])
@@ -138,19 +229,265 @@ class CryptoPanel:
                 print(f"telegram send failed: {type(e).__name__}", flush=True)
 
     def send(self, text: str) -> None:
-        """Отчёты и тревоги: владельцу и всем зрителям."""
+        """Отчёты и тревоги: владельцу, партнёрам и зрителям."""
         if not self.enabled:
             print(text, flush=True)
             return
-        for cid in [self.chat_id, *sorted(self.viewers)]:
+        for cid in [self.chat_id, *sorted(self.partners), *sorted(self.viewers)]:
             self.send_to(cid, text)
 
+    # ---------- журналы чата (уходят в выгрузку отчётов, их читает Claude) ----------
+    def _append_csv(self, name: str, header: list[str], row: list) -> None:
+        if not self.eng.persist:
+            return
+        f = self.eng.cfg.state_dir / name
+        f.parent.mkdir(parents=True, exist_ok=True)
+        new = not f.exists()
+        with f.open("a", newline="") as fh:
+            w = csv.writer(fh)
+            if new:
+                w.writerow(header)
+            w.writerow(row)
+
+    def _log_chat(self, role: str, who: str, kind: str, text: str, answer: str) -> None:
+        self._append_csv("chat.csv", ["time_utc", "role", "from", "kind", "text", "answer"],
+                         [datetime.now(timezone.utc).isoformat(timespec="seconds"), role, who, kind,
+                          text, (answer or "")[:1500]])
+
+    def _save_feedback(self, who: str, text: str) -> None:
+        self._append_csv("feedback.csv", ["time_utc", "from", "text"],
+                         [datetime.now(timezone.utc).isoformat(timespec="seconds"), who, text])
+
+    # ---------- меню и вечерний вопрос ----------
+    def set_menu(self) -> None:
+        """Кнопка «Меню» в Telegram: свой список команд для владельца, партнёров и зрителей."""
+        if not self.enabled:
+            return
+        plan = [(self.chat_id, MENU_OWNER)] + [(c, MENU_PARTNER) for c in self.partners] + \
+               [(c, MENU_VIEW) for c in self.viewers]
+        for cid, menu in plan:
+            try:
+                self._call("setMyCommands", commands=[{"command": c, "description": d} for c, d in menu],
+                           scope={"type": "chat", "chat_id": int(cid) if cid.lstrip("-").isdigit() else cid})
+            except requests.RequestException as e:
+                print(f"set menu failed: {type(e).__name__}", flush=True)
+
+    def _survey_file(self):
+        return self.eng.cfg.state_dir / "survey_asked.txt"
+
+    def _survey_asked(self, cid: str) -> bool:
+        if cid in getattr(self, "_survey_mem", set()):
+            return True
+        try:
+            f = self._survey_file()
+            return f.exists() and cid in f.read_text().split()
+        except OSError:
+            return False
+
+    def _mark_survey(self, cid: str) -> None:
+        self._survey_mem = getattr(self, "_survey_mem", set()) | {cid}
+        if self.eng.persist:
+            try:
+                f = self._survey_file()
+                f.parent.mkdir(parents=True, exist_ok=True)
+                with f.open("a") as fh:
+                    fh.write(cid + "\n")
+            except OSError:
+                pass
+
+    def _save_survey(self, who: str, text: str) -> None:
+        self._append_csv("survey.csv", ["time_utc", "from", "topic", "text"],
+                         [datetime.now(timezone.utc).isoformat(timespec="seconds"), who,
+                          "боковое усреднение на акциях", text])
+
+    def _asked_file(self):
+        return self.eng.cfg.state_dir / "feedback_asked.txt"
+
+    def tick(self, now: float) -> None:
+        """Раз в минуту из главного цикла: в FEEDBACK_TIME_UTC спросить партнёров о выводах дня (раз в сутки)."""
+        if not self.partners or now % 86400 < self.feedback_second:
+            return
+        day = datetime.fromtimestamp(now, timezone.utc).strftime("%Y-%m-%d")
+        f = self._asked_file()
+        try:
+            if f.exists() and f.read_text().strip() == day:
+                return
+        except OSError:
+            pass
+        if getattr(self, "_asked_day", None) == day:
+            return
+        self._asked_day = day
+        if self.eng.persist:
+            try:
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.write_text(day)
+            except OSError:
+                pass
+        since = datetime.fromtimestamp(now - 86400, timezone.utc).isoformat(timespec="seconds")
+        day_text = self.eng.report(daily=False).split("\n\n")[0] + "\n\n" + \
+            assistant.day_trades_text(self.eng.cfg.state_dir, since)
+        for cid in sorted(self.partners):
+            self.awaiting_feedback[cid] = now
+            self.send_to(cid, FEEDBACK_ASK.format(name=self.names.get(cid, "Привет"), day=day_text))
+
+    # ---------- заявки партнёров ----------
+    def _log_request(self, r: dict, status: str) -> None:
+        if not self.eng.persist:
+            return
+        f = self.eng.cfg.state_dir / "requests.csv"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        new = not f.exists()
+        with f.open("a", newline="") as fh:
+            w = csv.writer(fh)
+            if new:
+                w.writerow(["time_utc", "id", "from", "kind", "text", "status"])
+            w.writerow([datetime.now(timezone.utc).isoformat(timespec="seconds"), r["id"], r["who"],
+                        r["kind"], r["text"], status])
+
+    def _new_request(self, who: str, chat: str, kind: str, text: str) -> int:
+        n = self.next_req
+        self.next_req += 1
+        self.requests[n] = {"id": n, "who": who, "chat": chat, "kind": kind, "text": text}
+        self._log_request(self.requests[n], "ждёт")
+        what = f"команду {text}" if kind == "команда" else f"изменение стратегии: «{text}»"
+        tail = (f"Выполнить: /approve {n}, отказать: /reject {n}" if kind == "команда" else
+                f"/approve {n} — взять в разбор (сначала проверка на истории), /reject {n} — отклонить")
+        self.send_to(self.chat_id, f"📝 Заявка №{n} от {who}: {what}\n{tail}")
+        return n
+
+    def _requests_text(self) -> str:
+        if not self.requests:
+            return "Заявок нет."
+        return "📝 Ждут решения:\n" + "\n".join(
+            f"№{r['id']} от {r['who']}: {r['kind']} {r['text']}" for r in self.requests.values())
+
+    def _decide(self, arg: str, approve: bool) -> str:
+        if not arg.isdigit() or int(arg) not in self.requests:
+            return "Нет такой заявки. /requests — список."
+        r = self.requests.pop(int(arg))
+        if not approve:
+            self._log_request(r, "отклонено")
+            res = f"❌ Заявка №{r['id']} отклонена владельцем."
+        elif r["kind"] == "команда":
+            out = handle(self.eng, r["text"], self.state)   # /kill и тут попросит /kill_confirm у владельца
+            self._log_request(r, "выполнено")
+            res = f"✅ Заявка №{r['id']} ({r['text']}) одобрена владельцем.\n{out}"
+        else:
+            self._log_request(r, "в разбор")
+            res = (f"✅ Идея №{r['id']} взята в разбор. Сначала проверим её на истории, "
+                   f"на ботов она попадёт только после проверки и «да» владельца.")
+        self.send_to(r["chat"], res)
+        return res
+
+    # ---------- входящие ----------
+    def _ai_allowed(self, cid: str) -> bool:
+        day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        d, n = self.ai_used.get(cid, (day, 0))
+        if d != day:
+            n = 0
+        if n >= AI_DAILY_LIMIT:
+            return False
+        self.ai_used[cid] = (day, n + 1)
+        return True
+
+    def _voice_text(self, msg: dict) -> str:
+        v = msg.get("voice") or msg.get("audio")
+        try:
+            path = self._call("getFile", file_id=v["file_id"])["result"]["file_path"]
+            r = requests.get(FILE_API.format(token=self.token, path=path), timeout=60)
+            r.raise_for_status()
+            audio = r.content
+        except (requests.RequestException, KeyError, TypeError) as e:
+            print(f"voice download failed: {type(e).__name__}", flush=True)
+            return ""
+        return self.transcribe_fn(audio) or ""
+
     def reply(self, msg: dict) -> str | None:
-        """Ответ на одно входящее сообщение (None = чужой чат, молчим)."""
-        role = self.role(msg.get("chat", {}).get("id"))
+        """Ответ на одно входящее сообщение (None = чужой чат, молчим). Всё пишется в chat.csv."""
+        cid = str(msg.get("chat", {}).get("id"))
+        role = self.role(cid)
         if role is None:
             return None
-        return handle(self.eng, msg.get("text", "") or "", self.state, viewer=(role == "viewer"))
+        who = (msg.get("from") or {}).get("first_name") or ("владелец" if role == "owner" else "партнёр")
+        self.names[cid] = who
+        ctx: dict = {}
+        answer = self._reply(msg, cid, role, who, ctx)
+        if role == "partner" and not self._survey_asked(cid):     # первый раз в чате: вопросы о его стратегии
+            self._mark_survey(cid)
+            self.awaiting_survey.add(cid)
+            answer = (answer + "\n\n" if answer else "") + SURVEY_ASK.format(name=who)
+        voice = bool(msg.get("voice") or msg.get("audio"))
+        self._log_chat(role, who, "голос" if voice else "текст", ctx.get("text", msg.get("text", "") or ""), answer)
+        return answer
+
+    def _reply(self, msg: dict, cid: str, role: str, who: str, ctx: dict) -> str:
+        text = msg.get("text", "") or ""
+        heard = ""
+        if not text and (msg.get("voice") or msg.get("audio")):
+            if role == "viewer":
+                return VIEW_DENIED
+            text = self._voice_text(msg)
+            if not text:
+                return ("🎙 Не смог разобрать голосовое. Если голос ещё не подключён, владельцу нужно вписать "
+                        "OPENAI_API_KEY в .env. Можно написать текстом.")
+            heard = f"🎙 Услышал: «{text}»\n\n"
+        ctx["text"] = text
+        if role == "viewer":
+            return handle(self.eng, text, self.state, viewer=True)
+        cmd, arg = _cmd(text)
+        if role == "owner":
+            if cmd == "/requests":
+                return self._requests_text()
+            if cmd in ("/approve", "/reject"):
+                return self._decide(arg, cmd == "/approve")
+            if cmd == "/idea":
+                return "Свои идеи пиши прямо в чат проекта с Claude, там их и проверим на истории."
+        if role == "partner":
+            if cmd in ("/start", "/help"):
+                return PARTNER_HELP
+            if cmd == "/idea":
+                idea = text.strip()[len("/idea"):].strip()
+                if not idea:
+                    return "Напиши идею после команды, например: /idea грид шире до 3% на PEPE"
+                n = self._new_request(who, cid, "идея", idea)
+                return heard + f"📝 Идея №{n} отправлена владельцу и записана в журнал заявок."
+            if cmd == "/kill_confirm":
+                return "Подтверждает /kill только владелец. Твой /kill уходит ему заявкой."
+            if cmd in CONTROL_CMDS:
+                n = self._new_request(who, cid, "команда", " ".join(text.split()[:2]))
+                return heard + f"📝 Команда ушла владельцу на подтверждение (заявка №{n}). Сообщу, когда он решит."
+            if cmd in ("/requests", "/approve", "/reject"):
+                return "Заявки подтверждает только владелец."
+            sv = None
+            if cmd == "/survey":
+                sv = text.strip()[len("/survey"):].strip() or None
+                if not sv:
+                    return "Напиши ответ после команды: /survey в боковике считаю, когда…"
+            elif not cmd and cid in self.awaiting_survey:
+                sv = text.strip()
+            if sv:
+                self.awaiting_survey.discard(cid)
+                self._save_survey(who, sv)
+                self.send_to(self.chat_id, f"📋 {who} ответил про боковое усреднение: {sv}")
+                return heard + "🙏 Спасибо! Записал, проверим твою стратегию на истории и пришлём результат. Дописать: /survey текст"
+            fb = None
+            if cmd == "/feedback":
+                fb = text.strip()[len("/feedback"):].strip()
+                if not fb:
+                    return "Напиши выводы после команды, например: /feedback грид рано выходит, PEPE лучше не трогать"
+            elif not cmd and time.time() - self.awaiting_feedback.get(cid, 0) < FEEDBACK_WAIT_H * 3600:
+                fb = text.strip()      # первый ответ после вечернего вопроса = отзыв дня
+            if fb:
+                self.awaiting_feedback.pop(cid, None)
+                self._save_feedback(who, fb)
+                self.send_to(self.chat_id, f"🗣 Отзыв дня от {who}: {fb}")
+                return heard + "🙏 Спасибо, записал в журнал отзывов и передал владельцу. Разберём при улучшении ботов."
+        if cmd:
+            return heard + handle(self.eng, text, self.state)
+        # простой текст или голос → ИИ (только объясняет, ничего не меняет)
+        if not self._ai_allowed(cid):
+            return f"🤖 Лимит {AI_DAILY_LIMIT} вопросов в сутки исчерпан, завтра снова можно. Команды работают."
+        return heard + self.ask_fn(text, assistant.context_text(self.eng), who)
 
     def poll_forever(self) -> None:
         if not self.enabled:
@@ -161,7 +498,11 @@ class CryptoPanel:
                 for u in upd.get("result", []):
                     self.offset = u["update_id"] + 1
                     msg = u.get("message") or {}
-                    answer = self.reply(msg)
+                    try:
+                        answer = self.reply(msg)
+                    except Exception as e:   # одна кривая команда не должна ронять пульт
+                        print(f"panel error: {type(e).__name__}: {e}", flush=True)
+                        answer = "Что-то пошло не так с этой командой, посмотри журнал сервера."
                     if answer is None:
                         continue  # чужие чаты игнорируем
                     self.send_to(str(msg["chat"]["id"]), answer)

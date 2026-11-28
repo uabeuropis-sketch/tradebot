@@ -35,7 +35,7 @@ class Engine:
                                     clock=lambda: datetime.fromtimestamp(self.now or 0, timezone.utc))
         ts = cfg.two_sided
         self.bots = [LadderBot(cfg.coins, two_sided=ts), GridBot(cfg.coins, two_sided=ts and os.getenv("CRYPTO_GRID_SHORT", "on") != "off"),
-                     BreakoutBot(cfg.coins, two_sided=ts), TrendBot(cfg.trend_coins)]
+                     BreakoutBot(cfg.coins, two_sided=ts), TrendBot(cfg.trend_coins, be_atr=float(os.getenv("TREND_BE_ATR", "0")))]
         self.all_coins = sorted(set(cfg.coins) | set(cfg.trend_coins))
         self.hist: dict[str, list[Bar]] = {c: [] for c in self.all_coins}
         self.cur: dict[str, Bar | None] = {c: None for c in self.all_coins}

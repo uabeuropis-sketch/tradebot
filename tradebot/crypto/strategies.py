@@ -275,10 +275,11 @@ class TrendBot(Bot):
     """Тренд EMA 20/50 на 4-часовых свечах, лонг и шорт, стоп 2 ATR от входа (до следующего разворота)."""
     name = "trend"
 
-    def __init__(self, coins, fast=20, slow=50, atr_n=14, stop_atr=2.0, strong_atr=1.0, limit_wait=3600):
+    def __init__(self, coins, fast=20, slow=50, atr_n=14, stop_atr=2.0, strong_atr=1.0, limit_wait=3600, be_atr=0.0):
         super().__init__(coins)
         self.fast, self.slow, self.atr_n, self.stop_atr = fast, slow, atr_n, stop_atr
-        self.strong_atr, self.limit_wait = strong_atr, limit_wait   # v1.8: когда входить по рынку; сколько ждать лимитку
+        self.strong_atr, self.limit_wait = strong_atr, limit_wait
+        self.be_atr = be_atr        # 0 = выключено (исследование 28.11: перенос стопа в безубыток)   # v1.8: когда входить по рынку; сколько ждать лимитку
 
     @staticmethod
     def _ema(xs, n):
@@ -309,6 +310,7 @@ class TrendBot(Bot):
             acc.close(self.name, coin, px, "trend reversal")
             s.pop("lim", None)
             s.pop("entry", None)
+            s.pop("be", None)
             s.update(sig=sig, stopped=False, atr=atr)
             if ctx.can_open:
                 usd = self.alloc(ctx) * ctx.mult
@@ -356,9 +358,17 @@ class TrendBot(Bot):
         if not q or "entry" not in s:
             return
         d = self.stop_atr * s["atr"]
-        if q > 0 and bar.low <= s["entry"] - d:
-            acc.close(self.name, coin, min(bar.open, s["entry"] - d), "trend STOP")
+        stop = s["entry"] - d if q > 0 else s["entry"] + d
+        if self.be_atr:
+            # перенос стопа в безубыток (+ запас на комиссии), когда цена ушла в нашу сторону на be_atr ATR
+            fav = (bar.high - s["entry"]) if q > 0 else (s["entry"] - bar.low)
+            if fav >= self.be_atr * s["atr"]:
+                s["be"] = True
+            if s.get("be"):
+                stop = s["entry"] * (1.002 if q > 0 else 0.998)
+        if q > 0 and bar.low <= stop:
+            acc.close(self.name, coin, min(bar.open, stop), "trend STOP" + (" (безубыток)" if s.get("be") else ""))
             s["stopped"] = True
-        elif q < 0 and bar.high >= s["entry"] + d:
-            acc.close(self.name, coin, max(bar.open, s["entry"] + d), "trend STOP")
+        elif q < 0 and bar.high >= stop:
+            acc.close(self.name, coin, max(bar.open, stop), "trend STOP" + (" (безубыток)" if s.get("be") else ""))
             s["stopped"] = True

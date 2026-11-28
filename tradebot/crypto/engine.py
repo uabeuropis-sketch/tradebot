@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import os
 import json
 import threading
 from datetime import datetime, timezone
@@ -16,7 +17,7 @@ from .brain import Brain
 from .paper import PaperAccount
 from .strategies import BreakoutBot, Ctx, GridBot, LadderBot, TrendBot
 
-HIST_HOURS = 1300
+HIST_HOURS = 1400
 NAMES = {"ladder": "Лесенка", "grid": "Грид 2%", "breakout": "Пробой", "trend": "Тренд 4ч"}
 
 
@@ -32,7 +33,9 @@ class Engine:
         self.account = PaperAccount(caps, cfg.maker_fee, cfg.taker_fee, cfg.slippage,
                                     journal=cfg.state_dir / "journal.csv" if persist else None,
                                     clock=lambda: datetime.fromtimestamp(self.now or 0, timezone.utc))
-        self.bots = [LadderBot(cfg.coins), GridBot(cfg.coins), BreakoutBot(cfg.coins), TrendBot(cfg.trend_coins)]
+        ts = cfg.two_sided
+        self.bots = [LadderBot(cfg.coins, two_sided=ts), GridBot(cfg.coins, two_sided=ts and os.getenv("CRYPTO_GRID_SHORT", "on") != "off"),
+                     BreakoutBot(cfg.coins, two_sided=ts), TrendBot(cfg.trend_coins)]
         self.all_coins = sorted(set(cfg.coins) | set(cfg.trend_coins))
         self.hist: dict[str, list[Bar]] = {c: [] for c in self.all_coins}
         self.cur: dict[str, Bar | None] = {c: None for c in self.all_coins}

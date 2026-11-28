@@ -20,6 +20,23 @@ class Ctx:
     now: int                 # unix-секунды
 
 
+def market_regime(hist: list[Bar], ma_hours: int = 1200, slope_hours: int = 168, slope: bool = True) -> int:
+    """Режим рынка по монете (v1.9, «мозг» включает под него ботов): +1 рост, −1 падение, 0 неясно.
+    Рост: цена выше 50-дневной средней и средняя за неделю выросла. Падение: наоборот."""
+    if len(hist) < ma_hours + (slope_hours if slope else 0):
+        return 0
+    ma = sum(b.close for b in hist[-ma_hours:]) / ma_hours
+    c = hist[-1].close
+    if not slope:
+        return 1 if c > ma else -1
+    ma_prev = sum(b.close for b in hist[-ma_hours - slope_hours:-slope_hours]) / ma_hours
+    if c > ma and ma >= ma_prev:
+        return 1
+    if c < ma and ma <= ma_prev:
+        return -1
+    return 0
+
+
 def path(bar: Bar):
     pts = [bar.open, bar.low, bar.high, bar.close] if bar.close >= bar.open else [bar.open, bar.high, bar.low, bar.close]
     return list(zip(pts[:-1], pts[1:]))
@@ -56,59 +73,78 @@ class Bot:
 
 
 class GridBot(Bot):
-    """Сетка 2%: покупка лота каждые −2%, продажа каждого лота на +2% от его цены. Только лонг."""
+    """Сетка 2%. В росте и боковике: покупка лота каждые −2%, продажа каждого лота на +2%.
+    С v1.9 в падении зеркально: продажа (шорт) лота каждые +2%, откуп на −2%. Сторона меняется,
+    только когда все лоты закрыты, поэтому сетка не держит лонг и шорт одновременно."""
     name = "grid"
 
-    def __init__(self, coins, step=0.02, levels=25):
+    def __init__(self, coins, step=0.02, levels=25, two_sided=True):
         super().__init__(coins)
-        self.step, self.levels = step, levels
+        self.step, self.levels, self.two_sided = step, levels, two_sided
+
+    def on_hour(self, coin, hist, ctx):
+        if self.two_sided:
+            self.st[coin]["want"] = -1 if market_regime(hist) < 0 else 1
 
     def on_bar(self, coin, bar, ctx):
         s = self.st[coin]
         acc = ctx.account
+        lots = s.setdefault("lots", [])
+        if not lots and s.get("want", 1) != s.get("side", 1):
+            s["side"] = s.get("want", 1)
+            s.pop("nb", None)
+        d = s.get("side", 1)
+        st = self.step
         if "nb" not in s:
-            s.update(nb=bar.open * (1 - self.step), lots=[])
+            s["nb"] = bar.open * (1 - d * st)
         lot_usd = self.alloc(ctx) * ctx.mult / self.levels
         for a, b in path(bar):
-            if b < a:
-                while ctx.can_open and s["nb"] >= b and len(s["lots"]) < self.levels and lot_usd > 1:
-                    px = s["nb"]
-                    q = lot_usd / px
-                    acc.fill(self.name, coin, q, px, True,
-                             f"сетка: цена {px:.6g} на шаг −{self.step:.0%} ниже, лот {len(s['lots']) + 1} из {self.levels}",
-                             edge=self.step)
-                    if acc.last_filled <= 0:
+            adverse = b < a if d > 0 else b > a
+            if adverse:
+                while (ctx.can_open and (s["nb"] >= b if d > 0 else s["nb"] <= b) and len(lots) < self.levels
+                       and lot_usd > 1):
+                    px = min(s["nb"], a) if d > 0 else max(s["nb"], a)   # цена проскочила уровень: по текущей
+                    acc.fill(self.name, coin, d * lot_usd / px, px, True,
+                             f"сетка {'лонг' if d > 0 else 'шорт'}: цена {px:.6g} на шаг {'−' if d > 0 else '+'}{st:.0%}, "
+                             f"лот {len(lots) + 1} из {self.levels}", edge=st)
+                    if abs(acc.last_filled) <= 0:
                         break                      # мозг отказал: ждём следующей свечи
-                    s["lots"].append([px, acc.last_filled])
-                    s["nb"] = px * (1 - self.step)
+                    lots.append([px, abs(acc.last_filled)])
+                    s["nb"] = px * (1 - d * st)
             else:
                 keep = []
-                for bp, q in s["lots"]:
-                    tp = bp * (1 + self.step)
-                    if tp <= b:
-                        acc.fill(self.name, coin, -q, tp, True, "grid sell +2%")
+                for bp, q in lots:
+                    tp = bp * (1 + d * st)
+                    if (tp <= b) if d > 0 else (tp >= b):
+                        acc.fill(self.name, coin, -d * q, tp, True, f"grid {'sell +' if d > 0 else 'buy −'}{st:.0%}")
                     else:
                         keep.append([bp, q])
-                s["lots"] = keep
-                if not keep:
-                    s["nb"] = max(s["nb"], b * (1 - self.step))
-                else:  # следующая покупка на шаг ниже самого низкого лота (как в исследовании)
-                    s["nb"] = max(s["nb"], min(x[0] for x in keep) * (1 - self.step))
+                lots[:] = keep
+                if d > 0:
+                    ref = b if not keep else min(x[0] for x in keep)
+                    s["nb"] = max(s["nb"], ref * (1 - st))
+                else:
+                    ref = b if not keep else max(x[0] for x in keep)
+                    s["nb"] = min(s["nb"], ref * (1 + st))
 
 
 class BreakoutBot(Bot):
-    """Медленный пробой: вход в лонг при пробое 5-дневного максимума, выход при пробое 2-дневного минимума."""
+    """Медленный пробой: лонг при пробое 5-дневного максимума, выход при пробое 2-дневного минимума.
+    С v1.9 в падении зеркально: шорт при пробое 5-дневного минимума, выход при пробое 2-дневного максимума."""
     name = "breakout"
 
-    def __init__(self, coins, n_in=120, n_out=48):
+    def __init__(self, coins, n_in=120, n_out=48, two_sided=True):
         super().__init__(coins)
-        self.n_in, self.n_out = n_in, n_out
+        self.n_in, self.n_out, self.two_sided = n_in, n_out, two_sided
 
     def on_hour(self, coin, hist, ctx):
         s = self.st[coin]
         if len(hist) >= self.n_in:
             s["hh"] = max(b.high for b in hist[-self.n_in:])
             s["ll"] = min(b.low for b in hist[-self.n_out:])
+            s["ll5"] = min(b.low for b in hist[-self.n_in:])
+            s["hh2"] = max(b.high for b in hist[-self.n_out:])
+            s["reg"] = market_regime(hist) if self.two_sided else 1
 
     def on_bar(self, coin, bar, ctx):
         s = self.st[coin]
@@ -116,9 +152,12 @@ class BreakoutBot(Bot):
             return
         acc = ctx.account
         q = acc.sleeves[self.name].pos(coin).qty
+        reg = s.get("reg", 1)
         if q > 0 and bar.low < s["ll"]:
             acc.close(self.name, coin, min(s["ll"], bar.open), "breakout exit: 2-day low")
-        elif q == 0 and ctx.can_open and bar.high > s["hh"]:
+        elif q < 0 and bar.high > s.get("hh2", float("inf")):
+            acc.close(self.name, coin, max(s["hh2"], bar.open), "breakout exit: 2-day high")
+        elif q == 0 and ctx.can_open and reg >= 0 and bar.high > s["hh"]:
             px = max(s["hh"], bar.open)
             usd = self.alloc(ctx) * ctx.mult
             if usd > 1:
@@ -126,6 +165,14 @@ class BreakoutBot(Bot):
                          f"пробой: цена {px:.6g} выше максимума 5 дней {s['hh']:.6g}",
                          edge=max(s["hh"] - s["ll"], 0.0) / px)
                 s["hh"] = float("inf")  # не входим повторно до пересчёта на закрытии часа
+        elif q == 0 and ctx.can_open and reg < 0 and bar.low < s.get("ll5", 0.0):
+            px = min(s["ll5"], bar.open)
+            usd = self.alloc(ctx) * ctx.mult
+            if usd > 1:
+                acc.fill(self.name, coin, -usd / px, px, False,
+                         f"пробой вниз: цена {px:.6g} ниже минимума 5 дней {s['ll5']:.6g}, шорт",
+                         edge=max(s["hh2"] - s["ll5"], 0.0) / px)
+                s["ll5"] = 0.0
 
 
 class LadderBot(Bot):
@@ -135,8 +182,9 @@ class LadderBot(Bot):
     name = "ladder"
 
     def __init__(self, coins, base=0.15, step=0.025, mult=1.3, nmax=5, tp=0.008, stop=0.06,
-                 exp_cap=3.0, day_limit=0.05, cooldown_h=48, ma_hours=1200):
+                 exp_cap=3.0, day_limit=0.05, cooldown_h=48, ma_hours=1200, two_sided=True):
         super().__init__(coins)
+        self.two_sided = two_sided
         self.base, self.step, self.k_mult, self.nmax, self.tp, self.stop = base, step, mult, nmax, tp, stop
         self.exp_cap, self.day_limit, self.cool, self.ma_hours = exp_cap, day_limit, cooldown_h * 3600, ma_hours
         self.day = {"d": None, "start": None}
@@ -146,8 +194,11 @@ class LadderBot(Bot):
         if len(hist) >= self.ma_hours:
             ma = sum(b.close for b in hist[-self.ma_hours:]) / self.ma_hours
             s["regime"] = hist[-1].close > ma
+            # v1.9: в падении лесенка работает зеркально (шорт, доборы на росте, тейк ниже средней)
+            s["dir"] = 1 if s["regime"] else (-1 if self.two_sided and market_regime(hist, self.ma_hours) < 0 else 0)
         else:
             s["regime"] = False
+            s["dir"] = 0
 
     def _day_ok(self, ctx):
         eq = ctx.account.sleeves[self.name].equity(ctx.prices)
@@ -163,7 +214,8 @@ class LadderBot(Bot):
         p = sl.pos(coin)
         if p.qty == 0:
             s.pop("k", None)
-            if not (ctx.can_open and s.get("regime") and ctx.now >= s.get("cool_until", 0) and self._day_ok(ctx)):
+            d = s.get("dir", 1 if s.get("regime") else 0)
+            if not (d and ctx.can_open and ctx.now >= s.get("cool_until", 0) and self._day_ok(ctx)):
                 s.pop("lim", None)
                 return
             n0 = self.base * self.alloc(ctx) * ctx.mult
@@ -173,50 +225,50 @@ class LadderBot(Bot):
             # v1.8: старт лимитной заявкой (мейкер) по цене закрытия прошлой минуты, а не по рынку.
             # Не исполнилась — переставляем на новую цену. Так вход дешевле в 2,5 раза и без проскальзывания.
             lim = s.get("lim")
-            if not lim or bar.low > lim:
+            if lim is None or (bar.low > lim if d > 0 else bar.high < lim):
                 s["lim"] = bar.close
                 return
             px = lim
             s.pop("lim", None)
-            acc.fill(self.name, coin, n0 / px, px, True,
-                     f"лесенка: старт лимиткой, цена {px:.6g} выше 50-дневной средней", edge=self.tp)
-            if acc.last_filled <= 0:
+            acc.fill(self.name, coin, d * n0 / px, px, True,
+                     f"лесенка {'лонг' if d > 0 else 'шорт'}: старт лимиткой, цена {px:.6g} "
+                     f"{'выше' if d > 0 else 'ниже'} 50-дневной средней", edge=self.tp)
+            if abs(acc.last_filled) <= 0:
                 return
-            s.update(k=0, n0=acc.last_filled * px, next=px * (1 - self.step), last=px)
+            s.update(k=0, d=d, n0=abs(acc.last_filled) * px, next=px * (1 - d * self.step), last=px)
+        d = s.get("d", 1 if p.qty > 0 else -1)
         for a, b in path(bar):
             if p.qty == 0:
                 break
-            if b < a:
-                while s["k"] < self.nmax and not s.get("capped") and b <= s["next"]:
-                    px = min(s["next"], a)       # если цена проскочила уровень, берём по рынку, а не по старому уровню
+            if (b < a) if d > 0 else (b > a):          # цена идёт против позиции: доборы и стоп
+                while s["k"] < self.nmax and not s.get("capped") and ((b <= s["next"]) if d > 0 else (b >= s["next"])):
+                    px = min(s["next"], a) if d > 0 else max(s["next"], a)   # проскочили уровень: берём по рынку
                     add = s["n0"] * self.k_mult ** (s["k"] + 1)
                     if sl.notional(ctx.prices) + add > self.exp_cap * ctx.mult * sl.equity(ctx.prices):
                         s["capped"] = True         # доборов больше не будет: стоп включается сразу
                         break
-                    acc.fill(self.name, coin, add / px, px, True,
-                             f"лесенка: добор {s['k'] + 1} из {self.nmax}, цена {px:.6g} на {self.step:.1%} ниже прошлой",
-                             edge=self.tp + self.step)
-                    if acc.last_filled <= 0:
+                    acc.fill(self.name, coin, d * add / px, px, True,
+                             f"лесенка: добор {s['k'] + 1} из {self.nmax}, цена {px:.6g} на {self.step:.1%} "
+                             f"{'ниже' if d > 0 else 'выше'} прошлой", edge=self.tp + self.step)
+                    if abs(acc.last_filled) <= 0:
                         s["capped"] = True         # мозг не дал добрать: стоп включается сразу
                         break
                     s["k"] += 1
                     s["last"] = px
-                    s["next"] = px * (1 - self.step)
-                stop_px = s["last"] * (1 - self.stop)
-                if (s["k"] >= self.nmax or s.get("capped")) and b <= stop_px:
-                    acc.close(self.name, coin, stop_px, f"лесенка: СТОП −{self.stop:.0%} от последнего добора")
+                    s["next"] = px * (1 - d * self.step)
+                stop_px = s["last"] * (1 - d * self.stop)
+                if (s["k"] >= self.nmax or s.get("capped")) and ((b <= stop_px) if d > 0 else (b >= stop_px)):
+                    acc.close(self.name, coin, stop_px, f"лесенка: СТОП {self.stop:.0%} от последнего добора")
                     s.clear()
                     s["cool_until"] = ctx.now + self.cool
                     break
             else:
-                tp_px = p.avg * (1 + self.tp)
-                if b >= tp_px:
-                    acc.close(self.name, coin, tp_px, "ladder take +0.8%", maker=True)
-                    cu = s.get("cool_until", 0)
-                    regime = s.get("regime")
+                tp_px = p.avg * (1 + d * self.tp)
+                if (b >= tp_px) if d > 0 else (b <= tp_px):
+                    acc.close(self.name, coin, tp_px, f"ladder take {self.tp:.1%}", maker=True)
+                    cu, regime, dr = s.get("cool_until", 0), s.get("regime"), s.get("dir")
                     s.clear()
-                    s.update(cool_until=cu, regime=regime)
-                    break
+                    s.update(cool_until=cu, regime=regime, dir=dr)
 
 
 class TrendBot(Bot):

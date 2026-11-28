@@ -91,6 +91,11 @@ class Brain:
             if edge < FEE_EDGE_MULT * cost:
                 return 0.0, "отклонено", (f"комиссия съест прибыль: ждём движения {edge:.2%}, "
                                           f"а вход и выход стоят {cost:.2%}")
+        if e.cfg.no_conflict:
+            others = sum(sl.pos(coin).qty for b, sl in acc.sleeves.items() if b != bot)
+            if others * (1 if q > 0 else -1) < 0:
+                return 0.0, "отклонено", (f"конфликт: другие боты держат {'лонг' if others > 0 else 'шорт'} по {coin}, "
+                                          f"встречную позицию не открываю")
         if self._too_frequent(bot):
             self._anomaly(bot, "слишком частые заявки")
             return 0.0, "отклонено", f"больше {MAX_OPENS_PER_HOUR.get(bot, 10)} открытий за час"

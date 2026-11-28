@@ -20,7 +20,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 EXPORT_FILES = ("journal.csv", "decisions.csv", "state.json",
-                "chat.csv", "requests.csv", "feedback.csv")   # переписка Telegram, заявки и отзывы партнёра (v1.11)
+                "chat.csv", "requests.csv", "feedback.csv", "survey.csv")   # переписка Telegram, заявки и отзывы партнёра (v1.11)
 LOG_LINES = 400
 
 # Telegram-токен, ключи Anthropic/OpenAI/GitHub, PEM-ключи, токен в адресе api.telegram.org/bot...
@@ -149,7 +149,7 @@ def build(state_dir: Path, out_dir: Path, env_file: Path, log_text: str | None =
         "# Отчёты торговых ботов (paper)\n\nОбновляется сервером раз в час. Ключей и .env здесь нет.\n"
         "- `latest/summary.md` — сводка\n- `latest/journal.csv` — сделки\n- `latest/decisions.csv` — решения мозга\n"
         "- `latest/chat.csv` — переписка с ботом в Telegram, `latest/requests.csv` — заявки партнёра, "
-        "`latest/feedback.csv` — его вечерние отзывы\n"
+        "`latest/feedback.csv` — его вечерние отзывы, `latest/survey.csv` — его ответы о стратегиях\n"
         "- `latest/state.json` — состояние счёта\n- `latest/service_log.txt` — последние строки журнала службы\n")
     (out_dir / ".gitignore").write_text(".env\n*.env\n*.pem\nid_*\n")
     return written

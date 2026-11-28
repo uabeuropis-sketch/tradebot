@@ -255,6 +255,7 @@ def _partner_panel(tmp_path):
     sent = []
     p._call = lambda method, **kw: sent.append((str(kw["chat_id"]), kw["text"])) or {}
     p.ask_fn = lambda q, ctx, who: f"ИИ:{who}:{q}:{'Состояние' in ctx}"
+    p._survey_mem = {"2"}          # разовые вопросы об усреднении проверяются отдельно
     return e, p, sent
 
 

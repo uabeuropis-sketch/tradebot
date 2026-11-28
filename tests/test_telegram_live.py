@@ -80,6 +80,7 @@ def panel(tmp_path):
     sent = []
     p._call = lambda method, **kw: sent.append((method, kw)) or {}
     p.ask_fn = lambda q, ctx, who: "ответ ИИ"
+    p._survey_mem = {"2"}          # разовые вопросы об усреднении проверяются отдельно
     return e, p, sent
 
 
@@ -137,3 +138,21 @@ def test_arena_trades_are_labelled_and_close_only_by_default(tmp_path, monkeypat
     assert not any("Открыта" in x for x in a.events)
     a.account.fill(bot, "SOL", -1, 105.0, True, "выход")
     assert any(x.startswith("🏟 Арена · 🔴 Закрыта") for x in a.events)
+
+
+def test_partner_survey_once_on_first_message(tmp_path):
+    e, p, sent = panel(tmp_path)
+    p._survey_mem = set()
+    first = p.reply(m(2, "/start"))
+    assert "Ты партнёр" in first and "боковом усреднении" in first and "Как ты определяешь" in first
+    ans = p.reply(m(2, "боковик когда цена 3 недели в коридоре 8%, докупаю 3 раза по −3%"))
+    assert "Записал" in ans
+    assert "коридоре 8%" in (tmp_path / "survey.csv").read_text()
+    assert any(kw.get("chat_id") == "1" and "ответил про боковое усреднение" in kw.get("text", "") for _, kw in sent)
+    assert "Как ты определяешь" not in p.reply(m(2, "как дела?"))     # второй раз не спрашиваем
+    p2 = CryptoPanel(e, token="x", chat_id="1", partner_ids="2")      # и после перезапуска тоже (файл)
+    p2._call = lambda method, **kw: {}
+    p2.ask_fn = lambda q, c, w: "ok"
+    assert "Как ты определяешь" not in p2.reply(m(2, "привет"))
+    assert "Записал" in p2.reply(m(2, "/survey ещё: стоп −15% от средней"))
+    assert "Как ты определяешь" not in p.reply(m(1, "как дела?", "Стас"))  # владельцу не задаём

@@ -51,6 +51,7 @@ PARTNER_HELP = """Ты партнёр: всё видишь и можешь сп�
 /arena — арена агрессивных ботов
 /idea текст — предложить изменение стратегии (уйдёт владельцу и в журнал заявок)
 /feedback текст — твои выводы и предложения за день (каждый вечер в 21:00 по Минску бот спросит сам)
+/survey текст — дополнить ответы о твоём боковом усреднении на акциях
 /pause, /resume, /resume_bot, /leverage, /rebalance, /kill — уйдут владельцу на подтверждение
 Любой вопрос простым текстом или голосом: «почему вошли в SOL?», «как дела у грида за неделю?»"""
 
@@ -78,6 +79,17 @@ FEEDBACK_WAIT_H = 12                                        # сколько ч�
 FEEDBACK_ASK = ("🗣 {name}, вечерний вопрос: что ты видишь по сегодняшней торговле?\n"
                 "Что понравилось, что насторожило, что бы ты поменял? Можно голосом. "
                 "Твой ответ сохраню в журнал, его разберём при улучшении ботов.\n\n{day}")
+
+# Один раз, когда партнёр впервые напишет боту: вопросы о его стратегии бокового усреднения на акциях
+SURVEY_ASK = ("📋 {name}, у меня к тебе несколько вопросов о твоём боковом усреднении на акциях, "
+              "чтобы честно проверить его на истории:\n"
+              "1) Как ты определяешь, что акция в боковике?\n"
+              "2) На каких акциях торгуешь?\n"
+              "3) Какой шаг докупки и сколько раз докупаешь?\n"
+              "4) Где берёшь прибыль?\n"
+              "5) Что делаешь, если цена выходит из боковика вниз?\n"
+              "6) Какую доходность получал сам и за какой период?\n"
+              "Ответь одним сообщением, можно голосом. Дописать потом: /survey текст")
 
 # Меню команд (кнопка «Меню» в Telegram), своё для каждой роли
 MENU_VIEW = [("status", "счёт, просадка, плечо"), ("positions", "открытые позиции"),
@@ -187,6 +199,7 @@ class CryptoPanel:
         self.transcribe_fn = assistant.transcribe
         self.awaiting_feedback: dict[str, float] = {}   # партнёр -> когда спросили о выводах дня
         self.names: dict[str, str] = {}                  # чат -> имя из Telegram (для вечернего вопроса)
+        self.awaiting_survey: set[str] = set()           # партнёр, которому задали вопросы об усреднении
         self.feedback_second = _utc_second(FEEDBACK_TIME_UTC, 18 * 3600)
 
     # ---------- роли и отправка ----------
@@ -258,6 +271,34 @@ class CryptoPanel:
                            scope={"type": "chat", "chat_id": int(cid) if cid.lstrip("-").isdigit() else cid})
             except requests.RequestException as e:
                 print(f"set menu failed: {type(e).__name__}", flush=True)
+
+    def _survey_file(self):
+        return self.eng.cfg.state_dir / "survey_asked.txt"
+
+    def _survey_asked(self, cid: str) -> bool:
+        if cid in getattr(self, "_survey_mem", set()):
+            return True
+        try:
+            f = self._survey_file()
+            return f.exists() and cid in f.read_text().split()
+        except OSError:
+            return False
+
+    def _mark_survey(self, cid: str) -> None:
+        self._survey_mem = getattr(self, "_survey_mem", set()) | {cid}
+        if self.eng.persist:
+            try:
+                f = self._survey_file()
+                f.parent.mkdir(parents=True, exist_ok=True)
+                with f.open("a") as fh:
+                    fh.write(cid + "\n")
+            except OSError:
+                pass
+
+    def _save_survey(self, who: str, text: str) -> None:
+        self._append_csv("survey.csv", ["time_utc", "from", "topic", "text"],
+                         [datetime.now(timezone.utc).isoformat(timespec="seconds"), who,
+                          "боковое усреднение на акциях", text])
 
     def _asked_file(self):
         return self.eng.cfg.state_dir / "feedback_asked.txt"
@@ -371,6 +412,10 @@ class CryptoPanel:
         self.names[cid] = who
         ctx: dict = {}
         answer = self._reply(msg, cid, role, who, ctx)
+        if role == "partner" and not self._survey_asked(cid):     # первый раз в чате: вопросы о его стратегии
+            self._mark_survey(cid)
+            self.awaiting_survey.add(cid)
+            answer = (answer + "\n\n" if answer else "") + SURVEY_ASK.format(name=who)
         voice = bool(msg.get("voice") or msg.get("audio"))
         self._log_chat(role, who, "голос" if voice else "текст", ctx.get("text", msg.get("text", "") or ""), answer)
         return answer
@@ -413,6 +458,18 @@ class CryptoPanel:
                 return heard + f"📝 Команда ушла владельцу на подтверждение (заявка №{n}). Сообщу, когда он решит."
             if cmd in ("/requests", "/approve", "/reject"):
                 return "Заявки подтверждает только владелец."
+            sv = None
+            if cmd == "/survey":
+                sv = text.strip()[len("/survey"):].strip() or None
+                if not sv:
+                    return "Напиши ответ после команды: /survey в боковике считаю, когда…"
+            elif not cmd and cid in self.awaiting_survey:
+                sv = text.strip()
+            if sv:
+                self.awaiting_survey.discard(cid)
+                self._save_survey(who, sv)
+                self.send_to(self.chat_id, f"📋 {who} ответил про боковое усреднение: {sv}")
+                return heard + "🙏 Спасибо! Записал, проверим твою стратегию на истории и пришлём результат. Дописать: /survey текст"
             fb = None
             if cmd == "/feedback":
                 fb = text.strip()[len("/feedback"):].strip()

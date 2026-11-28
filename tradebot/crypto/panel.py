@@ -124,6 +124,8 @@ MENU_VIEW = [("status", "счёт, просадка, плечо"), ("positions",
              ("brain", "решения мозга"), ("help", "все команды")]
 MENU_PARTNER = MENU_VIEW[:-1] + [("feedback", "выводы и предложения за день"), ("idea", "идея по стратегии"),
                                  ("pause", "попросить паузу (подтвердит владелец)"), ("help", "все команды")]
+MENU_GROUP = MENU_VIEW[:-1] + [("feedback", "выводы и предложения за день"), ("idea", "идея по стратегии"),
+                               ("requests", "заявки партнёров"), ("help", "все команды")]
 MENU_OWNER = MENU_VIEW[:-1] + [("requests", "заявки партнёров"), ("pause", "пауза новых сделок"),
                                ("resume", "снова торговать"), ("leverage", "плечо, например /leverage 2"),
                                ("kill", "закрыть всё"), ("help", "все команды")]
@@ -208,7 +210,7 @@ def handle(eng: Engine, text: str, state: dict, viewer: bool = False) -> str:
 
 class CryptoPanel:
     def __init__(self, eng: Engine, token: str | None = None, chat_id: str | None = None,
-                 viewer_ids: str | None = None, partner_ids: str | None = None):
+                 viewer_ids: str | None = None, partner_ids: str | None = None, group_id: str | None = None):
         self.eng = eng
         self.token = token or os.getenv("CRYPTO_TELEGRAM_BOT_TOKEN") or os.getenv("TELEGRAM_BOT_TOKEN", "")
         self.chat_id = str(chat_id or os.getenv("TELEGRAM_ALLOWED_CHAT_ID", "")).strip()
@@ -217,6 +219,11 @@ class CryptoPanel:
         self.partners = parse_ids(raw_p) - {self.chat_id}
         self.viewers = parse_ids(raw_v) - {self.chat_id} - self.partners   # партнёр важнее зрителя
         self.enabled = bool(self.token and self.chat_id)
+        # Общая группа «владелец + партнёр + бот» (v1.12): отчёты идут в группу, а не в личные чаты.
+        # В группе бот отвечает, только когда к нему обращаются (команда, @имя бота, ответ на его сообщение,
+        # слово «бот» в начале), остальное — разговор людей, его бот молча пишет в журнал chat.csv.
+        self.group_id = os.getenv("TELEGRAM_GROUP_CHAT_ID", "").strip() if group_id is None else str(group_id)
+        self.username = ""                       # @имя бота, узнаём через getMe
         self.offset = 0
         self.state: dict = {}
         self.requests: dict[int, dict] = {}     # заявки партнёров, ждут /approve или /reject
@@ -256,12 +263,19 @@ class CryptoPanel:
                 print(f"telegram send failed: {type(e).__name__}", flush=True)
 
     def send(self, text: str) -> None:
-        """Отчёты и тревоги: владельцу, партнёрам и зрителям."""
+        """Отчёты и тревоги: в общую группу (или владельцу и партнёрам лично) и зрителям."""
         if not self.enabled:
             print(text, flush=True)
             return
-        for cid in [self.chat_id, *sorted(self.partners), *sorted(self.viewers)]:
+        team = [self.group_id] if self.group_id else [self.chat_id, *sorted(self.partners)]
+        for cid in [*team, *sorted(self.viewers)]:
             self.send_to(cid, text)
+
+    def _notify_owner(self, text: str, origin_chat: str = "") -> None:
+        """Сообщение владельцу. Если оно родилось в общей группе, владелец его уже видит."""
+        if self.group_id and origin_chat == self.group_id:
+            return
+        self.send_to(self.group_id or self.chat_id, text)
 
     # ---------- журналы чата (уходят в выгрузку отчётов, их читает Claude) ----------
     def _append_csv(self, name: str, header: list[str], row: list) -> None:
@@ -290,8 +304,12 @@ class CryptoPanel:
         """Кнопка «Меню» в Telegram: свой список команд для владельца, партнёров и зрителей."""
         if not self.enabled:
             return
+        try:
+            self.username = (self._call("getMe").get("result") or {}).get("username", "") or self.username
+        except requests.RequestException:
+            pass
         plan = [(self.chat_id, MENU_OWNER)] + [(c, MENU_PARTNER) for c in self.partners] + \
-               [(c, MENU_VIEW) for c in self.viewers]
+               [(c, MENU_VIEW) for c in self.viewers] + ([(self.group_id, MENU_GROUP)] if self.group_id else [])
         for cid, menu in plan:
             try:
                 self._call("setMyCommands", commands=[{"command": c, "description": d} for c, d in menu],
@@ -356,7 +374,8 @@ class CryptoPanel:
         for cid in sorted(self.partners):
             self.awaiting_feedback[cid] = now
             name = nick() if PARTNER_JOKES else self.names.get(cid, "Привет")
-            self.send_to(cid, FEEDBACK_ASK.format(name=name, day=day_text) + (FUNNY_QUESTION if PARTNER_JOKES else ""))
+            self.send_to(self.group_id or cid,
+                         FEEDBACK_ASK.format(name=name, day=day_text) + (FUNNY_QUESTION if PARTNER_JOKES else ""))
 
     # ---------- заявки партнёров ----------
     def _log_request(self, r: dict, status: str) -> None:
@@ -380,7 +399,11 @@ class CryptoPanel:
         what = f"команду {text}" if kind == "команда" else f"изменение стратегии: «{text}»"
         tail = (f"Выполнить: /approve {n}, отказать: /reject {n}" if kind == "команда" else
                 f"/approve {n} — взять в разбор (сначала проверка на истории), /reject {n} — отклонить")
-        self.send_to(self.chat_id, f"📝 Заявка №{n} от {who}: {what}\n{tail}")
+        msg = f"📝 Заявка №{n} от {who}: {what}\n{tail}"
+        if self.group_id and chat == self.group_id:
+            self.send_to(self.group_id, msg)       # в группе владелец видит заявку там же
+        else:
+            self.send_to(self.chat_id, msg)
         return n
 
     def _requests_text(self) -> str:
@@ -389,7 +412,7 @@ class CryptoPanel:
         return "📝 Ждут решения:\n" + "\n".join(
             f"№{r['id']} от {r['who']}: {r['kind']} {r['text']}" for r in self.requests.values())
 
-    def _decide(self, arg: str, approve: bool) -> str:
+    def _decide(self, arg: str, approve: bool, here: str = "") -> str:
         if not arg.isdigit() or int(arg) not in self.requests:
             return "Нет такой заявки. /requests — список."
         r = self.requests.pop(int(arg))
@@ -404,7 +427,8 @@ class CryptoPanel:
             self._log_request(r, "в разбор")
             res = (f"✅ Идея №{r['id']} взята в разбор. Сначала проверим её на истории, "
                    f"на ботов она попадёт только после проверки и «да» владельца.")
-        self.send_to(r["chat"], res)
+        if r["chat"] != here:                  # в том же чате ответ и так придёт
+            self.send_to(r["chat"], res)
         return res
 
     # ---------- входящие ----------
@@ -430,19 +454,57 @@ class CryptoPanel:
             return ""
         return self.transcribe_fn(audio) or ""
 
+    def _addressed(self, msg: dict, text: str) -> bool:
+        """В группе: обращаются ли к боту."""
+        t = text.strip().lower()
+        if t.startswith("/"):
+            return True
+        if self.username and f"@{self.username.lower()}" in t:
+            return True
+        if t.startswith(("бот", "меркурий", "mercury")):
+            return True
+        rt = (msg.get("reply_to_message") or {}).get("from") or {}
+        return bool(rt.get("is_bot"))
+
     def reply(self, msg: dict) -> str | None:
-        """Ответ на одно входящее сообщение (None = чужой чат, молчим). Всё пишется в chat.csv."""
-        cid = str(msg.get("chat", {}).get("id"))
-        role = self.role(cid)
-        if role is None:
-            return None
-        who = (msg.get("from") or {}).get("first_name") or ("владелец" if role == "owner" else "партнёр")
-        self.names[cid] = who
-        ctx: dict = {}
-        answer = self._reply(msg, cid, role, who, ctx)
-        if role == "partner" and not self._survey_asked(cid):     # первый раз в чате: вопросы о его стратегии
-            self._mark_survey(cid)
-            self.awaiting_survey.add(cid)
+        """Ответ на одно входящее сообщение (None = молчим). Всё пишется в chat.csv."""
+        chat = msg.get("chat", {}) or {}
+        cid = str(chat.get("id"))
+        sender = msg.get("from") or {}
+        uid = str(sender.get("id", cid))
+        text0 = msg.get("text", "") or ""
+        in_group = chat.get("type") in ("group", "supergroup")
+        if text0.strip().lower().split("@")[0] == "/chatid" and uid == self.chat_id:
+            return f"Id этого чата: {cid}" + (
+                f"\nДля общей группы впиши в .env строку TELEGRAM_GROUP_CHAT_ID={cid} и перезапусти ботов." if in_group else "")
+        if in_group:
+            if not self.group_id or cid != self.group_id:
+                return None                          # чужие группы игнорируем
+            role = self.role(uid)
+            if role not in ("owner", "partner"):
+                return None
+            who = sender.get("first_name") or ("владелец" if role == "owner" else "партнёр")
+            self.names[uid] = who
+            voice = bool(msg.get("voice") or msg.get("audio"))
+            waiting = uid in self.awaiting_survey or time.time() - self.awaiting_feedback.get(uid, 0) < FEEDBACK_WAIT_H * 3600
+            if not voice and not self._addressed(msg, text0) and not (role == "partner" and waiting):
+                self._log_chat(role, who, "группа", text0, "")      # разговор людей: только в журнал
+                return None
+            if self.username:
+                msg = dict(msg, text=text0.replace(f"@{self.username}", "").strip())
+        else:
+            role = self.role(cid)
+            if role is None:
+                return None
+            uid = cid
+            who = sender.get("first_name") or ("владелец" if role == "owner" else "партнёр")
+            self.names[uid] = who
+        ctx: dict = {"chat": cid}
+        answer = self._reply(msg, uid, role, who, ctx)
+        cid_person = uid
+        if role == "partner" and not self._survey_asked(cid_person):   # первый раз в чате: вопросы о его стратегии
+            self._mark_survey(cid_person)
+            self.awaiting_survey.add(cid_person)
             answer = (answer + "\n\n" if answer else "") + SURVEY_ASK.format(name=nick() if PARTNER_JOKES else who)
         if role == "partner" and PARTNER_JOKES and answer:
             answer = joke_prefix() + answer
@@ -469,7 +531,7 @@ class CryptoPanel:
             if cmd == "/requests":
                 return self._requests_text()
             if cmd in ("/approve", "/reject"):
-                return self._decide(arg, cmd == "/approve")
+                return self._decide(arg, cmd == "/approve", ctx.get("chat", cid))
             if cmd == "/idea":
                 return "Свои идеи пиши прямо в чат проекта с Claude, там их и проверим на истории."
         if role == "partner":
@@ -479,12 +541,12 @@ class CryptoPanel:
                 idea = text.strip()[len("/idea"):].strip()
                 if not idea:
                     return "Напиши идею после команды, например: /idea грид шире до 3% на PEPE"
-                n = self._new_request(who, cid, "идея", idea)
+                n = self._new_request(who, ctx.get("chat", cid), "идея", idea)
                 return heard + f"📝 Идея №{n} отправлена владельцу и записана в журнал заявок."
             if cmd == "/kill_confirm":
                 return "Подтверждает /kill только владелец. Твой /kill уходит ему заявкой."
             if cmd in CONTROL_CMDS:
-                n = self._new_request(who, cid, "команда", " ".join(text.split()[:2]))
+                n = self._new_request(who, ctx.get("chat", cid), "команда", " ".join(text.split()[:2]))
                 return heard + f"📝 Команда ушла владельцу на подтверждение (заявка №{n}). Сообщу, когда он решит."
             if cmd in ("/requests", "/approve", "/reject"):
                 return "Заявки подтверждает только владелец."
@@ -498,7 +560,7 @@ class CryptoPanel:
             if sv:
                 self.awaiting_survey.discard(cid)
                 self._save_survey(who, sv)
-                self.send_to(self.chat_id, f"📋 {who} ответил про боковое усреднение: {sv}")
+                self._notify_owner(f"📋 {who} ответил про боковое усреднение: {sv}", ctx.get("chat", ""))
                 return heard + "🙏 Спасибо! Записал, проверим твою стратегию на истории и пришлём результат. Дописать: /survey текст"
             fb = None
             if cmd == "/feedback":
@@ -510,7 +572,7 @@ class CryptoPanel:
             if fb:
                 self.awaiting_feedback.pop(cid, None)
                 self._save_feedback(who, fb)
-                self.send_to(self.chat_id, f"🗣 Отзыв дня от {who}: {fb}")
+                self._notify_owner(f"🗣 Отзыв дня от {who}: {fb}", ctx.get("chat", ""))
                 return heard + "🙏 Спасибо, записал в журнал отзывов и передал владельцу. Разберём при улучшении ботов."
         if cmd:
             return heard + handle(self.eng, text, self.state)

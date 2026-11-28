@@ -28,6 +28,28 @@ def daily_review(eng, panel) -> None:
     panel.send("🔎 Ежедневный разбор журнала\n" + (ai if ai else text))
 
 
+def notes_loop(panel, state_dir) -> None:
+    """Журнал Claude → Telegram: раз в JOURNAL_EVERY_MIN минут новые сообщения из ветки journal (outbox/)."""
+    from pathlib import Path
+    from tradebot.crypto.notes import answer_ref, fetch_new
+    remote = os.getenv("REPORTS_REPO", "").strip()
+    if not remote:
+        return
+    key = Path(os.getenv("REPORTS_KEY", Path.home() / ".ssh" / "reports_key"))
+    every = max(5, int(os.getenv("JOURNAL_EVERY_MIN", "5"))) * 60
+    while True:
+        try:
+            for name, text in fetch_new(Path.home() / "journal_repo", remote, key if key.exists() else None,
+                                        state_dir / "journal_seen.txt"):
+                panel.remember_note(text)
+                q = answer_ref(name)
+                if not (q and panel.answer_question(q, text)):   # вопрос не найден — просто в общую ленту
+                    panel.send(text)
+        except Exception as e:  # noqa: BLE001 — журнал не должен мешать торговле
+            print(f"notes error: {type(e).__name__}: {e}", flush=True)
+        time.sleep(every)
+
+
 def main() -> None:
     cfg = CryptoConfig()
     if cfg.live:
@@ -65,6 +87,7 @@ def main() -> None:
     last = {c: eng.now - 60 for c in eng.all_coins}
     panel.set_menu()
     threading.Thread(target=panel.poll_forever, daemon=True).start()
+    threading.Thread(target=notes_loop, args=(panel, cfg.state_dir), daemon=True).start()
     panel.send(f"🤖 Крипто-боты запущены ({'продолжение' if resumed else 'новый счёт'}), режим БУМАГА, "
                f"плечо {eng.mult:g}x. /help — команды.")
     fails = 0

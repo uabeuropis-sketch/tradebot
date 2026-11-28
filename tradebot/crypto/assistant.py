@@ -69,6 +69,28 @@ def trades_text(state_dir: Path, n: int = 10) -> str:
     return "\n".join(out)
 
 
+def fill_kind(f: dict) -> str:
+    q, bq, aq = f["qty"], f["before_qty"], f["after_qty"]
+    if bq == 0:
+        return "открыта"
+    if (bq > 0) == (q > 0):
+        return "добор"
+    return "закрыта" if abs(aq) < 1e-12 or (aq > 0) != (bq > 0) else "частично закрыта"
+
+
+def trade_card(state_dir: Path, tid: str) -> str | None:
+    """Карточка одной сделки по номеру из trades.csv."""
+    for r in _tail_csv(state_dir / "trades.csv", 100000):
+        if r["id"].lower() == tid.lower():
+            res = float(r["result_usd"] or 0)
+            return (f"📄 Сделка №{r['id']} ({r['time_utc'][:16].replace('T', ' ')} UTC)\n"
+                    f"{NAMES.get(r['bot'], r['bot'])} {r['coin']}: {r['action']}, {r['side']} ${float(r['usd']):,.0f} "
+                    f"по {r['price']} (средняя входа {r['avg_entry']})\n"
+                    + (f"итог {res:+,.2f}$ с комиссией\n" if r["action"] in ("закрыта", "частично закрыта") else "")
+                    + f"комиссия {float(r['fee']):.2f}$\nпочему: {r['reason']}\nмозг: {r['brain'] or '—'}")
+    return None
+
+
 def fill_text(f: dict, bot_name: str, verdict: str = "", price_now: float | None = None) -> str:
     """Микроотчёт по одной сделке: что сделали, по какой цене, почему, что решил мозг, итог."""
     q, bq, aq, px = f["qty"], f["before_qty"], f["after_qty"], f["price"]

@@ -27,6 +27,7 @@ HELP = """Команды крипто-ботов:
 /status — счёт, просадка, плечо, паузы
 /positions — открытые позиции
 /trades — последние сделки с пояснениями (/trades 20 — больше)
+/trade 15 — карточка сделки по её номеру
 /report — отчёт по каждому боту
 /week — недельный разбор
 /brain — последние решения мозга по заявкам ботов
@@ -39,12 +40,15 @@ HELP = """Команды крипто-ботов:
 /kill — закрыть ВСЁ (попросит подтверждение)
 /arena — арена агрессивных ботов: таблица, у каждого свой счёт
 /requests — заявки партнёров; /approve N или /reject N
+/questions — вопросы партнёра, по которым ещё нет вывода (В-N)
+/intro — ввод в курс дела для нового участника (то, что получает партнёр при входе)
 Любой вопрос простым текстом или голосом: отвечает ИИ по данным бота."""
 
 PARTNER_HELP = """Ты партнёр: всё видишь и можешь спрашивать, изменения подтверждает владелец.
 /status — счёт, просадка, плечо, паузы
 /positions — открытые позиции
 /trades — последние сделки с пояснениями (/trades 20 — больше)
+/trade 15 — карточка сделки по её номеру
 /report — отчёт по каждому боту
 /week — недельный разбор
 /brain — последние решения мозга
@@ -53,7 +57,10 @@ PARTNER_HELP = """Ты партнёр: всё видишь и можешь сп�
 /feedback текст — твои выводы и предложения за день (каждый вечер в 21:00 по Минску бот спросит сам)
 /survey текст — дополнить ответы о твоём боковом усреднении на акциях
 /pause, /resume, /resume_bot, /leverage, /rebalance, /kill — уйдут владельцу на подтверждение
-Любой вопрос простым текстом или голосом: «почему вошли в SOL?», «как дела у грида за неделю?»"""
+/questions — твои вопросы, по которым ещё ждём вывод
+/intro — ввод в курс дела: что, где и как торгуем, позиции, выводы
+Любой вопрос простым текстом или голосом: «почему вошли в SOL?», «как дела у грида за неделю?»
+Каждый вопрос получает номер В-N. Когда мы с Claude примем по нему решение, вывод придёт ответом на твоё сообщение."""
 
 VIEW_HELP = """У тебя доступ только на просмотр. Команды:
 /status — счёт, просадка, плечо, паузы
@@ -65,7 +72,52 @@ VIEW_HELP = """У тебя доступ только на просмотр. Ко
 /arena — арена агрессивных ботов
 Дневные и недельные отчёты и тревоги будут приходить сами."""
 
-VIEW_CMDS = {"/start", "/help", "/status", "/positions", "/trades", "/report", "/week", "/brain", "/arena"}
+VIEW_CMDS = {"/start", "/help", "/status", "/positions", "/trades", "/trade", "/report", "/week", "/brain", "/arena", "/intro"}
+
+# Ввод в курс дела (v1.13): приходит партнёру сам, когда он входит в общую группу или впервые пишет боту,
+# и по команде /intro в любой момент. Живые цифры берутся из ботов в момент отправки.
+INTRO_ABOUT = """👋 {name}, добро пожаловать в команду! Вот всё, что сейчас происходит, коротко.
+
+🎯 Что делаем. Учимся торговать системно: несколько ботов торгуют по правилам, «мозг» проверяет каждую сделку
+до открытия, а ИИ-аналитик (Claude) каждый день разбирает рынок и работу ботов и улучшает их.
+Цель этапа — быстро найти, что работает, и отработать выходы и защиту.
+
+📍 Где и как. Бессрочные фьючерсы Coinbase, сейчас только БУМАЖНЫЙ счёт $10 000 (живых денег нет),
+плечо до 4x, лонг и шорт. Боты работают круглосуточно на сервере, проверенный код ставится сам.
+
+🏗 Как устроено принятие решений (три уровня):
+1) Боты. Каждый смотрит минутные и часовые свечи Coinbase и по своим правилам подаёт заявку:
+   монета, сторона, сумма и обоснование («пробой максимума 20 дней», «откат к ступени» и т.п.).
+2) Мозг (риск-менеджер, без человека, за доли секунды). Каждую заявку одобряет, урезает или отклоняет:
+   лимит на одну сделку, на одну монету и на все позиции вместе (плечо не выше 4x), перекос в одну сторону,
+   прибыль должна покрывать комиссию, встречные позиции разных ботов по одной монете запрещены,
+   дневной лимит убытка, свежесть цен, слишком частые заявки, цена вне рынка. Итоговый размер ставки
+   задаёт мозг. Выходы и стопы он не блокирует никогда. Каждое решение с причиной пишется в журнал (/brain),
+   а за 3 странных действия за час бот уходит на автопаузу.
+3) Claude (ИИ-аналитик). Сам не торгует и сделки не открывает. Утром — брифинг: новостной фон и режим рынка
+   (какие боты сегодня к месту), потом разбор журнала сделок и решений мозга, вечером итог и план.
+   Предлагает улучшения, проверяет их на истории с комиссиями и только потом выкатывает в ботов.
+
+📡 На какие данные опираемся. Боты и мозг торгуют только по ценам и свечам Coinbase. Новостной фон
+для брифинга Claude собирает из CoinGecko и CoinMarketCap (рынок, доминация, плечо, фандинг, ликвидации),
+LunarCrush (соцсети и настроения) и Alpha Vantage (S&P 500, ставка ФРС, инфляция, календарь макро).
+Прогноз режима на день записываем и вечером сверяем с тем, что вышло, считая попадания.
+
+🤖 Основные боты:
+• Лесенка — докупает ступенями на откатах в растущем рынке, выходит частями.
+• Грид 2% — сетка заявок через 2% в боковике, берёт движения туда-обратно.
+• Пробой — медленный пробой максимума/минимума за несколько дней, стоп по волатильности.
+• Тренд 4ч — следует за трендом на 4-часовых свечах, лонг и шорт.
+🏟 Арена: отдельные агрессивные боты, у каждого свой бумажный счёт $10 000, соревнуются между собой (/arena).
+
+🛡 Защита: при −15% бот или корзина встаёт на паузу, при −3% за день по всем — пауза всего, при сбое цен
+новые входы стоп. Путь любой стратегии: проверка на истории → бумага 4–8 недель → небольшие живые деньги.
+
+🗓 Ритм дня: утром брифинг и разбор, о каждой сделке сообщение с номером (/trade N), в 20:30 по Минску итог дня,
+в 21:00 бот спросит твои выводы. Журнал работы Claude приходит сюда же.
+
+❓ Как участвовать: пиши вопросы прямо здесь (к боту: «бот, …» или ответом на его сообщение), идеи — /idea текст.
+Каждый вопрос получает номер В-N, а вывод придёт ответом на твоё сообщение. Все команды: /help"""
 CONTROL_CMDS = {"/pause", "/resume", "/resume_all", "/resume_bot", "/leverage", "/rebalance", "/kill"}
 
 VIEW_DENIED = ("🙏 Извини, у тебя доступ только на просмотр, менять ничего нельзя. "
@@ -83,6 +135,7 @@ FEEDBACK_ASK = ("🗣 {name}, вечерний вопрос: что ты вид�
 # Дружеские шутки для партнёра (просьба владельца 28.11.2026): обращение с рифмой и вечерний «главный вопрос».
 # PARTNER_JOKES=off выключает, PARTNER_NICK задаёт обращение.
 PARTNER_JOKES = os.getenv("PARTNER_JOKES", "on").lower() != "off"
+QUESTION_TAGS = True      # подпись «🔖 В-N» под ответом партнёру (в тестах выключается, чтобы сравнивать ответы точно)
 PARTNER_NICK = os.getenv("PARTNER_NICK", "")   # пусто = каждый раз новое: Сережка, Серёга, Серый, Сергей, Игоревна…
 RHYMES = ["Сережка-картошка", "Сережка — золотая ложка", "Сережка, подожди немножко",
           "Сережка — хитрая кошка", "Сережка — свет в окошке", "Сережка — трейдер понемножку",
@@ -120,10 +173,13 @@ SURVEY_ASK = ("📋 {name}, у меня к тебе несколько вопр�
 
 # Меню команд (кнопка «Меню» в Telegram), своё для каждой роли
 MENU_VIEW = [("status", "счёт, просадка, плечо"), ("positions", "открытые позиции"),
-             ("trades", "сделки с пояснениями"), ("report", "отчёт по ботам"), ("week", "недельный разбор"),
+             ("trades", "сделки с пояснениями"), ("trade", "сделка по номеру, /trade 15"), ("report", "отчёт по ботам"), ("week", "недельный разбор"),
              ("brain", "решения мозга"), ("help", "все команды")]
-MENU_PARTNER = MENU_VIEW[:-1] + [("feedback", "выводы и предложения за день"), ("idea", "идея по стратегии"),
+MENU_PARTNER = MENU_VIEW[:-1] + [("intro", "ввод в курс дела"), ("questions", "мои вопросы без вывода"), ("feedback", "выводы и предложения за день"), ("idea", "идея по стратегии"),
                                  ("pause", "попросить паузу (подтвердит владелец)"), ("help", "все команды")]
+MENU_GROUP = MENU_VIEW[:-1] + [("intro", "ввод в курс дела"), ("feedback", "выводы и предложения за день"), ("idea", "идея по стратегии"),
+                               ("requests", "заявки партнёров"), ("questions", "вопросы без вывода"),
+                               ("help", "все команды")]
 MENU_OWNER = MENU_VIEW[:-1] + [("requests", "заявки партнёров"), ("pause", "пауза новых сделок"),
                                ("resume", "снова торговать"), ("leverage", "плечо, например /leverage 2"),
                                ("kill", "закрыть всё"), ("help", "все команды")]
@@ -170,6 +226,13 @@ def handle(eng: Engine, text: str, state: dict, viewer: bool = False) -> str:
         return eng.report(daily=False)
     if cmd == "/week":
         return eng.weekly_review() if eng.week_start else "Недельный разбор появится после первого дневного отчёта."
+    if cmd == "/trade":
+        if not arg:
+            return "Укажи номер: /trade 15 (сделки арены: /trade А-3). Номер есть в каждом сообщении о сделке."
+        tid = arg.replace("a-", "а-")
+        ar = getattr(eng, "arena", None)
+        d = ar.cfg.state_dir if (tid.startswith("а-") and ar is not None) else eng.cfg.state_dir
+        return assistant.trade_card(d, tid) or f"Сделки №{arg} нет в базе."
     if cmd == "/arena":
         ar = getattr(eng, "arena", None)
         if ar is None:
@@ -208,7 +271,7 @@ def handle(eng: Engine, text: str, state: dict, viewer: bool = False) -> str:
 
 class CryptoPanel:
     def __init__(self, eng: Engine, token: str | None = None, chat_id: str | None = None,
-                 viewer_ids: str | None = None, partner_ids: str | None = None):
+                 viewer_ids: str | None = None, partner_ids: str | None = None, group_id: str | None = None):
         self.eng = eng
         self.token = token or os.getenv("CRYPTO_TELEGRAM_BOT_TOKEN") or os.getenv("TELEGRAM_BOT_TOKEN", "")
         self.chat_id = str(chat_id or os.getenv("TELEGRAM_ALLOWED_CHAT_ID", "")).strip()
@@ -217,6 +280,11 @@ class CryptoPanel:
         self.partners = parse_ids(raw_p) - {self.chat_id}
         self.viewers = parse_ids(raw_v) - {self.chat_id} - self.partners   # партнёр важнее зрителя
         self.enabled = bool(self.token and self.chat_id)
+        # Общая группа «владелец + партнёр + бот» (v1.12): отчёты идут в группу, а не в личные чаты.
+        # В группе бот отвечает, только когда к нему обращаются (команда, @имя бота, ответ на его сообщение,
+        # слово «бот» в начале), остальное — разговор людей, его бот молча пишет в журнал chat.csv.
+        self.group_id = os.getenv("TELEGRAM_GROUP_CHAT_ID", "").strip() if group_id is None else str(group_id)
+        self.username = ""                       # @имя бота, узнаём через getMe
         self.offset = 0
         self.state: dict = {}
         self.requests: dict[int, dict] = {}     # заявки партнёров, ждут /approve или /reject
@@ -245,23 +313,33 @@ class CryptoPanel:
         r.raise_for_status()
         return r.json()
 
-    def send_to(self, chat_id: str, text: str) -> None:
+    def send_to(self, chat_id: str, text: str, reply_to: int | str | None = None) -> None:
         if not self.enabled:
             print(text, flush=True)
             return
         for i in range(0, len(text), 3900):
+            extra = {}
+            if reply_to and i == 0:              # ответом на исходное сообщение (если оно удалено — просто сообщением)
+                extra["reply_parameters"] = {"message_id": int(reply_to), "allow_sending_without_reply": True}
             try:
-                self._call("sendMessage", chat_id=chat_id, text=text[i:i + 3900])
+                self._call("sendMessage", chat_id=chat_id, text=text[i:i + 3900], **extra)
             except requests.RequestException as e:   # токен в лог не пишем
                 print(f"telegram send failed: {type(e).__name__}", flush=True)
 
     def send(self, text: str) -> None:
-        """Отчёты и тревоги: владельцу, партнёрам и зрителям."""
+        """Отчёты и тревоги: в общую группу (или владельцу и партнёрам лично) и зрителям."""
         if not self.enabled:
             print(text, flush=True)
             return
-        for cid in [self.chat_id, *sorted(self.partners), *sorted(self.viewers)]:
+        team = [self.group_id] if self.group_id else [self.chat_id, *sorted(self.partners)]
+        for cid in [*team, *sorted(self.viewers)]:
             self.send_to(cid, text)
+
+    def _notify_owner(self, text: str, origin_chat: str = "") -> None:
+        """Сообщение владельцу. Если оно родилось в общей группе, владелец его уже видит."""
+        if self.group_id and origin_chat == self.group_id:
+            return
+        self.send_to(self.group_id or self.chat_id, text)
 
     # ---------- журналы чата (уходят в выгрузку отчётов, их читает Claude) ----------
     def _append_csv(self, name: str, header: list[str], row: list) -> None:
@@ -290,8 +368,12 @@ class CryptoPanel:
         """Кнопка «Меню» в Telegram: свой список команд для владельца, партнёров и зрителей."""
         if not self.enabled:
             return
+        try:
+            self.username = (self._call("getMe").get("result") or {}).get("username", "") or self.username
+        except requests.RequestException:
+            pass
         plan = [(self.chat_id, MENU_OWNER)] + [(c, MENU_PARTNER) for c in self.partners] + \
-               [(c, MENU_VIEW) for c in self.viewers]
+               [(c, MENU_VIEW) for c in self.viewers] + ([(self.group_id, MENU_GROUP)] if self.group_id else [])
         for cid, menu in plan:
             try:
                 self._call("setMyCommands", commands=[{"command": c, "description": d} for c, d in menu],
@@ -356,7 +438,113 @@ class CryptoPanel:
         for cid in sorted(self.partners):
             self.awaiting_feedback[cid] = now
             name = nick() if PARTNER_JOKES else self.names.get(cid, "Привет")
-            self.send_to(cid, FEEDBACK_ASK.format(name=name, day=day_text) + (FUNNY_QUESTION if PARTNER_JOKES else ""))
+            self.send_to(self.group_id or cid,
+                         FEEDBACK_ASK.format(name=name, day=day_text) + (FUNNY_QUESTION if PARTNER_JOKES else ""))
+
+    # ---------- ввод в курс дела (v1.13) ----------
+    def intro_text(self, name: str = "") -> str:
+        parts = [INTRO_ABOUT.format(name=name or "Привет"),
+                 "📊 Счёт сейчас:\n" + self.eng.report(daily=False),
+                 "📂 Открытые позиции:\n" + self.eng.positions_text(),
+                 assistant.trades_text(self.eng.cfg.state_dir, 8)]
+        ar = getattr(self.eng, "arena", None)
+        if ar is not None:
+            parts.append("🏟 Арена:\n" + ar.table())
+        notes = self.eng.cfg.state_dir / "journal_last.md"
+        if notes.exists() and notes.read_text().strip():
+            parts.append("🧠 Последние выводы и работа Claude:\n" + notes.read_text().strip()[-2500:])
+        if self.requests:
+            parts.append(self._requests_text())
+        parts.append(self.questions_text())
+        return "\n\n".join(parts)
+
+    def remember_note(self, text: str) -> None:
+        """Последние 3 заметки журнала Claude — для ввода в курс дела нового участника."""
+        if not self.eng.persist:
+            return
+        f = self.eng.cfg.state_dir / "journal_last.md"
+        old = f.read_text().split("\n\n———\n\n") if f.exists() else []
+        keep = [x for x in old if x.strip()][-2:] + [text[:1200]]
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("\n\n———\n\n".join(keep))
+
+    def _intro_file(self):
+        return self.eng.cfg.state_dir / "intro_sent.txt"
+
+    def _intro_once(self, cid: str) -> bool:
+        """True, если вводный рассказ этому человеку ещё не отправляли (и отмечает отправку)."""
+        mem = getattr(self, "_intro_mem", set())
+        f = self._intro_file()
+        if cid in mem or (f.exists() and cid in f.read_text().split()):
+            return False
+        self._intro_mem = mem | {cid}
+        if self.eng.persist:
+            f.parent.mkdir(parents=True, exist_ok=True)
+            with f.open("a") as fh:
+                fh.write(cid + "\n")
+        return True
+
+    # ---------- журнал вопросов партнёра (v1.13) ----------
+    # Каждый вопрос, идея или отзыв партнёра получает номер В-N (questions.csv уходит в выгрузку отчётов).
+    # Владелец обсуждает его с Claude в проекте, а вывод Claude кладёт в ветку journal файлом
+    # outbox/…-answer-qN.md. Бот присылает его ответом на исходное сообщение, чтобы партнёр видел,
+    # чем кончился его вопрос, без пересказа владельцем.
+    def _questions(self) -> list[dict]:
+        f = self.eng.cfg.state_dir / "questions.csv"
+        if not f.exists():
+            return []
+        with f.open() as fh:
+            return list(csv.DictReader(fh))
+
+    def _new_question(self, who: str, chat: str, msg_id, kind: str, text: str) -> str:
+        rows = self._questions()
+        n = max([int(r["id"].split("-")[-1]) for r in rows if r.get("id", "").split("-")[-1].isdigit()] + [0]) + 1
+        qid = f"В-{n}"
+        self._append_csv("questions.csv", ["time_utc", "id", "from", "chat", "message_id", "kind", "text", "status"],
+                         [datetime.now(timezone.utc).isoformat(timespec="seconds"), qid, who, chat, msg_id or "",
+                          kind, " ".join(text.split())[:1000], "открыт"])
+        return qid
+
+    def _question_status(self) -> dict[str, dict]:
+        """Последняя запись по каждому вопросу (статус меняется дописыванием строки)."""
+        out: dict[str, dict] = {}
+        first: dict[str, dict] = {}
+        for r in self._questions():
+            first.setdefault(r["id"], r)
+            out[r["id"]] = dict(first[r["id"]], status=r["status"])
+        return out
+
+    def questions_text(self) -> str:
+        qs = [q for q in self._question_status().values() if q["status"] == "открыт"]
+        if not qs:
+            return "Открытых вопросов нет. Ответы приходят сюда же, ответом на исходное сообщение."
+        return "❓ Ждут вывода:\n" + "\n".join(f"{q['id']} {q['time_utc'][5:10]} {q['from']}: {q['text'][:120]}" for q in qs)
+
+    def answer_question(self, qid: str, body: str) -> bool:
+        """Вывод по вопросу из журнала Claude: ответом на сообщение партнёра. False — такого вопроса нет."""
+        qid = qid.upper().replace("B", "В")
+        if not qid.startswith("В-"):
+            qid = "В-" + qid.lstrip("-")
+        q = self._question_status().get(qid)
+        if not q:
+            return False
+        text = f"{body}\n\n↩️ Это ответ на вопрос {qid} от {q['from']} ({q['time_utc'][8:10]}.{q['time_utc'][5:7]}): «{q['text'][:200]}»"
+        self.send_to(q["chat"], text, reply_to=q.get("message_id") or None)
+        if self.group_id and q["chat"] != self.group_id:     # спрашивал лично: копия в общую группу
+            self.send_to(self.group_id, text)
+        self._append_csv("questions.csv", ["time_utc", "id", "from", "chat", "message_id", "kind", "text", "status"],
+                         [datetime.now(timezone.utc).isoformat(timespec="seconds"), qid, q["from"], q["chat"],
+                          q.get("message_id", ""), q["kind"], "", "отвечен"])
+        return True
+
+    def _react(self, chat: str, msg_id, emoji: str = "👀") -> None:
+        if not (self.enabled and msg_id):
+            return
+        try:
+            self._call("setMessageReaction", chat_id=chat, message_id=int(msg_id),
+                       reaction=[{"type": "emoji", "emoji": emoji}])
+        except requests.RequestException:
+            pass
 
     # ---------- заявки партнёров ----------
     def _log_request(self, r: dict, status: str) -> None:
@@ -380,7 +568,11 @@ class CryptoPanel:
         what = f"команду {text}" if kind == "команда" else f"изменение стратегии: «{text}»"
         tail = (f"Выполнить: /approve {n}, отказать: /reject {n}" if kind == "команда" else
                 f"/approve {n} — взять в разбор (сначала проверка на истории), /reject {n} — отклонить")
-        self.send_to(self.chat_id, f"📝 Заявка №{n} от {who}: {what}\n{tail}")
+        msg = f"📝 Заявка №{n} от {who}: {what}\n{tail}"
+        if self.group_id and chat == self.group_id:
+            self.send_to(self.group_id, msg)       # в группе владелец видит заявку там же
+        else:
+            self.send_to(self.chat_id, msg)
         return n
 
     def _requests_text(self) -> str:
@@ -389,7 +581,7 @@ class CryptoPanel:
         return "📝 Ждут решения:\n" + "\n".join(
             f"№{r['id']} от {r['who']}: {r['kind']} {r['text']}" for r in self.requests.values())
 
-    def _decide(self, arg: str, approve: bool) -> str:
+    def _decide(self, arg: str, approve: bool, here: str = "") -> str:
         if not arg.isdigit() or int(arg) not in self.requests:
             return "Нет такой заявки. /requests — список."
         r = self.requests.pop(int(arg))
@@ -404,7 +596,8 @@ class CryptoPanel:
             self._log_request(r, "в разбор")
             res = (f"✅ Идея №{r['id']} взята в разбор. Сначала проверим её на истории, "
                    f"на ботов она попадёт только после проверки и «да» владельца.")
-        self.send_to(r["chat"], res)
+        if r["chat"] != here:                  # в том же чате ответ и так придёт
+            self.send_to(r["chat"], res)
         return res
 
     # ---------- входящие ----------
@@ -430,20 +623,76 @@ class CryptoPanel:
             return ""
         return self.transcribe_fn(audio) or ""
 
+    def _addressed(self, msg: dict, text: str) -> bool:
+        """В группе: обращаются ли к боту."""
+        t = text.strip().lower()
+        if t.startswith("/"):
+            return True
+        if self.username and f"@{self.username.lower()}" in t:
+            return True
+        if t.startswith(("бот", "меркурий", "mercury")):
+            return True
+        rt = (msg.get("reply_to_message") or {}).get("from") or {}
+        return bool(rt.get("is_bot"))
+
     def reply(self, msg: dict) -> str | None:
-        """Ответ на одно входящее сообщение (None = чужой чат, молчим). Всё пишется в chat.csv."""
-        cid = str(msg.get("chat", {}).get("id"))
-        role = self.role(cid)
-        if role is None:
-            return None
-        who = (msg.get("from") or {}).get("first_name") or ("владелец" if role == "owner" else "партнёр")
-        self.names[cid] = who
-        ctx: dict = {}
-        answer = self._reply(msg, cid, role, who, ctx)
-        if role == "partner" and not self._survey_asked(cid):     # первый раз в чате: вопросы о его стратегии
-            self._mark_survey(cid)
-            self.awaiting_survey.add(cid)
+        """Ответ на одно входящее сообщение (None = молчим). Всё пишется в chat.csv."""
+        chat = msg.get("chat", {}) or {}
+        cid = str(chat.get("id"))
+        sender = msg.get("from") or {}
+        uid = str(sender.get("id", cid))
+        text0 = msg.get("text", "") or ""
+        in_group = chat.get("type") in ("group", "supergroup")
+        if text0.strip().lower().split("@")[0] == "/chatid" and uid == self.chat_id:
+            return f"Id этого чата: {cid}" + (
+                f"\nДля общей группы впиши в .env строку TELEGRAM_GROUP_CHAT_ID={cid} и перезапусти ботов." if in_group else "")
+        if in_group and msg.get("new_chat_members") and self.group_id and cid == self.group_id:
+            outs = []
+            for mbr in msg["new_chat_members"]:
+                mid = str(mbr.get("id"))
+                if mid in self.partners and self._intro_once(mid):
+                    outs.append(self.intro_text(mbr.get("first_name", "")))
+            return "\n\n".join(outs) or None
+        if in_group:
+            if not self.group_id or cid != self.group_id:
+                return None                          # чужие группы игнорируем
+            role = self.role(uid)
+            if role not in ("owner", "partner"):
+                return None
+            who = sender.get("first_name") or ("владелец" if role == "owner" else "партнёр")
+            self.names[uid] = who
+            voice = bool(msg.get("voice") or msg.get("audio"))
+            waiting = uid in self.awaiting_survey or time.time() - self.awaiting_feedback.get(uid, 0) < FEEDBACK_WAIT_H * 3600
+            if not voice and not self._addressed(msg, text0) and not (role == "partner" and waiting):
+                self._log_chat(role, who, "группа", text0, "")      # разговор людей: только в журнал
+                if role == "partner" and "?" in text0:              # вопрос команде: номер и 👀, вывод придёт ответом
+                    self._new_question(who, cid, msg.get("message_id"), "вопрос команде", text0)
+                    self._react(cid, msg.get("message_id"))
+                return None
+            if self.username:
+                msg = dict(msg, text=text0.replace(f"@{self.username}", "").strip())
+        else:
+            role = self.role(cid)
+            if role is None:
+                return None
+            uid = cid
+            who = sender.get("first_name") or ("владелец" if role == "owner" else "партнёр")
+            self.names[uid] = who
+        ctx: dict = {"chat": cid}
+        answer = self._reply(msg, uid, role, who, ctx)
+        cid_person = uid
+        if role == "partner" and _cmd(ctx.get("text", ""))[0] != "/intro" and self._intro_once(cid_person):
+            self.send_to(ctx.get("chat", cid), self.intro_text(who))     # первый контакт: сначала ввод в курс дела
+        if role == "partner" and not self._survey_asked(cid_person):   # первый раз в чате: вопросы о его стратегии
+            self._mark_survey(cid_person)
+            self.awaiting_survey.add(cid_person)
             answer = (answer + "\n\n" if answer else "") + SURVEY_ASK.format(name=nick() if PARTNER_JOKES else who)
+        cmd0 = _cmd(ctx.get("text", msg.get("text", "") or ""))[0]
+        if role == "partner" and answer and cmd0 not in VIEW_CMDS | {"/questions", "/requests"}:
+            qid = self._new_question(who, ctx.get("chat", cid), msg.get("message_id"), ctx.get("kind", "вопрос"),
+                                     ctx.get("text", msg.get("text", "") or ""))
+            if QUESTION_TAGS:
+                answer += f"\n\n🔖 {qid}: если по нему примем решение, вывод придёт ответом на это сообщение."
         if role == "partner" and PARTNER_JOKES and answer:
             answer = joke_prefix() + answer
         voice = bool(msg.get("voice") or msg.get("audio"))
@@ -462,14 +711,19 @@ class CryptoPanel:
                         "OPENAI_API_KEY в .env. Можно написать текстом.")
             heard = f"🎙 Услышал: «{text}»\n\n"
         ctx["text"] = text
+        if _cmd(text)[0] == "/questions":
+            return self.questions_text()
+        if _cmd(text)[0] == "/intro":
+            return self.intro_text(who)
         if role == "viewer":
             return handle(self.eng, text, self.state, viewer=True)
         cmd, arg = _cmd(text)
+        ctx["kind"] = {"/idea": "идея", "/feedback": "отзыв", "/survey": "опрос"}.get(cmd, "команда" if cmd else "вопрос")
         if role == "owner":
             if cmd == "/requests":
                 return self._requests_text()
             if cmd in ("/approve", "/reject"):
-                return self._decide(arg, cmd == "/approve")
+                return self._decide(arg, cmd == "/approve", ctx.get("chat", cid))
             if cmd == "/idea":
                 return "Свои идеи пиши прямо в чат проекта с Claude, там их и проверим на истории."
         if role == "partner":
@@ -479,12 +733,12 @@ class CryptoPanel:
                 idea = text.strip()[len("/idea"):].strip()
                 if not idea:
                     return "Напиши идею после команды, например: /idea грид шире до 3% на PEPE"
-                n = self._new_request(who, cid, "идея", idea)
+                n = self._new_request(who, ctx.get("chat", cid), "идея", idea)
                 return heard + f"📝 Идея №{n} отправлена владельцу и записана в журнал заявок."
             if cmd == "/kill_confirm":
                 return "Подтверждает /kill только владелец. Твой /kill уходит ему заявкой."
             if cmd in CONTROL_CMDS:
-                n = self._new_request(who, cid, "команда", " ".join(text.split()[:2]))
+                n = self._new_request(who, ctx.get("chat", cid), "команда", " ".join(text.split()[:2]))
                 return heard + f"📝 Команда ушла владельцу на подтверждение (заявка №{n}). Сообщу, когда он решит."
             if cmd in ("/requests", "/approve", "/reject"):
                 return "Заявки подтверждает только владелец."
@@ -495,10 +749,11 @@ class CryptoPanel:
                     return "Напиши ответ после команды: /survey в боковике считаю, когда…"
             elif not cmd and cid in self.awaiting_survey:
                 sv = text.strip()
+                ctx["kind"] = "опрос"
             if sv:
                 self.awaiting_survey.discard(cid)
                 self._save_survey(who, sv)
-                self.send_to(self.chat_id, f"📋 {who} ответил про боковое усреднение: {sv}")
+                self._notify_owner(f"📋 {who} ответил про боковое усреднение: {sv}", ctx.get("chat", ""))
                 return heard + "🙏 Спасибо! Записал, проверим твою стратегию на истории и пришлём результат. Дописать: /survey текст"
             fb = None
             if cmd == "/feedback":
@@ -507,10 +762,11 @@ class CryptoPanel:
                     return "Напиши выводы после команды, например: /feedback грид рано выходит, PEPE лучше не трогать"
             elif not cmd and time.time() - self.awaiting_feedback.get(cid, 0) < FEEDBACK_WAIT_H * 3600:
                 fb = text.strip()      # первый ответ после вечернего вопроса = отзыв дня
+                ctx["kind"] = "отзыв"
             if fb:
                 self.awaiting_feedback.pop(cid, None)
                 self._save_feedback(who, fb)
-                self.send_to(self.chat_id, f"🗣 Отзыв дня от {who}: {fb}")
+                self._notify_owner(f"🗣 Отзыв дня от {who}: {fb}", ctx.get("chat", ""))
                 return heard + "🙏 Спасибо, записал в журнал отзывов и передал владельцу. Разберём при улучшении ботов."
         if cmd:
             return heard + handle(self.eng, text, self.state)

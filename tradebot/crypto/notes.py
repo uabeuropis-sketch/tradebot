@@ -2,7 +2,8 @@
 
 Claude (в облаке) пишет выводы, изменения ботов, разборы новостей и итоги дня файлами в ветку `journal`
 репозитория: outbox/ГГГГ-ММ-ДД-ЧЧММ-вид.md (время UTC; вид: brief, review, decision, update, evening,
-weekly, alert, note). Первая строка — заголовок, текст по-русски, до 4000 символов, без секретов. Бот на сервере раз в NOTES_EVERY_MIN минут
+weekly, alert, note, answer). Вывод по вопросу партнёра — outbox/…-answer-q12.md: бот пришлёт его
+ответом на сообщение с вопросом В-12 (в группу или в личку партнёра). Первая строка — заголовок, текст по-русски, до 4000 символов, без секретов. Бот на сервере раз в NOTES_EVERY_MIN минут
 забирает ветку и отправляет новые заметки в общую группу (или владельцу и партнёру). Отправленные
 запоминаются в state/crypto/journal_seen.txt. При первом запуске шлём только заметки моложе 12 часов.
 Ключ тот же, что у выгрузки отчётов (REPORTS_REPO, ~/.ssh/reports_key), доступ только к этому репо.
@@ -20,8 +21,16 @@ from .export import _git, git_env, scrub
 BRANCH = os.getenv("JOURNAL_BRANCH", "journal")
 NAME_RE = re.compile(r"^outbox/(\d{4}-\d{2}-\d{2})-(\d{4})-?([a-z]*)[^/]*\.md$")
 ICONS = {"brief": "🌅 Утренний брифинг", "review": "🔎 Разбор ботов", "decision": "🧭 Решение", "update": "🛠 Изменения ботов",
-         "evening": "🌙 Итог дня и план", "weekly": "🗓 Итог недели", "alert": "⚠️ Важно", "note": "🧠 Заметка"}
+         "evening": "🌙 Итог дня и план", "weekly": "🗓 Итог недели", "alert": "⚠️ Важно", "note": "🧠 Заметка",
+         "answer": "💬 Вывод по вопросу"}
+ANSWER_RE = re.compile(r"-answer-q(\d+)")
 FIRST_RUN_HOURS = 12
+
+
+def answer_ref(name: str) -> str | None:
+    """outbox/…-answer-q12.md → «В-12»: вывод по вопросу партнёра, бот пришлёт его ответом на вопрос."""
+    m = ANSWER_RE.search(name)
+    return f"В-{m.group(1)}" if m else None
 
 
 def _stamp(name: str) -> float | None:

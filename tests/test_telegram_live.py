@@ -81,6 +81,7 @@ def panel(tmp_path):
     p._call = lambda method, **kw: sent.append((method, kw)) or {}
     p.ask_fn = lambda q, ctx, who: "ответ ИИ"
     p._survey_mem = {"2"}          # разовые вопросы об усреднении проверяются отдельно
+    p._intro_mem = {"2"}
     return e, p, sent
 
 

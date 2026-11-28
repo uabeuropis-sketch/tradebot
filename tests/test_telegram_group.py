@@ -13,6 +13,7 @@ def setup(tmp_path):
     p = CryptoPanel(e, token="x", chat_id="1", partner_ids="2", viewer_ids="3", group_id=G)
     p.username = "mercury_bot"
     p._survey_mem = {"2"}
+    p._intro_mem = {"2"}
     sent = []
     p._call = lambda method, **kw: sent.append((method, kw)) or {}
     p.ask_fn = lambda q, ctx, who: f"ИИ:{q}"

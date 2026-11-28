@@ -13,8 +13,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from tradebot.crypto.config import STATE_DIR  # noqa: E402  (заодно читает .env)
-from tradebot.crypto.export import build, push, service_log  # noqa: E402
+from tradebot.crypto.config import STATE_DIR, CryptoConfig  # noqa: E402  (заодно читает .env)
+from tradebot.crypto.export import build, push, service_log, update_market  # noqa: E402
 
 
 def main() -> int:
@@ -29,6 +29,9 @@ def main() -> int:
         return 0
     files = build(Path(STATE_DIR), repo, ROOT / ".env", log_text=service_log())
     print("собрано:", ", ".join(files))
+    if os.getenv("EXPORT_MARKET", "on").lower() not in ("off", "no", "0"):
+        cfg = CryptoConfig()
+        print(update_market(repo, sorted(set(cfg.coins) | set(cfg.trend_coins))))
     if a.dry_run:
         print(f"проверка: файлы лежат в {repo}/latest, на GitHub ничего не отправлено")
         return 0

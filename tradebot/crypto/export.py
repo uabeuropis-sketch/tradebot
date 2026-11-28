@@ -143,6 +143,48 @@ def build(state_dir: Path, out_dir: Path, env_file: Path, log_text: str | None =
     return written
 
 
+MARKET = {"1h": (3600, 365 * 86400, None), "1m": (60, 3 * 86400, 3 * 86400)}  # шаг, глубина первой загрузки, хранить
+
+
+def update_market(out_dir: Path, coins: list[str], mkt=None, now: int | None = None) -> str:
+    """Свечи с Coinbase для проверки улучшений на свежих данных (с v1.8): market/1h/*.csv копятся с запасом
+    в год, market/1m/*.csv — последние 3 дня. Догружается только новое, ошибка сети выгрузку не ломает."""
+    import csv
+
+    if mkt is None:
+        from .market import CoinbaseMarket
+        mkt = CoinbaseMarket()
+    now = int(now or time.time())
+    done, errs = 0, []
+    for name, (sec, depth, keep) in MARKET.items():
+        d = out_dir / "market" / name
+        d.mkdir(parents=True, exist_ok=True)
+        end = now - now % sec
+        for c in coins:
+            f = d / f"{c}.csv"
+            rows = {}
+            if f.exists():
+                with f.open() as fh:
+                    for r in csv.reader(fh):
+                        if r and r[0] != "t":
+                            rows[int(r[0])] = r
+            start = (max(rows) + sec) if rows else end - depth
+            try:
+                for b in mkt.candles(c, sec, start, end):
+                    if b.t < end:
+                        rows[b.t] = [str(b.t), f"{b.open:.10g}", f"{b.high:.10g}", f"{b.low:.10g}", f"{b.close:.10g}"]
+            except Exception as e:  # noqa: BLE001
+                errs.append(f"{name} {c}: {type(e).__name__}")
+            if keep:
+                rows = {t: r for t, r in rows.items() if t >= end - keep}
+            with f.open("w", newline="") as fh:
+                w = csv.writer(fh)
+                w.writerow(["t", "open", "high", "low", "close"])
+                w.writerows(rows[t] for t in sorted(rows))
+            done += 1
+    return f"свечи: {done} файлов" + (f", ошибки: {', '.join(errs)}" if errs else "")
+
+
 def _git(repo: Path, *args: str, env: dict | None = None) -> subprocess.CompletedProcess:
     return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, env=env, timeout=300)
 

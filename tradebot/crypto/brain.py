@@ -19,6 +19,9 @@ from datetime import datetime, timezone
 # заявок на открытие в час на бота, выше считаем сбоем (грид в обвал делает много покупок)
 MAX_OPENS_PER_HOUR = {"grid": 40, "ladder": 20, "breakout": 8, "trend": 8}
 MIN_ORDER_USD = 5.0
+# Фильтр комиссий (v1.8): ожидаемое движение сделки должно быть хотя бы в FEE_EDGE_MULT раз больше
+# полной стоимости входа и выхода (комиссии + проскальзывание; выход считаем по рынку, с запасом).
+FEE_EDGE_MULT = 3.0
 
 
 class Brain:
@@ -58,13 +61,13 @@ class Brain:
             self._log(bot, coin, close_part, price, close_part, "выход", "выходы всегда разрешены", reason)
         if abs(open_part) < 1e-12:
             return qty
-        approved, verdict, why = self._check_open(bot, coin, open_part, price, bad_px)
+        approved, verdict, why = self._check_open(bot, coin, open_part, price, bad_px, maker)
         self._log(bot, coin, open_part, price, approved, verdict, why, reason)
         if approved:
             self.opens.setdefault(bot, deque()).append(e.now)
         return close_part + approved
 
-    def _check_open(self, bot, coin, q, price, bad_px):
+    def _check_open(self, bot, coin, q, price, bad_px, maker=False):
         e = self.eng
         acc = e.account
         usd = abs(q) * price
@@ -81,6 +84,13 @@ class Brain:
         if bad_px:
             self._anomaly(bot, f"цена заявки {price:.6g} вне рынка")
             return 0.0, "отклонено", "цена заявки вне текущей свечи (похоже на ошибку)"
+        edge = getattr(e.account, "cur_edge", None)
+        if edge is not None:
+            acc_ = e.account
+            cost = (acc_.maker if maker else acc_.taker + acc_.slip) + acc_.taker + acc_.slip
+            if edge < FEE_EDGE_MULT * cost:
+                return 0.0, "отклонено", (f"комиссия съест прибыль: ждём движения {edge:.2%}, "
+                                          f"а вход и выход стоят {cost:.2%}")
         if self._too_frequent(bot):
             self._anomaly(bot, "слишком частые заявки")
             return 0.0, "отклонено", f"больше {MAX_OPENS_PER_HOUR.get(bot, 10)} открытий за час"

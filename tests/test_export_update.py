@@ -125,3 +125,28 @@ def _try_lock(path, q):
     from pathlib import Path
     from tradebot.crypto.lock import acquire
     q.put(acquire(Path(path)) is not None)
+
+
+def test_update_market_incremental(tmp_path):
+    from tradebot.crypto.export import update_market
+    from tradebot.crypto.market import Bar
+
+    class Fake:
+        calls = []
+
+        def candles(self, coin, sec, start, end):
+            self.calls.append((coin, sec, start, end))
+            return [Bar(t, 1, 2, 0.5, 1.5) for t in range(start - start % sec, end, sec)]
+
+    m = Fake()
+    now = 400 * 86400
+    update_market(tmp_path, ["BTC"], m, now)
+    h = (tmp_path / "market" / "1h" / "BTC.csv").read_text().splitlines()
+    assert len(h) == 1 + 365 * 24
+    mins = (tmp_path / "market" / "1m" / "BTC.csv").read_text().splitlines()
+    assert len(mins) == 1 + 3 * 1440
+    m.calls.clear()
+    update_market(tmp_path, ["BTC"], m, now + 7200)             # через 2 часа догружаем только новое
+    assert all(start >= now - 3600 for _, _, start, _ in m.calls)
+    assert len((tmp_path / "market" / "1h" / "BTC.csv").read_text().splitlines()) == 1 + 365 * 24 + 2
+    assert len((tmp_path / "market" / "1m" / "BTC.csv").read_text().splitlines()) == 1 + 3 * 1440   # окно 3 дня

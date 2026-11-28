@@ -51,14 +51,20 @@ class PaperAccount:
         self.journal = journal
         self.clock = clock or (lambda: datetime.now(timezone.utc))
         self.gate = None          # мозг: gate(bot, coin, qty, price, maker, reason) -> одобренное qty
+        self.cur_edge = None
         self.last_filled = 0.0    # сколько реально исполнено последней заявкой (0 = мозг отклонил)
 
     # ---- исполнение ----
-    def fill(self, bot: str, coin: str, qty: float, price: float, maker: bool, reason: str) -> float:
+    def fill(self, bot: str, coin: str, qty: float, price: float, maker: bool, reason: str,
+             edge: float | None = None) -> float:
         """qty > 0 купить, < 0 продать. Маркет-заявки получают проскальзывание. Возвращает цену исполнения.
         Если подключён мозг, он может урезать или отклонить открывающую часть заявки (см. last_filled)."""
         if qty and self.gate is not None:
-            qty = self.gate(bot, coin, qty, price, maker, reason)
+            self.cur_edge = edge      # ожидаемое движение сделки (доля), мозг сравнивает его с комиссиями
+            try:
+                qty = self.gate(bot, coin, qty, price, maker, reason)
+            finally:
+                self.cur_edge = None
         self.last_filled = qty
         if qty == 0:
             return price

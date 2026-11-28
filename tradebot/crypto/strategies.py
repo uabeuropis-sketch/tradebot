@@ -75,7 +75,8 @@ class GridBot(Bot):
                     px = s["nb"]
                     q = lot_usd / px
                     acc.fill(self.name, coin, q, px, True,
-                             f"сетка: цена {px:.6g} на шаг −{self.step:.0%} ниже, лот {len(s['lots']) + 1} из {self.levels}")
+                             f"сетка: цена {px:.6g} на шаг −{self.step:.0%} ниже, лот {len(s['lots']) + 1} из {self.levels}",
+                             edge=self.step)
                     if acc.last_filled <= 0:
                         break                      # мозг отказал: ждём следующей свечи
                     s["lots"].append([px, acc.last_filled])
@@ -122,7 +123,8 @@ class BreakoutBot(Bot):
             usd = self.alloc(ctx) * ctx.mult
             if usd > 1:
                 acc.fill(self.name, coin, usd / px, px, False,
-                         f"пробой: цена {px:.6g} выше максимума 5 дней {s['hh']:.6g}")
+                         f"пробой: цена {px:.6g} выше максимума 5 дней {s['hh']:.6g}",
+                         edge=max(s["hh"] - s["ll"], 0.0) / px)
                 s["hh"] = float("inf")  # не входим повторно до пересчёта на закрытии часа
 
 
@@ -162,15 +164,25 @@ class LadderBot(Bot):
         if p.qty == 0:
             s.pop("k", None)
             if not (ctx.can_open and s.get("regime") and ctx.now >= s.get("cool_until", 0) and self._day_ok(ctx)):
+                s.pop("lim", None)
                 return
             n0 = self.base * self.alloc(ctx) * ctx.mult
             if n0 <= 1 or sl.notional(ctx.prices) + n0 > self.exp_cap * ctx.mult * sl.equity(ctx.prices):
+                s.pop("lim", None)
                 return
-            acc.fill(self.name, coin, n0 / bar.open, bar.open, False,
-                     f"лесенка: старт, цена {bar.open:.6g} выше 50-дневной средней")
+            # v1.8: старт лимитной заявкой (мейкер) по цене закрытия прошлой минуты, а не по рынку.
+            # Не исполнилась — переставляем на новую цену. Так вход дешевле в 2,5 раза и без проскальзывания.
+            lim = s.get("lim")
+            if not lim or bar.low > lim:
+                s["lim"] = bar.close
+                return
+            px = lim
+            s.pop("lim", None)
+            acc.fill(self.name, coin, n0 / px, px, True,
+                     f"лесенка: старт лимиткой, цена {px:.6g} выше 50-дневной средней", edge=self.tp)
             if acc.last_filled <= 0:
                 return
-            s.update(k=0, n0=acc.last_filled * bar.open, next=bar.open * (1 - self.step), last=bar.open)
+            s.update(k=0, n0=acc.last_filled * px, next=px * (1 - self.step), last=px)
         for a, b in path(bar):
             if p.qty == 0:
                 break
@@ -182,7 +194,8 @@ class LadderBot(Bot):
                         s["capped"] = True         # доборов больше не будет: стоп включается сразу
                         break
                     acc.fill(self.name, coin, add / px, px, True,
-                             f"лесенка: добор {s['k'] + 1} из {self.nmax}, цена {px:.6g} на {self.step:.1%} ниже прошлой")
+                             f"лесенка: добор {s['k'] + 1} из {self.nmax}, цена {px:.6g} на {self.step:.1%} ниже прошлой",
+                             edge=self.tp + self.step)
                     if acc.last_filled <= 0:
                         s["capped"] = True         # мозг не дал добрать: стоп включается сразу
                         break
@@ -210,9 +223,10 @@ class TrendBot(Bot):
     """Тренд EMA 20/50 на 4-часовых свечах, лонг и шорт, стоп 2 ATR от входа (до следующего разворота)."""
     name = "trend"
 
-    def __init__(self, coins, fast=20, slow=50, atr_n=14, stop_atr=2.0):
+    def __init__(self, coins, fast=20, slow=50, atr_n=14, stop_atr=2.0, strong_atr=1.0, limit_wait=3600):
         super().__init__(coins)
         self.fast, self.slow, self.atr_n, self.stop_atr = fast, slow, atr_n, stop_atr
+        self.strong_atr, self.limit_wait = strong_atr, limit_wait   # v1.8: когда входить по рынку; сколько ждать лимитку
 
     @staticmethod
     def _ema(xs, n):
@@ -241,19 +255,49 @@ class TrendBot(Bot):
         px = hist[-1].close
         if s.get("sig") != sig:
             acc.close(self.name, coin, px, "trend reversal")
+            s.pop("lim", None)
+            s.pop("entry", None)
             s.update(sig=sig, stopped=False, atr=atr)
             if ctx.can_open:
                 usd = self.alloc(ctx) * ctx.mult
                 if usd > 1:
-                    entry = acc.fill(self.name, coin, sig * usd / px, px, False,
-                                     f"тренд: EMA{self.fast} {'выше' if sig > 0 else 'ниже'} EMA{self.slow} на 4ч, "
-                                     f"{'лонг' if sig > 0 else 'шорт'}, стоп {self.stop_atr:g} ATR = {self.stop_atr * atr:.6g}")
-                    if acc.last_filled:
-                        s["entry"] = entry
+                    why = (f"тренд: EMA{self.fast} {'выше' if sig > 0 else 'ниже'} EMA{self.slow} на 4ч, "
+                           f"{'лонг' if sig > 0 else 'шорт'}, стоп {self.stop_atr:g} ATR = {self.stop_atr * atr:.6g}")
+                    edge = self.stop_atr * atr / px
+                    move = (bars4[-1][2] - bars4[-2][2]) * sig if len(bars4) > 1 else 0.0
+                    if move >= self.strong_atr * atr:
+                        # сильное движение в нашу сторону: ждать отката дороже комиссии, входим по рынку сразу
+                        entry = acc.fill(self.name, coin, sig * usd / px, px, False,
+                                         why + f"; сильное движение {move / px:.1%} за 4ч, вход по рынку", edge=edge)
+                        if acc.last_filled:
+                            s["entry"] = entry
+                    else:
+                        # обычный сигнал: лимитная заявка по цене закрытия, ждём до часа, потом по рынку
+                        s["lim"] = {"usd": usd, "px": px, "until": hist[-1].t + 3600 + self.limit_wait,
+                                    "why": why, "edge": edge}
         else:
             s["atr"] = atr
 
+    def _work_limit(self, coin, bar, ctx):
+        s = self.st[coin]
+        lim = s.get("lim")
+        if not lim:
+            return
+        sig = s.get("sig", 0)
+        touched = bar.high >= lim["px"] if sig < 0 else bar.low <= lim["px"]
+        if not touched and bar.t + 60 < lim["until"]:
+            return
+        s.pop("lim")
+        if not ctx.can_open:
+            return
+        px = lim["px"] if touched else bar.close
+        why = lim["why"] + ("; лимитная заявка исполнена" if touched else "; лимитка не исполнилась за час, вход по рынку")
+        entry = ctx.account.fill(self.name, coin, sig * lim["usd"] / px, px, touched, why, edge=lim["edge"])
+        if ctx.account.last_filled:
+            s["entry"] = entry
+
     def on_bar(self, coin, bar, ctx):
+        self._work_limit(coin, bar, ctx)
         s = self.st[coin]
         acc = ctx.account
         q = acc.sleeves[self.name].pos(coin).qty

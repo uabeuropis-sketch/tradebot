@@ -115,3 +115,18 @@ def test_main_engine_unchanged_and_panel_arena(tmp_path):
     for c in main.arena.all_coins:
         main.arena.seed_history(c, wave(1500))
     assert "Арена" in handle(main, "/arena", {}, viewer=True)
+
+
+def test_bot_peak_survives_restart(tmp_path):
+    """Тормоз бота меряется от его пика: после перезапуска сервиса пик не должен сбрасываться."""
+    e = ArenaEngine(cfg(tmp_path))
+    for c in e.all_coins:
+        e.seed_history(c, wave(1500))
+    e.account.sleeves["pyramid"].realized = 5_000          # бот вырос до $15 000
+    e.end_of_slice(1)
+    e.account.sleeves["pyramid"].realized = 1_500          # отдал часть: −23% от пика → риск вдвое
+    e.end_of_slice(1)
+    e2 = ArenaEngine(cfg(tmp_path))
+    assert e2.load()
+    assert e2.bot_peak["pyramid"] == pytest.approx(15_000, rel=0.01)
+    assert e2.bots[0].risk_mult == 0.5

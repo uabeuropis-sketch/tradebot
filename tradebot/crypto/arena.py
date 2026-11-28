@@ -377,6 +377,22 @@ class ArenaEngine(Engine):
                 self.events.append(f"🏟🛑 Арена: «{ARENA_NAMES[b]}» потерял {bdd:.0%} от своего пика. "
                                    f"Позиции закрыты, бот на паузе. Разберу, что пошло не так.")
 
+    def to_dict(self):
+        d = super().to_dict()
+        d["arena"] = {"bot_peak": self.bot_peak,
+                      "risk_mult": {b.name: getattr(b, "risk_mult", 1.0) for b in self.bots}}
+        return d
+
+    def load(self) -> bool:
+        ok = super().load()
+        if ok:
+            import json
+            a = json.loads((self.cfg.state_dir / "state.json").read_text()).get("arena", {})
+            self.bot_peak = {k: float(v) for k, v in a.get("bot_peak", {}).items()}
+            for b in self.bots:
+                b.risk_mult = float(a.get("risk_mult", {}).get(b.name, 1.0))
+        return ok
+
     def _bot_month_check(self) -> None:
         pass                                      # у арены вместо этого свой тормоз на каждого бота
 

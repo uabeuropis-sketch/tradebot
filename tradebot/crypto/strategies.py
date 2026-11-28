@@ -78,9 +78,10 @@ class GridBot(Bot):
     только когда все лоты закрыты, поэтому сетка не держит лонг и шорт одновременно."""
     name = "grid"
 
-    def __init__(self, coins, step=0.02, levels=25, two_sided=True):
+    def __init__(self, coins, step=0.02, levels=25, two_sided=True, stop=0.0, cooldown_h=48):
         super().__init__(coins)
         self.step, self.levels, self.two_sided = step, levels, two_sided
+        self.stop, self.cool = stop, cooldown_h * 3600   # v1.10: стоп за самым дальним лотом (0 = нет)
 
     def on_hour(self, coin, hist, ctx):
         if self.two_sided:
@@ -90,6 +91,8 @@ class GridBot(Bot):
         s = self.st[coin]
         acc = ctx.account
         lots = s.setdefault("lots", [])
+        if ctx.now < s.get("cool_until", 0) and not lots:
+            return
         if not lots and s.get("want", 1) != s.get("side", 1):
             s["side"] = s.get("want", 1)
             s.pop("nb", None)
@@ -111,6 +114,15 @@ class GridBot(Bot):
                         break                      # мозг отказал: ждём следующей свечи
                     lots.append([px, abs(acc.last_filled)])
                     s["nb"] = px * (1 - d * st)
+                if self.stop and lots:
+                    worst = min(x[0] for x in lots) if d > 0 else max(x[0] for x in lots)
+                    stop_px = worst * (1 - d * self.stop)
+                    if (b <= stop_px) if d > 0 else (b >= stop_px):
+                        acc.close(self.name, coin, stop_px, f"сетка: СТОП {self.stop:.0%} за последним лотом")
+                        lots.clear()
+                        s.pop("nb", None)
+                        s["cool_until"] = ctx.now + self.cool
+                        return
             else:
                 keep = []
                 for bp, q in lots:

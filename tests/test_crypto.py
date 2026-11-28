@@ -246,3 +246,93 @@ def test_panel_without_viewers_unchanged(tmp_path):
     e = _viewer_engine(tmp_path)
     p = CryptoPanel(e, token="x", chat_id="589121388", viewer_ids="")
     assert p.viewers == set() and p.role("111") is None and p.role(589121388) == "owner"
+
+
+def _partner_panel(tmp_path):
+    from tradebot.crypto.panel import CryptoPanel
+    e = _viewer_engine(tmp_path)
+    p = CryptoPanel(e, token="x", chat_id="1", partner_ids="2", viewer_ids="2,3")
+    sent = []
+    p._call = lambda method, **kw: sent.append((str(kw["chat_id"]), kw["text"])) or {}
+    p.ask_fn = lambda q, ctx, who: f"ИИ:{who}:{q}:{'Состояние' in ctx}"
+    return e, p, sent
+
+
+def msg(chat, text, name="Сергей"):
+    return {"chat": {"id": chat}, "from": {"first_name": name}, "text": text}
+
+
+def test_partner_control_goes_to_owner_for_approval(tmp_path):
+    e, p, sent = _partner_panel(tmp_path)
+    assert p.role("2") == "partner" and p.role("3") == "viewer"    # партнёр важнее зрителя
+    ans = p.reply(msg(2, "/pause"))
+    assert "подтверждение" in ans and not e.paused                  # сразу ничего не меняется
+    assert any(c == "1" and "Заявка №1" in t and "/pause" in t for c, t in sent)
+    assert "только владелец" in p.reply(msg(2, "/approve 1"))
+    assert "Нет такой" in p.reply(msg(1, "/approve 9"))
+    ok = p.reply(msg(1, "/approve 1", "Стас"))
+    assert "одобрена" in ok and e.paused
+    assert any(c == "2" and "одобрена" in t for c, t in sent)       # партнёру сообщили
+    p.reply(msg(2, "/leverage 1"))
+    assert "отклонена" in p.reply(msg(1, "/reject 2")) and e.mult == e.cfg.leverage
+    assert "Заявок нет" in p.reply(msg(1, "/requests"))
+
+
+def test_partner_kill_needs_owner_confirm(tmp_path):
+    e, p, sent = _partner_panel(tmp_path)
+    p.reply(msg(2, "/kill"))
+    assert "только владелец" in p.reply(msg(2, "/kill_confirm"))
+    assert "/kill_confirm" in p.reply(msg(1, "/approve 1"))         # одобрение → владелец ещё подтверждает
+    assert "закрыты" in p.reply(msg(1, "/kill_confirm"))
+
+
+def test_partner_idea_questions_and_view(tmp_path):
+    e, p, sent = _partner_panel(tmp_path)
+    assert "партнёр" in p.reply(msg(2, "/help"))
+    assert "Идея №1" in p.reply(msg(2, "/idea грид 3% на PEPE"))
+    assert "в разбор" in p.reply(msg(1, "/approve 1"))
+    assert "Сделок пока не было" in p.reply(msg(2, "/trades"))
+    assert p.reply(msg(2, "почему вошли в SOL?")) == "ИИ:Сергей:почему вошли в SOL?:True"
+    assert p.reply(msg(1, "как дела?", "Стас")).startswith("ИИ:Стас")
+    assert "только на просмотр" in p.reply(msg(3, "как дела?"))    # зритель ИИ не спрашивает
+
+
+def test_partner_voice(tmp_path):
+    e, p, sent = _partner_panel(tmp_path)
+    p._voice_text = lambda m: "сколько заработали за неделю"
+    ans = p.reply({"chat": {"id": 2}, "from": {"first_name": "Сергей"}, "voice": {"file_id": "f"}})
+    assert ans.startswith("🎙 Услышал") and "ИИ:Сергей:сколько заработали" in ans
+    p._voice_text = lambda m: ""
+    assert "Не смог разобрать" in p.reply({"chat": {"id": 2}, "voice": {"file_id": "f"}})
+    assert "только на просмотр" in p.reply({"chat": {"id": 3}, "voice": {"file_id": "f"}})
+
+
+def test_ai_daily_limit(tmp_path, monkeypatch):
+    import tradebot.crypto.panel as panel
+    monkeypatch.setattr(panel, "AI_DAILY_LIMIT", 2)
+    e, p, sent = _partner_panel(tmp_path)
+    p.reply(msg(2, "раз"))
+    p.reply(msg(2, "два"))
+    assert "Лимит" in p.reply(msg(2, "три"))
+
+
+def test_trades_text_explains_entry(tmp_path):
+    from tradebot.crypto.assistant import trades_text
+    (tmp_path / "journal.csv").write_text(
+        "time_utc,bot,coin,side,qty,price,notional,fee,realized_pnl,reason\n"
+        "2026-11-28T10:05:00+00:00,grid,SOL,buy,2,150,300.00,0.06,0.00,грид: уровень 150 (−2%)\n"
+        "2026-11-28T12:00:00+00:00,grid,SOL,sell,2,153,306.00,0.06,5.88,грид: продажа на +2%\n")
+    (tmp_path / "decisions.csv").write_text(
+        "time_utc,bot,coin,side,asked_usd,approved_usd,verdict,why,bot_basis\n"
+        "2026-11-28T10:05:00+00:00,grid,SOL,buy,300.00,300.00,одобрено,в лимитах,уровень 150\n")
+    t = trades_text(tmp_path, 10)
+    assert "Грид 2% SOL: покупка $300 по 150" in t and "уровень 150 (−2%)" in t
+    assert "мозг: одобрено" in t and "результат +5.88$" in t
+
+
+def test_ask_without_key_is_polite(monkeypatch):
+    from tradebot.crypto.assistant import ask, transcribe
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    assert "ANTHROPIC_API_KEY" in ask("как дела", "")
+    assert transcribe(b"x") is None

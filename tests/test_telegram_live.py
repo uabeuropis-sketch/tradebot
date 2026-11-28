@@ -163,9 +163,9 @@ def test_partner_jokes(tmp_path, monkeypatch):
     monkeypatch.setattr(P, "PARTNER_JOKES", True)
     e, p, sent = panel(tmp_path)
     ans = p.reply(m(2, "как дела?"))
-    assert ans.startswith("Хорошо, Сережка") and ans.endswith("ответ ИИ")
+    assert ans.startswith("Хорошо, ") and any(n in ans.split("!")[0] for n in ("Серёж", "Сереж", "Серёг", "Серый", "Сергей", "Игоревна")) and ans.endswith("ответ ИИ")
     assert not p.reply(m(1, "как дела?", "Стас")).startswith("Хорошо")      # владельцу без шуток
     t = 1_764_000_000 - 1_764_000_000 % 86400 + 18 * 3600 + 60
     p.tick(t)
     ask = [kw["text"] for _, kw in sent if "вечерний вопрос" in kw.get("text", "")][0]
-    assert ask.startswith("🗣 Сережка") and "покакал" in ask
+    assert any(ask.startswith("🗣 " + n) for n in P.NICKS) and "покакал" in ask

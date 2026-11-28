@@ -83,12 +83,23 @@ FEEDBACK_ASK = ("🗣 {name}, вечерний вопрос: что ты вид�
 # Дружеские шутки для партнёра (просьба владельца 28.11.2026): обращение с рифмой и вечерний «главный вопрос».
 # PARTNER_JOKES=off выключает, PARTNER_NICK задаёт обращение.
 PARTNER_JOKES = os.getenv("PARTNER_JOKES", "on").lower() != "off"
-PARTNER_NICK = os.getenv("PARTNER_NICK", "Сережка")
+PARTNER_NICK = os.getenv("PARTNER_NICK", "")   # пусто = каждый раз новое: Сережка, Серёга, Серый, Сергей, Игоревна…
 RHYMES = ["Сережка-картошка", "Сережка — золотая ложка", "Сережка, подожди немножко",
-          "Сережка — в кармане гармошка", "Сережка — хитрая кошка", "Сережка — рыжая морошка",
-          "Сережка — свет в окошке", "Сережка — трейдер понемножку", "Сережка — сладкая лепёшка",
-          "Сережка — крепкая ладошка", "Сережка — быстрая сороконожка", "Сережка — сыр да окрошка"]
+          "Сережка — хитрая кошка", "Сережка — свет в окошке", "Сережка — трейдер понемножку",
+          "Серёга — недотрога", "Серёга, нас ждёт дорога", "Серёга — графиков у нас много",
+          "Серый — волк матёрый", "Серый — трейдер смелый", "Серый — парень умелый",
+          "Сергей — король морей", "Сергей, налей-ка и не робей", "Сергей — гроза медвежьих дней",
+          "Сережкин — король пирожкин", "Сережкин — хозяин ложкин",
+          "Игоревна — всё ровненько", "Игоревна — графики в норме, поровну", "Игоревна, не волнуйся, всё под контролем, ровно"]
 FUNNY_QUESTION = "\n\nИ главный вопрос дня, без него никак: как ты сегодня покакал? 💩😄"
+
+
+NICKS = ["Сережка", "Серёга", "Серый", "Сергей", "Сережкин", "Игоревна"]
+
+
+def nick() -> str:
+    import random
+    return PARTNER_NICK or random.choice(NICKS)
 
 
 def joke_prefix() -> str:
@@ -344,7 +355,7 @@ class CryptoPanel:
             assistant.day_trades_text(self.eng.cfg.state_dir, since)
         for cid in sorted(self.partners):
             self.awaiting_feedback[cid] = now
-            name = PARTNER_NICK if PARTNER_JOKES else self.names.get(cid, "Привет")
+            name = nick() if PARTNER_JOKES else self.names.get(cid, "Привет")
             self.send_to(cid, FEEDBACK_ASK.format(name=name, day=day_text) + (FUNNY_QUESTION if PARTNER_JOKES else ""))
 
     # ---------- заявки партнёров ----------
@@ -432,7 +443,7 @@ class CryptoPanel:
         if role == "partner" and not self._survey_asked(cid):     # первый раз в чате: вопросы о его стратегии
             self._mark_survey(cid)
             self.awaiting_survey.add(cid)
-            answer = (answer + "\n\n" if answer else "") + SURVEY_ASK.format(name=PARTNER_NICK if PARTNER_JOKES else who)
+            answer = (answer + "\n\n" if answer else "") + SURVEY_ASK.format(name=nick() if PARTNER_JOKES else who)
         if role == "partner" and PARTNER_JOKES and answer:
             answer = joke_prefix() + answer
         voice = bool(msg.get("voice") or msg.get("audio"))

@@ -84,6 +84,9 @@ def summary(state_dir: Path, now: float | None = None) -> str:
         day_ago = [v for t, v in eq if t <= d.get("now", now) - 86400]
         chg = f", за сутки {((last / day_ago[-1]) - 1) * 100:+.2f}%" if day_ago else ""
         lines.append(f"- Баланс ${last:,.2f}, пик ${peak:,.2f}, просадка от пика {dd:.1f}%{chg}")
+    procs = running_copies()
+    if procs is not None:
+        lines.append(f"- Запущено копий ботов: {len(procs)}" + ("  ⚠️ должна быть ровно одна" if len(procs) != 1 else ""))
     lines.append(f"- Плечо: множитель {d.get('mult')}, цель {d.get('lev_target')}, тормоз уровень {d.get('brake_level')}")
     paused = [k for k, v in (d.get("bot_paused") or {}).items() if v]
     lines.append(f"- Пауза всего: {'да' if d.get('paused') else 'нет'}; боты на паузе: {', '.join(paused) or 'нет'}")
@@ -96,6 +99,15 @@ def summary(state_dir: Path, now: float | None = None) -> str:
     since = (stamp - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M")
     lines += ["", "## Сутки", "```", digest(state_dir, since), "```"]
     return "\n".join(lines)
+
+
+def running_copies() -> list[str] | None:
+    """Процессы run_crypto.py на сервере. None, если посмотреть нельзя (нет pgrep)."""
+    try:
+        r = subprocess.run(["pgrep", "-f", "scripts/run_crypto.py"], capture_output=True, text=True, timeout=10)
+    except Exception:  # noqa: BLE001
+        return None
+    return [x for x in r.stdout.split() if x.strip() and x.strip() != str(os.getpid())]
 
 
 def service_log(unit: str = "tradebot-crypto", n: int = LOG_LINES) -> str:

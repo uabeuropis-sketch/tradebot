@@ -104,3 +104,24 @@ def test_sync_keeps_env_state_venv(tmp_path):
     (src / "tradebot" / "__pycache__" / "x.pyc").write_text("c")
     sync_tree(src, dst)
     assert not (dst / "tradebot" / "__pycache__").exists()
+
+
+def test_second_copy_cannot_start(tmp_path):
+    from tradebot.crypto.lock import acquire, holder
+    first = acquire(tmp_path)
+    assert first is not None and holder(tmp_path).isdigit()
+    import multiprocessing as mp
+    q = mp.get_context("spawn").Queue()
+    p = mp.get_context("spawn").Process(target=_try_lock, args=(str(tmp_path), q))
+    p.start(); p.join(30)
+    assert q.get(timeout=5) is False          # другой процесс замок не получил
+    first.close()
+    p = mp.get_context("spawn").Process(target=_try_lock, args=(str(tmp_path), q))
+    p.start(); p.join(30)
+    assert q.get(timeout=5) is True           # после остановки первой копии старт возможен
+
+
+def _try_lock(path, q):
+    from pathlib import Path
+    from tradebot.crypto.lock import acquire
+    q.put(acquire(Path(path)) is not None)

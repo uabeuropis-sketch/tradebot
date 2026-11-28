@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from tradebot.crypto.config import CryptoConfig  # noqa: E402
 from tradebot.crypto.engine import HIST_HOURS, Engine  # noqa: E402
+from tradebot.crypto.lock import acquire, holder  # noqa: E402
 from tradebot.crypto.market import CoinbaseMarket  # noqa: E402
 from tradebot.crypto.panel import CryptoPanel  # noqa: E402
 from tradebot.crypto.review import ai_review, digest  # noqa: E402
@@ -30,6 +31,10 @@ def main() -> None:
     if cfg.live:
         sys.exit("CRYPTO_MODE=live: живая торговля ещё не подключена. Сначала 4–8 недель на бумаге "
                  "и явное «да» владельца. Оставь CRYPTO_MODE=paper.")
+    lock = acquire(cfg.state_dir)
+    if lock is None:
+        sys.exit(f"Боты уже работают (процесс {holder(cfg.state_dir)}). Вторая копия на том же счёте запрещена: "
+                 "она перезаписывает состояние. Останови первую или используй systemctl restart tradebot-crypto.")
     eng = Engine(cfg)
     mkt = CoinbaseMarket()
     panel = CryptoPanel(eng)

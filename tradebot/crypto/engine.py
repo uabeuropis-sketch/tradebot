@@ -47,6 +47,8 @@ class Engine:
         self.brake_level = 0
         self.stale = False                       # нет свежих данных (ставит запускатель)
         self.events: list[str] = []
+        self.move_watch: dict[str, list] = {}    # v1.10: цены за последний час для тревоги о резком движении
+        self.move_alert_at: dict[str, int] = {}
         self.equity_log: list[tuple[int, float]] = []          # почасовой баланс счёта
         self.bot_daily: list[tuple[int, dict]] = []             # ежедневный баланс ботов
         self.last_report_day = None
@@ -141,6 +143,7 @@ class Engine:
             self.now = bar.t + seconds
             self.prices[coin] = bar.close
             self.bar_now[coin] = bar
+            self._watch_move(coin, bar)
             for bot in self.bots:
                 if coin in bot.coins:
                     bot.on_bar(coin, bar, self._ctx(bot.name, coin))
@@ -347,6 +350,31 @@ class Engine:
             lines += ["", "Ориентир из тестов при 4x: обычная неделя от −8% до +10%, в среднем около +2%.",
                       "Правило: стратегию меняем только после проверки на свежих данных, не после одной плохой недели."]
             return "\n".join(lines)
+
+    MOVE_COINS = ("BTC",)
+    MOVE_ALERT = 0.05
+
+    def _watch_move(self, coin: str, bar: Bar) -> None:
+        """Тревога вне расписания: BTC за час сдвинулся больше чем на 5% (только сообщение, торговлю не меняет)."""
+        if coin not in self.MOVE_COINS:
+            return
+        w = self.move_watch.setdefault(coin, [])
+        w.append((bar.t, bar.close))
+        while w and w[0][0] < bar.t - 3600:
+            w.pop(0)
+        ref = w[0][1]
+        ch = bar.close / ref - 1
+        if abs(ch) < self.MOVE_ALERT or self.now - self.move_alert_at.get(coin, -10 ** 9) < 3600:
+            return
+        self.move_alert_at[coin] = self.now
+        eq = self.account.equity(self.prices)
+        gross = self.account.notional(self.prices)
+        net = sum(sl.pos(c).qty * self.prices.get(c, 0) for sl in self.account.sleeves.values() for c in list(sl.positions))
+        self.events.append(
+            f"⚡ {coin} {'вырос' if ch > 0 else 'упал'} на {abs(ch):.1%} за час (сейчас {bar.close:,.0f}). "
+            f"Счёт ${eq:,.0f}, позиции ${gross:,.0f} (плечо {gross / eq if eq > 0 else 0:.1f}x), "
+            f"перекос {'в лонг' if net > 0 else 'в шорт'} ${abs(net):,.0f}. Боты работают по правилам, "
+            f"стопы и тормоз включены. Подробно: /positions")
 
     def positions_text(self) -> str:
         with self.lock:

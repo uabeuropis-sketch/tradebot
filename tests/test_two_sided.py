@@ -87,3 +87,19 @@ def test_brain_blocks_opposite_positions_between_bots(tmp_path):
     assert e.account.last_filled < 0
     e.account.fill("trend", "SOL", 100 / p, p, False, "тест")          # выход тренда не блокируется
     assert e.account.sleeves["trend"].pos("SOL").qty == pytest.approx(0, abs=1e-12)
+
+
+def test_btc_hourly_move_alert(tmp_path):
+    from tradebot.crypto.config import CryptoConfig
+    from tradebot.crypto.engine import Engine
+    e = Engine(CryptoConfig(coins=["SOL"], trend_coins=["BTC"], state_dir=tmp_path), persist=False)
+    e.prices["SOL"] = 100.0
+    t, p = 1_700_000_000, 60000.0
+    for i in range(40):                                  # спокойно: тревоги нет
+        e.on_bar("BTC", Bar(t + i * 60, p, p, p, p), 60)
+    assert not any("⚡" in x for x in e.events)
+    for i in range(40, 60):                              # −6% за 20 минут: одна тревога
+        p *= 0.997
+        e.on_bar("BTC", Bar(t + i * 60, p, p, p, p), 60)
+    alerts = [x for x in e.events if "⚡" in x]
+    assert len(alerts) == 1 and "упал" in alerts[0] and "плечо" in alerts[0]

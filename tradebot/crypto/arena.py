@@ -23,9 +23,9 @@ import os
 from dataclasses import replace
 
 from .config import CryptoConfig
-from .engine import Engine
+from .engine import NAMES, Engine
 from .market import Bar
-from .strategies import Bot, Ctx, LadderBot, market_regime, path
+from .strategies import Bot, BreakoutBot, Ctx, GridBot, LadderBot, TrendBot, market_regime, path
 
 ARENA_NAMES = {"pyramid": "Пирамида", "fastbo": "Быстрый пробой", "dca": "DCA-лесенка",
                "flush": "Пролив", "coin": "Монетка (контроль)"}
@@ -326,6 +326,58 @@ class CoinFlipBot(RiskBot):
 
 ARENA_BOTS = {"pyramid": PyramidBot, "fastbo": FastBreakoutBot, "dca": DCABot, "flush": FlushBot, "coin": CoinFlipBot}
 
+# ---------- тени (v1.14) ----------
+# Улучшение бота сначала работает «тенью» на арене рядом со старой версией, а не вместо неё:
+# у тени свой счёт $10 000, те же цены и тот же мозг. Если база — основной бот (ladder, grid, breakout, trend),
+# рядом сам запускается контроль «как сейчас» (orig_<база>) с таким же счётом, чтобы сравнение было честным.
+# Вывод «тень лучше» делаем не раньше SHADOW_MIN_TRADES закрытых сделок у обоих. Добавлять тень — строкой в SHADOWS
+# через PR (тесты → main → сервер сам ставит). ARENA_SHADOWS=off в .env выключает все тени.
+MAIN_BOTS = {"ladder": LadderBot, "grid": GridBot, "breakout": BreakoutBot, "trend": TrendBot}
+SHADOW_MIN_TRADES = 30
+SHADOWS: dict[str, tuple[str, str, dict]] = {
+    # "grid15": ("grid", "грид 1.5%", {"step": 0.015}),
+}
+SHADOW_BASE: dict[str, str] = {}     # тень или контроль -> с кем сравнивать
+
+
+def register_shadow(name: str, base: str, label: str, kw: dict | None = None) -> None:
+    kw = dict(kw or {})
+    cls = ARENA_BOTS.get(base) or MAIN_BOTS[base]
+
+    def make(coins, _n=name, _cls=cls, _kw=kw):
+        b = _cls(coins, **_kw)
+        b.name = _n
+        return b
+    make.base = base
+    ARENA_BOTS[name] = make
+    ARENA_NAMES[name] = f"Тень · {label}"
+    if base in MAIN_BOTS:
+        ctrl = f"orig_{base}"
+        if ctrl not in ARENA_BOTS:
+            def make_ctrl(coins, _n=ctrl, _cls=cls):
+                b = _cls(coins)
+                b.name = _n
+                return b
+            make_ctrl.base = base
+            ARENA_BOTS[ctrl] = make_ctrl
+            ARENA_NAMES[ctrl] = f"Контроль · {NAMES[base]} как сейчас"
+        SHADOW_BASE[name] = ctrl
+    else:
+        SHADOW_BASE[name] = base
+
+
+for _n, (_b, _l, _kw) in SHADOWS.items():
+    register_shadow(_n, _b, _l, _kw)
+
+
+def shadow_names() -> list[str]:
+    if os.getenv("ARENA_SHADOWS", "on").lower() in ("off", "no", "0"):
+        return []
+    out = []
+    for n, base in SHADOW_BASE.items():
+        out += [x for x in (base, n) if x not in out]
+    return out
+
 
 class ArenaEngine(Engine):
     """Тот же движок и мозг, но: у каждого бота свой счёт, нет ребаланса, нет запрета встречных позиций
@@ -336,6 +388,7 @@ class ArenaEngine(Engine):
         cfg = cfg or CryptoConfig()
         names = bots or [b.strip() for b in os.getenv("ARENA_BOTS", ",".join(ARENA_BOTS)).split(",") if b.strip()]
         self.arena_names = [n for n in names if n in ARENA_BOTS]
+        self.arena_names += [n for n in shadow_names() if n not in self.arena_names]   # тени всегда рядом
         cfg = replace(cfg, paper_capital=capital_each * len(self.arena_names), no_conflict=False,
                       state_dir=cfg.state_dir / "arena", rebalance_days=10 ** 6,
                       weights={n: 1.0 for n in self.arena_names})
@@ -352,7 +405,12 @@ class ArenaEngine(Engine):
 
     def _make_bots(self) -> list:
         coins = sorted(set(self.cfg.coins) | set(self.cfg.trend_coins))
-        return [ARENA_BOTS[n](coins) for n in self.arena_names]
+        out = []
+        for n in self.arena_names:
+            base = getattr(ARENA_BOTS[n], "base", None)      # тени основных ботов торгуют их же монетами
+            cs = self.cfg.trend_coins if base == "trend" else self.cfg.coins if base in MAIN_BOTS else coins
+            out.append(ARENA_BOTS[n](list(cs)))
+        return out
 
     def _brake(self, dd: float) -> None:
         p = self.prices
@@ -425,4 +483,24 @@ class ArenaEngine(Engine):
                     mark = " ✅ лучше монетки" if eq > coin_eq else " ❌ хуже монетки"
                 pz = f" ⏸ {self.bot_paused[b]}" if b in self.bot_paused else ""
                 lines.append(f"{i}. {r}{mark}{pz}")
+            sh = self.shadow_lines()
+            if sh:
+                lines += ["", "👥 Тени против старых версий:", *sh]
             return "\n".join(lines)
+
+    def shadow_lines(self) -> list[str]:
+        """Тень против своей базы: разница в $ и хватает ли сделок для вывода."""
+        p = self.prices
+        sl = self.account.sleeves
+        out = []
+        for n, base in SHADOW_BASE.items():
+            if n not in sl or base not in sl:
+                continue
+            a, b = sl[n], sl[base]
+            diff = a.equity(p) - b.equity(p)
+            na, nb = a.wins + a.losses, b.wins + b.losses
+            k = min(na, nb)
+            verdict = (("✅ тень лучше, можно переносить в основного бота" if diff > 0 else "❌ тень не лучше, оставляем как есть")
+                       if k >= SHADOW_MIN_TRADES else f"⏳ рано судить: сделок {k} из {SHADOW_MIN_TRADES}")
+            out.append(f"{ARENA_NAMES[n]} vs {ARENA_NAMES[base]}: {diff:+,.0f}$ · {verdict}")
+        return out

@@ -22,8 +22,9 @@ BRANCH = os.getenv("JOURNAL_BRANCH", "journal")
 NAME_RE = re.compile(r"^outbox/(\d{4}-\d{2}-\d{2})-(\d{4})-?([a-z]*)[^/]*\.md$")
 ICONS = {"brief": "🌅 Утренний брифинг", "review": "🔎 Разбор ботов", "decision": "🧭 Решение", "update": "🛠 Изменения ботов",
          "evening": "🌙 Итог дня и план", "weekly": "🗓 Итог недели", "alert": "⚠️ Важно", "note": "🧠 Заметка",
-         "answer": "💬 Вывод по вопросу"}
+         "answer": "💬 Вывод по вопросу", "vote": "🗳 Нужно решение"}
 ANSWER_RE = re.compile(r"-answer-q(\d+)")
+VOTE_RE = re.compile(r"-vote-r(\d+)")
 FIRST_RUN_HOURS = 12
 
 
@@ -31,6 +32,12 @@ def answer_ref(name: str) -> str | None:
     """outbox/…-answer-q12.md → «В-12»: вывод по вопросу партнёра, бот пришлёт его ответом на вопрос."""
     m = ANSWER_RE.search(name)
     return f"В-{m.group(1)}" if m else None
+
+
+def vote_ref(name: str) -> str | None:
+    """outbox/…-vote-r12.md → «Р-12»: предложение, по которому бот покажет кнопки ✅ / ❌."""
+    m = VOTE_RE.search(name)
+    return f"Р-{m.group(1)}" if m else None
 
 
 def _stamp(name: str) -> float | None:

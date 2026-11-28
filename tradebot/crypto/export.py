@@ -20,7 +20,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 EXPORT_FILES = ("journal.csv", "decisions.csv", "state.json",
-                "chat.csv", "requests.csv", "feedback.csv", "survey.csv", "trades.csv", "questions.csv")   # переписка Telegram, заявки и отзывы партнёра (v1.11)
+                "chat.csv", "requests.csv", "feedback.csv", "survey.csv", "trades.csv", "questions.csv", "votes.csv")   # переписка Telegram, заявки и отзывы партнёра (v1.11)
 LOG_LINES = 400
 
 # Telegram-токен, ключи Anthropic/OpenAI/GitHub, PEM-ключи, токен в адресе api.telegram.org/bot...

@@ -54,7 +54,7 @@ class CryptoConfig:
     # v1.9: мозг не даёт одному боту открывать позицию против позиции другого бота по той же монете
     no_conflict: bool = field(default_factory=lambda: os.getenv("CRYPTO_NO_CONFLICT", "on").lower() not in ("off", "no", "0"))
     live: bool = field(default_factory=lambda: os.getenv("CRYPTO_MODE", "paper").lower() == "live")
-    # Итог дня: время UTC «ЧЧ:ММ». 17:30 UTC = 20:30 по Минску (v1.10). Старая REPORT_HOUR_UTC больше не используется.
+    # Итог дня: время UTC «ЧЧ:ММ». 17:30 UTC = 20:30 по Минску (v1.11). Старая REPORT_HOUR_UTC больше не используется.
     report_time_utc: str = field(default_factory=lambda: os.getenv("REPORT_TIME_UTC", "17:30"))
     state_dir: Path = STATE_DIR
 

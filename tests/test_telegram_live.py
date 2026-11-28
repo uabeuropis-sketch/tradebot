@@ -1,4 +1,4 @@
-"""v1.10: живые сделки в Telegram, тревога о ценах без шума, итог дня, меню, журнал чата, вечерний вопрос партнёру."""
+"""v1.11: живые сделки в Telegram, тревога о ценах без шума, итог дня, меню, журнал чата, вечерний вопрос партнёру."""
 from tradebot.crypto.config import CryptoConfig
 from tradebot.crypto.engine import Engine
 from tradebot.crypto.panel import CryptoPanel

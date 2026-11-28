@@ -88,20 +88,54 @@ class Engine:
                     self.events.append("✅ Цены снова идут, боты работают.")
                 self.stale_since, self.stale_alerted = None, False
 
+    TRADES_HEADER = ["id", "time_utc", "bot", "coin", "action", "side", "usd", "price", "avg_entry",
+                     "result_usd", "fee", "reason", "brain"]
+
+    def _trade_no(self) -> int:
+        """Следующий номер сделки: продолжаем нумерацию из trades.csv после перезапуска."""
+        if getattr(self, "_trade_seq", None) is None:
+            f = self.cfg.state_dir / "trades.csv"
+            try:
+                self._trade_seq = max(0, sum(1 for _ in f.open()) - 1) if f.exists() else 0
+            except OSError:
+                self._trade_seq = 0
+        self._trade_seq += 1
+        return self._trade_seq
+
     def _on_fill(self, f: dict) -> None:
-        if self.trade_alerts == "off":
+        """Каждая сделка получает номер и строку в базе trades.csv; в Telegram уходит микроотчёт."""
+        if not self.persist:
             return
-        from .assistant import fill_text
-        bq, aq = f["before_qty"], f["after_qty"]
-        closing = bq != 0 and (bq > 0) != (f["qty"] > 0)
-        if self.trade_alerts == "close" and not closing:
-            return
+        import csv
+        from .assistant import fill_kind, fill_text
+        kind = fill_kind(f)
         verdict = ""
         for r in reversed(self.brain.recent):
             if r[1] == f["bot"] and r[2] == f["coin"]:
                 verdict = r[6] if r[6] == "выход" else f"{r[6]}: {r[7]}"
                 break
-        text = fill_text(f, self.names.get(f["bot"], f["bot"]), verdict, self.prices.get(f["coin"]))
+        n = self._trade_no()
+        tid = ("А-" if hasattr(self, "arena_names") else "") + str(n)
+        closing = kind in ("закрыта", "частично закрыта")
+        side = "лонг" if (f["before_qty"] if closing else f["after_qty"] or f["qty"]) > 0 else "шорт"
+        row = [tid, datetime.fromtimestamp(self.now or 0, timezone.utc).isoformat(timespec="seconds"), f["bot"], f["coin"],
+               kind, side, f"{abs(f['qty']) * f['price']:.2f}", f"{f['price']:.8g}",
+               f"{(f['before_avg'] if closing else f['after_avg']):.8g}",
+               f"{(f['pnl'] - f['fee']) if closing else 0:.2f}", f"{f['fee']:.4f}", f["reason"], verdict]
+        try:
+            path = self.cfg.state_dir / "trades.csv"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            new = not path.exists()
+            with path.open("a", newline="") as fh:
+                w = csv.writer(fh)
+                if new:
+                    w.writerow(self.TRADES_HEADER)
+                w.writerow(row)
+        except OSError as e:
+            print(f"trades.csv write failed: {e}", flush=True)
+        if self.trade_alerts == "off" or (self.trade_alerts == "close" and not closing):
+            return
+        text = f"№{tid} " + fill_text(f, self.names.get(f["bot"], f["bot"]), verdict, self.prices.get(f["coin"]))
         self.events.append(("🏟 Арена · " + text) if hasattr(self, "arena_names") else text)
 
     # ---------- состав (арена подменяет эти два метода) ----------

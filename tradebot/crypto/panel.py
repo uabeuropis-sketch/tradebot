@@ -27,6 +27,7 @@ HELP = """Команды крипто-ботов:
 /status — счёт, просадка, плечо, паузы
 /positions — открытые позиции
 /trades — последние сделки с пояснениями (/trades 20 — больше)
+/trade 15 — карточка сделки по её номеру
 /report — отчёт по каждому боту
 /week — недельный разбор
 /brain — последние решения мозга по заявкам ботов
@@ -45,6 +46,7 @@ PARTNER_HELP = """Ты партнёр: всё видишь и можешь сп�
 /status — счёт, просадка, плечо, паузы
 /positions — открытые позиции
 /trades — последние сделки с пояснениями (/trades 20 — больше)
+/trade 15 — карточка сделки по её номеру
 /report — отчёт по каждому боту
 /week — недельный разбор
 /brain — последние решения мозга
@@ -65,7 +67,7 @@ VIEW_HELP = """У тебя доступ только на просмотр. Ко
 /arena — арена агрессивных ботов
 Дневные и недельные отчёты и тревоги будут приходить сами."""
 
-VIEW_CMDS = {"/start", "/help", "/status", "/positions", "/trades", "/report", "/week", "/brain", "/arena"}
+VIEW_CMDS = {"/start", "/help", "/status", "/positions", "/trades", "/trade", "/report", "/week", "/brain", "/arena"}
 CONTROL_CMDS = {"/pause", "/resume", "/resume_all", "/resume_bot", "/leverage", "/rebalance", "/kill"}
 
 VIEW_DENIED = ("🙏 Извини, у тебя доступ только на просмотр, менять ничего нельзя. "
@@ -120,7 +122,7 @@ SURVEY_ASK = ("📋 {name}, у меня к тебе несколько вопр�
 
 # Меню команд (кнопка «Меню» в Telegram), своё для каждой роли
 MENU_VIEW = [("status", "счёт, просадка, плечо"), ("positions", "открытые позиции"),
-             ("trades", "сделки с пояснениями"), ("report", "отчёт по ботам"), ("week", "недельный разбор"),
+             ("trades", "сделки с пояснениями"), ("trade", "сделка по номеру, /trade 15"), ("report", "отчёт по ботам"), ("week", "недельный разбор"),
              ("brain", "решения мозга"), ("help", "все команды")]
 MENU_PARTNER = MENU_VIEW[:-1] + [("feedback", "выводы и предложения за день"), ("idea", "идея по стратегии"),
                                  ("pause", "попросить паузу (подтвердит владелец)"), ("help", "все команды")]
@@ -172,6 +174,13 @@ def handle(eng: Engine, text: str, state: dict, viewer: bool = False) -> str:
         return eng.report(daily=False)
     if cmd == "/week":
         return eng.weekly_review() if eng.week_start else "Недельный разбор появится после первого дневного отчёта."
+    if cmd == "/trade":
+        if not arg:
+            return "Укажи номер: /trade 15 (сделки арены: /trade А-3). Номер есть в каждом сообщении о сделке."
+        tid = arg.replace("a-", "а-")
+        ar = getattr(eng, "arena", None)
+        d = ar.cfg.state_dir if (tid.startswith("а-") and ar is not None) else eng.cfg.state_dir
+        return assistant.trade_card(d, tid) or f"Сделки №{arg} нет в базе."
     if cmd == "/arena":
         ar = getattr(eng, "arena", None)
         if ar is None:

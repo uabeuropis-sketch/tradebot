@@ -31,21 +31,21 @@ def test_stale_alert_only_when_all_coins_silent_15_min(tmp_path):
 
 
 def test_trade_micro_reports(tmp_path):
-    e = eng(tmp_path)
+    e = eng(tmp_path, persist=True)
     e.trade_alerts = "all"
     e.account.fill("grid", "SOL", 2, 100.0, True, "грид: уровень 100 (−2%)")
-    assert e.events[-1].startswith("🟢 Открыта: Грид 2% SOL лонг $200 по 100") and "грид: уровень 100" in e.events[-1]
+    assert e.events[-1].startswith("№1 🟢 Открыта: Грид 2% SOL лонг $200 по 100") and "грид: уровень 100" in e.events[-1]
     e.account.fill("grid", "SOL", 1, 98.0, True, "грид: добор 98")
-    assert e.events[-1].startswith("➕ Добор")
+    assert e.events[-1].startswith("№2 ➕ Добор")
     e.account.fill("grid", "SOL", -3, 103.0, True, "грид: продажа на +2%")
     m = e.events[-1]
-    assert m.startswith("🔴 Закрыта") and "итог: +" in m and "в плюс" in m
+    assert m.startswith("№3 🔴 Закрыта") and "итог: +" in m and "в плюс" in m
     e.trade_alerts = "close"
     n = len(e.events)
     e.account.fill("trend", "ETH", -0.1, 3000.0, False, "тренд вниз")
     assert len(e.events) == n                                     # открытие не шлём в режиме close
     e.account.fill("trend", "ETH", 0.1, 3100.0, False, "стоп тренда")
-    assert e.events[-1].startswith("🔴 Закрыта: Тренд 4ч ETH шорт") and "в минус" in e.events[-1]
+    assert e.events[-1].startswith("№5 🔴 Закрыта: Тренд 4ч ETH шорт") and "в минус" in e.events[-1]
 
 
 def test_no_trade_reports_in_history_runs(tmp_path):
@@ -137,7 +137,7 @@ def test_arena_trades_are_labelled_and_close_only_by_default(tmp_path, monkeypat
     a.account.fill(bot, "SOL", 1, 100.0, True, "вход")
     assert not any("Открыта" in x for x in a.events)
     a.account.fill(bot, "SOL", -1, 105.0, True, "выход")
-    assert any(x.startswith("🏟 Арена · 🔴 Закрыта") for x in a.events)
+    assert any(x.startswith("🏟 Арена · №А-2 🔴 Закрыта") for x in a.events)
 
 
 def test_partner_survey_once_on_first_message(tmp_path):
@@ -169,3 +169,20 @@ def test_partner_jokes(tmp_path, monkeypatch):
     p.tick(t)
     ask = [kw["text"] for _, kw in sent if "вечерний вопрос" in kw.get("text", "")][0]
     assert any(ask.startswith("🗣 " + n) for n in P.NICKS) and "покакал" in ask
+
+
+def test_trade_numbers_database_and_card(tmp_path):
+    from tradebot.crypto.panel import handle
+    e = eng(tmp_path, persist=True)
+    e.account.fill("grid", "SOL", 2, 100.0, True, "грид: уровень 100")
+    e.account.fill("grid", "SOL", -2, 103.0, True, "грид: продажа на +2%")
+    rows = (tmp_path / "trades.csv").read_text().splitlines()
+    assert rows[0].startswith("id,") and rows[1].startswith("1,") and rows[2].startswith("2,")
+    card = handle(e, "/trade 2", {})
+    assert "Сделка №2" in card and "закрыта" in card and "продажа на +2%" in card and "итог +" in card
+    assert "нет в базе" in handle(e, "/trade 99", {})
+    assert "Укажи номер" in handle(e, "/trade", {})
+    e2 = eng(tmp_path, persist=True)                     # после перезапуска нумерация продолжается
+    e2.account.fill("grid", "ETH", 0.1, 3000.0, True, "вход")
+    assert (tmp_path / "trades.csv").read_text().splitlines()[-1].startswith("3,")
+    assert "Сделка №1" in handle(e2, "/trade 1", {})      # и видна в /trade

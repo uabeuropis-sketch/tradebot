@@ -1,0 +1,27 @@
+# Ветка inbox: сервер кладёт сюда вопрос, на который ИИ в Telegram не ответил (inbox/*.md).
+# Этот шаг пишет его комментарием в черновой PR «Входящие», и поток Claude просыпается сразу.
+name: inbox
+on:
+  push:
+    branches: [inbox]
+    paths: ["inbox/**"]
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  knock:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: comment new questions on the inbox PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pr=$(gh pr list --head inbox --state open --json number --jq '.[0].number')
+          [ -n "$pr" ] || { echo "нет открытого PR из ветки inbox"; exit 0; }
+          git diff --name-only --diff-filter=A HEAD~1 HEAD -- inbox/ | while read -r f; do
+            { echo "📌 Новый вопрос в Центр принятия решений (\`$f\`)"; echo; cat "$f"; } > /tmp/body.md
+            gh pr comment "$pr" --body-file /tmp/body.md
+          done

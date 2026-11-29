@@ -637,7 +637,8 @@ class CryptoPanel:
     VOTE_HEADER = ["time_utc", "id", "from", "role", "vote", "status"]
 
     def post_vote(self, rid: str, text: str) -> None:
-        n = rid.split("-")[-1]
+        # в кнопке полный номер (Р-N или С-N): раньше шёл только N, и голос по С-1 записывался как Р-1
+        n = rid.split("-")[-1] if rid.startswith("Р-") else rid
         kb = {"inline_keyboard": [[{"text": "✅ Да", "callback_data": f"v:{n}:y"},
                                    {"text": "❌ Нет", "callback_data": f"v:{n}:n"}]]}
         body = (f"{text}\n\n🗳 Решение {rid}. Только для бумажного счёта. "
@@ -679,7 +680,7 @@ class CryptoPanel:
         if kind != "v" or role not in ("owner", "partner"):
             note = "Голос записан, решение примет Центр принятия решений."
         else:
-            rid, yes = f"Р-{n}", v == "y"
+            rid, yes = (n if "-" in n else f"Р-{n}"), v == "y"
             done = self._vote_decided(rid)
             now = datetime.now(timezone.utc).isoformat(timespec="seconds")
             if done:

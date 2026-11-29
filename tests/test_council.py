@@ -127,3 +127,26 @@ def test_conflict_rejections_logged_once_per_hour(tmp_path):
     e.now += 3600
     e.account.fill("grid", "SOL", 1, 100.0, True, "лонг")
     assert (tmp_path / "decisions.csv").read_text().count("конфликт") == 2
+
+
+def test_vote_button_keeps_full_id(tmp_path, monkeypatch):
+    from tradebot.crypto import panel as P
+    e = Engine(CryptoConfig(coins=["SOL"], trend_coins=["SOL"], state_dir=tmp_path), persist=True)
+    p = P.CryptoPanel(e, token="x", chat_id="1", partner_ids="", viewer_ids="", group_id="-100")
+    sent = []
+    monkeypatch.setattr(p, "_call", lambda m, **kw: sent.append(kw) or {})
+    p.post_vote("С-1", "предложение")
+    p.post_vote("Р-7", "решение")
+    assert sent[0]["reply_markup"]["inline_keyboard"][0][0]["callback_data"] == "v:С-1:y"
+    assert sent[1]["reply_markup"]["inline_keyboard"][0][0]["callback_data"] == "v:7:y"
+    p.on_callback({"data": "v:С-1:y", "from": {"id": 1, "first_name": "Stan"}, "message": {}, "id": "q"})
+    rows = (tmp_path / "votes.csv").read_text()
+    assert ",С-1,Stan,owner,да," in rows and ",Р-1," not in rows
+
+
+def test_passive_proposals_dropped(tmp_path):
+    rep = {"защитник": {"rules": []}}
+    acts = council.validate({"propose_main": ["Пока ничего не менять: мало сделок", "Продолжать наблюдение",
+                                              "Снизить шаг сетки до 1.5%: на арене копия лучше после 40 сделок"]},
+                            rep, council.load_state(tmp_path))
+    assert acts["propose_main"] == ["Снизить шаг сетки до 1.5%: на арене копия лучше после 40 сделок"]

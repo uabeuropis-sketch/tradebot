@@ -45,6 +45,7 @@ HELP = """Команды крипто-ботов:
 /market — рынок сейчас: режим, RSI, фандинг, подсказки по всем монетам
 /ta SOL — подробный теханализ монеты с картинкой
 /stocks — боты на акциях (бумага Alpaca)
+/health — дежурный: всё ли в порядке с данными и потоками
 /stocks_resume [бот] — снять акции (или одного бота) с паузы после тормоза
 /requests — заявки партнёров; /approve N или /reject N
 /questions — вопросы партнёра, по которым ещё нет вывода (В-N)
@@ -64,6 +65,7 @@ PARTNER_HELP = """Ты партнёр: всё видишь и можешь сп�
 /arena — арена агрессивных ботов
 /market — рынок сейчас, /ta SOL — теханализ монеты
 /stocks — боты на акциях (бумага Alpaca)
+/health — дежурный: всё ли в порядке с данными и потоками
 /idea текст — идея по стратегии (/idea без текста — шаблон), проверим на истории за сутки
 /feedback текст — твои выводы и предложения за день (каждый вечер в 21:00 по Минску бот спросит сам)
 /survey текст — дополнить ответы о твоём боковом усреднении на акциях
@@ -83,9 +85,10 @@ VIEW_HELP = """У тебя доступ только на просмотр. Ко
 /arena — арена агрессивных ботов
 /market — рынок сейчас, /ta SOL — теханализ монеты
 /stocks — боты на акциях (бумага Alpaca)
+/health — дежурный: всё ли в порядке с данными и потоками
 Дневные и недельные отчёты и тревоги будут приходить сами."""
 
-VIEW_CMDS = {"/start", "/help", "/status", "/positions", "/trades", "/trade", "/report", "/week", "/brain", "/arena", "/stocks", "/intro", "/market", "/ta"}
+VIEW_CMDS = {"/start", "/help", "/status", "/positions", "/trades", "/trade", "/report", "/week", "/brain", "/arena", "/stocks", "/health", "/intro", "/market", "/ta"}
 
 RELEASE = "v1.14"   # при смене версии бот один раз присылает команде вводное письмо
 
@@ -323,6 +326,9 @@ def handle(eng: Engine, text: str, state: dict, viewer: bool = False) -> str:
             if cmd == "/stocks":
                 return "📈 Акции (бумага Alpaca)\n" + st.table()
             return st.resume(parts[1] if len(parts) > 1 else "")
+    if cmd == "/health":
+        wd = getattr(eng, "watchdog", None)
+        return wd.status() if wd else "Дежурный ещё не запущен."
     if cmd == "/brain":
         return eng.brain.recent_text() + "\n\n" + eng.brain.day_summary(reset=False)
     if cmd == "/pause":

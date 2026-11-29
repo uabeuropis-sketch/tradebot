@@ -41,6 +41,10 @@
   `brain.py` (контролёр: одобряет/урезает/отклоняет каждую заявку, см. docs/BRAIN_RU.md), `review.py` (ежедневный разбор),
   `tradedb.py` (база закрытых сделок со свечами и контекстом для разборов и моделей, в отчётах `tradedb/`),
   `learn.py` (ученик) и `council.py` (совет отделов с председателем; сам меняет только арену в белом списке, docs/COUNCIL_RU.md)
+- `tradebot/ta.py` (теханализ: индикаторы, свечные модели, уровни, фигуры), `tradebot/quant.py` (метрики, PSR/дефлированный Шарп,
+  Монте-Карло, Хёрст, режим рынка, walk-forward, логистическая регрессия), `tradebot/crypto/derivs.py` (фандинг/OI Hyperliquid, DVOL Deribit,
+  стакан Coinbase, страх/жадность), `tradebot/crypto/insight.py` (/market, /ta, база признаков `features.csv` раз в час). См. docs/TOOLS_RU.md.
+  Это данные и подсказки: в правила ботов — только через docs/STRATEGY_PROCESS_RU.md.
 - Выходы из позиций мозг не блокирует никогда. Новые проверки добавлять в `Brain._check_open` с тестом.
 - `tradebot/crypto/export.py` + `scripts/export_reports.py` — раз в час отчёты в ветку `reports` репозитория (только белый список файлов, секреты вычищаются)
 - `tradebot/selfupdate.py` + `scripts/self_update.py` — сервер раз в 10 мин (до tradebot-setup — 30) ставит новый `main`: тесты → установка → проверка → откат.

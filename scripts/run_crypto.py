@@ -121,6 +121,16 @@ def notes_loop(panel, state_dir) -> None:
         time.sleep(every)
 
 
+def insight_loop(ins) -> None:
+    """Раз в час: признаки по всем монетам в features.csv (теханализ + деривативы). Сеть — вне замка движка."""
+    while True:
+        try:
+            ins.tick(time.time())
+        except Exception as e:  # noqa: BLE001 — аналитика не должна мешать торговле
+            print(f"insight error: {type(e).__name__}: {e}", flush=True)
+        time.sleep(60)
+
+
 def send_charts(panel, engines) -> None:
     """Картинки закрытых сделок (В-2). Не нарисовалось — уходит текстом, сделку не теряем."""
     from tradebot.crypto import charts
@@ -216,6 +226,10 @@ def main() -> None:
         with arena.lock:
             arena.now = max(arena.now, hour)
     last = {c: eng.now - 60 for c in feed}
+    from tradebot.crypto.insight import INSIGHT, Insight
+    eng.insight = Insight(eng) if INSIGHT else None   # /market, /ta и база признаков features.csv (29.11)
+    if eng.insight:
+        threading.Thread(target=insight_loop, args=(eng.insight,), daemon=True).start()
     panel.set_menu()
     threading.Thread(target=panel.poll_forever, daemon=True).start()
     panel.on_decided = quick_export

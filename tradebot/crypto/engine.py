@@ -69,6 +69,7 @@ class Engine:
         self.trade_alerts = default_alerts.lower() if persist else "off"
         self.account.on_fill = self._on_fill
         self.charts: list[dict] = []             # картинки закрытых сделок, ждут отправки (run_crypto)
+        self.cards: list[dict] = []              # отчёты-карточки (дневной, недельный), ждут отправки (run_crypto)
         self.tradedb_last: dict[str, object] = {}  # №сделки -> путь записи в базе сделок (для картинки)
         self.tradedb_wait: list | None = None    # записи, ждущие свечей «после выхода» (None — ещё не искали)
 
@@ -343,7 +344,8 @@ class Engine:
                 if self.last_report_day is not None:
                     from .assistant import day_trades_text
                     since = datetime.fromtimestamp(self.now - 86400, timezone.utc).isoformat(timespec="seconds")
-                    self.events.append(self.report(daily=True) + "\n\n" + day_trades_text(self.cfg.state_dir, since)
+                    self._card_or_text("📊 Дневной отчёт", "day",
+                                       self.report(daily=True) + "\n\n" + day_trades_text(self.cfg.state_dir, since)
                                        + "\n\n" + self.brain.day_summary() + self._stocks_block())
                     self.review_due = True
                 self.last_report_day = day
@@ -352,7 +354,7 @@ class Engine:
                     self.week_start = (day, eq, {b: s.equity(p) for b, s in self.account.sleeves.items()},
                                        {b: (s.wins, s.losses) for b, s in self.account.sleeves.items()})
                 elif day - self.week_start[0] >= 7:
-                    self.events.append(self.weekly_review())
+                    self._card_or_text("🗓 Недельный разбор", "week", self.weekly_review())
                     self.week_start = (day, eq, {b: s.equity(p) for b, s in self.account.sleeves.items()},
                                        {b: (s.wins, s.losses) for b, s in self.account.sleeves.items()})
             if self.persist:
@@ -450,6 +452,17 @@ class Engine:
             return "🛑 Все позиции закрыты, боты на паузе. /resume чтобы продолжить."
 
     # ---------- отчёты ----------
+    def _card_or_text(self, title: str, period: str, text: str) -> None:
+        """Отчёт картинкой-карточкой (цифры, кривая счёта, боты) и подробным текстом следом; без matplotlib — текст."""
+        from . import cards
+        if cards.CARDS and self.persist and cards.available():
+            try:
+                self.cards.append({"data": cards.snapshot(self, title, period), "text": text})
+                return
+            except Exception as e:  # noqa: BLE001 — отчёт важнее картинки
+                print(f"card snapshot error: {type(e).__name__}: {e}", flush=True)
+        self.events.append(text)
+
     def _head(self, title):
         p = self.prices
         eq = self.account.equity(p)

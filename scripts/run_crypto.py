@@ -63,6 +63,45 @@ def notes_loop(panel, state_dir) -> None:
         time.sleep(every)
 
 
+def stocks_loop(eng, stocks) -> None:
+    """Боты на акциях (бумага Alpaca) в своём потоке: шаг раз в минуту, события в общую ленту Telegram."""
+    fails = 0
+    while True:
+        try:
+            stocks.step()
+            fails = 0
+        except Exception as e:  # noqa: BLE001 — сбой Alpaca не должен трогать крипту
+            fails += 1
+            print(f"stocks error: {type(e).__name__}: {e}", flush=True)
+            if fails == 5:
+                with eng.lock:
+                    eng.events.append(f"⚠️ Акции: 5 ошибок подряд у Alpaca ({type(e).__name__}). Продолжаю пытаться.")
+        with stocks.lock:
+            ev, stocks.events = stocks.events, []
+        if ev:
+            with eng.lock:
+                eng.events += ev
+        time.sleep(60)
+
+
+def start_stocks(eng, cfg):
+    """STOCKS=off выключает. Нужны ключи Alpaca paper в .env; живой счёт код акций не открывает."""
+    if os.getenv("STOCKS", "on").lower() in ("off", "no", "0"):
+        return None
+    try:
+        from tradebot.config import Settings
+        from tradebot.stocks.api import AlpacaPaperAPI
+        from tradebot.stocks.engine import StockEngine
+        stocks = StockEngine(AlpacaPaperAPI(Settings()), cfg.state_dir / "stocks")
+        eng.events.append(stocks.start())
+    except Exception as e:  # noqa: BLE001
+        print(f"stocks start error: {type(e).__name__}: {e}", flush=True)
+        eng.events.append(f"⚠️ Акции не запущены: {type(e).__name__}: {str(e)[:200]}")
+        return None
+    threading.Thread(target=stocks_loop, args=(eng, stocks), daemon=True).start()
+    return stocks
+
+
 def main() -> None:
     cfg = CryptoConfig()
     if cfg.live:
@@ -106,6 +145,7 @@ def main() -> None:
                f"плечо {eng.mult:g}x. /help — команды.")
     from tradebot.crypto.panel import RELEASE
     panel.release_intro(RELEASE)
+    eng.stocks = start_stocks(eng, cfg)
     fails = 0
     while True:
         t0 = time.time()

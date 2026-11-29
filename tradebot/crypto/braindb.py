@@ -5,7 +5,7 @@
   * копии источников (пересобираются из CSV/JSON при каждой сборке, ничего не теряется — источники только дописываются):
     fills (исполнения: крипта основной портфель, арена, акции), closed (закрытые сделки из tradedb с контекстом),
     decisions (решения быстрого мозга), features (признаки рынка раз в час), council (решения совета),
-    messages (идеи, вопросы, отзывы, голосования из Telegram);
+    messages (идеи, вопросы, отзывы, голосования из Telegram), trade_lessons (разбор и урок каждой закрытой сделки);
   * собственные таблицы мозга (живут только здесь, пересборка их не трогает):
     hypotheses — реестр гипотез с жизненным циклом, lessons — журнал обучения (итоги каждого цикла).
 Сохранность: файл пишется атомарно (сборка во временный файл → замена), раз в час уходит в отчёты GitHub
@@ -42,6 +42,9 @@ COPIES = {
     "features": "time_utc TEXT, coin TEXT, data TEXT",
     "council": "day TEXT, text TEXT, decision TEXT",
     "messages": "time_utc TEXT, kind TEXT, author TEXT, ref TEXT, text TEXT, status TEXT",
+    "trade_lessons": "source TEXT, id TEXT, stage TEXT, close_utc TEXT, bot TEXT, base TEXT, coin TEXT, side TEXT, "
+                     "pnl REAL, pnl_pct REAL, process TEXT, outcome TEXT, tags TEXT, entry TEXT, exit TEXT, "
+                     "market TEXT, lesson TEXT, apply TEXT",
 }
 
 
@@ -87,6 +90,12 @@ def _rows(state_dir: Path) -> dict[str, list[tuple]]:
                                   _num(r.get("coin_7d")), _num(r.get("btc_24h")), _num(r.get("btc_7d")),
                                   _num(r.get("atr_pct")), _num(r.get("regime")), r.get("reason_in"), r.get("reason_out"),
                                   r.get("brain_in"), r.get("brain_out")))
+        for r in _csv(d / "tradedb" / "lessons.csv"):    # разбор каждой закрытой сделки с уроком (postmortem.py)
+            out["trade_lessons"].append((src, r.get("id"), r.get("stage"), r.get("close_utc"), r.get("bot"),
+                                         r.get("base"), r.get("coin"), r.get("side"), _num(r.get("pnl")),
+                                         _num(r.get("pnl_pct")), r.get("process"), r.get("outcome"), r.get("tags"),
+                                         r.get("entry"), r.get("exit"), r.get("market"), r.get("lesson"),
+                                         r.get("apply")))
         for r in _csv(d / "decisions.csv"):
             out["decisions"].append((src, r.get("time_utc"), r.get("bot"), r.get("coin"), r.get("side"),
                                      _num(r.get("asked_usd")), _num(r.get("approved_usd")), r.get("verdict"),

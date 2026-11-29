@@ -19,6 +19,8 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from .. import repo_settings
+
 EXPORT_FILES = ("journal.csv", "decisions.csv", "state.json",
                 "chat.csv", "requests.csv", "feedback.csv", "survey.csv", "trades.csv", "questions.csv", "votes.csv")   # переписка Telegram, заявки и отзывы партнёра (v1.11)
 LOG_LINES = 400
@@ -36,7 +38,10 @@ _PATTERNS = [
 _PUBLIC_ENV = {"CRYPTO_MODE", "CRYPTO_LEVERAGE", "CRYPTO_PAPER_CAPITAL", "BRAKE_HALF_DD", "BRAKE_STOP_DD",
                "REPORT_HOUR_UTC", "REPORT_TIME_UTC", "FEEDBACK_TIME_UTC", "TRADE_ALERTS",
                "STALE_ALERT_MINUTES", "AI_DAILY_LIMIT", "ALPACA_PAPER", "LIVE_TRADING_CONFIRMED", "REPORTS_REPO",
-               "BUDGET_S1", "BUDGET_S2", "BUDGET_S3", "BUDGET_S4", "BUDGET_S5"}
+               "BUDGET_S1", "BUDGET_S2", "BUDGET_S3", "BUDGET_S4", "BUDGET_S5",
+               # Id партнёров, зрителей и группы нужны Claude для config/settings.env (Id владельца по-прежнему скрыт)
+               "TELEGRAM_PARTNER_CHAT_IDS", "TELEGRAM_VIEWER_CHAT_IDS", "TELEGRAM_GROUP_CHAT_ID",
+               "AUTO_UPDATE", "AUTO_UPDATE_LIVE"}
 
 
 def env_secrets(env_file: Path) -> list[str]:
@@ -50,7 +55,7 @@ def env_secrets(env_file: Path) -> list[str]:
             continue
         k, v = line.split("=", 1)
         k, v = k.strip(), v.split(" #")[0].strip().strip('"').strip("'")
-        if k in _PUBLIC_ENV or len(v) < 6:
+        if (k in _PUBLIC_ENV or k in repo_settings.applied()) and not repo_settings.is_secret(k) or len(v) < 6:
             continue
         out.append(v)
     return sorted(set(out), key=len, reverse=True)
@@ -121,6 +126,21 @@ def service_log(unit: str = "tradebot-crypto", n: int = LOG_LINES) -> str:
         return f"(журнал службы недоступен: {type(e).__name__})"
 
 
+def server_status(env_file: Path) -> str:
+    """Настройки (источник каждой) и версия кода на сервере. Значения секретов не показываются."""
+    home = Path.home()
+    deployed = (home / ".tradebot_deployed").read_text().strip()[:12] if (home / ".tradebot_deployed").exists() else "нет"
+    bad = (home / ".tradebot_bad").read_text().split() if (home / ".tradebot_bad").exists() else []
+    helper = Path("/usr/local/sbin/tradebot-apply-units").exists()
+    keytool = Path("/usr/local/bin/tradebot-key").exists()
+    return "\n".join([
+        "# Сервер: версия и настройки", "",
+        f"- Стоит версия: {deployed}; отклонённых версий: {len(bad)}",
+        f"- Службы и таймеры из репозитория ставятся сами: {'да' if helper else 'нет (не выполнен tradebot-setup)'}",
+        f"- Команда замены ключей tradebot-key: {'есть' if keytool else 'нет'}",
+        "", "```", repo_settings.describe(env_file), "```"])
+
+
 def build(state_dir: Path, out_dir: Path, env_file: Path, log_text: str | None = None) -> list[str]:
     """Собирает папку latest/ в репозитории. Возвращает список записанных файлов."""
     secrets = env_secrets(env_file)
@@ -150,6 +170,8 @@ def build(state_dir: Path, out_dir: Path, env_file: Path, log_text: str | None =
                 written.append(f"latest/stocks/{name}")
     (dst / "summary.md").write_text(scrub(summary(state_dir), secrets))
     written.append("latest/summary.md")
+    (dst / "settings.md").write_text(scrub(server_status(env_file), secrets))   # v1.16: что откуда взято, без секретов
+    written.append("latest/settings.md")
     if log_text is not None:
         (dst / "service_log.txt").write_text(scrub(log_text, secrets))
         written.append("latest/service_log.txt")

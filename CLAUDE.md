@@ -41,8 +41,12 @@
   `brain.py` (контролёр: одобряет/урезает/отклоняет каждую заявку, см. docs/BRAIN_RU.md), `review.py` (ежедневный разбор)
 - Выходы из позиций мозг не блокирует никогда. Новые проверки добавлять в `Brain._check_open` с тестом.
 - `tradebot/crypto/export.py` + `scripts/export_reports.py` — раз в час отчёты в ветку `reports` репозитория (только белый список файлов, секреты вычищаются)
-- `tradebot/selfupdate.py` + `scripts/self_update.py` — сервер раз в 30 мин ставит новый `main`: тесты → установка → проверка → откат.
-  Значит, всё, что попало в `main`, через полчаса торгует. В `main` только код с зелёными тестами и по `docs/STRATEGY_PROCESS_RU.md`.
+- `tradebot/selfupdate.py` + `scripts/self_update.py` — сервер раз в 10 мин (до tradebot-setup — 30) ставит новый `main`: тесты → установка → проверка → откат.
+  Значит, всё, что попало в `main`, через 10–30 минут торгует. В `main` только код с зелёными тестами и по `docs/STRATEGY_PROCESS_RU.md`.
+- `config/settings.env` — несекретные настройки сервера (Id чатов, лимиты, расписания, вкл/выкл ботов), главнее .env;
+  меняешь коммитом в `main`, сервер применяет сам через ≤10 мин. Секреты и предохранители денег — только .env (`tradebot/repo_settings.py`).
+  Изменения торговли (плечо, доли, стопы) и там только по `docs/STRATEGY_PROCESS_RU.md` и «да» Станислава.
+  Службы/таймеры из `deploy/` ставит помощник root (`deploy/tradebot-apply-units`, белый список). Ключи: `tradebot-key` на сервере.
 - `scripts/run_crypto.py` — круглосуточный цикл крипто-ботов; `deploy/tradebot-crypto.service` — systemd
 
 ## Команды

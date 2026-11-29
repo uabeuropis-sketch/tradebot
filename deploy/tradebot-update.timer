@@ -1,10 +1,10 @@
 [Unit]
-Description=tradebot: проверка обновлений раз в 30 минут
+Description=tradebot: проверка обновлений раз в 10 минут
 
 [Timer]
 OnBootSec=10min
-OnUnitActiveSec=30min
-RandomizedDelaySec=120
+OnUnitActiveSec=10min
+RandomizedDelaySec=60
 Persistent=true
 
 [Install]

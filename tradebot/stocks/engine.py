@@ -290,10 +290,7 @@ class StockEngine:
     def start(self) -> str:
         self.acct = self.api.account()
         loaded = self.load()
-        share = 1.0 / max(len(self.bots), 1)
-        for b in self.bots:
-            if b.name not in self.sleeves:
-                self.sleeves[b.name] = Sleeve(round(self.acct["equity"] * share, 2))
+        self.split()
         self.reconcile()
         self.save()
         a = self.acct
@@ -301,6 +298,20 @@ class StockEngine:
         return (f"📈 Акции (бумага Alpaca) {'продолжаю' if loaded else 'запущены'}: счёт ${a['equity']:,.0f}, "
                 f"покупательная сила ${a['buying_power']:,.0f}, шорты {'да' if a['shorting'] else 'нет'}, "
                 f"дневные сделки: {pdt}.\n" + self.table())
+
+    def split(self) -> None:
+        """Делим счёт Alpaca поровну между ботами. Если счёт сбросили на другую сумму (например, до $25 000
+        ради правила PDT), а позиций нет, делим заново."""
+        eq = self.acct["equity"]
+        flat = all(not s.pos for s in self.sleeves.values())
+        cap = sum(s.capital + s.realized for s in self.sleeves.values())
+        if self.sleeves and flat and eq > 0 and abs(cap / eq - 1) > 0.10:
+            self.events.append(f"ℹ️ Акции: счёт Alpaca теперь ${eq:,.0f} (у ботов было ${cap:,.0f}), позиций нет, делю заново.")
+            self.sleeves = {}
+        share = 1.0 / max(len(self.bots), 1)
+        for b in self.bots:
+            if b.name not in self.sleeves:
+                self.sleeves[b.name] = Sleeve(round(eq * share, 2))
 
     def to_dict(self) -> dict:
         return {"sleeves": {k: s.to_dict() for k, s in self.sleeves.items()}, "day": self.day,
@@ -435,6 +446,7 @@ class StockEngine:
             self.prices.update(self.api.last_prices(syms))
             today = ny(now).strftime("%Y-%m-%d")
             if self.day != today:
+                self.split()
                 self.day, self.day_start = today, self.total()
             for b in self.bots:
                 s = self.sleeves[b.name]

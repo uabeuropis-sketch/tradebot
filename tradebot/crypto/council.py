@@ -207,7 +207,8 @@ CHAIR_PROMPT = """Ты председатель совета Центра при
 Ответь ОДНИМ JSON без пояснений вокруг:
 {"rules_on": [[бот, признак, значение], ...], "rules_off": [[...]],
  "add_copies": [{"base": "база", "params": {"trail_r"|"stall_h"|"stall_min_r"|"take_r": число}, "why": "..."}],
- "retire": ["имя копии совета c_..."], "propose_main": ["предложение для основного портфеля простыми словами"],
+ "retire": ["имя копии совета c_..."],
+ "propose_main": ["ТОЛЬКО конкретная правка основного портфеля: что поменять, на что и почему (уйдёт на голосование кнопками). Нет конкретной правки — пустой список; «ничего не менять», «наблюдать» сюда не писать"],
  "why": ["2–6 строк: аргументы отделов и почему решил так, по-русски, для человека, который не трейдер"]}
 Рамки: trail_r 0.5–3, stall_h 2–48, stall_min_r 0.3–2, take_r 1–5. Риск, плечо и лимиты менять нельзя."""
 
@@ -258,7 +259,9 @@ def validate(acts: dict, rep: dict, cst: dict) -> dict:
         out["add_copies"].append({"name": name, "base": base, "params": p, "why": str(c.get("why", ""))[:200]})
         room -= 1
     out["retire"] = [n for n in acts.get("retire") or [] if n in cst["copies"] and n not in cst["retired"]]
-    out["propose_main"] = [str(x)[:500] for x in (acts.get("propose_main") or [])][:2]
+    passive = ("пока ничего", "ничего не мен", "продолжать наблюд", "наблюдать", "ждать", "не менять")
+    out["propose_main"] = [str(x)[:500] for x in (acts.get("propose_main") or [])
+                           if not any(w in str(x).lower() for w in passive)][:2]
     return out
 
 

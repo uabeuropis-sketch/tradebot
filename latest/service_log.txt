@@ -159,3 +159,10 @@
 2026-11-29T16:03:29+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[24632]: insight ETH: ValueError: The truth value of a Series is ambiguous. Use a.empty, a.item(), a.any() or a.all().
 2026-11-29T17:03:32+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[24632]: insight BNB: ValueError: The truth value of a Series is ambiguous. Use a.empty, a.item(), a.any() or a.all().
 2026-11-29T17:03:32+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[24632]: insight ETH: ValueError: The truth value of a Series is ambiguous. Use a.empty, a.item(), a.any() or a.all().
+2026-11-29T18:03:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[24632]: insight BNB: ValueError: The truth value of a Series is ambiguous. Use a.empty, a.item(), a.any() or a.all().
+2026-11-29T18:03:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[24632]: insight ETH: ValueError: The truth value of a Series is ambiguous. Use a.empty, a.item(), a.any() or a.all().
+2026-11-29T18:13:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
+2026-11-29T18:13:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
+2026-11-29T18:13:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
+2026-11-29T18:13:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 2min 29.260s CPU time.
+2026-11-29T18:13:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.

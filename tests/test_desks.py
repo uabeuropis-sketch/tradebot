@@ -105,3 +105,15 @@ def test_progress_report(tmp_path):
     note = tmp_path / "c.md"
     note.write_text("# x\n\n## 2026-11-29\nдоволен\n\n## 2026-11-28\nстарое\n")
     assert progress.center_note("2026-11-29", note) == "доволен"
+
+
+def test_main_freeze(tmp_path, monkeypatch):
+    from tradebot.crypto import council
+    monkeypatch.setenv("MAIN_FREEZE_UNTIL", "2026-12-28")
+    t = 1_764_460_800                      # 2025-11-30 — до конца заморозки
+    assert council.main_frozen(t) == "2026-12-28"
+    assert council.main_frozen(1_830_000_000) == ""          # 2027 — заморозка кончилась
+    monkeypatch.setenv("MAIN_FREEZE_UNTIL", "")
+    assert council.main_frozen(t) == ""
+    council.park_proposal(tmp_path, "поднять трейлинг", t)
+    assert "поднять трейлинг" in (tmp_path / "council" / "frozen_proposals.md").read_text()

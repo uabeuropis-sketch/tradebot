@@ -439,6 +439,12 @@ class ArenaEngine(Engine):
         names = bots or [b.strip() for b in os.getenv("ARENA_BOTS", ",".join(ARENA_BOTS)).split(",") if b.strip()]
         self.arena_names = [n for n in names if n in ARENA_BOTS]
         self.arena_names += [n for n in shadow_names() if n not in self.arena_names]   # тени всегда рядом
+        from . import council                     # копии, которые завёл совет (council.py), и его правила «урезать»
+        if persist and os.getenv("COUNCIL", "on").lower() not in ("off", "no", "0"):
+            self.arena_names += [n for n in council.register_copies(cfg.state_dir / "arena") if n not in self.arena_names]
+            self.learn_rules = council.rule_lookup(council.load_state(cfg.state_dir / "arena"))
+        else:
+            self.learn_rules = {}
         # Больше монет только на арене (основной портфель не трогаем): ликвидные крупные монеты Coinbase, не мемкоины-однодневки.
         extra = [c.strip().upper() for c in os.getenv("ARENA_EXTRA_COINS", "XRP,ADA,AVAX,LINK,LTC,SUI").split(",") if c.strip()]
         coins = list(dict.fromkeys(list(cfg.coins) + extra))

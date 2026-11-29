@@ -67,10 +67,25 @@ class Brain:
         if abs(open_part) < 1e-12:
             return qty
         approved, verdict, why = self._check_open(bot, coin, open_part, price, bad_px, maker)
+        approved, verdict, why = self._learned(bot, coin, approved, verdict, why)
         self._log(bot, coin, open_part, price, approved, verdict, why, reason)
         if approved:
             self.opens.setdefault(bot, deque()).append(e.now)
         return close_part + approved
+
+    def _learned(self, bot, coin, q, verdict, why):
+        """Правила «урезать», выученные на базе сделок и включённые советом (council.py), только арена.
+        Только уменьшают размер (×0.5), никогда не увеличивают и не трогают выходы."""
+        rules = getattr(self.eng, "learn_rules", None)
+        if not q or not rules or bot not in rules:
+            return q, verdict, why
+        from .council import entry_buckets
+        hit = [b for b in entry_buckets(self.eng, coin, q) if b in rules[bot]]
+        if not hit:
+            return q, verdict, why
+        f, v = hit[0]
+        return q * 0.5, "урезано", f"ученик: при «{f}: {v}» этот бот в убытке, размер ×0.5" + (
+            f"; {why}" if verdict == "урезано" else "")
 
     def _check_open(self, bot, coin, q, price, bad_px, maker=False):
         e = self.eng

@@ -237,7 +237,7 @@ class Engine:
                     from .assistant import day_trades_text
                     since = datetime.fromtimestamp(self.now - 86400, timezone.utc).isoformat(timespec="seconds")
                     self.events.append(self.report(daily=True) + "\n\n" + day_trades_text(self.cfg.state_dir, since)
-                                       + "\n\n" + self.brain.day_summary())
+                                       + "\n\n" + self.brain.day_summary() + self._stocks_block())
                     self.review_due = True
                 self.last_report_day = day
                 self.day_start_equity = eq
@@ -353,6 +353,17 @@ class Engine:
                     f"Просадка от пика: {eq / self.peak - 1:.1%} | плечо {self.mult:g}x (цель {self.lev_target:g}x) | "
                     f"позиции {self.account.notional(p) / max(eq, 1):.2f}x счёта",
                     f"Пауза: {self.paused}" if self.paused else "Статус: работает"]
+
+    def _stocks_block(self) -> str:
+        """Строка про акции в дневной сводке (если боты на акциях включены)."""
+        st = getattr(self, "stocks", None)
+        if st is None:
+            return ""
+        try:
+            with st.lock:
+                return "\n\n📈 Акции (бумага Alpaca)\n" + st.table()
+        except Exception as e:  # noqa: BLE001 — сводка крипты не должна падать из-за акций
+            return f"\n\n📈 Акции: таблица недоступна ({type(e).__name__})"
 
     def report(self, daily=False) -> str:
         with self.lock:

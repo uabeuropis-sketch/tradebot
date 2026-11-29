@@ -150,6 +150,14 @@ def context_text(eng) -> str:
     parts = [eng.report(daily=False), "Открытые позиции:\n" + eng.positions_text(),
              trades_text(eng.cfg.state_dir, 25), eng.brain.recent_text(15),
              "Сводка за 7 дней:\n" + digest(eng.cfg.state_dir, since)]
+    st = getattr(eng, "stocks", None)
+    if st is not None:                      # боты на акциях (бумага Alpaca), свои сделки в stocks/trades.csv
+        try:
+            with st.lock:
+                parts.append("Боты на акциях (бумага Alpaca):\n" + st.table())
+            parts.append("Сделки на акциях:\n" + trades_text(eng.cfg.state_dir / "stocks", 15))
+        except Exception:  # noqa: BLE001
+            pass
     return "\n\n".join(parts)
 
 

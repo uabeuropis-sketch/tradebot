@@ -40,6 +40,8 @@ HELP = """Команды крипто-ботов:
 /rebalance — вернуть доли ботов к целевым сейчас
 /kill — закрыть ВСЁ (попросит подтверждение)
 /arena — арена агрессивных ботов: таблица, у каждого свой счёт
+/stocks — боты на акциях (бумага Alpaca)
+/stocks_resume [бот] — снять акции (или одного бота) с паузы после тормоза
 /requests — заявки партнёров; /approve N или /reject N
 /questions — вопросы партнёра, по которым ещё нет вывода (В-N)
 /intro — ввод в курс дела для нового участника (то, что получает партнёр при входе)
@@ -55,10 +57,11 @@ PARTNER_HELP = """Ты партнёр: всё видишь и можешь сп�
 /week — недельный разбор
 /brain — последние решения мозга
 /arena — арена агрессивных ботов
+/stocks — боты на акциях (бумага Alpaca)
 /idea текст — идея по стратегии (/idea без текста — шаблон), проверим на истории за сутки
 /feedback текст — твои выводы и предложения за день (каждый вечер в 21:00 по Минску бот спросит сам)
 /survey текст — дополнить ответы о твоём боковом усреднении на акциях
-/pause, /resume, /resume_bot, /leverage, /rebalance, /kill — уйдут владельцу на подтверждение
+/pause, /resume, /resume_bot, /stocks_resume, /leverage, /rebalance, /kill — уйдут владельцу на подтверждение
 /questions — твои вопросы, по которым ещё ждём вывод
 /intro — ввод в курс дела: что, где и как торгуем, позиции, выводы
 Любой вопрос простым текстом или голосом: «почему вошли в SOL?», «как дела у грида за неделю?»
@@ -72,9 +75,10 @@ VIEW_HELP = """У тебя доступ только на просмотр. Ко
 /week — недельный разбор
 /brain — последние решения мозга по заявкам ботов
 /arena — арена агрессивных ботов
+/stocks — боты на акциях (бумага Alpaca)
 Дневные и недельные отчёты и тревоги будут приходить сами."""
 
-VIEW_CMDS = {"/start", "/help", "/status", "/positions", "/trades", "/trade", "/report", "/week", "/brain", "/arena", "/intro"}
+VIEW_CMDS = {"/start", "/help", "/status", "/positions", "/trades", "/trade", "/report", "/week", "/brain", "/arena", "/stocks", "/intro"}
 
 RELEASE = "v1.14"   # при смене версии бот один раз присылает команде вводное письмо
 
@@ -169,7 +173,7 @@ LunarCrush (соцсети и настроения) и Alpha Vantage (S&P 500, �
 
 ❓ Как участвовать: пиши вопросы прямо здесь (к боту: «бот, …» или ответом на его сообщение), идеи — /idea текст.
 Каждый вопрос получает номер В-N, а вывод придёт ответом на твоё сообщение. Все команды: /help"""
-CONTROL_CMDS = {"/pause", "/resume", "/resume_all", "/resume_bot", "/leverage", "/rebalance", "/kill"}
+CONTROL_CMDS = {"/pause", "/resume", "/resume_all", "/resume_bot", "/stocks_resume", "/leverage", "/rebalance", "/kill"}
 
 VIEW_DENIED = ("🙏 Извини, у тебя доступ только на просмотр, менять ничего нельзя. "
                "Доступные команды: /status, /positions, /trades, /report, /week, /brain, /arena. "
@@ -225,7 +229,7 @@ SURVEY_ASK = ("📋 {name}, у меня к тебе несколько вопр�
 # Меню команд (кнопка «Меню» в Telegram), своё для каждой роли
 MENU_VIEW = [("status", "счёт, просадка, плечо"), ("positions", "открытые позиции"),
              ("trades", "сделки с пояснениями"), ("trade", "сделка по номеру, /trade 15"), ("report", "отчёт по ботам"), ("week", "недельный разбор"),
-             ("brain", "решения мозга"), ("help", "все команды")]
+             ("brain", "решения мозга"), ("stocks", "боты на акциях"), ("help", "все команды")]
 MENU_PARTNER = MENU_VIEW[:-1] + [("intro", "ввод в курс дела"), ("questions", "мои вопросы без вывода"), ("feedback", "выводы и предложения за день"), ("idea", "идея по стратегии"),
                                  ("pause", "попросить паузу (подтвердит владелец)"), ("help", "все команды")]
 MENU_GROUP = MENU_VIEW[:-1] + [("intro", "ввод в курс дела"), ("feedback", "выводы и предложения за день"), ("idea", "идея по стратегии"),
@@ -233,7 +237,7 @@ MENU_GROUP = MENU_VIEW[:-1] + [("intro", "ввод в курс дела"), ("fee
                                ("help", "все команды")]
 MENU_OWNER = MENU_VIEW[:-1] + [("requests", "заявки партнёров"), ("pause", "пауза новых сделок"),
                                ("resume", "снова торговать"), ("leverage", "плечо, например /leverage 2"),
-                               ("kill", "закрыть всё"), ("help", "все команды")]
+                               ("stocks_resume", "акции: снять с паузы"), ("kill", "закрыть всё"), ("help", "все команды")]
 
 
 def _utc_second(hhmm: str, default: int) -> int:
@@ -289,6 +293,14 @@ def handle(eng: Engine, text: str, state: dict, viewer: bool = False) -> str:
         if ar is None:
             return "Арена выключена (ARENA=off в .env)."
         return ar.table() + "\n\n" + ar.positions_text().replace("Открытых позиций нет.", "Открытых позиций на арене нет.")
+    if cmd in ("/stocks", "/stocks_resume"):
+        st = getattr(eng, "stocks", None)
+        if st is None:
+            return "Боты на акциях выключены (STOCKS=off или нет ключей Alpaca paper в .env)."
+        with st.lock:
+            if cmd == "/stocks":
+                return "📈 Акции (бумага Alpaca)\n" + st.table()
+            return st.resume(parts[1] if len(parts) > 1 else "")
     if cmd == "/brain":
         return eng.brain.recent_text() + "\n\n" + eng.brain.day_summary(reset=False)
     if cmd == "/pause":

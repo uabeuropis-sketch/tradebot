@@ -60,6 +60,9 @@ class Engine:
         self.bar_now: dict[str, Bar] = {}        # текущая минутная/часовая свеча по монете (для проверки цен мозгом)
         self.brain = Brain(self)
         self.account.gate = self.brain.review
+        from .virtual import VirtualBook          # несыгранные сделки по отказам мозга — для обучения (virtual.py)
+        self.virtual = VirtualBook(cfg.state_dir) if persist else None
+        self.desks = None                        # отделы-аналитики, создаются при первой закрытой сделке (desks.py)
         self.review_due = False                  # пора делать ежедневный ИИ-разбор (ставится вместе с дневным отчётом)
         self.stale_since = None                  # с какого времени стоят цены по ВСЕМ монетам
         self.stale_alerted = False               # тревогу в Telegram уже отправили
@@ -145,6 +148,9 @@ class Engine:
         if les:                                  # разбор с уроком вместо общего «вывода» (правило 29.11)
             from .postmortem import caption_lines
             text = text.split("\n   вывод:")[0] + caption_lines(les)
+            if les.get("brain"):
+                from .desks import caption_line
+                text += caption_line(les["brain"])
         if kind == "закрыта" and self._chart_job(f, tid, text):
             return                               # уйдёт картинкой с этой подписью (В-2)
         self.events.append(text)
@@ -162,6 +168,14 @@ class Engine:
                                 {"stop": f.get("stop"), "target": f.get("target")})
             les = postmortem.instant(rec)
             rec["lesson"] = les
+            try:                                 # журнал сделки → все отделы → сводка мозга (desks.py)
+                from . import desks
+                if getattr(self, "desks", None) is None:
+                    self.desks = desks.Pipeline(tradedb.folder(self.cfg.state_dir), self.persist)
+                rec["brain_review"] = self.desks.process(rec, les)
+                les = dict(les, brain=rec["brain_review"])
+            except Exception as e:  # noqa: BLE001
+                print(f"desks error: {type(e).__name__}: {e}", flush=True)
             p = tradedb.save(self.cfg.state_dir, rec)
             if self.persist:
                 postmortem.save(tradedb.folder(self.cfg.state_dir), rec, les)
@@ -328,6 +342,11 @@ class Engine:
             if not self.equity_log or self.now - self.equity_log[-1][0] >= 3600:
                 self.equity_log.append((self.now, round(eq, 2)))
                 self._tradedb_after()
+                if getattr(self, "virtual", None) is not None:
+                    try:
+                        self.virtual.tick(self.hist, int(self.now or 0))
+                    except Exception as e:  # noqa: BLE001
+                        print(f"virtual tick error: {e}", flush=True)
                 del self.equity_log[:-24 * 400]
             day = self.now // 86400
             if not self.bot_daily or self.bot_daily[-1][0] != day:

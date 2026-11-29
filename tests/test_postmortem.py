@@ -40,7 +40,7 @@ def test_after_early_exit_and_on_time():
 def test_engine_writes_lesson_caption_and_after(tmp_path):
     e, _ = _eng(tmp_path)
     _close_trade(e)
-    p = list((tmp_path / "tradedb").rglob("*.json"))[0]
+    p = list((tmp_path / "tradedb").glob("*/*.json"))[0]
     rec = json.loads(p.read_text())
     assert rec["lesson"]["lesson"] and rec["lesson"]["stage"] == "сразу"
     rows = postmortem.load(tmp_path / "tradedb")

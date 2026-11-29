@@ -47,6 +47,8 @@ HELP = """Команды крипто-ботов:
 /stocks — боты на акциях (бумага Alpaca)
 /health — дежурный: всё ли в порядке с данными и потоками
 /risk — риск-офис: весь портфель, перекос, стресс-тест BTC ±10%
+/desks — отделы: их точность, база знаний, карта «режим рынка → боты», отказы мозга
+/model — как строится модель: что сделано сегодня в каждом отделе и оценка Центра
 /stocks_resume [бот] — снять акции (или одного бота) с паузы после тормоза
 /requests — заявки партнёров; /approve N или /reject N
 /questions — вопросы партнёра, по которым ещё нет вывода (В-N)
@@ -68,6 +70,8 @@ PARTNER_HELP = """Ты партнёр: всё видишь и можешь сп�
 /stocks — боты на акциях (бумага Alpaca)
 /health — дежурный: всё ли в порядке с данными и потоками
 /risk — риск-офис: весь портфель, перекос, стресс-тест BTC ±10%
+/desks — отделы: их точность, база знаний, карта «режим рынка → боты», отказы мозга
+/model — как строится модель: что сделано сегодня в каждом отделе и оценка Центра
 /idea текст — идея по стратегии (/idea без текста — шаблон), проверим на истории за сутки
 /feedback текст — твои выводы и предложения за день (каждый вечер в 21:00 по Минску бот спросит сам)
 /survey текст — дополнить ответы о твоём боковом усреднении на акциях
@@ -89,9 +93,11 @@ VIEW_HELP = """У тебя доступ только на просмотр. Ко
 /stocks — боты на акциях (бумага Alpaca)
 /health — дежурный: всё ли в порядке с данными и потоками
 /risk — риск-офис: весь портфель, перекос, стресс-тест BTC ±10%
+/desks — отделы: их точность, база знаний, карта «режим рынка → боты», отказы мозга
+/model — как строится модель: что сделано сегодня в каждом отделе и оценка Центра
 Дневные и недельные отчёты и тревоги будут приходить сами."""
 
-VIEW_CMDS = {"/start", "/help", "/status", "/positions", "/trades", "/trade", "/report", "/week", "/brain", "/arena", "/stocks", "/health", "/risk", "/intro", "/market", "/ta"}
+VIEW_CMDS = {"/start", "/help", "/status", "/positions", "/trades", "/trade", "/report", "/week", "/brain", "/arena", "/stocks", "/health", "/risk", "/desks", "/model", "/intro", "/market", "/ta"}
 
 RELEASE = "v1.14"   # при смене версии бот один раз присылает команде вводное письмо
 
@@ -329,6 +335,11 @@ def handle(eng: Engine, text: str, state: dict, viewer: bool = False) -> str:
             if cmd == "/stocks":
                 return "📈 Акции (бумага Alpaca)\n" + st.table()
             return st.resume(parts[1] if len(parts) > 1 else "")
+    if cmd == "/desks":
+        return desks_text(eng)
+    if cmd == "/model":
+        from . import progress
+        return progress.daily(eng.cfg.state_dir, eng.now or None)
     if cmd == "/risk":
         ro = getattr(eng, "riskoffice", None)
         return ro.status() if ro else "Риск-офис ещё не запущен."
@@ -1169,3 +1180,23 @@ class CryptoPanel:
                     self.send_to(chat, answer, reply_to=msg.get("message_id") if self._is_group(msg) else None)
             except requests.RequestException:
                 time.sleep(5)
+
+
+def desks_text(eng) -> str:
+    """Отделы-аналитики, база знаний и карта «режим → боты» по основному портфелю и арене (desks.py, virtual.py)."""
+    from . import desks, virtual
+    parts = []
+    ar = getattr(eng, "arena", None)
+    for e, label in ((eng, " · основной"), (ar, " · арена")):
+        if e is None:
+            continue
+        tdir = e.cfg.state_dir / "tradedb"
+        pipe = e.desks or desks.Pipeline(tdir)
+        parts.append(desks.status_text(pipe, desks.knowledge(desks.load_reviews(tdir)), label))
+        parts.append(virtual.text(virtual.load(e.cfg.state_dir), label))
+    src = ar or eng
+    with src.lock:
+        now_rg = desks.current_regime({"BTC": list(src.hist.get("BTC", []))}, int(src.now or 0))
+    kb = desks.knowledge(desks.load_reviews(src.cfg.state_dir / "tradedb"), desks.load_history(src.cfg.state_dir))
+    parts.append(desks.playbook_text(desks.playbook(kb), now_rg))
+    return "\n\n".join(parts)

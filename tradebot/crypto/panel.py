@@ -42,6 +42,8 @@ HELP = """Команды крипто-ботов:
 /rebalance — вернуть доли ботов к целевым сейчас
 /kill — закрыть ВСЁ (попросит подтверждение)
 /arena — арена агрессивных ботов: таблица, у каждого свой счёт
+/market — рынок сейчас: режим, RSI, фандинг, подсказки по всем монетам
+/ta SOL — подробный теханализ монеты с картинкой
 /stocks — боты на акциях (бумага Alpaca)
 /stocks_resume [бот] — снять акции (или одного бота) с паузы после тормоза
 /requests — заявки партнёров; /approve N или /reject N
@@ -60,6 +62,7 @@ PARTNER_HELP = """Ты партнёр: всё видишь и можешь сп�
 /week — недельный разбор
 /brain — последние решения мозга
 /arena — арена агрессивных ботов
+/market — рынок сейчас, /ta SOL — теханализ монеты
 /stocks — боты на акциях (бумага Alpaca)
 /idea текст — идея по стратегии (/idea без текста — шаблон), проверим на истории за сутки
 /feedback текст — твои выводы и предложения за день (каждый вечер в 21:00 по Минску бот спросит сам)
@@ -78,10 +81,11 @@ VIEW_HELP = """У тебя доступ только на просмотр. Ко
 /week — недельный разбор
 /brain — последние решения мозга по заявкам ботов
 /arena — арена агрессивных ботов
+/market — рынок сейчас, /ta SOL — теханализ монеты
 /stocks — боты на акциях (бумага Alpaca)
 Дневные и недельные отчёты и тревоги будут приходить сами."""
 
-VIEW_CMDS = {"/start", "/help", "/status", "/positions", "/trades", "/trade", "/report", "/week", "/brain", "/arena", "/stocks", "/intro"}
+VIEW_CMDS = {"/start", "/help", "/status", "/positions", "/trades", "/trade", "/report", "/week", "/brain", "/arena", "/stocks", "/intro", "/market", "/ta"}
 
 RELEASE = "v1.14"   # при смене версии бот один раз присылает команде вводное письмо
 
@@ -494,6 +498,30 @@ class CryptoPanel:
         except requests.RequestException as e:
             print(f"telegram sendPhoto failed: {type(e).__name__}", flush=True)
         return cap
+
+    def insight_reply(self, text: str, chat: str, reply_to=None) -> str:
+        """/market — сводка рынка, /ta SOL — разбор монеты с картинкой (аналитика, а не сигналы)."""
+        ins = getattr(self.eng, "insight", None)
+        if ins is None:
+            return "Аналитика рынка выключена (INSIGHT=off)."
+        cmd, arg = _cmd(text)
+        if cmd == "/market":
+            return ins.market()
+        if not arg:
+            return "Укажи монету: /ta SOL"
+        txt, png = ins.detail(arg)
+        if png and self.enabled:
+            try:
+                data = {"chat_id": chat, "caption": txt[:1024]}
+                if reply_to:
+                    data["reply_parameters"] = json.dumps({"message_id": int(reply_to), "allow_sending_without_reply": True})
+                r = requests.post(API.format(token=self.token, method="sendPhoto"), data=data,
+                                  files={"photo": ("ta.png", png, "image/png")}, timeout=60)
+                if r.ok:
+                    return "" if len(txt) <= 1024 else txt[1024:]
+            except requests.RequestException as e:
+                print(f"telegram sendPhoto failed: {type(e).__name__}", flush=True)
+        return txt
 
     def _notify_owner(self, text: str, origin_chat: str = "") -> None:
         """Сообщение владельцу. Если оно родилось в общей группе, владелец его уже видит."""
@@ -1003,6 +1031,8 @@ class CryptoPanel:
             return self.questions_text()
         if _cmd(text)[0] == "/intro":
             return self.intro_text(who)
+        if _cmd(text)[0] in ("/market", "/ta"):
+            return heard + self.insight_reply(text, ctx.get("chat", cid), msg.get("message_id"))
         tid = chart_request(text)
         if tid:                                  # «пришли скрин/график сделки 15» или /chart А-3
             return heard + self.send_trade_chart(tid, ctx.get("chat", cid), msg.get("message_id"))

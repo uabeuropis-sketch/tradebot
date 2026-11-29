@@ -504,6 +504,11 @@ class ArenaEngine(Engine):
             self.bot_peak = {k: float(v) for k, v in a.get("bot_peak", {}).items()}
             for b in self.bots:
                 b.risk_mult = float(a.get("risk_mult", {}).get(b.name, 1.0))
+            # 29.11: пауза «слишком частые заявки» была из-за лимита на 5 монет при 12 монетах (ошибка, исправлена) — снимаем
+            for b, why in list(self.bot_paused.items()):
+                if "слишком частые" in why:
+                    del self.bot_paused[b]
+                    self.events.append(f"▶️ Арена: снял паузу с «{b}» — её поставил старый лимит заявок, рассчитанный на 5 монет.")
         return ok
 
     def _bot_month_check(self) -> None:

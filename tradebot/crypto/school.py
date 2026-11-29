@@ -89,6 +89,14 @@ def sync_registry(con, today: str, shadows: dict[str, str] | None = None, labels
             if _upsert(con, hid, today, "разборы сделок", e["bot"], e["bot"], "урок сделок", text,
                        result=f"{e['k']} из {e['n']}, итог этих сделок {e['pnl']:+.0f}$") == "new":
                 changes.append(f"повторяющаяся ошибка: {text[:140]}")
+    from . import lab                           # кандидаты отдела развития → реестр (на проверке — когда совет заведёт копию)
+    for d in learn_dirs:
+        for c in lab.candidates(Path(d)) if (Path(d) / "lab").is_dir() else []:
+            p = ", ".join(f"{k}={v:g}" for k, v in sorted(c["params"].items()))
+            text = (f"{c['base']} с {p}: на истории проверка {c['test_m']:+.1%}/мес против {c['base_test_m']:+.1%} у базы")
+            if _upsert(con, f"развитие:{c['base']}:{p}", today, "отдел развития", c["base"], c["base"], "вариант выхода",
+                       text) == "new":
+                changes.append(f"кандидат отдела развития: {text}")
     if ideas:
         for t, kind, author, ref, text, _st in con.execute("SELECT * FROM messages WHERE kind LIKE 'заявка/идея%'"):
             if _upsert(con, f"идея:{ref or t}", (t or today)[:10], f"идея ({author})", "", "", "идея", text) == "new":

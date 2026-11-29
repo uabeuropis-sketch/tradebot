@@ -28,7 +28,7 @@ def _close_trade(e):
 def test_close_writes_record_and_index(tmp_path):
     e, _ = _eng(tmp_path)
     _close_trade(e)
-    files = list((tmp_path / "tradedb").rglob("*.json"))
+    files = list((tmp_path / "tradedb").glob("*/*.json"))
     assert len(files) == 1
     r = json.loads(files[0].read_text())
     assert r["coin"] == "SOL" and r["side"] == "лонг" and r["entries"] == 2 and r["hold_h"] == 10
@@ -44,7 +44,7 @@ def test_close_writes_record_and_index(tmp_path):
 def test_png_and_after_bars(tmp_path):
     e, t0 = _eng(tmp_path)
     _close_trade(e)
-    p = list((tmp_path / "tradedb").rglob("*.json"))[0]
+    p = list((tmp_path / "tradedb").glob("*/*.json"))[0]
     tradedb.save_png(p, b"\x89PNGfake")
     assert p.with_suffix(".png").exists() and json.loads(p.read_text())["png"] == p.with_suffix(".png").name
     left = tradedb.fill_after([p], e.hist, int(e.now) + 3600)      # 24 ч ещё не прошло

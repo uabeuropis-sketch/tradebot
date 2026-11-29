@@ -14,10 +14,15 @@
      а польза на проверке считается с запасом на неопределённость ×0.5 (бумага против реальности).
   4. Кандидаты → <arena>/lab/candidates.json (их читает совет и может завести копию на арене в рамках белого списка)
      и в реестр гипотез центра обучения; журнал → <arena>/lab/ГГГГ-ММ-ДД.md.
+  5. Тренажёр (29.11, вечер): все базовые боты арены прогоняются по году истории без вариантов, и каждая их сделка
+     пишется в <arena>/lab/history_trades.csv с режимом рынка на входе (волатильность × BTC) и типом входа.
+     Это тысячи размеченных сделок в разных рынках: из них отделы (desks.knowledge) собирают карту «режим →
+     какие боты работают» — с запасом ×0.5 и отдельно от бумаги (история — тренажёр, не прогноз).
 Основной портфель отдел не трогает; ставок и риска не меняет — только параметры выхода копий на арене.
 """
 from __future__ import annotations
 
+import csv
 import json
 import os
 from datetime import datetime, timezone
@@ -117,6 +122,85 @@ def _run_base(folder: str, base: str, grid: list[dict]) -> dict:
             "parts_btc": parts_btc}
 
 
+HIST_HEADER = ["source", "close_utc", "bot", "base", "coin", "side", "hold_h", "pnl_pct", "r", "regime", "entry_kind"]
+
+
+def _collector(eng, out: list, only: set | None = None):
+    """Колбэк исполнений: пары «открыта → закрыта» по каждому боту и монете → строки history_trades."""
+    from . import desks
+    from .strategies import market_regime
+    from .tradedb import _atr_pct, _chg
+    open_: dict[tuple, dict] = {}
+    cost = eng.account.taker + eng.account.slip
+
+    def on_fill(f: dict) -> None:
+        if only and f["bot"] not in only:
+            return
+        k = (f["bot"], f["coin"])
+        bq, aq = f["before_qty"], f["after_qty"]
+        if bq and (not aq or (aq > 0) != (bq > 0)) and k in open_:
+            o = open_.pop(k)
+            sgn = 1 if bq > 0 else -1
+            pct = sgn * (f["price"] / f["before_avg"] - 1) - 2 * cost if f["before_avg"] else 0.0
+            risk = max(2 * (o["atr"] or 0.01), 0.002)
+            out.append({"source": "история", "close_utc": datetime.fromtimestamp(eng.now, timezone.utc).isoformat(
+                timespec="seconds"), "bot": f["bot"], "base": eng.bot_base.get(f["bot"], f["bot"]), "coin": f["coin"],
+                "side": "лонг" if sgn > 0 else "шорт", "hold_h": round((eng.now - o["t"]) / 3600, 1),
+                "pnl_pct": round(pct, 5), "r": round(pct / risk, 3), "regime": o["regime"], "entry_kind": o["kind"]})
+        if aq and (not bq or (aq > 0) != (bq > 0)):
+            bars = list(eng.hist.get(f["coin"], []))[-1400:]
+            btc = list(eng.hist.get("BTC", []))[-30:]
+            atr = _atr_pct(bars[-30:], int(eng.now))
+            side = "лонг" if aq > 0 else "шорт"
+            open_[k] = {"t": eng.now, "atr": atr, "regime": desks.regime_bucket(atr, _chg(btc, int(eng.now), 24)),
+                        "kind": desks.entry_kind(side, market_regime(bars))}
+    return on_fill
+
+
+def history_trades(folder: str) -> list[dict]:
+    """Тренажёр: все базовые боты арены на истории из папки, каждая сделка с режимом на входе."""
+    from .arena import ARENA_BOTS, ArenaEngine
+    from .replay import load_csv_dir, load_plain_csv
+    saved = {k: os.environ.get(k) for k in ("ARENA_EXTRA_COINS", "ARENA_SHADOWS")}
+    os.environ["ARENA_EXTRA_COINS"] = ""
+    os.environ["ARENA_SHADOWS"] = "off"
+    try:
+        bases = [n for n, b in ARENA_BOTS.items() if getattr(b, "base", n) == n]
+        eng = ArenaEngine(persist=False, bots=bases)
+        plain = (Path(folder) / f"{eng.all_coins[0]}.csv").exists()
+        data = {c: (load_plain_csv if plain else load_csv_dir)(folder, c) for c in eng.all_coins}
+        times = sorted(set.intersection(*[{b.t for b in v} for v in data.values()]))
+        idx = {c: {b.t: b for b in v} for c, v in data.items()}
+        for c in eng.all_coins:
+            eng.seed_history(c, [idx[c][t] for t in times[:WARMUP_H]])
+        out: list[dict] = []
+        eng.account.on_fill = _collector(eng, out)
+        for t in times[WARMUP_H:]:
+            for c in eng.all_coins:
+                eng.on_bar(c, idx[c][t], 3600)
+            eng.end_of_slice(1.0)
+            eng.events.clear()
+            eng.charts.clear()
+        return out
+    finally:
+        for k, v in saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+
+def write_history(arena_dir: Path, rows: list[dict]) -> None:
+    d = lab_dir(arena_dir)
+    d.mkdir(parents=True, exist_ok=True)
+    tmp = d / "history_trades.tmp"
+    with tmp.open("w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=HIST_HEADER)
+        w.writeheader()
+        w.writerows(rows)
+    tmp.replace(d / "history_trades.csv")
+
+
 def pick(res: dict) -> dict | None:
     """Лучший честный кандидат для базы или None."""
     b = res["bots"][res["base"]]
@@ -174,6 +258,13 @@ def nightly(market_dir: str, arena_dir: Path, bases=BASES, grid=None, now: float
             md.append(f"| {v['params'] or 'база'} | {v['train_m']:+.2%} | {v['test_m']:+.2%} | {parts} | {v['dd']:.0%} "
                       f"| {v['trades']} |")
         md.append("")
+    try:                                          # тренажёр: все сделки базовых ботов на истории с режимом рынка
+        hist = history_trades(market_dir)
+        write_history(arena_dir, hist)
+        lines.append(f"Тренажёр на истории: {len(hist)} размеченных сделок базовых ботов (режим рынка на входе).")
+    except Exception as e:  # noqa: BLE001
+        lines.append(f"Тренажёр на истории не прошёл: {type(e).__name__}: {e}")
+    md[1] = "\n".join(lines)
     (d / f"{today}.md").write_text("\n".join(md))
     return "\n".join(lines)
 

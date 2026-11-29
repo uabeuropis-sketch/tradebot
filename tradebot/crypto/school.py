@@ -97,6 +97,32 @@ def sync_registry(con, today: str, shadows: dict[str, str] | None = None, labels
             if _upsert(con, f"развитие:{c['base']}:{p}", today, "отдел развития", c["base"], c["base"], "вариант выхода",
                        text) == "new":
                 changes.append(f"кандидат отдела развития: {text}")
+    from . import desks, virtual                # отделы-аналитики: ошибающиеся отделы, вредные режимы, спорные отказы мозга
+    for d in [Path(x) for x in learn_dirs]:
+        src = "арена" if d.name == "arena" else "основной"
+        try:
+            acc = desks.Pipeline(d / "tradedb").accuracy_table()
+        except Exception:  # noqa: BLE001
+            acc = {}
+        for name, a in acc.items():
+            if a["weak"] and _upsert(con, f"отдел:{src}:{name}", today, "отделы", "", "", "правила отдела",
+                                     f"отдел «{name}» ({src}) угадывает следующую сделку в {a['p']:.0%} из {a['n']} — "
+                                     f"хуже монетки, правила отдела пересмотреть") == "new":
+                changes.append(f"отдел «{name}» ({src}) ошибается: {a['p']:.0%} из {a['n']}")
+        for e in desks.knowledge(desks.load_reviews(d / "tradedb")):
+            if e["status"] == "вредит":
+                text = (f"{e['bot']} ({src}) в «{e['value']}»: ожидание {e['paper']['exp_r']:+.2f}R за "
+                        f"{e['paper']['n']} сделок, в плюсе с вероятностью {e['paper']['p_pos']:.0%} — копия, которая в "
+                        f"этом режиме не входит")
+                if _upsert(con, f"знания:{src}:{e['bot']}:{e['dim']}:{e['value']}", today, "база знаний", e["bot"],
+                           e["bot"], "режим рынка", text) == "new":
+                    changes.append(f"база знаний: {text[:140]}")
+        for e in virtual.stats(virtual.load(d)):
+            if e["verdict"].startswith("отказ режет"):
+                text = (f"отказ мозга «{e['reason']}» ({src}): несыгранные сделки в среднем {e['avg_pct']:+.2%} "
+                        f"за {e['n']} шт. — проверить лимит на арене")
+                if _upsert(con, f"отказ:{src}:{e['reason']}", today, "виртуальные сделки", "", "", "мозг", text) == "new":
+                    changes.append(text[:140])
     if ideas:
         for t, kind, author, ref, text, _st in con.execute("SELECT * FROM messages WHERE kind LIKE 'заявка/идея%'"):
             if _upsert(con, f"идея:{ref or t}", (t or today)[:10], f"идея ({author})", "", "", "идея", text) == "new":

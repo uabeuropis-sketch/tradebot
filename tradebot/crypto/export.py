@@ -23,7 +23,7 @@ from .. import repo_settings
 
 EXPORT_FILES = ("journal.csv", "decisions.csv", "state.json",
                 "chat.csv", "requests.csv", "feedback.csv", "survey.csv", "trades.csv", "questions.csv", "votes.csv",
-                "features.csv")   # переписка Telegram, заявки и отзывы партнёра (v1.11); features.csv — база признаков рынка (29.11)
+                "features.csv", "virtual.csv")   # переписка Telegram, заявки и отзывы партнёра (v1.11); features.csv — база признаков рынка (29.11)
 LOG_LINES = 400
 
 # Telegram-токен, ключи Anthropic/OpenAI/GitHub, PEM-ключи, токен в адресе api.telegram.org/bot...
@@ -190,7 +190,8 @@ def build(state_dir: Path, out_dir: Path, env_file: Path, log_text: str | None =
         "- `latest/state.json` — состояние счёта\n- `latest/service_log.txt` — последние строки журнала службы\n"
         "- `tradedb/{main,arena}/` — база закрытых сделок: `index.csv` (строка на сделку) и `ГГГГ-ММ/<№>.json` "
         "(исполнения, причины, слово мозга, свечи до и после, контекст рынка, разбор с уроком), `<№>.png` — картинка, "
-        "`lessons.csv` — урок по каждой сделке (сразу и через 24 ч)\n"
+        "`lessons.csv` — урок по каждой сделке (сразу и через 24 ч), `reviews.csv` — рапорты отделов и сводка мозга, "
+        "`knowledge.json` — база знаний бот × режим, `playbook.json` — карта «режим → боты»\n"
         "- `learn/{main,arena}/` — ученик: разрез по обстановке, правила, выходы, гипотезы, конспект `notes.md`\n"
         "- `lab/` — отдел развития: ночные прогоны вариантов на истории `ГГГГ-ММ-ДД.md`, кандидаты `candidates.json`\n"
         "- `brain/` — единая база мозга `brain.db.gz` (SQLite), реестр гипотез `hypotheses.csv`, журнал обучения `lessons.md`\n"

@@ -68,6 +68,11 @@ def learning(eng, panel, arena=None) -> None:
                               council_text=ctext, learn_texts=texts, now=eng.now))
     except Exception as e:  # noqa: BLE001 — обучение не должно мешать торговле
         print(f"school error: {type(e).__name__}: {e}", flush=True)
+    try:                                         # отчёт о строительстве модели: отделы, выпуски, оценка Центра
+        from tradebot.crypto import progress
+        panel.send(progress.daily(eng.cfg.state_dir, eng.now))
+    except Exception as e:  # noqa: BLE001
+        print(f"progress error: {type(e).__name__}: {e}", flush=True)
     if datetime.fromtimestamp(eng.now, timezone.utc).weekday() == 6:
         crit = learn.critic(learn.weekly_pack(dirs))
         if crit:

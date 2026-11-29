@@ -195,6 +195,14 @@ class Brain:
             self.day_reasons[why.split(":")[0].split(" (")[0]] += 1
         if not e.persist:
             return
+        vb = getattr(e, "virtual", None)
+        if vb is not None and verdict == "отклонено" and approved == 0:
+            try:                                    # несыгранная сделка → виртуальная, для обучения (virtual.py)
+                from .tradedb import _atr_pct
+                vb.add(int(e.now or 0), bot, coin, q, price, why,
+                       lambda: _atr_pct(list(e.hist.get(coin, []))[-30:], int(e.now or 0)))
+            except Exception as ex:  # noqa: BLE001
+                print(f"virtual add failed: {ex}", flush=True)
         if verdict == "отклонено" and why.startswith("конфликт"):
             # одинаковые отказы «конфликт» (сетка повторяет заявку каждую минуту) пишем раз в час, счётчик дня — все
             k = (bot, coin, row[3])

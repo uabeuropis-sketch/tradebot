@@ -178,6 +178,11 @@ def fill_after(paths: list[Path], hist: dict, now: int) -> list[Path]:
                 best = max(b.high for b in after) if sgn > 0 else min(b.low for b in after)
                 rec["after_exit"] = {"best_pct": round(sgn * (best / ex - 1), 5),
                                      "close_24h_pct": round(sgn * (after[-1].close / ex - 1), 5)}
+                from . import postmortem               # второй шаг разбора: не рано ли вышли (правило 29.11)
+                les = postmortem.after(rec)
+                if les:
+                    rec["lesson_after"] = les
+                    postmortem.save(p.parent.parent, rec, les)
             p.write_text(json.dumps(rec, ensure_ascii=False, separators=(",", ":")))
         except (OSError, ValueError, KeyError) as e:
             print(f"tradedb after failed: {p.name}: {e}", flush=True)

@@ -138,3 +138,14 @@ def test_send_photo_waits_on_429(tmp_path, monkeypatch):
     monkeypatch.setattr(P.requests, "post", lambda url, **kw: seq.append(1) or R(429 if len(seq) == 1 else 200))
     monkeypatch.setattr(P.time, "sleep", lambda s: None)
     assert p.send_photo(b"png", "x") and len(seq) == 2
+def test_trade_card_has_review_block(tmp_path):
+    e = _eng(tmp_path)
+    e.account.fill("grid", "SOL", 2, 100.0, True, "вход")
+    e.account.fill("grid", "SOL", -2, 103.0, True, "выход")
+    j = e.charts[0]
+    rv = j.get("review")
+    assert rv and rv.get("lesson")
+    assert charts._review_height(rv) > 1 and charts._review_height(None) == 0
+    png = charts.render(j["bars"], j["coin"], j["title"], j["fills"], j["side"], review=rv)
+    assert png[:8] == b"\x89PNG\r\n\x1a\n"
+    assert charts.load_review(tmp_path, "2") is not None

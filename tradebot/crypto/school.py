@@ -76,6 +76,53 @@ def sync_registry(con, today: str, shadows: dict[str, str] | None = None, labels
             hid = "ученик:" + re.sub(r"\W+", "_", h["text"].split(" (")[0])[:80]
             if _upsert(con, hid, h.get("born", today), "ученик", h.get("bot", ""), "", h.get("kind", ""), h["text"]) == "new":
                 changes.append(f"новая гипотеза ученика: {h['text'][:120]}")
+    from . import postmortem                    # повторяющиеся ошибки из разборов сделок → гипотезы (правило 29.11)
+    for src in ("main", "arena"):
+        rows = [dict(zip(("base", "stage", "tags", "pnl"), r)) for r in con.execute(
+            "SELECT COALESCE(NULLIF(base,''), bot), stage, tags, pnl FROM trade_lessons WHERE source=?", (src,))]
+        for e in postmortem.stats(rows):
+            if not e["repeat"]:
+                continue
+            text = (f"{e['bot']} ({'основной' if src == 'main' else 'арена'}): «{e['tag'].replace('_', ' ')}» "
+                    f"в {e['k']} из {e['n']} сделок — {postmortem.APPLY.get(e['tag'], 'проверить')}")
+            hid = f"урок:{src}:{e['bot']}:{e['tag']}"
+            if _upsert(con, hid, today, "разборы сделок", e["bot"], e["bot"], "урок сделок", text,
+                       result=f"{e['k']} из {e['n']}, итог этих сделок {e['pnl']:+.0f}$") == "new":
+                changes.append(f"повторяющаяся ошибка: {text[:140]}")
+    from . import lab                           # кандидаты отдела развития → реестр (на проверке — когда совет заведёт копию)
+    for d in learn_dirs:
+        for c in lab.candidates(Path(d)) if (Path(d) / "lab").is_dir() else []:
+            p = ", ".join(f"{k}={v:g}" for k, v in sorted(c["params"].items()))
+            text = (f"{c['base']} с {p}: на истории проверка {c['test_m']:+.1%}/мес против {c['base_test_m']:+.1%} у базы")
+            if _upsert(con, f"развитие:{c['base']}:{p}", today, "отдел развития", c["base"], c["base"], "вариант выхода",
+                       text) == "new":
+                changes.append(f"кандидат отдела развития: {text}")
+    from . import desks, virtual                # отделы-аналитики: ошибающиеся отделы, вредные режимы, спорные отказы мозга
+    for d in [Path(x) for x in learn_dirs]:
+        src = "арена" if d.name == "arena" else "основной"
+        try:
+            acc = desks.Pipeline(d / "tradedb").accuracy_table()
+        except Exception:  # noqa: BLE001
+            acc = {}
+        for name, a in acc.items():
+            if a["weak"] and _upsert(con, f"отдел:{src}:{name}", today, "отделы", "", "", "правила отдела",
+                                     f"отдел «{name}» ({src}) угадывает следующую сделку в {a['p']:.0%} из {a['n']} — "
+                                     f"хуже монетки, правила отдела пересмотреть") == "new":
+                changes.append(f"отдел «{name}» ({src}) ошибается: {a['p']:.0%} из {a['n']}")
+        for e in desks.knowledge(desks.load_reviews(d / "tradedb")):
+            if e["status"] == "вредит":
+                text = (f"{e['bot']} ({src}) в «{e['value']}»: ожидание {e['paper']['exp_r']:+.2f}R за "
+                        f"{e['paper']['n']} сделок, в плюсе с вероятностью {e['paper']['p_pos']:.0%} — копия, которая в "
+                        f"этом режиме не входит")
+                if _upsert(con, f"знания:{src}:{e['bot']}:{e['dim']}:{e['value']}", today, "база знаний", e["bot"],
+                           e["bot"], "режим рынка", text) == "new":
+                    changes.append(f"база знаний: {text[:140]}")
+        for e in virtual.stats(virtual.load(d)):
+            if e["verdict"].startswith("отказ режет"):
+                text = (f"отказ мозга «{e['reason']}» ({src}): несыгранные сделки в среднем {e['avg_pct']:+.2%} "
+                        f"за {e['n']} шт. — проверить лимит на арене")
+                if _upsert(con, f"отказ:{src}:{e['reason']}", today, "виртуальные сделки", "", "", "мозг", text) == "new":
+                    changes.append(text[:140])
     if ideas:
         for t, kind, author, ref, text, _st in con.execute("SELECT * FROM messages WHERE kind LIKE 'заявка/идея%'"):
             if _upsert(con, f"идея:{ref or t}", (t or today)[:10], f"идея ({author})", "", "", "идея", text) == "new":
@@ -143,11 +190,44 @@ def feature_edges(con) -> dict:
     return out
 
 
+# ---------- разборы сделок (postmortem.py) ----------
+def _lesson_rows(con, src: str, since: str = "") -> list[dict]:
+    cols = ("id", "stage", "close_utc", "bot", "base", "pnl", "process", "outcome", "tags", "lesson")
+    return [dict(zip(cols, r)) for r in con.execute(
+        f"SELECT {', '.join(cols)} FROM trade_lessons WHERE source=? AND close_utc >= ? ORDER BY close_utc",
+        (src, since))]
+
+
+def trade_pack(con, today: str) -> dict:
+    from . import postmortem
+    out = {}
+    for src in ("main", "arena"):
+        rows = _lesson_rows(con, src)
+        day = [r for r in rows if (r["close_utc"] or "")[:10] >= (datetime.fromisoformat(today) - timedelta(days=1))
+               .strftime("%Y-%m-%d")]
+        out[src] = {"всего": len(rows), "за_сутки": len(day),
+                    "метки": [e for e in postmortem.stats(rows) if e["n"] >= 5][:12],
+                    "последние_уроки": [f"№{r['id']} {r['bot']} {r['pnl']:+.0f}$: {r['lesson']}" for r in day
+                                        if r["pnl"] is not None][-15:]}
+    return out
+
+
+def trade_lines(con) -> list[str]:
+    from . import postmortem
+    out = []
+    for src, label in (("main", " основного портфеля"), ("arena", " арены")):
+        t = postmortem.summary_text(_lesson_rows(con, src), label)
+        if t:
+            out.append(t)
+    return out
+
+
 # ---------- итог цикла ----------
 LESSON_PROMPT = """Ты руководитель отдела обучения торгового мозга (бумажный счёт: крипто-фьючерсы до 4x и акции США).
 Цель — стабильные 10%+ в месяц за счёт взвешенных решений на математике, теханализе и данных. Перед тобой доклады за сутки:
 совет отделов, ученик, реестр гипотез (что подтвердилось/отклонилось), математика входов (какие признаки отличают
-прибыльные входы, модель «качество входа»), акции, прошлые уроки. Будь скептиком: меньше 30 сделок — не вывод, а наблюдение.
+прибыльные входы, модель «качество входа»), разборы каждой закрытой сделки с уроком (trade_lessons: что повторяется,
+последние уроки), акции, прошлые уроки. Будь скептиком: меньше 30 сделок — не вывод, а наблюдение.
 Ответь ОДНИМ JSON по-русски, простыми словами для не трейдера, каждое поле 1–4 коротких предложения:
 {"found": "что выяснили (факты с цифрами)", "understood": "что поняли (причины, закономерности)",
  "apply": "что применяем (только то, что уже прошло проверку, или «пока ничего»)",
@@ -216,7 +296,8 @@ def run(state_dir: Path, arena=None, stocks_text: str = "", council_text: str = 
                 "math": {k: v for k, v in math_.items() if k != "model"} | (
                     {"model": {k: math_["model"][k] for k in ("train", "test", "base_win", "top_half_win")}}
                     if math_.get("model") else {}),
-                "stocks": stocks_text[:2000], "past_lessons": past}
+                "stocks": stocks_text[:2000], "past_lessons": past,
+                "trade_lessons": trade_pack(con, today)}
         les = (ai_lesson(pack) if use_ai else None)
         who = "ИИ" if les else "правила"
         les = les or rule_lesson(pack)
@@ -225,6 +306,7 @@ def run(state_dir: Path, arena=None, stocks_text: str = "", council_text: str = 
                      les["missing"], json.dumps(pack, ensure_ascii=False)[:100000]))
         con.commit()
         st = {r[0]: r[1] for r in con.execute("SELECT status, COUNT(*) FROM hypotheses GROUP BY status")}
+        tl = trade_lines(con)
     finally:
         con.close()
     m = math_.get("model")
@@ -232,6 +314,7 @@ def run(state_dir: Path, arena=None, stocks_text: str = "", council_text: str = 
              f"База: закрытых сделок {counts.get('closed', 0)}, исполнений {counts.get('fills', 0)}, "
              f"решений мозга {counts.get('decisions', 0)}, часов признаков рынка {counts.get('features', 0)}.",
              "Гипотезы: " + ", ".join(f"{k} {v}" for k, v in sorted(st.items())) + ".",
+             *tl,
              f"• Выяснили: {les['found']}", f"• Поняли: {les['understood']}", f"• Применяем: {les['apply']}",
              f"• Проверяем дальше: {les['next']}", f"• Не хватает: {les['missing']}"]
     if m:

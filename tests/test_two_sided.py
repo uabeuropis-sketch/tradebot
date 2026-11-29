@@ -103,3 +103,15 @@ def test_btc_hourly_move_alert(tmp_path):
         e.on_bar("BTC", Bar(t + i * 60, p, p, p, p), 60)
     alerts = [x for x in e.events if "⚡" in x]
     assert len(alerts) == 1 and "упал" in alerts[0] and "плечо" in alerts[0]
+
+
+def test_grid_stops_adding_lots_against_regime():
+    bot, acc = GridBot(["X"]), _acc("grid")
+    ctx = Ctx(acc, {"X": 100.0}, 1.0, True, 0)
+    bot.on_bar("X", Bar(0, 100.0, 100.0, 97.9, 98.0), ctx)          # лонг-лот 1
+    q1 = acc.sleeves["grid"].pos("X").qty
+    bot.st["X"]["want"] = -1                                        # рынок стал падающим
+    bot.on_bar("X", Bar(60, 98.0, 98.0, 95.9, 96.0), ctx)           # ещё −2%: второй лот НЕ покупаем
+    assert acc.sleeves["grid"].pos("X").qty == pytest.approx(q1)
+    bot.on_bar("X", Bar(120, 96.0, 100.1, 96.0, 100.0), ctx)        # старый лот закрывается с прибылью
+    assert acc.sleeves["grid"].pos("X").qty == 0 and acc.sleeves["grid"].realized > 0

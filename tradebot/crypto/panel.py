@@ -427,7 +427,8 @@ class CryptoPanel:
             try:
                 self._call("sendMessage", chat_id=chat_id, text=text[i:i + 3900], **extra)
             except requests.RequestException as e:   # токен в лог не пишем
-                print(f"telegram send failed: {type(e).__name__}", flush=True)
+                code = getattr(getattr(e, "response", None), "status_code", "?")
+                print(f"telegram send failed: {type(e).__name__} {code} (чат {chat_id})", flush=True)
                 ok = False
         return ok
 

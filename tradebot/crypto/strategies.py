@@ -104,8 +104,9 @@ class GridBot(Bot):
         for a, b in path(bar):
             adverse = b < a if d > 0 else b > a
             if adverse:
-                while (ctx.can_open and (s["nb"] >= b if d > 0 else s["nb"] <= b) and len(lots) < self.levels
-                       and lot_usd > 1):
+                # v1.11: если режим рынка сменился против стороны сетки, новых лотов не берём, только закрываем старые
+                while (ctx.can_open and s.get("want", d) == d and (s["nb"] >= b if d > 0 else s["nb"] <= b)
+                       and len(lots) < self.levels and lot_usd > 1):
                     px = min(s["nb"], a) if d > 0 else max(s["nb"], a)   # цена проскочила уровень: по текущей
                     acc.fill(self.name, coin, d * lot_usd / px, px, True,
                              f"сетка {'лонг' if d > 0 else 'шорт'}: цена {px:.6g} на шаг {'−' if d > 0 else '+'}{st:.0%}, "

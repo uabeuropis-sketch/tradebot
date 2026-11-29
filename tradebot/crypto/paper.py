@@ -54,6 +54,7 @@ class PaperAccount:
         self.cur_edge = None
         self.last_filled = 0.0    # сколько реально исполнено последней заявкой (0 = мозг отклонил)
         self.on_fill = None       # колбэк после каждой сделки (микроотчёт в Telegram), см. Engine._on_fill
+        self.levels_fn = None     # (bot, coin) -> {"stop": цена, "target": цена} для картинки сделки, если бот их знает
 
     # ---- исполнение ----
     def fill(self, bot: str, coin: str, qty: float, price: float, maker: bool, reason: str,
@@ -98,7 +99,13 @@ class PaperAccount:
         self._log(bot, coin, qty, price, fee, pnl, reason)
         if self.on_fill is not None:
             try:
-                self.on_fill(dict(bot=bot, coin=coin, qty=qty, price=price, fee=fee, pnl=pnl, reason=reason,
+                lv = {}
+                if self.levels_fn is not None:
+                    try:
+                        lv = self.levels_fn(bot, coin) or {}
+                    except Exception:  # noqa: BLE001
+                        lv = {}
+                self.on_fill(dict(**lv, bot=bot, coin=coin, qty=qty, price=price, fee=fee, pnl=pnl, reason=reason,
                                   before_qty=before_qty, before_avg=before_avg, after_qty=p.qty, after_avg=p.avg))
             except Exception as e:  # noqa: BLE001 — отчёт не должен ломать сделку
                 print(f"on_fill failed: {type(e).__name__}: {e}", flush=True)

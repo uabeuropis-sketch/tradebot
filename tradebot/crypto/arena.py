@@ -454,6 +454,17 @@ class ArenaEngine(Engine):
         self.bot_half_dd = float(os.getenv("ARENA_BOT_HALF_DD", "0.20"))   # защита прибыли: риск вдвое
         self.bot_base = {n: getattr(ARENA_BOTS[n], "base", n) for n in self.arena_names}   # для лимитов мозга
         super().__init__(cfg, persist)
+        self.account.levels_fn = self._levels       # стоп и цель на картинке сделки в Telegram (В-2)
+
+    def _levels(self, bot: str, coin: str) -> dict:
+        b = next((x for x in self.bots if x.name == bot), None)
+        st = getattr(b, "st", {}).get(coin, {}) if b else {}
+        out = {}
+        if st.get("stop"):
+            out["stop"] = float(st["stop"])
+        if st.get("take"):
+            out["target"] = float(st["take"])
+        return out
 
     def _target_weights(self) -> dict:
         return {n: 1 / len(self.arena_names) for n in self.arena_names}

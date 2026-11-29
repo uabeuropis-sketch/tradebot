@@ -215,3 +215,18 @@ def test_frequent_pause_cleared_on_load(tmp_path):
     e2 = ArenaEngine(cfg(tmp_path))
     assert e2.load()
     assert "dca" not in e2.bot_paused and "coin" in e2.bot_paused
+
+
+def test_fill_carries_stop_and_target(tmp_path):
+    e = ArenaEngine(cfg(tmp_path), persist=False, bots=["fastbo"])
+    for c in e.all_coins:
+        e.seed_history(c, wave(1500))
+    got = []
+    e.account.on_fill = got.append
+    bot = e.bots[0]
+    ctx = e._ctx("fastbo", "SOL")
+    px = e.prices["SOL"]
+    assert bot.enter("SOL", 1, px, px * 0.99, px * 1.02, ctx, "тест")
+    bot.manage("SOL", Bar(e.now, px, px, px * 0.98, px * 0.985), ctx)
+    close = got[-1]
+    assert close["stop"] == pytest.approx(px * 0.99, rel=1e-3) and close["target"] == pytest.approx(px * 1.02, rel=1e-3)

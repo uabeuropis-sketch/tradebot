@@ -449,16 +449,26 @@ class CryptoPanel:
         team = [self.group_id] if self.group_id else [self.chat_id, *sorted(self.partners)]
         ok = True
         for cid in [*team, *sorted(self.viewers)]:
-            try:
-                r = requests.post(API.format(token=self.token, method="sendPhoto"),
-                                  data={"chat_id": cid, "caption": caption[:1024]},
-                                  files={"photo": ("trade.png", png, "image/png")}, timeout=60)
-                if not r.ok:
-                    print(f"telegram sendPhoto -> {r.status_code} (чат {cid})", flush=True)
+            for attempt in range(3):            # 429 — Телеграм просит подождать retry_after секунд; ждём и повторяем
+                try:
+                    r = requests.post(API.format(token=self.token, method="sendPhoto"),
+                                      data={"chat_id": cid, "caption": caption[:1024]},
+                                      files={"photo": ("trade.png", png, "image/png")}, timeout=60)
+                except requests.RequestException as e:
+                    print(f"telegram sendPhoto failed: {type(e).__name__} (чат {cid})", flush=True)
                     ok = False
-            except requests.RequestException as e:
-                print(f"telegram sendPhoto failed: {type(e).__name__} (чат {cid})", flush=True)
-                ok = False
+                    break
+                if r.ok:
+                    break
+                print(f"telegram sendPhoto -> {r.status_code} (чат {cid})", flush=True)
+                if r.status_code != 429 or attempt == 2:
+                    ok = False
+                    break
+                try:
+                    wait = int((r.json().get("parameters") or {}).get("retry_after", 5))
+                except (ValueError, AttributeError):
+                    wait = 5
+                time.sleep(min(max(wait, 1), 40) + 1)
         return ok
 
     def send_trade_chart(self, tid: str, chat: str, reply_to=None) -> str:

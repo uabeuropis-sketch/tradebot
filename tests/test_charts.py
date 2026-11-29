@@ -93,3 +93,48 @@ def test_chart_note_kind():
     assert chart_ref("outbox/2026-11-29-0900-chart-a98.md") == "А-98"
     assert chart_ref("outbox/2026-11-29-0900-chart-15.md") == "15"
     assert chart_ref("outbox/2026-11-29-0900-note.md") is None and "chart" in ICONS
+
+
+def test_photo_burst_sends_biggest_as_pictures_rest_as_one_text(tmp_path, monkeypatch):
+    import importlib.util
+    import sys
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location("run_crypto", Path(__file__).parent.parent / "scripts" / "run_crypto.py")
+    rc = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rc)
+    e = _eng(tmp_path)
+    for k in range(6):
+        e.account.fill("grid", "SOL", 1, 100.0, True, "вход")
+        e.account.fill("grid", "SOL", -1, 100.0 + k, True, "выход")
+    assert len(e.charts) == 6
+
+    class P:
+        texts, photos = [], []
+
+        def send(self, t):
+            self.texts.append(t)
+
+        def send_photo(self, png, cap):
+            self.photos.append(cap)
+            return len(self.photos) != 2          # вторую Телеграм «не принял» — уйдёт текстом
+    p = P()
+    rc.send_charts(p, [e])
+    assert len(p.photos) == 4 and "Закрыто сразу 6" in p.texts[0] and len(p.texts) == 2
+    assert not e.charts
+
+
+def test_send_photo_waits_on_429(tmp_path, monkeypatch):
+    from tradebot.crypto import panel as P
+    e = _eng(tmp_path)
+    p = P.CryptoPanel(e, token="x", chat_id="1", partner_ids="", viewer_ids="", group_id="-100")
+    seq = []
+
+    class R:
+        def __init__(self, code):
+            self.status_code, self.ok = code, code == 200
+
+        def json(self):
+            return {"parameters": {"retry_after": 1}}
+    monkeypatch.setattr(P.requests, "post", lambda url, **kw: seq.append(1) or R(429 if len(seq) == 1 else 200))
+    monkeypatch.setattr(P.time, "sleep", lambda s: None)
+    assert p.send_photo(b"png", "x") and len(seq) == 2

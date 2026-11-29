@@ -148,24 +148,43 @@ def insight_loop(ins) -> None:
         time.sleep(60)
 
 
+CHART_BURST = int(os.getenv("CHART_BURST", "4"))
+
+
 def send_charts(panel, engines) -> None:
-    """Картинки закрытых сделок (В-2). Не нарисовалось — уходит текстом, сделку не теряем."""
+    """Картинки закрытых сделок (В-2). Не нарисовалось или Телеграм не принял — уходит текстом, сделку не теряем.
+    Если закрылось сразу много (пауза бота, массовый выход), картинками идут CHART_BURST самых крупных по итогу,
+    остальные — одним текстом: Телеграм пускает в группу ~20 сообщений в минуту, иначе 429 и картинки пропадают."""
     from tradebot.crypto import charts
     for e in engines:
         with e.lock:
             jobs, e.charts = e.charts, []
+        if len(jobs) > CHART_BURST:
+            jobs.sort(key=lambda j: -abs(charts.summary(j["fills"], j["side"]).get("result", 0.0)))
+            rest, jobs = jobs[CHART_BURST:], jobs[:CHART_BURST]
+            panel.send(f"📦 Закрыто сразу {len(rest) + len(jobs)} сделок. Картинками — {len(jobs)} самых крупных, "
+                       f"остальные списком (картинку любой: «скрин сделки №»):\n\n" + "\n\n".join(j["text"] for j in rest))
+            for j in rest:
+                if j.get("db"):
+                    _save_chart(j, charts)
         for j in jobs:
             cap = charts.caption(j["text"], j["fills"])
-            try:
-                png = charts.render(j["bars"], j["coin"], j["title"], j["fills"], j["side"], j["stop"], j["target"])
-            except Exception as ex:  # noqa: BLE001 — картинка не должна мешать отчёту
-                print(f"chart error: {type(ex).__name__}: {ex}", flush=True)
+            png = _save_chart(j, charts)
+            if png is None or not panel.send_photo(png, cap):
                 panel.send(j["text"])
-                continue
-            if j.get("db"):                   # картинка и в базу сделок, для разборов и моделей
-                from tradebot.crypto import tradedb
-                tradedb.save_png(j["db"], png)
-            panel.send_photo(png, cap)
+
+
+def _save_chart(j, charts):
+    """Рисует картинку сделки и кладёт её в базу сделок (для разборов и моделей). None — не нарисовалось."""
+    try:
+        png = charts.render(j["bars"], j["coin"], j["title"], j["fills"], j["side"], j["stop"], j["target"])
+    except Exception as ex:  # noqa: BLE001 — картинка не должна мешать отчёту
+        print(f"chart error: {type(ex).__name__}: {ex}", flush=True)
+        return None
+    if j.get("db"):
+        from tradebot.crypto import tradedb
+        tradedb.save_png(j["db"], png)
+    return png
 
 
 def stocks_loop(eng, stocks) -> None:

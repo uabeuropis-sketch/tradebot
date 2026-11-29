@@ -44,3 +44,21 @@
 2026-11-28T23:18:15+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
 2026-11-28T23:18:15+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 5.952s CPU time.
 2026-11-28T23:18:15+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
+2026-11-29T00:51:47+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
+2026-11-29T00:51:47+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
+2026-11-29T00:51:47+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
+2026-11-29T00:51:47+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 1min 11.165s CPU time.
+2026-11-29T00:51:47+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
+2026-11-29T00:51:56+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[12651]: set menu failed: HTTPError
+2026-11-29T00:51:56+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[12651]: set menu failed: HTTPError
+2026-11-29T00:51:56+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[12651]: telegram send failed: HTTPError
+2026-11-29T00:51:57+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[12651]: telegram send failed: HTTPError
+2026-11-29T00:57:58+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
+2026-11-29T00:57:58+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
+2026-11-29T00:57:58+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
+2026-11-29T00:57:58+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 7.843s CPU time.
+2026-11-29T00:57:59+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
+2026-11-29T00:58:06+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[12730]: set menu failed: HTTPError
+2026-11-29T00:58:07+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[12730]: set menu failed: HTTPError
+2026-11-29T00:58:07+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[12730]: telegram send failed: HTTPError
+2026-11-29T00:58:08+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[12730]: telegram send failed: HTTPError

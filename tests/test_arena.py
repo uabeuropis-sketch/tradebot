@@ -46,7 +46,7 @@ def test_replay_runs_and_table(tmp_path):
     t = e.table()
     assert "Монетка" in t and "Пирамида" in t
     assert e.rebalance() == "арена: без ребаланса"
-    assert sum(s.capital for s in e.account.sleeves.values()) == pytest.approx(50_000)   # капитал не переливается
+    assert sum(s.capital for s in e.account.sleeves.values()) == pytest.approx(10_000 * len(e.account.sleeves))  # не переливается
 
 
 def test_save_load_roundtrip(tmp_path):
@@ -130,3 +130,43 @@ def test_bot_peak_survives_restart(tmp_path):
     assert e2.load()
     assert e2.bot_peak["pyramid"] == pytest.approx(15_000, rel=0.01)
     assert e2.bots[0].risk_mult == 0.5
+
+
+def test_trailing_stop_locks_profit(tmp_path):
+    e = ArenaEngine(cfg(tmp_path), persist=False, bots=["flush"])
+    for c in e.all_coins:
+        e.seed_history(c, wave(1500))
+    bot = e.bots[0]
+    bot.trail_r = 1.0
+    ctx = e._ctx("flush", "SOL")
+    px = e.prices["SOL"]
+    assert bot.enter("SOL", 1, px, px * 0.99, px * 1.10, ctx, "тест")
+    bot.manage("SOL", Bar(e.now, px, px * 1.03, px, px * 1.03), ctx)       # ушли на +3 риска
+    r = bot.st["SOL"]["r"]
+    assert bot.st["SOL"]["stop"] == pytest.approx(px * 1.03 - r, rel=1e-6)  # стоп подтянут на 1 риск ниже лучшей цены
+    bot.manage("SOL", Bar(e.now, px * 1.03, px * 1.03, px * 1.01, px * 1.01), ctx)   # откат
+    assert e.account.sleeves["flush"].pos("SOL").qty == 0
+    assert e.account.sleeves["flush"].realized > 0                         # прибыль сохранена
+
+
+def test_stall_exit_takes_profit(tmp_path):
+    e = ArenaEngine(cfg(tmp_path), persist=False, bots=["fastbo"])
+    for c in e.all_coins:
+        e.seed_history(c, wave(1500))
+    bot = e.bots[0]
+    bot.stall_h, bot.stall_min_r = 6, 0.5
+    ctx = e._ctx("fastbo", "SOL")
+    px = e.prices["SOL"]
+    assert bot.enter("SOL", 1, px, px * 0.99, px * 1.10, ctx, "тест")
+    bot.manage("SOL", Bar(e.now, px, px * 1.01, px, px * 1.01), ctx)
+    e.now += 7 * 3600
+    ctx = e._ctx("fastbo", "SOL")
+    bot.manage("SOL", Bar(e.now, px * 1.008, px * 1.009, px * 1.007, px * 1.008), ctx)
+    assert e.account.sleeves["fastbo"].pos("SOL").qty == 0
+
+
+def test_shadows_registered_with_protection_attrs():
+    from tradebot.crypto.arena import ARENA_BOTS, SHADOW_BASE
+    b = ARENA_BOTS["flush_trail"](["SOL"])
+    assert b.name == "flush_trail" and b.trail_r == 1.0
+    assert SHADOW_BASE["flush_trail"] == "flush"

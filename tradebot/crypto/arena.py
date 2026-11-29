@@ -44,6 +44,12 @@ def atr4(hist: list[Bar], n: int = 14) -> float:
 class RiskBot(Bot):
     """Общая часть ботов арены: размер по риску, учёт стопа/тейка, безубыток, пауза после серии стопов."""
     risk = 0.01           # доля счёта бота, которую теряем, если сработал стоп
+    # Защита прибыли (28.11.2026, просьба Станислава «фиксация прибыли должна быть всегда»), по умолчанию выкл.,
+    # включается в тенях: trail_r — трейлинг-стоп на столько рисков за лучшей ценой (после хода на trail_r рисков);
+    # stall_h — закрыть с прибылью, если нового экстремума нет stall_h часов и прибыль ≥ stall_min_r рисков.
+    trail_r = 0.0
+    stall_h = 0.0
+    stall_min_r = 1.0
 
     def size_usd(self, ctx: Ctx, px: float, stop_px: float) -> float:
         eq = max(ctx.account.sleeves[self.name].equity(ctx.prices), 0.0)
@@ -63,7 +69,8 @@ class RiskBot(Bot):
         if not acc.last_filled:
             return False
         s = self.st[coin]
-        s.update(d=d, entry=fill, stop=stop_px, take=take_px, t0=ctx.now, r=abs(fill - stop_px), **extra)
+        s.update(d=d, entry=fill, stop=stop_px, take=take_px, t0=ctx.now, r=abs(fill - stop_px), best=fill, tbest=ctx.now,
+                 **extra)
         return True
 
     def manage(self, coin, bar, ctx, be_r: float = 0.0) -> None:
@@ -92,6 +99,23 @@ class RiskBot(Bot):
                 if be_r and not s.get("be") and abs(b - s["entry"]) >= be_r * s["r"]:
                     s["be"] = True
                     s["stop"] = s["entry"] * (1 + d * 0.002)   # безубыток + комиссии
+                best = s.get("best", s["entry"])
+                if (b > best) if d > 0 else (b < best):        # новый лучший уровень в нашу сторону
+                    s["best"], s["tbest"] = b, ctx.now
+                    if self.trail_r and abs(b - s["entry"]) >= self.trail_r * s["r"]:
+                        # трейлинг: стоп идёт за лучшей ценой на trail_r рисков и назад не отпускается
+                        trail = b - d * self.trail_r * s["r"]
+                        if (trail > s["stop"]) if d > 0 else (trail < s["stop"]):
+                            s["stop"], s["trailing"] = trail, True
+        # «движение остановилось»: в плюсе не меньше stall_min_r рисков, а нового экстремума нет stall_h часов
+        if self.stall_h and s.get("tbest") and ctx.now - s["tbest"] >= self.stall_h * 3600:
+            gain = (bar.close - s["entry"]) * d
+            if gain >= self.stall_min_r * s["r"]:
+                acc.close(self.name, coin, bar.close,
+                          f"{ARENA_NAMES[self.name]}: фиксирую прибыль, движение остановилось "
+                          f"{self.stall_h:g} ч (+{gain / s['r']:.1f} риска)", maker=False)
+                self.st[coin] = {k: v for k, v in s.items() if k in ("losses", "cool_until", "day")}
+                self.st[coin]["losses"] = 0
 
     def _flat(self, coin):
         s = self.st[coin]
@@ -336,6 +360,12 @@ MAIN_BOTS = {"ladder": LadderBot, "grid": GridBot, "breakout": BreakoutBot, "tre
 SHADOW_MIN_TRADES = 30
 SHADOWS: dict[str, tuple[str, str, dict]] = {
     # "grid15": ("grid", "грид 1.5%", {"step": 0.015}),
+    # 29.11.2026 защита прибыли (прогон 307 дней часовых свечей Coinbase, издержки полные):
+    "flush_trail": ("flush", "пролив + трейлинг 1R", {"trail_r": 1.0}),            # +1.8%/мес против +0.4%
+    "fastbo_trail": ("fastbo", "быстрый пробой + трейлинг 1R", {"trail_r": 1.0}),  # +2.6% против +1.9%
+    "fastbo_stall": ("fastbo", "быстрый пробой + выход при остановке 6ч", {"stall_h": 6, "stall_min_r": 0.5}),  # +2.1%
+    "pyramid_trail": ("pyramid", "пирамида + трейлинг 2R", {"trail_r": 2.0}),      # +0.05% против +1.7%: проверка, что тренду трейлинг вредит
+    "coin_stall": ("coin", "монетка + выход при остановке 12ч", {"stall_h": 12, "stall_min_r": 0.5}),  # −2.7% против −3.8%
 }
 SHADOW_BASE: dict[str, str] = {}     # тень или контроль -> с кем сравнивать
 
@@ -344,9 +374,15 @@ def register_shadow(name: str, base: str, label: str, kw: dict | None = None) ->
     kw = dict(kw or {})
     cls = ARENA_BOTS.get(base) or MAIN_BOTS[base]
 
-    def make(coins, _n=name, _cls=cls, _kw=kw):
+    import inspect
+    params = inspect.signature(cls.__init__).parameters if isinstance(cls, type) else {}
+    attrs = {k: kw.pop(k) for k in list(kw) if isinstance(cls, type) and k not in params}   # trail_r, stall_h…
+
+    def make(coins, _n=name, _cls=cls, _kw=kw, _attrs=attrs):
         b = _cls(coins, **_kw)
         b.name = _n
+        for k, v in _attrs.items():
+            setattr(b, k, v)
         return b
     make.base = base
     ARENA_BOTS[name] = make

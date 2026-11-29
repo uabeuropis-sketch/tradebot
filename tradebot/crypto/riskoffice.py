@@ -9,6 +9,9 @@
 Пока это только отчёт и тревога: на истории урезание входов по перекосу ухудшило арену (+0.5% против +2.4%/мес,
 29.11), поэтому права урезать входы риск-офис получит только после проверки на истории (арена) и «да» (основной).
 Журнал: <state_dir>/risk.csv (строка в час), в brain.db таблица risk, доклад совету и /risk.
+Тренировка (просьба Станислава 29.11: «риск-офис надо тренировать»): каждая тревога пишется в risk_alerts.csv,
+через сутки дописывается, что стало со счётом; track_record сравнивает это с обычными сутками. Когда тревог
+наберётся 20+ и после них счёт заметно хуже обычного — это довод дать риск-офису право урезать входы (сначала арена).
 """
 from __future__ import annotations
 
@@ -123,6 +126,7 @@ class RiskOffice:
         self.last = now
         self.snaps = [snapshot(e, name) for e, name in books if e is not None]
         self._log(now)
+        self._train(now)
         cur = {re.sub(r"[\d.,%+−-]+", "N", x) for s in self.snaps for x in warnings(s)}   # без чисел: та же беда не новая
         new = cur - self.open
         self.open = cur
@@ -131,7 +135,39 @@ class RiskOffice:
         return text(self.snaps)
 
     def status(self) -> str:
-        return text(self.snaps) if self.snaps else "🛡 Риск-офис: первый снимок будет в течение часа."
+        base = text(self.snaps) if self.snaps else "🛡 Риск-офис: первый снимок будет в течение часа."
+        tr = track_record(self.state_dir)
+        if tr:
+            base += "\nПроверка своих тревог задним числом: " + "; ".join(
+                f"{b}: {d['n']} тревог, через сутки счёт {d['after_alert']:+.2%} против {d['normal']:+.2%} обычно"
+                for b, d in tr.items())
+        return base
+
+    def _train(self, now: float) -> None:
+        """Тренировка риск-офиса: каждую тревогу записываем, через 24 ч дописываем, что стало со счётом.
+        Так копится доказательство, полезны ли тревоги, — права урезать входы дадим только по нему."""
+        p = self.state_dir / "risk_alerts.csv"
+        try:
+            rows = list(csv.DictReader(p.open(newline=""))) if p.exists() else []
+            eq_now = {s["book"]: s["equity"] for s in self.snaps}
+            t = datetime.fromtimestamp(now, timezone.utc)
+            for r in rows:
+                if not r.get("eq_24h") and r["book"] in eq_now:
+                    if (t - datetime.fromisoformat(r["time_utc"])).total_seconds() >= 24 * 3600:
+                        r["eq_24h"] = f"{eq_now[r['book']]:.2f}"
+                        r["change"] = f"{eq_now[r['book']] / float(r['equity']) - 1:.5f}"
+            seen = {(r["book"], re.sub(r"[\d.,%+−-]+", "N", r["warning"])) for r in rows if not r.get("eq_24h")}
+            for snap in self.snaps:
+                for w in warnings(snap):
+                    if (snap["book"], re.sub(r"[\d.,%+−-]+", "N", w)) not in seen:
+                        rows.append({"time_utc": t.isoformat(timespec="seconds"), "book": snap["book"],
+                                     "equity": f"{snap['equity']:.2f}", "warning": w, "eq_24h": "", "change": ""})
+            with p.open("w", newline="") as fh:
+                wr = csv.DictWriter(fh, fieldnames=["time_utc", "book", "equity", "warning", "eq_24h", "change"])
+                wr.writeheader()
+                wr.writerows(rows[-5000:])
+        except (OSError, ValueError, KeyError) as e:
+            print(f"risk_alerts failed: {type(e).__name__}: {e}", flush=True)
 
     def _log(self, now: float) -> None:
         try:
@@ -148,6 +184,23 @@ class RiskOffice:
             print(f"risk.csv write failed: {e}", flush=True)
 
 
+def track_record(state_dir: Path) -> dict:
+    """Что было со счётом за сутки после тревог против обычных суток (по risk.csv). Пусто, пока проверенных тревог нет."""
+    try:
+        alerts = [r for r in csv.DictReader((Path(state_dir) / "risk_alerts.csv").open(newline="")) if r.get("change")]
+        snaps = list(csv.DictReader((Path(state_dir) / "risk.csv").open(newline="")))
+    except OSError:
+        return {}
+    out = {}
+    for book in sorted({r["book"] for r in alerts}):
+        a = [float(r["change"]) for r in alerts if r["book"] == book]
+        eq = [float(r["equity"]) for r in snaps if r["book"] == book]
+        normal = [eq[i + 24] / eq[i] - 1 for i in range(0, len(eq) - 24, 24) if eq[i] > 0]
+        out[book] = {"n": len(a), "after_alert": round(sum(a) / len(a), 5),
+                     "normal": round(sum(normal) / len(normal), 5) if normal else 0.0}
+    return out
+
+
 def council_report(state_dir: Path, hours: int = 24) -> dict:
     """Доклад совету: худший стресс и максимум позиций в одну сторону за сутки по каждому счёту."""
     try:
@@ -162,4 +215,6 @@ def council_report(state_dir: Path, hours: int = 24) -> dict:
         d["worst_stress"] = min(d["worst_stress"], float(r["stress_down_pct"]), float(r["stress_up_pct"]))
         d["max_same_side"] = max(d["max_same_side"], int(r["n_long"]), int(r["n_short"]))
         d["max_gross_x"] = max(d["max_gross_x"], float(r["gross_x"]))
+    for b, tr in track_record(state_dir).items():
+        out.setdefault(b, {})["проверка тревог"] = tr
     return out

@@ -9,6 +9,9 @@
      и сам в плюсе (улучшать убыточного бота до меньшего убытка — не цель),
      и просадка не хуже базы больше чем на DD_SLACK. Число испробованных вариантов пишется в журнал: чем больше
      попыток, тем выше шанс случайной удачи, поэтому берём не больше одного кандидата на бота.
+     Принцип Станислава (29.11): историю не предсказываем, а учим на ней реакции. Поэтому вариант должен быть
+     не хуже базы в КАЖДОМ из трёх кусков истории (разный рынок: рост, падение, боковик — подписан ход BTC),
+     а польза на проверке считается с запасом на неопределённость ×0.5 (бумага против реальности).
   4. Кандидаты → <arena>/lab/candidates.json (их читает совет и может завести копию на арене в рамках белого списка)
      и в реестр гипотез центра обучения; журнал → <arena>/lab/ГГГГ-ММ-ДД.md.
 Основной портфель отдел не трогает; ставок и риска не меняет — только параметры выхода копий на арене.
@@ -23,6 +26,7 @@ from pathlib import Path
 MIN_GAIN = 0.003       # +0.3% в месяц на проверке — меньше считаем шумом
 DD_SLACK = 0.05        # просадка варианта может быть хуже базы не больше чем на 5 п.п.
 TRAIN = 2 / 3
+HAIRCUT = 0.5          # запас на неопределённость: бумага и история против реального рынка — делим пользу пополам
 WARMUP_H = 1400
 BASES = ("pyramid", "fastbo", "flush", "coin")
 GRID = [{"trail_r": 0.75}, {"trail_r": 1.5}, {"trail_r": 2.5}, {"stall_h": 6.0, "stall_min_r": 0.5},
@@ -76,9 +80,11 @@ def _run_base(folder: str, base: str, grid: list[dict]) -> dict:
         eng.seed_history(c, [idx[c][t] for t in times[:WARMUP_H]])
     run_t = times[WARMUP_H:]
     split = run_t[int(len(run_t) * TRAIN)]
+    third = run_t[len(run_t) // 3]
     bots = [base] + list(names)
     eq0 = {b: eng.capital_each for b in bots}
-    eq_split, peak, dd = {}, dict(eq0), {b: 0.0 for b in bots}
+    eq_split, eq_third, peak, dd = {}, {}, dict(eq0), {b: 0.0 for b in bots}
+    btc = {t: idx["BTC"][t].close for t in (run_t[0], third, split, run_t[-1])} if "BTC" in idx else {}
     for t in run_t:
         for c in eng.all_coins:
             eng.on_bar(c, idx[c][t], 3600)
@@ -91,6 +97,8 @@ def _run_base(folder: str, base: str, grid: list[dict]) -> dict:
             dd[b] = min(dd[b], eq / peak[b] - 1)
         if t == split:
             eq_split = {b: eng.account.sleeves[b].equity(eng.prices) for b in bots}
+        if t == third:
+            eq_third = {b: eng.account.sleeves[b].equity(eng.prices) for b in bots}
     d_train = (split - run_t[0]) / 86400
     d_test = (run_t[-1] - split) / 86400
     out = {}
@@ -99,8 +107,14 @@ def _run_base(folder: str, base: str, grid: list[dict]) -> dict:
         end = s.equity(eng.prices)
         out[b] = {"params": names.get(b, {}), "train_m": round(_monthly(eq0[b], eq_split[b], d_train), 4),
                   "test_m": round(_monthly(eq_split[b], end, d_test), 4), "dd": round(dd[b], 4),
-                  "trades": s.wins + s.losses, "fees": round(s.fees, 2)}
-    return {"base": base, "days_train": round(d_train), "days_test": round(d_test), "bots": out, "base_name": base}
+                  "trades": s.wins + s.losses, "fees": round(s.fees, 2),
+                  "parts_m": [round(_monthly(a, z, d), 4) for a, z, d in (
+                      (eq0[b], eq_third[b], (third - run_t[0]) / 86400), (eq_third[b], eq_split[b], (split - third) / 86400),
+                      (eq_split[b], end, d_test))]}
+    marks = (run_t[0], third, split, run_t[-1])
+    parts_btc = [round(btc[z] / btc[a] - 1, 3) for a, z in zip(marks, marks[1:])] if btc else []
+    return {"base": base, "days_train": round(d_train), "days_test": round(d_test), "bots": out, "base_name": base,
+            "parts_btc": parts_btc}
 
 
 def pick(res: dict) -> dict | None:
@@ -111,8 +125,9 @@ def pick(res: dict) -> dict | None:
         if name == res["base"]:
             continue
         g_tr, g_te = v["train_m"] - b["train_m"], v["test_m"] - b["test_m"]
-        if (g_tr > 0 and g_te >= MIN_GAIN and v["test_m"] > 0 and v["dd"] >= b["dd"] - DD_SLACK
-                and v["trades"] >= 30):
+        every = all(x >= y for x, y in zip(v.get("parts_m", []), b.get("parts_m", [])))   # во всех трёх кусках рынка
+        if (g_tr > 0 and g_te * HAIRCUT >= MIN_GAIN and v["test_m"] * HAIRCUT > 0 and every
+                and v["dd"] >= b["dd"] - DD_SLACK and v["trades"] >= 30):
             if best is None or g_te > best["test_gain"]:
                 best = {"base": res["base"], "params": v["params"], "train_gain": round(g_tr, 4),
                         "test_gain": round(g_te, 4), "test_m": v["test_m"], "base_test_m": b["test_m"],
@@ -150,10 +165,14 @@ def nightly(market_dir: str, arena_dir: Path, bases=BASES, grid=None, now: float
         if "error" in r:
             md.append(f"- {r['base']}: ошибка {r['error']}")
             continue
-        md.append(f"### {r['base']} (обучение {r['days_train']} дн., проверка {r['days_test']} дн.)\n")
-        md.append("| вариант | обучение, %/мес | проверка, %/мес | просадка | сделок |\n|---|---|---|---|---|")
+        md.append(f"### {r['base']} (обучение {r['days_train']} дн., проверка {r['days_test']} дн.; "
+                  f"BTC по третям: {', '.join(f'{x:+.0%}' for x in r.get('parts_btc', []))})\n")
+        md.append("| вариант | обучение, %/мес | проверка, %/мес | по третям, %/мес | просадка | сделок |\n"
+                  "|---|---|---|---|---|---|")
         for name, v in r["bots"].items():
-            md.append(f"| {v['params'] or 'база'} | {v['train_m']:+.2%} | {v['test_m']:+.2%} | {v['dd']:.0%} | {v['trades']} |")
+            parts = " / ".join(f"{x:+.1%}" for x in v.get("parts_m", []))
+            md.append(f"| {v['params'] or 'база'} | {v['train_m']:+.2%} | {v['test_m']:+.2%} | {parts} | {v['dd']:.0%} "
+                      f"| {v['trades']} |")
         md.append("")
     (d / f"{today}.md").write_text("\n".join(md))
     return "\n".join(lines)

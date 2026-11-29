@@ -43,6 +43,7 @@ class Engine:
         self.mult = cfg.leverage
         self.paused = ""                         # пауза всего портфеля ("" = работает)
         self.bot_paused: dict[str, str] = {}     # пауза отдельных ботов
+        self.bot_errors: dict[str, int] = {}     # ошибки кода подряд по ботам (_safe)
         self.blocked: dict[str, int] = {}        # монета -> до какого времени не торгуем (обвал)
         self.brake_level = 0
         self.stale = False                       # нет свежих данных (ставит запускатель)
@@ -242,7 +243,32 @@ class Engine:
                 self.now = max(self.now, hourly[-1].t + 3600)
                 for bot in self.bots:
                     if coin in bot.coins:
-                        bot.on_hour(coin, self.hist[coin], self._ctx(bot.name, coin))
+                        self._safe(bot, "on_hour", coin, self.hist[coin])
+
+    def _safe(self, bot, method: str, coin: str, data) -> None:
+        """Сбой кода одного бота не останавливает остальных (принцип 29.11: боты не мешают друг другу).
+        Ошибка — в журнал и дежурному; три ошибки подряд — этот бот на паузу с тревогой, остальные торгуют."""
+        try:
+            getattr(bot, method)(coin, data, self._ctx(bot.name, coin))
+            if self.bot_errors.get(bot.name):
+                self.bot_errors[bot.name] = 0
+        except Exception as e:  # noqa: BLE001
+            from . import watchdog
+            watchdog.note_error(f"бот {bot.name}")
+            n = self.bot_errors[bot.name] = self.bot_errors.get(bot.name, 0) + 1
+            print(f"bot {bot.name} {method} {coin} error #{n}: {type(e).__name__}: {e}", flush=True)
+            if n == 3 and bot.name not in self.bot_paused:
+                # стопы живут в коде бота: сломанный бот их не ведёт, поэтому его позиции закрываем сразу
+                self.bot_paused[bot.name] = f"сбой кода: {type(e).__name__}"
+                sl = self.account.sleeves.get(bot.name)
+                for c, p in list(sl.positions.items()) if sl else []:
+                    if p.qty and c in self.prices:
+                        self.account.close(bot.name, c, self.prices[c], "сбой кода бота: позиция закрыта для защиты")
+                        if isinstance(getattr(bot, "st", None), dict):
+                            bot.st[c] = {}
+                self.events.append(f"⚠️ {self.names.get(bot.name, bot.name)}: три ошибки кода подряд "
+                                   f"({type(e).__name__}). Его позиции закрыты (без кода бота стопы не работают), "
+                                   f"бот на паузе, остальные торгуют дальше. Разберёт Центр.")
 
     def on_bar(self, coin: str, bar: Bar, seconds: int) -> None:
         """Подать закрытую свечу длиной seconds (60 в живом режиме, 3600 в бэктесте)."""
@@ -253,7 +279,7 @@ class Engine:
             self._watch_move(coin, bar)
             for bot in self.bots:
                 if coin in bot.coins:
-                    bot.on_bar(coin, bar, self._ctx(bot.name, coin))
+                    self._safe(bot, "on_bar", coin, bar)
             hb = self.cur[coin]
             hstart = bar.t - bar.t % 3600
             if hb is not None and hb.t != hstart:   # пропущены минуты на стыке часов: закрываем прошлый час
@@ -288,7 +314,7 @@ class Engine:
                                f"монета заблокирована на 24 часа.")
         for bot in self.bots:
             if coin in bot.coins:
-                bot.on_hour(coin, self.hist[coin], self._ctx(bot.name, coin))
+                self._safe(bot, "on_hour", coin, self.hist[coin])
 
     # ---------- мозг: вызывать после свечей всех монет за отрезок ----------
     def end_of_slice(self, hours: float) -> None:

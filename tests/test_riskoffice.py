@@ -32,3 +32,19 @@ def test_tick_alerts_once(tmp_path):
     assert braindb.build(tmp_path)["risk"] == 2
     rep = riskoffice.council_report(tmp_path)
     assert rep["основной"]["hours"] == 2 and rep["основной"]["worst_stress"] < -0.03
+
+
+def test_training_fills_after_24h(tmp_path):
+    e, t0 = _eng(tmp_path)
+    for c in ("SOL", "BTC"):
+        e.prices[c] = e.hist[c][-1].close
+    eq = e.account.equity(e.prices)
+    e.account.fill("trend", "BTC", eq * 0.6 / e.prices["BTC"], e.prices["BTC"], True, "вход")
+    ro = riskoffice.RiskOffice(tmp_path)
+    t = 1_764_000_000
+    for h in range(26):
+        ro.tick([(e, "основной")], t + h * 3600)
+    tr = riskoffice.track_record(tmp_path)
+    assert tr["основной"]["n"] >= 1
+    assert "проверка тревог" in riskoffice.council_report(tmp_path)["основной"]
+    assert "задним числом" in ro.status()

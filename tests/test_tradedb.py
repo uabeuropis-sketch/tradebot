@@ -85,3 +85,24 @@ def test_close_hour_never_duplicates_hour(tmp_path):
     assert len(e.hist["SOL"]) == 10
     e._close_hour("SOL", Bar(last.t + 3600, 1, 2, 0.5, 1.5))
     assert len(e.hist["SOL"]) == 11 and len({b.t for b in e.hist["SOL"]}) == 11
+
+
+def test_broken_bot_does_not_stop_others(tmp_path):
+    e, _ = _eng(tmp_path)
+    bad = next(b for b in e.bots if "SOL" in b.coins)
+    others = [b for b in e.bots if b is not bad and "SOL" in b.coins]
+    calls = []
+    for b in others:
+        orig = b.on_bar
+        b.on_bar = (lambda o: (lambda c, bar, ctx: (calls.append(c), o(c, bar, ctx))))(orig)
+    e.account.fill(bad.name, "SOL", 1, 120.0, True, "вход")
+
+    def boom(*a):
+        raise ValueError("сломался")
+    bad.on_bar = boom
+    last = e.hist["SOL"][-1]
+    for i in range(3):
+        e.on_bar("SOL", Bar(last.t + 3600 + 60 * i, 120, 121, 119, 120), 60)
+    assert len(calls) == 3 * len(others)                      # остальные боты получили все свечи
+    assert bad.name in e.bot_paused and e.account.sleeves[bad.name].positions["SOL"].qty == 0
+    assert any("три ошибки кода" in x for x in e.events)

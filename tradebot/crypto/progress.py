@@ -183,6 +183,15 @@ def sections(state_dir: Path, day: str) -> list[tuple[str, str, str, str]]:
     return out
 
 
+def card(state_dir: Path, now: float | None = None) -> bytes | None:
+    """Тот же отчёт карточкой-картинкой (cards.progress_render). None — картинки выключены или нет matplotlib."""
+    from . import cards
+    if not (cards.CARDS and cards.available()):
+        return None
+    t = datetime.fromtimestamp(now or datetime.now(timezone.utc).timestamp(), timezone.utc)
+    return cards.progress_render(f"{t:%d.%m.%Y}", sections(state_dir, t.strftime("%Y-%m-%d")), releases())
+
+
 def daily(state_dir: Path, now: float | None = None) -> str:
     t = datetime.fromtimestamp(now or datetime.now(timezone.utc).timestamp(), timezone.utc)
     day = t.strftime("%Y-%m-%d")

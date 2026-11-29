@@ -1,0 +1,41 @@
+"""Дежурный по данным и сбоям (29.11.2026)."""
+import csv
+
+from tradebot.crypto import braindb, watchdog
+from tradebot.crypto.market import Bar
+from tests.test_tradedb import _eng
+
+
+def test_candles_clean_then_broken(tmp_path):
+    e, t0 = _eng(tmp_path)
+    now = e.hist["SOL"][-1].t + 3600
+    assert watchdog.candle_issues(e.hist, now) == []
+    h = e.hist["SOL"]
+    h.append(Bar(h[-1].t, 1, 2, 0.5, 1.5))                       # дубль часа
+    h.append(Bar(h[-1].t + 5 * 3600, 150, 151, 149, 150))          # дыра 4 часа и скачок
+    out = " ".join(watchdog.candle_issues(e.hist, now + 6 * 3600))
+    assert "дубли" in out and "пропущено" in out and "скачок" in out
+
+
+def test_tick_alerts_once_and_recovers(tmp_path):
+    e, t0 = _eng(tmp_path)
+    wd = watchdog.Watchdog(tmp_path, {"цикл цен": 600})
+    now = e.hist["SOL"][-1].t + 3600
+    assert wd.tick([e, None], now) is None                         # всё чисто — молчим
+    watchdog.beat("цикл цен", now)
+    msg = wd.tick([e, None], now + 3600 + 700)
+    assert "новые проблемы" in msg and "цикл цен: не работает" in msg
+    assert wd.tick([e, None], now + 2 * 3600 + 700) is None        # та же беда час спустя — без повтора
+    assert "не работает" in wd.status()
+    watchdog.beat("цикл цен", now + 3 * 3600 + 600)
+    msg = wd.tick([e, None], now + 3 * 3600 + 700)
+    assert msg.startswith("✅") and wd.status() == "🩺 Дежурный: всё в порядке."
+    rows = list(csv.DictReader((tmp_path / "health.csv").open()))
+    assert [r["status"] for r in rows] == ["проблема", "починилось"]
+    assert braindb.build(tmp_path)["health"] == 2
+
+
+def test_errors_counted():
+    for _ in range(watchdog.ERRORS_ALERT):
+        watchdog.note_error("цены", 1000.0)
+    assert watchdog.error_issues(1500.0) and not watchdog.error_issues(10_000.0)

@@ -45,6 +45,7 @@ COPIES = {
     "trade_lessons": "source TEXT, id TEXT, stage TEXT, close_utc TEXT, bot TEXT, base TEXT, coin TEXT, side TEXT, "
                      "pnl REAL, pnl_pct REAL, process TEXT, outcome TEXT, tags TEXT, entry TEXT, exit TEXT, "
                      "market TEXT, lesson TEXT, apply TEXT",
+    "health": "time_utc TEXT, check_name TEXT, status TEXT, detail TEXT",
 }
 
 
@@ -106,6 +107,8 @@ def _rows(state_dir: Path) -> dict[str, list[tuple]]:
         out["fills"].append(("stocks", r.get("time_utc"), "", r.get("bot"), r.get("symbol"),
                              "закрыта" if (_num(r.get("pnl")) or 0) != 0 else "сделка", "лонг" if q > 0 else "шорт",
                              abs(q) * px, px, _num(r.get("pnl")), 0.0, r.get("reason"), ""))
+    for r in _csv(sd / "health.csv"):                   # дежурный по данным и сбоям (watchdog.py)
+        out["health"].append((r.get("time_utc"), r.get("check"), r.get("status"), r.get("detail")))
     for r in _csv(sd / "features.csv"):
         out["features"].append((r.pop("time_utc", ""), r.pop("coin", ""), json.dumps(r, ensure_ascii=False)))
     for p in sorted((sd / "arena" / "council").glob("*.md")):

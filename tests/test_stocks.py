@@ -187,3 +187,22 @@ def test_state_roundtrip(tmp_path):
     assert "QQQ" in e2.bots[0].done
     assert (tmp_path / "trades.csv").exists()
     assert not any("не совпадают" in x for x in e2.events)
+
+
+def test_resplit_after_account_reset(tmp_path):
+    api = FakeAPI(equity=10_000)
+    e = engine(api, [ORBBot("orb", "Пробой", 4.0, symbols=["QQQ"])], tmp_path)
+    assert e.sleeves["orb"].capital == 10_000
+    api.equity = 30_000
+    e2 = StockEngine(api, tmp_path, bots=[ORBBot("orb", "Пробой", 4.0, symbols=["QQQ"])])
+    e2.start()
+    assert e2.sleeves["orb"].capital == 30_000
+
+
+def test_resplit_on_new_day_without_restart():
+    api = FakeAPI(equity=10_000)
+    e = engine(api, [ORBBot("orb", "Пробой", 4.0, symbols=["QQQ"])])
+    api.equity = 30_000
+    api.px["QQQ"] = 500.0
+    e.step(ts(1, 9, 31))
+    assert e.sleeves["orb"].capital == 30_000

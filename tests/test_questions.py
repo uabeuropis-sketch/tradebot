@@ -149,3 +149,20 @@ def test_shadow_runs_next_to_control(tmp_path, monkeypatch):
     assert sh.step == 0.015
     assert abs(a.account.sleeves["grid15"].capital - a.account.sleeves["orig_grid"].capital) < 1e-6
     assert "рано судить" in a.table()
+
+
+def test_telegram_error_logged_without_token(tmp_path, monkeypatch, capsys):
+    import requests
+    from tradebot.crypto import panel as pm
+    e, p, sent = setup(tmp_path)
+    p.token = "123:SECRET"
+    del p._call                                                # настоящий _call
+
+    class R:
+        ok, status_code = False, 400
+        def json(self): return {"description": "Bad Request: chat not found"}
+        def raise_for_status(self): raise requests.HTTPError("https://api.telegram.org/bot123:SECRET/sendMessage")
+    monkeypatch.setattr(pm.requests, "post", lambda *a, **k: R())
+    p.send_to("2", "привет")
+    out = capsys.readouterr().out
+    assert "chat not found" in out and "чат 2" in out and "SECRET" not in out

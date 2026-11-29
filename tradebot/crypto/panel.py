@@ -335,6 +335,14 @@ class CryptoPanel:
 
     def _call(self, method: str, **params):
         r = requests.post(API.format(token=self.token, method=method), json=params, timeout=40)
+        if not r.ok:
+            # точная причина от Телеграма (401 — токен отозван, 400 chat not found — человек не нажал /start).
+            # Токен в лог не попадает: печатаем только метод, код и описание ошибки.
+            try:
+                why = str(r.json().get("description", ""))[:150]
+            except ValueError:
+                why = ""
+            print(f"telegram {method} -> {r.status_code} {why} (чат {params.get('chat_id', '-')})", flush=True)
         r.raise_for_status()
         return r.json()
 

@@ -49,7 +49,7 @@ def test_build_exports_only_whitelist_without_secrets(tmp_path):
     out = tmp_path / "repo"
     files = build(st, out, env, log_text=f"Traceback ... {TOKEN} ... sk-ant-api03-SECRETSECRET")
     assert set(files) == {"latest/journal.csv", "latest/decisions.csv", "latest/state.json",
-                          "latest/summary.md", "latest/service_log.txt"}
+                          "latest/summary.md", "latest/service_log.txt", "latest/settings.md"}
     blob = "".join(p.read_text() for p in out.rglob("*") if p.is_file())
     assert TOKEN not in blob and "SECRETSECRET" not in blob and "589121388" not in blob
     assert not (out / "latest" / "secret.txt").exists() and not (out / "latest" / ".env").exists()

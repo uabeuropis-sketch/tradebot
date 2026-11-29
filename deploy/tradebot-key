@@ -1,0 +1,9 @@
+#!/bin/bash
+# Замена ключа или токена в .env: tradebot-key (меню) или tradebot-key claude|openai|telegram|alpaca|show
+# Ставится в /usr/local/bin командой tradebot-setup. Работает от имени bot, чтобы .env остался доступен ботам.
+PY=/home/bot/tradebot/.venv/bin/python
+SCRIPT=/home/bot/tradebot/scripts/set_key.py
+if [ "$(id -un)" = "bot" ]; then
+  exec "$PY" "$SCRIPT" "$@"
+fi
+exec sudo -u bot "$PY" "$SCRIPT" "$@"

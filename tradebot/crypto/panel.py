@@ -18,7 +18,7 @@ from datetime import datetime, timezone
 
 import requests
 
-from . import assistant
+from . import assistant, ops
 from .engine import NAMES, Engine
 
 API = "https://api.telegram.org/bot{token}/{method}"
@@ -45,6 +45,7 @@ HELP = """Команды крипто-ботов:
 /requests — заявки партнёров; /approve N или /reject N
 /questions — вопросы партнёра, по которым ещё нет вывода (В-N)
 /intro — ввод в курс дела для нового участника (то, что получает партнёр при входе)
+/version, /update, /restart, /settings — сервер: версия, обновить сейчас, перезапуск, настройки
 Под предложениями Claude (🗳 Р-N) кнопки ✅ / ❌: решает твоё нажатие, только для бумаги
 Любой вопрос простым текстом или голосом: отвечает ИИ по данным бота."""
 
@@ -237,7 +238,10 @@ MENU_GROUP = MENU_VIEW[:-1] + [("intro", "ввод в курс дела"), ("fee
                                ("help", "все команды")]
 MENU_OWNER = MENU_VIEW[:-1] + [("requests", "заявки партнёров"), ("pause", "пауза новых сделок"),
                                ("resume", "снова торговать"), ("leverage", "плечо, например /leverage 2"),
-                               ("stocks_resume", "акции: снять с паузы"), ("kill", "закрыть всё"), ("help", "все команды")]
+                               ("stocks_resume", "акции: снять с паузы"), ("kill", "закрыть всё"),
+                               ("version", "сервер: какая версия стоит"), ("update", "сервер: обновить сейчас"),
+                               ("restart", "сервер: перезапустить ботов"), ("settings", "сервер: настройки"),
+                               ("help", "все команды")]
 
 
 def _utc_second(hhmm: str, default: int) -> int:
@@ -845,7 +849,8 @@ class CryptoPanel:
         in_group = chat.get("type") in ("group", "supergroup")
         if text0.strip().lower().split("@")[0] == "/chatid" and uid == self.chat_id:
             return f"Id этого чата: {cid}" + (
-                f"\nДля общей группы впиши в .env строку TELEGRAM_GROUP_CHAT_ID={cid} и перезапусти ботов." if in_group else "")
+                f"\nДля общей группы перешли Claude в чат проекта строку TELEGRAM_GROUP_CHAT_ID={cid}: он сам впишет её "
+                "в настройки (config/settings.env), сервер подхватит в течение 10 минут." if in_group else "")
         new_id = msg.get("migrate_to_chat_id")
         if new_id and self.group_id and cid in (self.group_id, getattr(self, "old_group_id", "")):
             self.group_id = str(new_id)          # Телеграм перевёл группу в супергруппу с новым номером
@@ -935,6 +940,8 @@ class CryptoPanel:
                 return self._decide(arg, cmd == "/approve", ctx.get("chat", cid))
             if cmd == "/idea":
                 return "Свои идеи пиши прямо в чат проекта с Claude, там их и проверим на истории."
+            if cmd in ops.OWNER_OPS:
+                return ops.handle(cmd, self.eng)
         if role == "partner":
             if cmd in ("/start", "/help"):
                 return PARTNER_HELP
@@ -954,6 +961,8 @@ class CryptoPanel:
                 return heard + f"📝 Команда ушла владельцу на подтверждение (заявка №{n}). Сообщу, когда он решит."
             if cmd in ("/requests", "/approve", "/reject"):
                 return "Заявки подтверждает только владелец."
+            if cmd in ops.OWNER_OPS:
+                return "Сервером (/version, /update, /restart, /settings) управляет только владелец."
             sv = None
             if cmd == "/survey":
                 sv = text.strip()[len("/survey"):].strip() or None

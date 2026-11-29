@@ -1,2 +1,8 @@
-# Разрешает пользователю bot только перезапускать службу ботов (нужно самообновлению). Больше ничего.
+# Что пользователь bot может делать от root без пароля. Больше ничего.
+# Ставится командой tradebot-setup (deploy/tradebot-setup.sh), проверяется visudo.
+# 1) перезапуск ботов (самообновление, /restart в Telegram, tradebot-key после замены ключа)
 bot ALL=(root) NOPASSWD: /usr/bin/systemctl restart tradebot-crypto
+# 2) «проверить обновление сейчас» (/update в Telegram)
+bot ALL=(root) NOPASSWD: /usr/bin/systemctl start --no-block tradebot-update.service
+# 3) поставить службы и таймеры из репозитория после проверки (помощник принадлежит root, bot его не меняет)
+bot ALL=(root) NOPASSWD: /usr/local/sbin/tradebot-apply-units, /usr/local/sbin/tradebot-apply-units --check

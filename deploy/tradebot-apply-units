@@ -1,0 +1,154 @@
+#!/usr/bin/python3 -I
+"""Ставит службы и таймеры tradebot из репозитория в systemd (с v1.16). Запускается от root через sudo.
+
+Самообновление работает под пользователем bot и не может само менять /etc/systemd/system.
+Этот помощник ставится ОДИН раз командой tradebot-setup (копия в /usr/local/sbin принадлежит root, bot её
+изменить не может) и разрешён bot в sudoers без пароля. Он берёт файлы deploy/tradebot-*.service|timer
+и ставит их, только если они безопасны:
+  - имена только tradebot-*.service / tradebot-*.timer, без ссылок, не больше 8 КБ;
+  - разрешён только короткий белый список настроек; служба обязана работать под User=bot;
+  - запрещено всё, что даёт права root: префиксы + и ! в Exec*, EnvironmentFile, StandardOutput=file:,
+    другие пользователи и группы, зависимости от чужих служб (кроме сети).
+Удалять службы помощник не умеет — только ставить новые и обновлять свои.
+
+  sudo -n /usr/local/sbin/tradebot-apply-units           поставить изменения
+  sudo -n /usr/local/sbin/tradebot-apply-units --check   только проверить, ничего не менять
+"""
+import os
+import re
+import stat
+import subprocess
+import sys
+
+SRC = "/home/bot/tradebot/deploy"
+DST = "/etc/systemd/system"
+NAME = re.compile(r"^tradebot-[a-z0-9-]{1,40}\.(service|timer)$")
+DEP = re.compile(r"^(network-online\.target|network\.target|tradebot-[a-z0-9-]{1,40}\.(service|timer))$")
+TIME = re.compile(r"^[0-9a-zA-Z :*,./~-]{1,60}$")
+ALLOWED = {
+    "Unit": {"Description", "After", "Wants", "Requires", "Before", "Documentation"},
+    "Service": {"Type", "User", "WorkingDirectory", "ExecStart", "ExecStartPre", "ExecStartPost", "ExecStop",
+                "Restart", "RestartSec", "Environment", "TimeoutStartSec", "TimeoutStopSec", "Nice",
+                "MemoryMax", "CPUQuota", "RuntimeMaxSec", "KillMode", "KillSignal", "NoNewPrivileges", "PrivateTmp"},
+    "Timer": {"OnBootSec", "OnUnitActiveSec", "OnActiveSec", "OnCalendar", "RandomizedDelaySec", "Persistent",
+              "AccuracySec", "Unit"},
+    "Install": {"WantedBy"},
+}
+SECTIONS = {"service": {"Unit", "Service", "Install"}, "timer": {"Unit", "Timer", "Install"}}
+
+
+def validate(name: str, text: str) -> list:
+    """Список проблем (пустой = файл можно ставить)."""
+    errs = []
+    kind = name.rsplit(".", 1)[1]
+    sec, user = None, None
+    for n, raw in enumerate(text.splitlines(), 1):
+        line = raw.strip()
+        if not line or line.startswith(("#", ";")):
+            continue
+        if line.endswith("\\"):
+            errs.append(f"{n}: перенос строки не разрешён")
+            continue
+        m = re.match(r"^\[([A-Za-z]+)\]$", line)
+        if m:
+            sec = m.group(1)
+            if sec not in SECTIONS[kind]:
+                errs.append(f"{n}: раздел [{sec}] не разрешён")
+            continue
+        if "=" not in line or sec is None:
+            errs.append(f"{n}: непонятная строка")
+            continue
+        k, v = (x.strip() for x in line.split("=", 1))
+        if k not in ALLOWED.get(sec, set()):
+            errs.append(f"{n}: {k} в [{sec}] не разрешён")
+            continue
+        if "%" in v and sec != "Service":
+            errs.append(f"{n}: подстановки % не разрешены")
+        if k == "User":
+            user = v
+            if v != "bot":
+                errs.append(f"{n}: служба должна работать под bot, а не {v}")
+        if k.startswith("Exec") and re.match(r"^[-@:+!]*[+!]", v):
+            errs.append(f"{n}: префиксы + и ! (права root) запрещены")
+        if k in ("After", "Wants", "Requires", "Before"):
+            for d in v.split():
+                if not DEP.match(d):
+                    errs.append(f"{n}: зависимость {d} не разрешена")
+        if k == "Unit" and not re.match(r"^tradebot-[a-z0-9-]{1,40}\.service$", v):
+            errs.append(f"{n}: таймер может запускать только tradebot-*.service")
+        if k == "WantedBy" and v not in ("multi-user.target", "timers.target"):
+            errs.append(f"{n}: WantedBy={v} не разрешён")
+        if sec == "Timer" and k.startswith("On") and not TIME.match(v):
+            errs.append(f"{n}: странное время {v}")
+    if kind == "service" and user != "bot":
+        errs.append("нет строки User=bot")
+    return errs
+
+
+def read_safe(path: str):
+    st = os.lstat(path)
+    if not stat.S_ISREG(st.st_mode) or st.st_size > 8192:
+        return None
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    with os.fdopen(fd, "rb") as f:
+        data = f.read(8193)
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+
+
+def systemctl(*args):
+    return subprocess.run(["/usr/bin/systemctl", *args], capture_output=True, text=True, timeout=120)
+
+
+def main() -> int:
+    check = "--check" in sys.argv[1:]
+    if os.geteuid() != 0 and not check:
+        print("нужен root (sudo)")
+        return 2
+    changed, problems = [], []
+    for name in sorted(os.listdir(SRC)):
+        if not NAME.match(name):
+            continue
+        text = read_safe(os.path.join(SRC, name))
+        if text is None:
+            problems.append(f"{name}: не обычный файл, больше 8 КБ или не UTF-8")
+            continue
+        errs = validate(name, text)
+        if errs:
+            problems.append(f"{name}: " + "; ".join(errs[:5]))
+            continue
+        dst = os.path.join(DST, name)
+        old = None
+        if os.path.exists(dst):
+            with open(dst, encoding="utf-8", errors="replace") as f:
+                old = f.read()
+        if old == text:
+            continue
+        changed.append((name, old is None))
+        if check:
+            continue
+        tmp = dst + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, dst)
+    for p in problems:
+        print("ОТКЛОНЕНО", p)
+    if check or not changed:
+        print("изменений нет" if not changed else "изменится: " + ", ".join(n for n, _ in changed))
+        return 1 if problems else 0
+    systemctl("daemon-reload")
+    for name, new in changed:
+        if name.endswith(".timer"):
+            systemctl("enable", "--now", name)
+            systemctl("restart", name)
+        elif new and "WantedBy=" in open(os.path.join(DST, name), encoding="utf-8").read():
+            systemctl("enable", "--now", name)   # новая круглосуточная служба: включить и запустить
+        print("поставлено", name, "(новый)" if new else "(обновлён)")
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

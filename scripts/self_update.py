@@ -60,6 +60,26 @@ def restart_ok(since: float) -> bool:
     return False
 
 
+HELPER = Path("/usr/local/sbin/tradebot-apply-units")
+
+
+def apply_units() -> str:
+    """Службы и таймеры из deploy/ → systemd через помощника root (ставится один раз командой tradebot-setup)."""
+    if not HELPER.exists():
+        return ""
+    r = run(["sudo", "-n", str(HELPER)], timeout=300)
+    out = (r.stdout + r.stderr).strip()
+    return "" if out in ("", "изменений нет") else out[-800:]
+
+
+def settings_diff(old_file: Path, new_file: Path) -> str:
+    """Что поменялось в config/settings.env (несекретные настройки, их видно в репозитории)."""
+    from tradebot.repo_settings import read_env_file
+    a, b = read_env_file(old_file), read_env_file(new_file)
+    ch = [f"{k}: {a.get(k, '—')} → {b.get(k, '—')}" for k in sorted(set(a) | set(b)) if a.get(k) != b.get(k)]
+    return ("\nНастройки: " + "; ".join(ch)) if ch else ""
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true")
@@ -109,17 +129,21 @@ def main() -> int:
     backup = RELEASES / (deployed[:12] if deployed else time.strftime("before-%Y%m%d-%H%M"))
     backup.mkdir(parents=True, exist_ok=True)
     sync_tree(LIVE, backup)
+    changes = settings_diff(backup / "config" / "settings.env", NEXT / "config" / "settings.env")
     sync_tree(NEXT, LIVE)
+    units = apply_units()
     since = time.time()
     if restart_ok(since):
         MARK.write_text(new + "\n")
-        tell(env, f"🔄 Боты обновлены до {new[:8]}: {msg}\nТесты прошли, служба работает. Счёт и настройки не тронуты.")
+        tell(env, f"🔄 Боты обновлены до {new[:8]}: {msg}\nТесты прошли, служба работает. Счёт и ключи не тронуты."
+                  + changes + (f"\nСлужбы: {units}" if units else ""))
         for old in sorted(RELEASES.iterdir(), key=lambda p: p.stat().st_mtime)[:-5]:
             shutil.rmtree(old, ignore_errors=True)          # храним 5 последних копий
         return 0
 
     # 3) откат
     sync_tree(backup, LIVE)
+    apply_units()
     with BAD.open("a") as f:
         f.write(new + "\n")
     back = restart_ok(time.time())

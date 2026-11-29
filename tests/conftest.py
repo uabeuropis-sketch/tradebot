@@ -1,3 +1,8 @@
+import os
+
+# Тесты не должны зависеть от настроек сервера из config/settings.env (их проверяет test_repo_settings.py)
+os.environ["REPO_SETTINGS"] = "off"
+
 import pytest
 
 

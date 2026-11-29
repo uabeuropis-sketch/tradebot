@@ -308,6 +308,12 @@ class CryptoPanel:
         # В группе бот отвечает, только когда к нему обращаются (команда, @имя бота, ответ на его сообщение,
         # слово «бот» в начале), остальное — разговор людей, его бот молча пишет в журнал chat.csv.
         self.group_id = os.getenv("TELEGRAM_GROUP_CHAT_ID", "").strip() if group_id is None else str(group_id)
+        try:                                     # группа стала супергруппой — новый номер запомнили сами
+            moved = (eng.cfg.state_dir / "group_id.txt").read_text().strip()
+            if moved and self.group_id and moved != self.group_id:
+                self.old_group_id, self.group_id = self.group_id, moved
+        except OSError:
+            pass
         self.username = ""                       # @имя бота, узнаём через getMe
         self.offset = 0
         self.state: dict = {}
@@ -780,6 +786,15 @@ class CryptoPanel:
         if text0.strip().lower().split("@")[0] == "/chatid" and uid == self.chat_id:
             return f"Id этого чата: {cid}" + (
                 f"\nДля общей группы впиши в .env строку TELEGRAM_GROUP_CHAT_ID={cid} и перезапусти ботов." if in_group else "")
+        new_id = msg.get("migrate_to_chat_id")
+        if new_id and self.group_id and cid in (self.group_id, getattr(self, "old_group_id", "")):
+            self.group_id = str(new_id)          # Телеграм перевёл группу в супергруппу с новым номером
+            if self.eng.persist:
+                f = self.eng.cfg.state_dir / "group_id.txt"
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.write_text(self.group_id + "\n")
+            print(f"group migrated to {self.group_id}", flush=True)
+            return None
         if in_group and msg.get("new_chat_members") and self.group_id and cid == self.group_id:
             outs = []
             for mbr in msg["new_chat_members"]:

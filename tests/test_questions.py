@@ -181,3 +181,11 @@ def test_release_intro_partner_not_marked_if_undelivered(tmp_path):
     p.release_intro("v9")
     assert any(kw["chat_id"] == "1" for _, kw in sent)
     assert p._intro_once("2")                    # письмо не дошло — при первом сообщении пришлём снова
+
+
+def test_group_migration_to_supergroup_followed(tmp_path):
+    e, p, sent = setup(tmp_path, group="-5316")
+    assert p.reply({"chat": {"id": -5316, "type": "group"}, "from": {"id": 1}, "migrate_to_chat_id": -100777}) is None
+    assert p.group_id == "-100777"
+    p2 = CryptoPanel(e, token="x", chat_id="1", partner_ids="2", viewer_ids="", group_id="-5316")
+    assert p2.group_id == "-100777"                        # после перезапуска помнит новый номер

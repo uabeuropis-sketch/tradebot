@@ -57,6 +57,14 @@ def learning(eng, panel, arena=None) -> None:
             ctext, props = council.run(arena.cfg.state_dir, arena, eng.now)
             texts.append(ctext)
             st = council.load_state(arena.cfg.state_dir)
+            frozen = council.main_frozen(eng.now)
+            if frozen:                           # Р-5: основной портфель заморожен — предложения копим к концу срока
+                for prop in props:
+                    council.park_proposal(arena.cfg.state_dir, prop, eng.now)
+                if props:
+                    texts.append(f"🧊 Основной портфель заморожен до {frozen} (Р-5): предложений совета {len(props)}, "
+                                 f"они отложены в список к концу срока, на голосование не выносятся.")
+                props = []
             for prop in props:                   # основной портфель — только предложением с кнопками
                 st["proposals"] += 1
                 panel.post_vote(f"С-{st['proposals']}", "🏛 Совет предлагает для основного портфеля:\n" + prop)

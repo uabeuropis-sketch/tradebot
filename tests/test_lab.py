@@ -21,12 +21,16 @@ def _market(d, hours=2400):
 
 def test_pick_requires_both_halves_and_profit():
     res = {"base": "flush", "bots": {
-        "flush": {"params": {}, "train_m": 0.01, "test_m": 0.00, "dd": -0.10, "trades": 50},
-        "lab_a": {"params": {"trail_r": 1.5}, "train_m": 0.02, "test_m": 0.01, "dd": -0.12, "trades": 50},
+        "flush": {"params": {}, "train_m": 0.01, "test_m": 0.00, "dd": -0.10, "trades": 50, "parts_m": [0.01, 0.01, 0.0]},
+        "lab_a": {"params": {"trail_r": 1.5}, "train_m": 0.02, "test_m": 0.01, "dd": -0.12, "trades": 50,
+                  "parts_m": [0.02, 0.02, 0.01]},
         "lab_b": {"params": {"trail_r": 0.75}, "train_m": 0.005, "test_m": 0.03, "dd": -0.08, "trades": 50},  # обучение хуже
         "lab_c": {"params": {"take_r": 2.0}, "train_m": 0.02, "test_m": 0.02, "dd": -0.30, "trades": 50}}}   # просадка
     c = lab.pick(res)
     assert c["params"] == {"trail_r": 1.5} and c["test_gain"] == 0.01
+    res["bots"]["lab_a"]["parts_m"] = [0.0, 0.03, 0.01]           # в первой трети хуже базы — не годится
+    assert lab.pick(res) is None
+    res["bots"]["lab_a"]["parts_m"] = [0.02, 0.02, 0.01]
     res["bots"]["lab_a"]["test_m"] = -0.001
     assert lab.pick(res) is None
 

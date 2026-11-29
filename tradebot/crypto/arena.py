@@ -366,6 +366,20 @@ SHADOWS: dict[str, tuple[str, str, dict]] = {
     "fastbo_stall": ("fastbo", "быстрый пробой + выход при остановке 6ч", {"stall_h": 6, "stall_min_r": 0.5}),  # +2.1%
     "pyramid_trail": ("pyramid", "пирамида + трейлинг 2R", {"trail_r": 2.0}),      # +0.05% против +1.7%: проверка, что тренду трейлинг вредит
     "coin_stall": ("coin", "монетка + выход при остановке 12ч", {"stall_h": 12, "stall_min_r": 0.5}),  # −2.7% против −3.8%
+    # 29.11.2026 «больше сделок, тот же риск» (просьба Станислава): копии с другими параметрами, риск на сделку прежний.
+    # Цель — собрать как можно больше сделок и сравнений за неделю, а не поднять ставку.
+    "fastbo_n4": ("fastbo", "быстрый пробой 4ч", {"n": 4, "trail_r": 1.0}),
+    "fastbo_n24": ("fastbo", "быстрый пробой 24ч", {"n": 24, "trail_r": 1.0}),
+    "fastbo_take3": ("fastbo", "быстрый пробой, цель 3R", {"take_r": 3.0, "trail_r": 1.0}),
+    "flush3": ("flush", "пролив от 3%", {"move": 0.03, "trail_r": 1.0}),
+    "flush6": ("flush", "пролив от 6%", {"move": 0.06, "trail_r": 1.0}),
+    "pyramid120": ("pyramid", "пирамида 120ч", {"n": 120}),
+    "dca24": ("dca", "агрессивная лесенка, стоп по времени 24ч", {"hours": 24.0}),
+    # копии основных ботов без запрета встречных позиций (на арене у каждого свой счёт); рядом сам встаёт контроль orig_<бот>
+    "grid1": ("grid", "грид 1%", {"step": 0.01}),
+    "breakout_fast": ("breakout", "медленный пробой 48/24ч", {"n_in": 48, "n_out": 24}),
+    "trend_fast": ("trend", "тренд EMA 10/30", {"fast": 10, "slow": 30}),
+    "ladder_tight": ("ladder", "лесенка шаг 1.5%", {"step": 0.015}),
 }
 SHADOW_BASE: dict[str, str] = {}     # тень или контроль -> с кем сравнивать
 
@@ -425,7 +439,11 @@ class ArenaEngine(Engine):
         names = bots or [b.strip() for b in os.getenv("ARENA_BOTS", ",".join(ARENA_BOTS)).split(",") if b.strip()]
         self.arena_names = [n for n in names if n in ARENA_BOTS]
         self.arena_names += [n for n in shadow_names() if n not in self.arena_names]   # тени всегда рядом
-        cfg = replace(cfg, paper_capital=capital_each * len(self.arena_names), no_conflict=False,
+        # Больше монет только на арене (основной портфель не трогаем): ликвидные крупные монеты Coinbase, не мемкоины-однодневки.
+        extra = [c.strip().upper() for c in os.getenv("ARENA_EXTRA_COINS", "XRP,ADA,AVAX,LINK,LTC,SUI").split(",") if c.strip()]
+        coins = list(dict.fromkeys(list(cfg.coins) + extra))
+        tcoins = list(dict.fromkeys(list(cfg.trend_coins) + extra))
+        cfg = replace(cfg, coins=coins, trend_coins=tcoins, paper_capital=capital_each * len(self.arena_names), no_conflict=False,
                       state_dir=cfg.state_dir / "arena", rebalance_days=10 ** 6,
                       weights={n: 1.0 for n in self.arena_names})
         cfg.leverage = min(float(os.getenv("ARENA_LEVERAGE", cfg.leverage)), cfg.max_leverage)
@@ -434,6 +452,7 @@ class ArenaEngine(Engine):
         self.bot_peak: dict[str, float] = {}
         self.bot_stop_dd = float(os.getenv("ARENA_BOT_STOP_DD", "0.35"))   # тормоз бота: всё закрыть и пауза
         self.bot_half_dd = float(os.getenv("ARENA_BOT_HALF_DD", "0.20"))   # защита прибыли: риск вдвое
+        self.bot_base = {n: getattr(ARENA_BOTS[n], "base", n) for n in self.arena_names}   # для лимитов мозга
         super().__init__(cfg, persist)
 
     def _target_weights(self) -> dict:

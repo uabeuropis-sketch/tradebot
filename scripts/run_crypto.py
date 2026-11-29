@@ -121,7 +121,8 @@ def main() -> None:
     hour = now - now % 3600
     resumed = eng.load()
     a_resumed = arena.load() if arena else False
-    for c in eng.all_coins:                        # история для индикаторов: последние ~54 дня часовых свечей
+    feed = sorted(set(eng.all_coins) | set(arena.all_coins if arena else []))   # у арены монет больше
+    for c in feed:                                 # история для индикаторов: последние ~54 дня часовых свечей
         bars = mkt.candles(c, 3600, hour - HIST_HOURS * 3600, hour)
         for e, res in ((eng, resumed), (arena, a_resumed)):
             if e is None or c not in e.all_coins:
@@ -136,7 +137,7 @@ def main() -> None:
     if arena:
         with arena.lock:
             arena.now = max(arena.now, hour)
-    last = {c: eng.now - 60 for c in eng.all_coins}
+    last = {c: eng.now - 60 for c in feed}
     panel.set_menu()
     threading.Thread(target=panel.poll_forever, daemon=True).start()
     panel.on_decided = quick_export
@@ -151,9 +152,10 @@ def main() -> None:
         t0 = time.time()
         try:
             fresh = 0
-            for c in eng.all_coins:
+            for c in feed:
                 for bar in mkt.closed_minutes(c, last[c]):
-                    eng.on_bar(c, bar, 60)
+                    if c in eng.all_coins:
+                        eng.on_bar(c, bar, 60)
                     if arena and c in arena.all_coins:
                         arena.on_bar(c, bar, 60)
                     last[c] = bar.t

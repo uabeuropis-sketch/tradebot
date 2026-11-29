@@ -166,3 +166,18 @@ def test_telegram_error_logged_without_token(tmp_path, monkeypatch, capsys):
     p.send_to("2", "привет")
     out = capsys.readouterr().out
     assert "chat not found" in out and "чат 2" in out and "SECRET" not in out
+
+
+def test_release_intro_partner_not_marked_if_undelivered(tmp_path):
+    import requests
+    e, p, sent = setup(tmp_path, group="")
+
+    def call(method, **kw):
+        if kw.get("chat_id") == "2":
+            raise requests.HTTPError("403")
+        sent.append((method, kw))
+        return {}
+    p._call = call
+    p.release_intro("v9")
+    assert any(kw["chat_id"] == "1" for _, kw in sent)
+    assert p._intro_once("2")                    # письмо не дошло — при первом сообщении пришлём снова

@@ -346,10 +346,12 @@ class CryptoPanel:
         r.raise_for_status()
         return r.json()
 
-    def send_to(self, chat_id: str, text: str, reply_to: int | str | None = None) -> None:
+    def send_to(self, chat_id: str, text: str, reply_to: int | str | None = None) -> bool:
+        """True, если Телеграм принял все части сообщения."""
         if not self.enabled:
             print(text, flush=True)
-            return
+            return True
+        ok = True
         for i in range(0, len(text), 3900):
             extra = {}
             if reply_to and i == 0:              # ответом на исходное сообщение (если оно удалено — просто сообщением)
@@ -358,6 +360,8 @@ class CryptoPanel:
                 self._call("sendMessage", chat_id=chat_id, text=text[i:i + 3900], **extra)
             except requests.RequestException as e:   # токен в лог не пишем
                 print(f"telegram send failed: {type(e).__name__}", flush=True)
+                ok = False
+        return ok
 
     def send(self, text: str) -> None:
         """Отчёты и тревоги: в общую группу (или владельцу и партнёрам лично) и зрителям."""
@@ -577,9 +581,14 @@ class CryptoPanel:
         if not self._intro_once(f"release-{version}"):
             return False
         text = f"🆕 Система обновлена до {version}. Ниже — вводное письмо, которое получает новый участник.\n\n"
-        self.send(text + self.intro_text("Команда"))
-        if not self.group_id:                       # партнёр получил письмо лично — второй раз при первом сообщении не шлём
-            for c in self.partners:
+        body = text + self.intro_text("Команда")
+        if self.group_id:
+            self.send(body)
+            return True
+        for cid in [self.chat_id, *sorted(self.viewers)]:
+            self.send_to(cid, body)
+        for c in sorted(self.partners):             # партнёру — лично; если дошло, при первом сообщении не повторяем
+            if self.send_to(c, body):
                 self._intro_once(c)
         return True
 

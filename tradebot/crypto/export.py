@@ -258,3 +258,33 @@ def git_env(key: Path | None) -> dict:
     if key:
         env["GIT_SSH_COMMAND"] = f"ssh -i {key} -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
     return env
+
+
+INBOX_BRANCH = "inbox"
+
+
+def push_inbox(work: Path, remote: str, key: Path | None, name: str, text: str) -> str:
+    """Вопрос в Центр принятия решений: файл inbox/<name>.md в ветку inbox.
+    На этой ветке GitHub Action пишет комментарий в черновой PR «Входящие», и поток Claude просыпается сразу,
+    без ожидания часовой выгрузки. Секреты из текста вычищаются."""
+    env = git_env(key)
+    if not (work / ".git").exists():
+        work.parent.mkdir(parents=True, exist_ok=True)
+        r = subprocess.run(["git", "clone", "-q", "--depth", "3", "--branch", INBOX_BRANCH, remote, str(work)],
+                           capture_output=True, text=True, env=env, timeout=300)
+        if r.returncode != 0:
+            raise RuntimeError("git clone inbox не удался: " + scrub(r.stderr.strip()[-300:], []))
+        _git(work, "config", "user.name", "tradebot-server")
+        _git(work, "config", "user.email", "tradebot@localhost")
+    _git(work, "remote", "set-url", "origin", remote)
+    _git(work, "fetch", "-q", "--depth", "3", "origin", INBOX_BRANCH, env=env)
+    _git(work, "reset", "-q", "--hard", f"origin/{INBOX_BRANCH}")
+    f = work / "inbox" / f"{name}.md"
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(scrub(text, env_secrets(Path(__file__).resolve().parents[2] / ".env")) + "\n")
+    _git(work, "add", "-A")
+    _git(work, "commit", "-q", "-m", f"вопрос {name}")
+    r = _git(work, "push", "-q", "origin", f"HEAD:{INBOX_BRANCH}", env=env)
+    if r.returncode != 0:
+        raise RuntimeError("git push inbox не удался: " + scrub(r.stderr.strip()[-300:], []))
+    return "отправлено"

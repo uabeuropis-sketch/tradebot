@@ -44,3 +44,30 @@ def test_send_photo_goes_to_group(tmp_path, monkeypatch):
         ok = True
     monkeypatch.setattr(P.requests, "post", lambda url, **kw: calls.append(kw["data"]["chat_id"]) or R())
     assert p.send_photo(b"png", "подпись") and calls == ["-100"]
+
+
+def test_chart_request_parsing():
+    from tradebot.crypto.panel import chart_request
+    assert chart_request("/chart 15") == "15"
+    assert chart_request("пришли скрин сделки А-3") == "А-3"
+    assert chart_request("Скинь график по сделке №12, пожалуйста") == "12"
+    assert chart_request("почему вошли в SOL?") == ""
+    assert chart_request("какой график работы у ботов") == ""
+
+
+def test_chart_on_request_sends_photo_to_asking_chat(tmp_path, monkeypatch):
+    from tradebot.crypto import panel as P
+    e = _eng(tmp_path)
+    e.account.fill("grid", "SOL", 2, 100.0, True, "вход")
+    e.account.fill("grid", "SOL", -2, 103.0, True, "выход")
+    p = P.CryptoPanel(e, token="x", chat_id="1", partner_ids="2", viewer_ids="", group_id="-100")
+    p._call = lambda method, **kw: {}
+    sent = []
+
+    class R:
+        ok = True
+    monkeypatch.setattr(P.requests, "post", lambda url, **kw: sent.append((url.rsplit("/", 1)[-1], kw["data"]["chat_id"])) or R())
+    ans = p.reply({"chat": {"id": -100, "type": "supergroup"}, "from": {"id": 2, "first_name": "Сергей"},
+                   "text": "бот, пришли скрин сделки 2", "message_id": 5})
+    assert ("sendPhoto", -100) in sent or ("sendPhoto", "-100") in sent
+    assert "нет в базе" in p.send_trade_chart("99", "-100")

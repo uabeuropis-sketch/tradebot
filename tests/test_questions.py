@@ -198,3 +198,28 @@ def test_group_understands_requests_without_bot_word(tmp_path):
     assert p.reply(g(1, "Серёг, дай знать, когда будешь", 3, "Стас")) is None   # людям — молчим
     assert p.reply(g(1, "ну и рынок сегодня", 4, "Стас")).startswith("ИИ:")       # всё в группе — к боту
     assert p.reply(g(1, "спасибо!", 5, "Стас")) is None
+
+
+def test_unknown_question_goes_to_curator(tmp_path):
+    e, p, sent = setup(tmp_path)
+    p.ask_fn = lambda q, ctx, who: "🤖 КУРАТОР: нужны данные по фандингу за месяц"
+    ans = p.reply(g(1, "какой фандинг был по SOL в октябре?", 70, "Стас"))
+    assert "В-1" in ans and "куратору" in ans and "фандингу" in ans and "🔖" not in ans
+    assert "к куратору" in (tmp_path / "questions.csv").read_text()
+    p.ask_fn = lambda q, ctx, who: "🤖 Нет связи с ИИ, попробуй через минуту."
+    assert "В-2" in p.reply(g(2, "что с рынком?", 71))
+
+
+def test_slow_reply_notice(tmp_path, monkeypatch):
+    import time as _t
+    from tradebot.crypto import panel as pm
+    monkeypatch.setattr(pm, "SLOW_REPLY_SEC", 0.05)
+    e, p, sent = setup(tmp_path)
+    t = p._slow_notice(G, 5)
+    _t.sleep(0.2)
+    assert any("Принял" in kw.get("text", "") for _, kw in sent)
+    sent.clear()
+    t = p._slow_notice(G, 6)
+    t.cancel()
+    _t.sleep(0.2)
+    assert sent == []

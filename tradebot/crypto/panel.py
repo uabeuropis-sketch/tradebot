@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import csv
 import os
+import threading
 import time
 from datetime import datetime, timezone
 
@@ -106,6 +107,7 @@ REQUEST_STARTS = ("дай", "покажи", "пришли", "скинь", "ра�
 PEOPLE_STARTS = ("серг", "серёг", "серег", "серый", "серёж", "сереж", "стас", "станислав", "игоревна")
 
 
+SLOW_REPLY_SEC = float(os.getenv("SLOW_REPLY_SEC", "60"))
 GROUP_REPLY = os.getenv("GROUP_REPLY", "all").lower()   # all — бот отвечает на всё в группе; mention — только на обращения
 SMALL_TALK = {"ок", "окей", "ok", "да", "нет", "ага", "угу", "ясно", "понял", "поняла", "понятно", "спасибо", "спс",
               "хорошо", "ладно", "отлично", "супер", "класс", "+", "++", "👍", "👌", "🙏", "🔥", "😂", "))", ")"}
@@ -788,6 +790,19 @@ class CryptoPanel:
             return ""
         return self.transcribe_fn(audio) or ""
 
+    def _is_group(self, msg: dict) -> bool:
+        return (msg.get("chat") or {}).get("type") in ("group", "supergroup")
+
+    def _slow_notice(self, chat: str, msg_id) -> threading.Timer:
+        """Если ответ готовится дольше SLOW_REPLY_SEC, одна строка «готовлю ответ». Быстрые ответы — без шума."""
+        def note():
+            if chat and (chat == self.group_id or self.role(chat) is not None):
+                self.send_to(chat, "⏳ Принял, собираю данные, ответ будет через минуту-другую.", reply_to=msg_id)
+        t = threading.Timer(SLOW_REPLY_SEC, note)
+        t.daemon = True
+        t.start()
+        return t
+
     def _addressed(self, msg: dict, text: str) -> bool:
         """В группе: обращаются ли к боту."""
         t = text.strip().lower()
@@ -870,7 +885,7 @@ class CryptoPanel:
             self.awaiting_survey.add(cid_person)
             answer = (answer + "\n\n" if answer else "") + SURVEY_ASK.format(name=nick() if PARTNER_JOKES else who)
         cmd0 = _cmd(ctx.get("text", msg.get("text", "") or ""))[0]
-        if role == "partner" and answer and cmd0 not in VIEW_CMDS | {"/questions", "/requests"}:
+        if role == "partner" and answer and not ctx.get("qid") and cmd0 not in VIEW_CMDS | {"/questions", "/requests"}:
             qid = self._new_question(who, ctx.get("chat", cid), msg.get("message_id"), ctx.get("kind", "вопрос"),
                                      ctx.get("text", msg.get("text", "") or ""))
             if QUESTION_TAGS:
@@ -957,8 +972,21 @@ class CryptoPanel:
             return heard + handle(self.eng, text, self.state)
         # простой текст или голос → ИИ (только объясняет, ничего не меняет)
         if not self._ai_allowed(cid):
-            return f"🤖 Лимит {AI_DAILY_LIMIT} вопросов в сутки исчерпан, завтра снова можно. Команды работают."
-        return heard + self.ask_fn(text, assistant.context_text(self.eng), who)
+            return heard + self._escalate(msg, ctx, who, text, f"лимит {AI_DAILY_LIMIT} вопросов ИИ в сутки исчерпан")
+        ans = self.ask_fn(text, assistant.context_text(self.eng), who)
+        if assistant.CURATOR_MARK in ans:          # ИИ не нашёл ответа в данных или нужно решение
+            why = ans.split(assistant.CURATOR_MARK, 1)[1].strip(" :.\n") or "нужно уточнить"
+            return heard + self._escalate(msg, ctx, who, text, why)
+        if ans.startswith(assistant.FAIL_PREFIXES):  # ИИ недоступен — вопрос не теряем
+            return heard + self._escalate(msg, ctx, who, text, "ИИ сейчас недоступен")
+        return heard + ans
+
+    def _escalate(self, msg: dict, ctx: dict, who: str, text: str, why: str) -> str:
+        """Вопрос без ответа: номер В-N, куратор (Claude в проекте) разберёт и ответит на это сообщение."""
+        qid = self._new_question(who, ctx.get("chat", ""), msg.get("message_id"), "к куратору", text)
+        ctx["qid"] = qid
+        return (f"📌 Вопрос {qid} записал и передал куратору проекта ({why}). "
+                f"Разберём и ответим сюда, ответом на твоё сообщение.")
 
     def poll_forever(self) -> None:
         if not self.enabled:
@@ -975,13 +1003,17 @@ class CryptoPanel:
                             print(f"panel callback error: {type(e).__name__}: {e}", flush=True)
                         continue
                     msg = u.get("message") or {}
+                    chat = str((msg.get("chat") or {}).get("id", ""))
+                    slow = self._slow_notice(chat, msg.get("message_id"))
                     try:
                         answer = self.reply(msg)
                     except Exception as e:   # одна кривая команда не должна ронять пульт
                         print(f"panel error: {type(e).__name__}: {e}", flush=True)
                         answer = "Что-то пошло не так с этой командой, посмотри журнал сервера."
+                    finally:
+                        slow.cancel()
                     if answer is None:
                         continue  # чужие чаты игнорируем
-                    self.send_to(str(msg["chat"]["id"]), answer)
+                    self.send_to(chat, answer, reply_to=msg.get("message_id") if self._is_group(msg) else None)
             except requests.RequestException:
                 time.sleep(5)

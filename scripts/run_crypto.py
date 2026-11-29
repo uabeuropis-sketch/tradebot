@@ -166,10 +166,20 @@ def insight_loop(ins) -> None:
 
 def send_charts(panel, engines) -> None:
     """Картинки закрытых сделок (В-2). Не нарисовалось — уходит текстом, сделку не теряем."""
-    from tradebot.crypto import charts
+    from tradebot.crypto import cards, charts
     for e in engines:
         with e.lock:
             jobs, e.charts = e.charts, []
+            reports, e.cards = getattr(e, "cards", []), []
+        for c in reports:                     # отчёт-карточка, подробный текст следом
+            try:
+                png = cards.render(c["data"])
+            except Exception as ex:  # noqa: BLE001
+                print(f"card error: {type(ex).__name__}: {ex}", flush=True)
+                png = None
+            if png is not None:
+                panel.send_photo(png, cards.caption(c["data"]))
+            panel.send(c["text"])
         for j in jobs:
             cap = charts.caption(j["text"], j["fills"])
             try:

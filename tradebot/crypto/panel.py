@@ -512,6 +512,25 @@ class CryptoPanel:
             print(f"telegram sendPhoto failed: {type(e).__name__}", flush=True)
         return cap
 
+    def report_card(self, chat: str, reply_to=None) -> str:
+        """/report: карточка с цифрами и графиками в тот чат, где спросили, текст — ответом как раньше."""
+        from . import cards
+        text = self.eng.report(daily=False)
+        if not (cards.CARDS and cards.available() and self.enabled):
+            return text
+        try:
+            with self.eng.lock:
+                d = cards.snapshot(self.eng, "📊 Состояние", "day")
+            png = cards.render(d)
+            data = {"chat_id": chat, "caption": cards.caption(d)[:1024]}
+            if reply_to:
+                data["reply_parameters"] = json.dumps({"message_id": int(reply_to), "allow_sending_without_reply": True})
+            requests.post(API.format(token=self.token, method="sendPhoto"), data=data,
+                          files={"photo": ("report.png", png, "image/png")}, timeout=60)
+        except Exception as e:  # noqa: BLE001 — текст уйдёт в любом случае
+            print(f"report card error: {type(e).__name__}: {e}", flush=True)
+        return text
+
     def insight_reply(self, text: str, chat: str, reply_to=None) -> str:
         """/market — сводка рынка, /ta SOL — разбор монеты с картинкой (аналитика, а не сигналы)."""
         ins = getattr(self.eng, "insight", None)
@@ -1047,6 +1066,8 @@ class CryptoPanel:
             return self.intro_text(who)
         if _cmd(text)[0] in ("/market", "/ta"):
             return heard + self.insight_reply(text, ctx.get("chat", cid), msg.get("message_id"))
+        if _cmd(text)[0] == "/report" and role != "viewer":
+            return heard + self.report_card(ctx.get("chat", cid), msg.get("message_id"))
         tid = chart_request(text)
         if tid:                                  # «пришли скрин/график сделки 15» или /chart А-3
             return heard + self.send_trade_chart(tid, ctx.get("chat", cid), msg.get("message_id"))

@@ -38,6 +38,7 @@ class Brain:
         self.day = Counter()                                   # счётчики решений за день
         self.day_reasons = Counter()
         self.last_alert = {}
+        self.conflict_logged: dict = {}                        # (бот, монета, сторона) -> когда записали отказ «конфликт»
 
     # ---------- лимиты (зависят от текущего плеча) ----------
     def limits(self, eq: float) -> dict:
@@ -194,6 +195,12 @@ class Brain:
             self.day_reasons[why.split(":")[0].split(" (")[0]] += 1
         if not e.persist:
             return
+        if verdict == "отклонено" and why.startswith("конфликт"):
+            # одинаковые отказы «конфликт» (сетка повторяет заявку каждую минуту) пишем раз в час, счётчик дня — все
+            k = (bot, coin, row[3])
+            if (e.now or 0) - self.conflict_logged.get(k, -1e18) < 3600:
+                return
+            self.conflict_logged[k] = e.now or 0
         f = e.cfg.state_dir / "decisions.csv"
         f.parent.mkdir(parents=True, exist_ok=True)
         new = not f.exists()

@@ -111,3 +111,20 @@ def caption(text: str, fills: list[dict]) -> str:
         extra = f"\n   вход: {why_in}" + (f"\n   мозг на входе: {brain_in}" if brain_in else "")
     out = text + extra
     return out if len(out) <= CAPTION_MAX else out[:CAPTION_MAX - 1] + "…"
+
+
+def trade_fills(trades_csv: Path, tid: str) -> list[dict]:
+    """Все строки позиции, в которую входит сделка №tid: от её «открыта» до закрытия (или до конца)."""
+    try:
+        with trades_csv.open(newline="") as fh:
+            rows = list(csv.DictReader(fh))
+    except OSError:
+        return []
+    idx = next((i for i, r in enumerate(rows) if r.get("id", "").lower() == tid.lower()), None)
+    if idx is None:
+        return []
+    bot, coin = rows[idx]["bot"], rows[idx]["coin"]
+    same = [i for i, r in enumerate(rows) if r["bot"] == bot and r["coin"] == coin]
+    start = max((i for i in same if i <= idx and rows[i]["action"] == "открыта"), default=idx)
+    end = next((i for i in same if i >= idx and rows[i]["action"] == "закрыта"), same[-1])
+    return [rows[i] for i in same if start <= i <= end]

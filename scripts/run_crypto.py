@@ -38,6 +38,27 @@ def quick_export() -> None:
                      daemon=True).start()
 
 
+def inbox_push(qid: str, who: str, text: str, why: str) -> None:
+    """Вопрос без ответа ИИ сразу уходит в Центр принятия решений: файл в ветку inbox будит поток Claude."""
+    from datetime import datetime, timezone
+    from pathlib import Path
+    from tradebot.crypto.config import STATE_DIR
+    from tradebot.crypto.export import push_inbox
+    remote = os.getenv("REPORTS_REPO", "").strip()
+    if not remote or os.getenv("INBOX", "on").lower() in ("off", "no", "0"):
+        return
+    key = Path(os.getenv("REPORTS_KEY", Path.home() / ".ssh" / "reports_key"))
+    name = f"{datetime.now(timezone.utc):%Y-%m-%d-%H%M}-q{qid.split('-')[-1]}"   # латиница: имя файла без кавычек в git
+    body = f"{qid} от {who}\nпочему ко мне: {why}\n\n{text}"
+
+    def run():
+        try:
+            push_inbox(Path(STATE_DIR) / "inbox_repo", remote, key if key.exists() else None, name, body)
+        except Exception as e:  # noqa: BLE001 — не мешаем торговле, вопрос всё равно в questions.csv
+            print(f"inbox push failed: {type(e).__name__}: {str(e)[:200]}", flush=True)
+    threading.Thread(target=run, daemon=True).start()
+
+
 def notes_loop(panel, state_dir) -> None:
     """Журнал Claude → Telegram: раз в JOURNAL_EVERY_MIN минут новые сообщения из ветки journal (outbox/)."""
     from pathlib import Path
@@ -158,6 +179,7 @@ def main() -> None:
     panel.set_menu()
     threading.Thread(target=panel.poll_forever, daemon=True).start()
     panel.on_decided = quick_export
+    panel.on_question = inbox_push
     threading.Thread(target=notes_loop, args=(panel, cfg.state_dir), daemon=True).start()
     panel.send(f"🤖 Крипто-боты запущены ({'продолжение' if resumed else 'новый счёт'}), режим БУМАГА, "
                f"плечо {eng.mult:g}x. /help — команды.")

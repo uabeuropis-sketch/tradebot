@@ -11,6 +11,8 @@
 from __future__ import annotations
 
 import csv
+import json
+import re
 import os
 import threading
 import time
@@ -263,6 +265,18 @@ def _cmd(text: str) -> tuple[str, str]:
     return parts[0].lower().split("@")[0], (parts[1].lower() if len(parts) > 1 else "")
 
 
+CHART_RE = re.compile(r"(?:^/chart(?:@\S+)?\s+|(?:скрин|график|картинк)\w*\D{0,40}?)(?:№\s*)?([аa]-?\s*\d+|\d+)", re.I)
+
+
+def chart_request(text: str) -> str:
+    """Номер сделки, если просят её картинку: «/chart 15», «скрин сделки А-3», «пришли график по №12»."""
+    m = CHART_RE.search((text or "").strip())
+    if not m:
+        return ""
+    raw = m.group(1).replace(" ", "")
+    return ("А-" + raw.lstrip("аaАA-")) if raw[0] in "аaАA" else raw
+
+
 def handle(eng: Engine, text: str, state: dict, viewer: bool = False) -> str:
     """Команды пульта. viewer=True: только просмотр."""
     parts = (text or "").strip().split()
@@ -369,6 +383,7 @@ class CryptoPanel:
         self.names: dict[str, str] = {}                  # чат -> имя из Telegram (для вечернего вопроса)
         self.awaiting_survey: set[str] = set()           # партнёр, которому задали вопросы об усреднении
         self.feedback_second = _utc_second(FEEDBACK_TIME_UTC, 18 * 3600)
+        self.on_question = None                          # вопрос без ответа ИИ: (В-N, кто, текст, почему) → ветка inbox
         self.on_decided = None                           # вызов после решения владельца кнопкой (быстрая выгрузка)
 
     # ---------- роли и отправка ----------
@@ -440,6 +455,45 @@ class CryptoPanel:
                 print(f"telegram sendPhoto failed: {type(e).__name__} (чат {cid})", flush=True)
                 ok = False
         return ok
+
+    def send_trade_chart(self, tid: str, chat: str, reply_to=None) -> str:
+        """Картинка любой сделки по номеру (основной портфель или арена А-N) в тот чат, где спросили."""
+        from . import charts
+        tid = tid.replace("a-", "а-").replace("A-", "А-").replace("а-", "А-")
+        ar = getattr(self.eng, "arena", None)
+        eng = ar if (tid.startswith("А-") and ar is not None) else self.eng
+        fills = charts.trade_fills(eng.cfg.state_dir / "trades.csv", tid)
+        if not fills:
+            return f"Сделки №{tid} нет в базе. Номер есть в каждом сообщении о сделке."
+        if not charts.available():
+            return assistant.trade_card(eng.cfg.state_dir, tid) or ""
+        coin = fills[0]["coin"]
+        bars = list(eng.hist.get(coin, []))
+        if len(bars) < 5:
+            return (assistant.trade_card(eng.cfg.state_dir, tid) or "") + "\n(свечей по монете пока мало для картинки)"
+        side = fills[0].get("side", "лонг")
+        title = f"№{tid} · {assistant.NAMES.get(fills[0]['bot'], fills[0]['bot'])} · {coin} {side}"
+        try:
+            png = charts.render(bars, coin, title, fills, side)
+        except Exception as e:  # noqa: BLE001
+            print(f"chart error: {type(e).__name__}: {e}", flush=True)
+            return assistant.trade_card(eng.cfg.state_dir, tid) or ""
+        cap = charts.caption(assistant.trade_card(eng.cfg.state_dir, tid) or title, fills)
+        if not self.enabled:
+            print(cap, flush=True)
+            return ""
+        try:
+            data = {"chat_id": chat, "caption": cap[:1024]}
+            if reply_to:
+                data["reply_parameters"] = json.dumps({"message_id": int(reply_to), "allow_sending_without_reply": True})
+            r = requests.post(API.format(token=self.token, method="sendPhoto"), data=data,
+                              files={"photo": ("trade.png", png, "image/png")}, timeout=60)
+            if r.ok:
+                return ""
+            print(f"telegram sendPhoto -> {r.status_code} (чат {chat})", flush=True)
+        except requests.RequestException as e:
+            print(f"telegram sendPhoto failed: {type(e).__name__}", flush=True)
+        return cap
 
     def _notify_owner(self, text: str, origin_chat: str = "") -> None:
         """Сообщение владельцу. Если оно родилось в общей группе, владелец его уже видит."""
@@ -949,6 +1003,9 @@ class CryptoPanel:
             return self.questions_text()
         if _cmd(text)[0] == "/intro":
             return self.intro_text(who)
+        tid = chart_request(text)
+        if tid:                                  # «пришли скрин/график сделки 15» или /chart А-3
+            return heard + self.send_trade_chart(tid, ctx.get("chat", cid), msg.get("message_id"))
         if role == "viewer":
             return handle(self.eng, text, self.state, viewer=True)
         cmd, arg = _cmd(text)
@@ -1026,6 +1083,11 @@ class CryptoPanel:
         """Вопрос без ответа: номер В-N, куратор (Claude в проекте) разберёт и ответит на это сообщение."""
         qid = self._new_question(who, ctx.get("chat", ""), msg.get("message_id"), "к куратору", text)
         ctx["qid"] = qid
+        if self.on_question:                     # постучаться в Центр принятия решений (ветка inbox → PR → Claude)
+            try:
+                self.on_question(qid, who, text, why)
+            except Exception as e:  # noqa: BLE001
+                print(f"inbox failed: {type(e).__name__}", flush=True)
         if self.on_decided:                      # сразу выгрузить отчёты: Центр принятия решений увидит вопрос без ожидания часа
             try:
                 self.on_decided()

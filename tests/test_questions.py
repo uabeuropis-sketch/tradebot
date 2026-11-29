@@ -277,3 +277,30 @@ def test_escalation_triggers_quick_export(tmp_path):
     p.ask_fn = lambda q, ctx, who: "КУРАТОР: нужны данные"
     ans = p.reply(g(2, "бот, сколько фандинг за год?", 900))
     assert "Центр принятия решений" in ans and calls == [1]
+
+
+def test_escalation_knocks_inbox(tmp_path):
+    e, p, sent = setup(tmp_path)
+    knocks = []
+    p.on_question = lambda qid, who, text, why: knocks.append((qid, who, text))
+    p.ask_fn = lambda q, ctx, who: "КУРАТОР: нужны данные"
+    p.reply(g(2, "бот, сколько фандинг за год?", 901))
+    assert knocks and knocks[0][0] == "В-1" and "фандинг" in knocks[0][2]
+
+
+def test_push_inbox_roundtrip(tmp_path):
+    import subprocess
+    from tradebot.crypto.export import push_inbox
+    remote = tmp_path / "remote.git"
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "inbox", str(remote)], check=True)
+    seed = tmp_path / "seed"
+    subprocess.run(["git", "init", "-q", "-b", "inbox", str(seed)], check=True)
+    (seed / "README.md").write_text("x")
+    for c in (["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "s"],
+              ["push", "-q", str(remote), "inbox"]):
+        subprocess.run(["git", "-C", str(seed), *c], check=True)
+    assert push_inbox(tmp_path / "work", str(remote), None, "2026-11-29-0800-q1", "В-1 от Сергей\nвопрос") == "отправлено"
+    push_inbox(tmp_path / "work", str(remote), None, "2026-11-29-0801-q2", "второй")
+    files = subprocess.run(["git", "--git-dir", str(remote), "ls-tree", "-r", "--name-only", "inbox"],
+                           capture_output=True, text=True).stdout
+    assert "inbox/2026-11-29-0800-q1.md" in files and "inbox/2026-11-29-0801-q2.md" in files and "README.md" in files

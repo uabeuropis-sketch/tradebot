@@ -172,6 +172,7 @@ def build(state_dir: Path, out_dir: Path, env_file: Path, log_text: str | None =
     written.append("latest/summary.md")
     (dst / "settings.md").write_text(scrub(server_status(env_file), secrets))   # v1.16: что откуда взято, без секретов
     written.append("latest/settings.md")
+    written += copy_tradedb(state_dir, out_dir)
     if log_text is not None:
         (dst / "service_log.txt").write_text(scrub(log_text, secrets))
         written.append("latest/service_log.txt")
@@ -180,8 +181,30 @@ def build(state_dir: Path, out_dir: Path, env_file: Path, log_text: str | None =
         "- `latest/summary.md` — сводка\n- `latest/journal.csv` — сделки\n- `latest/decisions.csv` — решения мозга\n"
         "- `latest/chat.csv` — переписка с ботом в Telegram, `latest/requests.csv` — заявки партнёра, "
         "`latest/feedback.csv` — его вечерние отзывы, `latest/survey.csv` — его ответы о стратегиях\n"
-        "- `latest/state.json` — состояние счёта\n- `latest/service_log.txt` — последние строки журнала службы\n")
+        "- `latest/state.json` — состояние счёта\n- `latest/service_log.txt` — последние строки журнала службы\n"
+        "- `tradedb/{main,arena}/` — база закрытых сделок: `index.csv` (строка на сделку) и `ГГГГ-ММ/<№>.json` "
+        "(исполнения, причины, слово мозга, свечи до и после, контекст рынка), `<№>.png` — картинка\n")
     (out_dir / ".gitignore").write_text(".env\n*.env\n*.pem\nid_*\n")
+    return written
+
+
+def copy_tradedb(state_dir: Path, out_dir: Path) -> list[str]:
+    """База закрытых сделок (tradedb.py) копится в отчётах: копируем только новые и изменённые файлы."""
+    import shutil
+    written = []
+    for name, src in (("main", state_dir / "tradedb"), ("arena", state_dir / "arena" / "tradedb")):
+        if not src.is_dir():
+            continue
+        for f in src.rglob("*"):
+            if not f.is_file() or f.suffix not in (".json", ".png", ".csv"):
+                continue
+            to = out_dir / "tradedb" / name / f.relative_to(src)
+            st = f.stat()
+            if to.exists() and to.stat().st_size == st.st_size and to.stat().st_mtime >= st.st_mtime:
+                continue
+            to.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(f, to)
+            written.append(str(to.relative_to(out_dir)))
     return written
 
 

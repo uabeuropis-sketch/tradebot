@@ -1,0 +1,76 @@
+"""База закрытых сделок для разборов и моделей (29.11.2026)."""
+import csv
+import json
+
+from tradebot.crypto import tradedb
+from tradebot.crypto.config import CryptoConfig
+from tradebot.crypto.engine import Engine
+from tradebot.crypto.market import Bar
+
+
+def _eng(tmp_path, hours=250):
+    e = Engine(CryptoConfig(coins=["SOL", "BTC"], trend_coins=["SOL"], state_dir=tmp_path), persist=True)
+    t0 = 1_764_000_000 - 1_764_000_000 % 3600
+    for c, k in (("SOL", 0.1), ("BTC", 1.0)):
+        e.hist[c] = [Bar(t0 + i * 3600, 100 + i * k, 101 + i * k, 99 + i * k, 100.5 + i * k) for i in range(hours)]
+    e.now = t0 + 200 * 3600
+    return e, t0
+
+
+def _close_trade(e):
+    e.account.fill("grid", "SOL", 2, 120.0, True, "грид: уровень 120")
+    e.now += 5 * 3600
+    e.account.fill("grid", "SOL", 1, 119.0, True, "грид: добор")
+    e.now += 5 * 3600
+    e.account.fill("grid", "SOL", -3, 122.0, True, "грид: продажа на +2%")
+
+
+def test_close_writes_record_and_index(tmp_path):
+    e, _ = _eng(tmp_path)
+    _close_trade(e)
+    files = list((tmp_path / "tradedb").rglob("*.json"))
+    assert len(files) == 1
+    r = json.loads(files[0].read_text())
+    assert r["coin"] == "SOL" and r["side"] == "лонг" and r["entries"] == 2 and r["hold_h"] == 10
+    assert r["reason_in"] == "грид: уровень 120" and r["reason_out"].startswith("грид: продажа")
+    assert r["pnl"] > 0 and r["inside"]["mfe_pct"] is not None
+    assert r["context"]["btc_24h"] > 0 and r["context"]["atr_pct"] > 0
+    assert len(r["bars_1h"]["before"]) >= 48 and r["bars_1h"]["after"] is None
+    rows = list(csv.DictReader((tmp_path / "tradedb" / "index.csv").open()))
+    assert len(rows) == 1 and rows[0]["id"] == r["id"] and rows[0]["base"] == "grid"
+    assert e.charts and e.charts[0]["db"] == files[0]          # картинка из Telegram ляжет рядом
+
+
+def test_png_and_after_bars(tmp_path):
+    e, t0 = _eng(tmp_path)
+    _close_trade(e)
+    p = list((tmp_path / "tradedb").rglob("*.json"))[0]
+    tradedb.save_png(p, b"\x89PNGfake")
+    assert p.with_suffix(".png").exists() and json.loads(p.read_text())["png"] == p.with_suffix(".png").name
+    left = tradedb.fill_after([p], e.hist, int(e.now) + 3600)      # 24 ч ещё не прошло
+    assert left == [p] and json.loads(p.read_text())["bars_1h"]["after"] is None
+    assert tradedb.pending_after(tmp_path) == [p]
+    left = tradedb.fill_after([p], e.hist, int(e.now) + 25 * 3600)
+    r = json.loads(p.read_text())
+    assert left == [] and len(r["bars_1h"]["after"]) == 24 and "best_pct" in r["after_exit"]
+    assert tradedb.pending_after(tmp_path) == []
+
+
+def test_open_only_writes_nothing_and_replay_off(tmp_path):
+    e, _ = _eng(tmp_path)
+    e.account.fill("grid", "SOL", 2, 120.0, True, "вход")
+    assert not (tmp_path / "tradedb").exists()
+    r = Engine(CryptoConfig(coins=["SOL"], trend_coins=["SOL"], state_dir=tmp_path / "r"), persist=False)
+    r.account.fill("grid", "SOL", 2, 100.0, True, "вход")
+    r.account.fill("grid", "SOL", -2, 101.0, True, "выход")
+    assert not (tmp_path / "r" / "tradedb").exists()
+
+
+def test_export_copies_tradedb(tmp_path):
+    from tradebot.crypto.export import copy_tradedb
+    e, _ = _eng(tmp_path / "state")
+    _close_trade(e)
+    out = tmp_path / "out"
+    w = copy_tradedb(tmp_path / "state", out)
+    assert any(x.endswith(".json") for x in w) and "tradedb/main/index.csv" in w
+    assert copy_tradedb(tmp_path / "state", out) == []        # второй раз копировать нечего

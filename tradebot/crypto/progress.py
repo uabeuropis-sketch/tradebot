@@ -198,7 +198,9 @@ def daily(state_dir: Path, now: float | None = None) -> str:
     bad = [n for n, m, *_ in secs if m != OK]
     lines += ["", "🏛 Оценка Центра принятия решений:",
               f"  доволен: {', '.join(good) or '—'}", f"  недоволен / работаю: {', '.join(bad) or '—'}"]
-    note = center_note(day) or center_note((t - timedelta(days=1)).strftime("%Y-%m-%d"))
+    note, when = center_note(day), "сегодня"
+    if not note:
+        note, when = center_note((t - timedelta(days=1)).strftime("%Y-%m-%d")), "вчерашний вечерний разбор"
     if note:
-        lines += ["", "💬 Комментарий Центра:", note]
+        lines += ["", f"💬 Комментарий Центра ({when}):", note]
     return "\n".join(lines)

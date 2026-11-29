@@ -56,6 +56,24 @@ def load_state(arena_dir: Path) -> dict:
     return d
 
 
+def main_frozen(now: float | None = None) -> str:
+    """Р-5: до какой даты (включительно) основной портфель заморожен; "" — не заморожен."""
+    until = os.getenv("MAIN_FREEZE_UNTIL", "").strip()
+    if not until:
+        return ""
+    day = datetime.fromtimestamp(now or datetime.now(timezone.utc).timestamp(), timezone.utc).strftime("%Y-%m-%d")
+    return until if day <= until else ""
+
+
+def park_proposal(arena_dir: Path, text: str, now: float | None = None) -> None:
+    """Предложение для основного портфеля во время заморозки — в список к её окончанию, без голосования."""
+    p = Path(arena_dir) / "council" / "frozen_proposals.md"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    day = datetime.fromtimestamp(now or datetime.now(timezone.utc).timestamp(), timezone.utc).strftime("%Y-%m-%d")
+    with p.open("a") as fh:
+        fh.write(f"- {day}: {text}\n")
+
+
 def save_state(arena_dir: Path, st: dict) -> None:
     p = state_path(arena_dir)
     p.parent.mkdir(parents=True, exist_ok=True)

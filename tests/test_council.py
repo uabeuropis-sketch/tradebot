@@ -110,3 +110,20 @@ def test_arena_starts_council_copies(tmp_path, monkeypatch):
     assert "c_fastbo_tr1p5" in a.arena_names and "c_bad" not in a.arena_names
     b = next(x for x in a.bots if x.name == "c_fastbo_tr1p5")
     assert b.trail_r == 1.5 and a.learn_rules == {"fastbo": {("режим", "падение")}}
+
+
+def test_conflict_rejections_logged_once_per_hour(tmp_path):
+    e = Engine(CryptoConfig(coins=["SOL"], trend_coins=["SOL"], state_dir=tmp_path), persist=True)
+    t0 = 1_764_000_000 - 1_764_000_000 % 3600
+    e.hist["SOL"] = [Bar(t0 + i * 3600, 100, 101, 99, 100) for i in range(30)]
+    e.now = t0 + 29 * 3600
+    e.prices = {"SOL": 100.0}
+    e.account.fill("trend", "SOL", -1, 100.0, True, "шорт")
+    for i in range(5):
+        e.now += 60
+        e.account.fill("grid", "SOL", 1, 100.0, True, "лонг")
+    rows = (tmp_path / "decisions.csv").read_text().count("конфликт")
+    assert rows == 1 and e.brain.day["отклонено"] == 5
+    e.now += 3600
+    e.account.fill("grid", "SOL", 1, 100.0, True, "лонг")
+    assert (tmp_path / "decisions.csv").read_text().count("конфликт") == 2

@@ -189,3 +189,11 @@ def test_group_migration_to_supergroup_followed(tmp_path):
     assert p.group_id == "-100777"
     p2 = CryptoPanel(e, token="x", chat_id="1", partner_ids="2", viewer_ids="", group_id="-5316")
     assert p2.group_id == "-100777"                        # после перезапуска помнит новый номер
+
+
+def test_group_understands_requests_without_bot_word(tmp_path):
+    e, p, sent = setup(tmp_path)
+    assert p.reply(g(1, "дай полный отчет по сегодняшнему дню", 1, "Стас")).startswith("ИИ:")
+    assert p.reply(g(2, "Покажи, что с ETH", 2)).startswith("ИИ:")
+    assert p.reply(g(1, "Серёг, дай знать, когда будешь", 3, "Стас")) is None   # людям — молчим
+    assert p.reply(g(1, "ну ок, завтра посмотрим", 4, "Стас")) is None

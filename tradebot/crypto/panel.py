@@ -98,6 +98,21 @@ def idea_missing(text: str) -> list[str]:
     return [k for k, keys in IDEA_PARTS.items() if not any(w in t for w in keys)]
 
 
+# Просьбы к боту в группе без слова «бот» (v1.15): «дай отчёт», «покажи позиции», «сколько заработали?».
+# Сообщение, начатое с имени человека («Серёг, …», «Стас, …»), — разговор людей, бот молчит.
+REQUEST_STARTS = ("дай", "покажи", "пришли", "скинь", "расскажи", "объясни", "сделай", "выведи", "сколько", "почему",
+                  "зачем", "что с ", "что по ", "как дела", "какие", "какой", "какая", "когда", "отчёт", "отчет", "статус",
+                  "итог", "сводк", "разбер", "проанализ", "оцени", "подскажи", "напомни")
+PEOPLE_STARTS = ("серг", "серёг", "серег", "серый", "серёж", "сереж", "стас", "станислав", "игоревна")
+
+
+def looks_like_request(t: str) -> bool:
+    t = t.strip().lower().lstrip("«\"'.,!- ")
+    if not t or t.startswith(PEOPLE_STARTS):
+        return False
+    return t.startswith(REQUEST_STARTS)
+
+
 # Ввод в курс дела (v1.13): приходит партнёру сам, когда он входит в общую группу или впервые пишет боту,
 # и по команде /intro в любой момент. Живые цифры берутся из ботов в момент отправки.
 INTRO_ABOUT = """👋 {name}, добро пожаловать в команду! Вот всё, что сейчас происходит, коротко.
@@ -773,7 +788,9 @@ class CryptoPanel:
         if t.startswith(("бот", "меркурий", "mercury")):
             return True
         rt = (msg.get("reply_to_message") or {}).get("from") or {}
-        return bool(rt.get("is_bot"))
+        if rt.get("is_bot"):
+            return True
+        return looks_like_request(t)
 
     def reply(self, msg: dict) -> str | None:
         """Ответ на одно входящее сообщение (None = молчим). Всё пишется в chat.csv."""

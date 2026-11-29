@@ -192,6 +192,7 @@ def build(state_dir: Path, out_dir: Path, env_file: Path, log_text: str | None =
         "(исполнения, причины, слово мозга, свечи до и после, контекст рынка, разбор с уроком), `<№>.png` — картинка, "
         "`lessons.csv` — урок по каждой сделке (сразу и через 24 ч)\n"
         "- `learn/{main,arena}/` — ученик: разрез по обстановке, правила, выходы, гипотезы, конспект `notes.md`\n"
+        "- `lab/` — отдел развития: ночные прогоны вариантов на истории `ГГГГ-ММ-ДД.md`, кандидаты `candidates.json`\n"
         "- `brain/` — единая база мозга `brain.db.gz` (SQLite), реестр гипотез `hypotheses.csv`, журнал обучения `lessons.md`\n"
         "- `council/` — совет Центра принятия решений: доклады отделов и решение за каждый день, `council.json`\n")
     (out_dir / ".gitignore").write_text(".env\n*.env\n*.pem\nid_*\n")
@@ -205,7 +206,7 @@ def copy_tradedb(state_dir: Path, out_dir: Path) -> list[str]:
     written = []
     pairs = [("tradedb/main", state_dir / "tradedb"), ("tradedb/arena", state_dir / "arena" / "tradedb"),
              ("learn/main", state_dir / "learn"), ("learn/arena", state_dir / "arena" / "learn"),
-             ("council", state_dir / "arena" / "council")]
+             ("council", state_dir / "arena" / "council"), ("lab", state_dir / "arena" / "lab")]
     for name, src in pairs:
         if not src.is_dir():
             continue

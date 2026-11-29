@@ -124,3 +124,24 @@
 2026-11-29T09:18:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
 2026-11-29T09:18:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 7.511s CPU time.
 2026-11-29T09:18:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
+2026-11-29T11:40:05+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[21024]: telegram sendPhoto -> 429 (чат -5316192564)
+2026-11-29T11:40:06+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[21024]: telegram sendPhoto -> 429 (чат -5316192564)
+2026-11-29T11:40:08+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[21024]: telegram sendPhoto -> 429 (чат -5316192564)
+2026-11-29T11:40:09+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[21024]: telegram sendPhoto -> 429 (чат -5316192564)
+2026-11-29T11:40:10+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[21024]: telegram sendPhoto -> 429 (чат -5316192564)
+2026-11-29T11:40:12+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[21024]: telegram sendPhoto -> 429 (чат -5316192564)
+2026-11-29T11:40:13+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[21024]: telegram sendPhoto -> 429 (чат -5316192564)
+2026-11-29T11:40:15+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[21024]: telegram sendPhoto -> 429 (чат -5316192564)
+2026-11-29T11:40:16+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[21024]: telegram sendPhoto -> 429 (чат -5316192564)
+2026-11-29T11:40:17+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[21024]: telegram sendPhoto -> 429 (чат -5316192564)
+2026-11-29T11:40:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[21024]: telegram sendPhoto -> 429 (чат -5316192564)
+2026-11-29T11:57:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
+2026-11-29T11:57:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
+2026-11-29T11:57:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
+2026-11-29T11:57:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 1min 43.687s CPU time.
+2026-11-29T11:57:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
+2026-11-29T12:08:41+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
+2026-11-29T12:08:41+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
+2026-11-29T12:08:41+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
+2026-11-29T12:08:41+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 10.344s CPU time.
+2026-11-29T12:08:41+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.

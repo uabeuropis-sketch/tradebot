@@ -1,6 +1,6 @@
 # Сервер: версия и настройки
 
-- Стоит версия: 0f180d4143d3; отклонённых версий: 1
+- Стоит версия: 66d5c1617b05; отклонённых версий: 1
 - Службы и таймеры из репозитория ставятся сами: да
 - Команда замены ключей tradebot-key: есть
 
@@ -9,6 +9,9 @@
 
 Из репозитория (config/settings.env, меняет Claude):
   ARENA_CHART_SHARE = 0.003
+  COUNCIL = on
+  COUNCIL_AI = on
+  CRITIC = off
   TELEGRAM_GROUP_CHAT_ID = -5316192564
   TELEGRAM_PARTNER_CHAT_IDS = 293180331
 

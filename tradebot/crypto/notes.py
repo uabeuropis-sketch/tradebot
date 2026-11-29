@@ -2,7 +2,7 @@
 
 Claude (в облаке) пишет выводы, изменения ботов, разборы новостей и итоги дня файлами в ветку `journal`
 репозитория: outbox/ГГГГ-ММ-ДД-ЧЧММ-вид.md (время UTC; вид: brief, review, decision, update, evening,
-weekly, alert, note, answer). Вывод по вопросу партнёра — outbox/…-answer-q12.md: бот пришлёт его
+weekly, alert, note, answer, vote, chart). Картинка сделки по просьбе — outbox/…-chart-a98.md (А-98) или …-chart-15.md. Вывод по вопросу партнёра — outbox/…-answer-q12.md: бот пришлёт его
 ответом на сообщение с вопросом В-12 (в группу или в личку партнёра). Первая строка — заголовок, текст по-русски, до 4000 символов, без секретов. Бот на сервере раз в NOTES_EVERY_MIN минут
 забирает ветку и отправляет новые заметки в общую группу (или владельцу и партнёру). Отправленные
 запоминаются в state/crypto/journal_seen.txt. При первом запуске шлём только заметки моложе 12 часов.
@@ -22,9 +22,11 @@ BRANCH = os.getenv("JOURNAL_BRANCH", "journal")
 NAME_RE = re.compile(r"^outbox/(\d{4}-\d{2}-\d{2})-(\d{4})-?([a-z]*)[^/]*\.md$")
 ICONS = {"brief": "🌅 Утренний брифинг", "review": "🔎 Разбор ботов", "decision": "🧭 Решение", "update": "🛠 Изменения ботов",
          "evening": "🌙 Итог дня и план", "weekly": "🗓 Итог недели", "alert": "⚠️ Важно", "note": "🧠 Заметка",
-         "answer": "💬 Вывод по вопросу", "vote": "🗳 Нужно решение"}
+         "answer": "💬 Вывод по вопросу", "vote": "🗳 Нужно решение",
+         "chart": "📊 Сделка на графике"}
 ANSWER_RE = re.compile(r"-answer-q(\d+)")
 VOTE_RE = re.compile(r"-vote-r(\d+)")
+CHART_RE = re.compile(r"-chart-(a?)(\d+)")
 FIRST_RUN_HOURS = 12
 
 
@@ -38,6 +40,12 @@ def vote_ref(name: str) -> str | None:
     """outbox/…-vote-r12.md → «Р-12»: предложение, по которому бот покажет кнопки ✅ / ❌."""
     m = VOTE_RE.search(name)
     return f"Р-{m.group(1)}" if m else None
+
+
+def chart_ref(name: str) -> str | None:
+    """outbox/…-chart-a98.md → «А-98» (арена), …-chart-15.md → «15»: бот пришлёт текст заметки и картинку сделки."""
+    m = CHART_RE.search(name)
+    return (("А-" if m.group(1) else "") + m.group(2)) if m else None
 
 
 def _stamp(name: str) -> float | None:

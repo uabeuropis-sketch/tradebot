@@ -21,11 +21,42 @@ from tradebot.crypto.review import ai_review, digest  # noqa: E402
 from datetime import datetime, timezone  # noqa: E402
 
 
-def daily_review(eng, panel) -> None:
+def daily_review(eng, panel, arena=None) -> None:
     since = datetime.fromtimestamp(eng.now - 86400, timezone.utc).isoformat(timespec="seconds")
     text = digest(eng.cfg.state_dir, since)
     ai = ai_review(text)
     panel.send("🔎 Ежедневный разбор журнала\n" + (ai if ai else text))
+    try:
+        learning(eng, panel, arena)
+    except Exception as e:  # noqa: BLE001 — обучение не должно мешать торговле
+        print(f"learning error: {type(e).__name__}: {e}", flush=True)
+
+
+def learning(eng, panel, arena=None) -> None:
+    """Самообучение (29.11.2026): ученик на базе сделок → совет отделов → решение председателя (learn.py, council.py).
+    Раз в неделю (вс) — независимый критик второй моделью, если CRITIC=on."""
+    from tradebot.crypto import council, learn
+    texts = [learn.daily(eng.cfg.state_dir, " · основной портфель", eng.now)]
+    dirs = [("основной портфель", eng.cfg.state_dir)]
+    if arena is not None:
+        texts.append(learn.daily(arena.cfg.state_dir, " · арена", eng.now))
+        dirs.append(("арена", arena.cfg.state_dir))
+        if os.getenv("COUNCIL", "on").lower() not in ("off", "no", "0"):
+            ctext, props = council.run(arena.cfg.state_dir, arena, eng.now)
+            texts.append(ctext)
+            st = council.load_state(arena.cfg.state_dir)
+            for prop in props:                   # основной портфель — только предложением с кнопками
+                st["proposals"] += 1
+                panel.post_vote(f"С-{st['proposals']}", "🏛 Совет предлагает для основного портфеля:\n" + prop)
+            council.save_state(arena.cfg.state_dir, st)
+    panel.send("\n\n".join(texts))
+    if datetime.fromtimestamp(eng.now, timezone.utc).weekday() == 6:
+        crit = learn.critic(learn.weekly_pack(dirs))
+        if crit:
+            d = eng.cfg.state_dir / "learn" / "critic"
+            d.mkdir(parents=True, exist_ok=True)
+            (d / f"{datetime.fromtimestamp(eng.now, timezone.utc):%Y-%m-%d}.md").write_text(crit)
+            panel.send("🧐 Недельный независимый критик (вторая модель)\n" + crit)
 
 
 def quick_export() -> None:
@@ -230,7 +261,7 @@ def main() -> None:
             ev, eng.events = eng.events, []
             due, eng.review_due = eng.review_due, False
         if due:
-            threading.Thread(target=daily_review, args=(eng, panel), daemon=True).start()
+            threading.Thread(target=daily_review, args=(eng, panel, arena), daemon=True).start()
         if ev:                                  # всё за минуту одним сообщением, чтобы не засыпать чат
             panel.send("\n\n".join(ev))
         send_charts(panel, [eng] + ([arena] if arena else []))

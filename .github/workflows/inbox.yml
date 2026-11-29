@@ -21,7 +21,7 @@ jobs:
         run: |
           pr=$(gh pr list --head inbox --state open --json number --jq '.[0].number')
           [ -n "$pr" ] || { echo "нет открытого PR из ветки inbox"; exit 0; }
-          git diff --name-only --diff-filter=A HEAD~1 HEAD -- inbox/ | while read -r f; do
+          git diff --name-only --diff-filter=A HEAD~1 HEAD -- inbox/ | grep -v README | while read -r f; do
             { echo "📌 Новый вопрос в Центр принятия решений (\`$f\`)"; echo; cat "$f"; } > /tmp/body.md
             gh pr comment "$pr" --body-file /tmp/body.md
           done

@@ -62,7 +62,7 @@ def inbox_push(qid: str, who: str, text: str, why: str) -> None:
 def notes_loop(panel, state_dir) -> None:
     """Журнал Claude → Telegram: раз в JOURNAL_EVERY_MIN минут новые сообщения из ветки journal (outbox/)."""
     from pathlib import Path
-    from tradebot.crypto.notes import answer_ref, fetch_new, vote_ref
+    from tradebot.crypto.notes import answer_ref, chart_ref, fetch_new, vote_ref
     remote = os.getenv("REPORTS_REPO", "").strip()
     if not remote:
         return
@@ -75,6 +75,12 @@ def notes_loop(panel, state_dir) -> None:
                 panel.remember_note(text)
                 if vote_ref(name):
                     panel.post_vote(vote_ref(name), text)
+                    continue
+                if chart_ref(name):                              # пример/разбор сделки картинкой в общую группу
+                    panel.send(text)
+                    rest = panel.send_trade_chart(chart_ref(name), panel.group_id or panel.chat_id)
+                    if rest:
+                        panel.send(rest)
                     continue
                 q = answer_ref(name)
                 if not (q and panel.answer_question(q, text)):   # вопрос не найден — просто в общую ленту

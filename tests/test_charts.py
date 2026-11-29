@@ -71,3 +71,25 @@ def test_chart_on_request_sends_photo_to_asking_chat(tmp_path, monkeypatch):
                    "text": "бот, пришли скрин сделки 2", "message_id": 5})
     assert ("sendPhoto", -100) in sent or ("sendPhoto", "-100") in sent
     assert "нет в базе" in p.send_trade_chart("99", "-100")
+
+
+def test_summary_for_beginner_counts_all_fees_and_reasons(tmp_path):
+    e = _eng(tmp_path)
+    e.account.fill("grid", "SOL", 2, 100.0, True, "грид: уровень 100")
+    e.account.fill("grid", "SOL", 2, 99.0, True, "грид: добор")
+    e.account.fill("grid", "SOL", -4, 98.0, True, "стоп: цена ушла ниже защиты")
+    fills = e.charts[0]["fills"]
+    s = charts.summary(fills, "лонг")
+    fees = sum(float(f["fee"]) for f in fills)
+    assert abs(s["fee"] - fees) < 1e-9 and s["adds"] == 1 and s["invested"] == 398.0
+    assert abs(s["result"] - (4 * (98 - 99.5) - fees)) < 0.02 and s["result"] < 0 and s["pct"] < 0
+    assert s["why_in"] == "грид: уровень 100" and s["why_out"].startswith("стоп") and s["move"] < 0
+    png = charts.render(e.charts[0]["bars"], "SOL", "№3 · тест", fills, "лонг", 97.0, None)
+    assert png[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+def test_chart_note_kind():
+    from tradebot.crypto.notes import ICONS, chart_ref
+    assert chart_ref("outbox/2026-11-29-0900-chart-a98.md") == "А-98"
+    assert chart_ref("outbox/2026-11-29-0900-chart-15.md") == "15"
+    assert chart_ref("outbox/2026-11-29-0900-note.md") is None and "chart" in ICONS

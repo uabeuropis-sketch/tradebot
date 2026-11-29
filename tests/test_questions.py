@@ -40,7 +40,7 @@ def test_partner_question_gets_number_and_tag(tmp_path, monkeypatch):
 def test_unaddressed_group_question_is_numbered_with_eyes(tmp_path):
     e, p, sent = setup(tmp_path)
     assert p.reply(g(2, "Стас, может сузить стоп на ETH?", 610)) is None
-    assert p.reply(g(2, "ладно, посмотрим", 611)) is None            # без вопроса — просто разговор
+    assert p.reply(g(2, "Стас, ладно, посмотрим", 611)) is None      # без вопроса — просто разговор
     assert any(m == "setMessageReaction" and kw["message_id"] == 610 for m, kw in sent)
     assert "сузить стоп" in p.questions_text() and "посмотрим" not in p.questions_text()
 
@@ -196,4 +196,5 @@ def test_group_understands_requests_without_bot_word(tmp_path):
     assert p.reply(g(1, "дай полный отчет по сегодняшнему дню", 1, "Стас")).startswith("ИИ:")
     assert p.reply(g(2, "Покажи, что с ETH", 2)).startswith("ИИ:")
     assert p.reply(g(1, "Серёг, дай знать, когда будешь", 3, "Стас")) is None   # людям — молчим
-    assert p.reply(g(1, "ну ок, завтра посмотрим", 4, "Стас")) is None
+    assert p.reply(g(1, "ну и рынок сегодня", 4, "Стас")).startswith("ИИ:")       # всё в группе — к боту
+    assert p.reply(g(1, "спасибо!", 5, "Стас")) is None

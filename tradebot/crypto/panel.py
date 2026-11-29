@@ -106,6 +106,16 @@ REQUEST_STARTS = ("дай", "покажи", "пришли", "скинь", "ра�
 PEOPLE_STARTS = ("серг", "серёг", "серег", "серый", "серёж", "сереж", "стас", "станислав", "игоревна")
 
 
+GROUP_REPLY = os.getenv("GROUP_REPLY", "all").lower()   # all — бот отвечает на всё в группе; mention — только на обращения
+SMALL_TALK = {"ок", "окей", "ok", "да", "нет", "ага", "угу", "ясно", "понял", "поняла", "понятно", "спасибо", "спс",
+              "хорошо", "ладно", "отлично", "супер", "класс", "+", "++", "👍", "👌", "🙏", "🔥", "😂", "))", ")"}
+
+
+def is_small_talk(t: str) -> bool:
+    w = t.strip().lower().strip(" .,!?")
+    return not w or w in SMALL_TALK or (len(w) <= 2 and not w.isalnum())
+
+
 def looks_like_request(t: str) -> bool:
     t = t.strip().lower().lstrip("«\"'.,!- ")
     if not t or t.startswith(PEOPLE_STARTS):
@@ -790,7 +800,13 @@ class CryptoPanel:
         rt = (msg.get("reply_to_message") or {}).get("from") or {}
         if rt.get("is_bot"):
             return True
-        return looks_like_request(t)
+        if GROUP_REPLY == "mention":
+            return looks_like_request(t)
+        # По умолчанию (решение владельца 29.11) всё в группе — к боту. Кроме: сообщение начинается с имени
+        # человека («Стас, …», «Серёг, …»), ответ на сообщение человека, короткое «ок», «спасибо», «👍».
+        if rt and not rt.get("is_bot"):
+            return False
+        return not (t.lstrip("«\"'.,!- ").startswith(PEOPLE_STARTS) or is_small_talk(t))
 
     def reply(self, msg: dict) -> str | None:
         """Ответ на одно входящее сообщение (None = молчим). Всё пишется в chat.csv."""

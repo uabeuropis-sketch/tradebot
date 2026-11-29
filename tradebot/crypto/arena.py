@@ -50,6 +50,9 @@ class RiskBot(Bot):
     trail_r = 0.0
     stall_h = 0.0
     stall_min_r = 1.0
+    # max_side_open — не больше стольких открытых позиций бота в одну сторону (0 = без ограничения).
+    # 29.11: быстрый пробой и пробой 48/24 зашортили 10 монет в один час и все 10 вышли по стопу — это одна ставка ×10.
+    max_side_open = 0
 
     def size_usd(self, ctx: Ctx, px: float, stop_px: float) -> float:
         eq = max(ctx.account.sleeves[self.name].equity(ctx.prices), 0.0)
@@ -59,6 +62,10 @@ class RiskBot(Bot):
         return min(self.risk * getattr(self, "risk_mult", 1.0) * eq / dist, self.alloc(ctx) * ctx.mult)
 
     def enter(self, coin, d, px, stop_px, take_px, ctx, why, maker=False, **extra):
+        if self.max_side_open:
+            same = sum(1 for p in ctx.account.sleeves[self.name].positions.values() if p.qty * d > 0)
+            if same >= self.max_side_open:
+                return False
         usd = self.size_usd(ctx, px, stop_px)
         if usd <= 5:
             return False
@@ -374,6 +381,8 @@ SHADOWS: dict[str, tuple[str, str, dict]] = {
     "flush3": ("flush", "пролив от 3%", {"move": 0.03, "trail_r": 1.0}),
     "flush6": ("flush", "пролив от 6%", {"move": 0.06, "trail_r": 1.0}),
     "pyramid120": ("pyramid", "пирамида 120ч", {"n": 120}),
+    # 29.11 вечер проверено и НЕ добавлено: fastbo с max_side_open=3 — на 308 днях +0.5%/мес против +2.4% у исходного
+    # (режет и плохие, и хорошие одновременные входы). Механизм max_side_open остаётся в RiskBot, по умолчанию выкл.
     "dca24": ("dca", "агрессивная лесенка, стоп по времени 24ч", {"hours": 24.0}),
     # копии основных ботов без запрета встречных позиций (на арене у каждого свой счёт); рядом сам встаёт контроль orig_<бот>
     "grid1": ("grid", "грид 1%", {"step": 0.01}),

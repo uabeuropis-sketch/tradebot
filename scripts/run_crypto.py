@@ -77,6 +77,19 @@ def learning(eng, panel, arena=None) -> None:
             panel.send("🧐 Недельный независимый критик (вторая модель)\n" + crit)
 
 
+def lab_run(panel) -> None:
+    """Отдел развития: ночной прогон вариантов на истории отдельным процессом (nice 19), итог — в Telegram."""
+    import subprocess
+    script = Path(__file__).resolve().parent / "lab.py"
+    try:
+        r = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, timeout=3 * 3600)
+        out = (r.stdout or "").strip() or f"🔬 Отдел развития: прогон не удался ({(r.stderr or '').strip()[-300:]})"
+    except Exception as e:  # noqa: BLE001
+        out = f"🔬 Отдел развития: прогон не удался ({type(e).__name__})"
+    print(out, flush=True)
+    panel.send(out)
+
+
 def quick_export() -> None:
     """После решения владельца кнопкой: сразу выгрузить отчёты, чтобы Claude увидел решение без ожидания часа."""
     import subprocess
@@ -268,8 +281,15 @@ def main() -> None:
     eng.watchdog.last = time.time() - 3600 + 600   # первая проверка через 10 минут после запуска
     eng.riskoffice = riskoffice.RiskOffice(cfg.state_dir)
     fails = 0
+    lab_day = None
+    lab_hour = int(os.getenv("LAB_HOUR_UTC", "2"))
     while True:
         t0 = time.time()
+        today = time.gmtime(t0)
+        if (os.getenv("LAB", "on").lower() not in ("off", "no", "0") and today.tm_hour == lab_hour
+                and lab_day != today.tm_yday):
+            lab_day = today.tm_yday             # отдел развития: раз в сутки ночью
+            threading.Thread(target=lab_run, args=(panel,), daemon=True).start()
         try:
             fresh = 0
             for c in feed:

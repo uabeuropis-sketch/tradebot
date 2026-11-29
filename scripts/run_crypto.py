@@ -17,7 +17,7 @@ from tradebot.crypto.engine import HIST_HOURS, Engine  # noqa: E402
 from tradebot.crypto.lock import acquire, holder  # noqa: E402
 from tradebot.crypto.market import CoinbaseMarket  # noqa: E402
 from tradebot.crypto.panel import CryptoPanel  # noqa: E402
-from tradebot.crypto import watchdog  # noqa: E402
+from tradebot.crypto import riskoffice, watchdog  # noqa: E402
 from tradebot.crypto.review import ai_review, digest  # noqa: E402
 from datetime import datetime, timezone  # noqa: E402
 
@@ -266,6 +266,7 @@ def main() -> None:
                                      {"признаки рынка": 3 * 3600, "цикл цен": 10 * 60}
                                      | ({"акции": 15 * 60} if eng.stocks else {}))
     eng.watchdog.last = time.time() - 3600 + 600   # первая проверка через 10 минут после запуска
+    eng.riskoffice = riskoffice.RiskOffice(cfg.state_dir)
     fails = 0
     while True:
         t0 = time.time()
@@ -309,6 +310,9 @@ def main() -> None:
         send_charts(panel, [eng] + ([arena] if arena else []))
         try:                                   # дежурный по данным и сбоям: раз в час, тревога только при смене
             msg = eng.watchdog.tick([eng, arena])
+            if msg:
+                panel.send(msg)
+            msg = eng.riskoffice.tick([(eng, "основной"), (arena, "арена")], time.time())   # риск-офис: весь портфель
             if msg:
                 panel.send(msg)
         except Exception as e:  # noqa: BLE001

@@ -46,6 +46,8 @@ COPIES = {
                      "pnl REAL, pnl_pct REAL, process TEXT, outcome TEXT, tags TEXT, entry TEXT, exit TEXT, "
                      "market TEXT, lesson TEXT, apply TEXT",
     "health": "time_utc TEXT, check_name TEXT, status TEXT, detail TEXT",
+    "risk": "time_utc TEXT, book TEXT, equity REAL, long_usd REAL, short_usd REAL, net_pct REAL, gross_x REAL, "
+            "n_long INTEGER, n_short INTEGER, stress_down_pct REAL, stress_up_pct REAL, worst_coin TEXT",
 }
 
 
@@ -109,6 +111,11 @@ def _rows(state_dir: Path) -> dict[str, list[tuple]]:
                              abs(q) * px, px, _num(r.get("pnl")), 0.0, r.get("reason"), ""))
     for r in _csv(sd / "health.csv"):                   # дежурный по данным и сбоям (watchdog.py)
         out["health"].append((r.get("time_utc"), r.get("check"), r.get("status"), r.get("detail")))
+    for r in _csv(sd / "risk.csv"):                     # риск-офис (riskoffice.py), строка в час на счёт
+        out["risk"].append((r.get("time_utc"), r.get("book"), _num(r.get("equity")), _num(r.get("long_usd")),
+                            _num(r.get("short_usd")), _num(r.get("net_pct")), _num(r.get("gross_x")),
+                            _num(r.get("n_long")), _num(r.get("n_short")), _num(r.get("stress_down_pct")),
+                            _num(r.get("stress_up_pct")), r.get("worst_coin")))
     for r in _csv(sd / "features.csv"):
         out["features"].append((r.pop("time_utc", ""), r.pop("coin", ""), json.dumps(r, ensure_ascii=False)))
     for p in sorted((sd / "arena" / "council").glob("*.md")):

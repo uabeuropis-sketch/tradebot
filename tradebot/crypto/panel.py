@@ -46,6 +46,7 @@ HELP = """Команды крипто-ботов:
 /ta SOL — подробный теханализ монеты с картинкой
 /stocks — боты на акциях (бумага Alpaca)
 /health — дежурный: всё ли в порядке с данными и потоками
+/risk — риск-офис: весь портфель, перекос, стресс-тест BTC ±10%
 /stocks_resume [бот] — снять акции (или одного бота) с паузы после тормоза
 /requests — заявки партнёров; /approve N или /reject N
 /questions — вопросы партнёра, по которым ещё нет вывода (В-N)
@@ -66,6 +67,7 @@ PARTNER_HELP = """Ты партнёр: всё видишь и можешь сп�
 /market — рынок сейчас, /ta SOL — теханализ монеты
 /stocks — боты на акциях (бумага Alpaca)
 /health — дежурный: всё ли в порядке с данными и потоками
+/risk — риск-офис: весь портфель, перекос, стресс-тест BTC ±10%
 /idea текст — идея по стратегии (/idea без текста — шаблон), проверим на истории за сутки
 /feedback текст — твои выводы и предложения за день (каждый вечер в 21:00 по Минску бот спросит сам)
 /survey текст — дополнить ответы о твоём боковом усреднении на акциях
@@ -86,9 +88,10 @@ VIEW_HELP = """У тебя доступ только на просмотр. Ко
 /market — рынок сейчас, /ta SOL — теханализ монеты
 /stocks — боты на акциях (бумага Alpaca)
 /health — дежурный: всё ли в порядке с данными и потоками
+/risk — риск-офис: весь портфель, перекос, стресс-тест BTC ±10%
 Дневные и недельные отчёты и тревоги будут приходить сами."""
 
-VIEW_CMDS = {"/start", "/help", "/status", "/positions", "/trades", "/trade", "/report", "/week", "/brain", "/arena", "/stocks", "/health", "/intro", "/market", "/ta"}
+VIEW_CMDS = {"/start", "/help", "/status", "/positions", "/trades", "/trade", "/report", "/week", "/brain", "/arena", "/stocks", "/health", "/risk", "/intro", "/market", "/ta"}
 
 RELEASE = "v1.14"   # при смене версии бот один раз присылает команде вводное письмо
 
@@ -326,6 +329,9 @@ def handle(eng: Engine, text: str, state: dict, viewer: bool = False) -> str:
             if cmd == "/stocks":
                 return "📈 Акции (бумага Alpaca)\n" + st.table()
             return st.resume(parts[1] if len(parts) > 1 else "")
+    if cmd == "/risk":
+        ro = getattr(eng, "riskoffice", None)
+        return ro.status() if ro else "Риск-офис ещё не запущен."
     if cmd == "/health":
         wd = getattr(eng, "watchdog", None)
         return wd.status() if wd else "Дежурный ещё не запущен."

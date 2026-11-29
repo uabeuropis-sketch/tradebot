@@ -38,3 +38,12 @@ def test_tip_is_plain_words():
     assert "Спокойные" in cards._tip({**base, "change": 0.001})
     assert "Тяжёлые" in cards._tip({**base, "change": -0.03})
     assert "тормоз" in cards._tip({**base, "change": -0.03, "dd": -0.12})
+
+
+def test_progress_card_renders(tmp_path):
+    from tradebot.crypto import progress
+    png = progress.card(tmp_path, 1_795_990_000)
+    assert png and png[:8] == b"\x89PNG\r\n\x1a\n"
+    secs = [("Арена", "✅", "сделано", "дальше"), ("Карта режим → боты", "❌", "x " * 80, "y " * 80)]
+    assert cards.progress_render("29.11.2026", secs, ["выпуск"])[:4] == b"\x89PNG"
+    assert "→" in cards._plain("режим → боты") and "📐" not in cards._plain("📐 отчёт")

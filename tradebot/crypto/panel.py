@@ -523,17 +523,21 @@ class CryptoPanel:
             print(f"telegram sendPhoto failed: {type(e).__name__}", flush=True)
         return cap
 
-    def report_card(self, chat: str, reply_to=None) -> str:
-        """/report: карточка с цифрами и графиками в тот чат, где спросили, текст — ответом как раньше."""
-        from . import cards
-        text = self.eng.report(daily=False)
+    def report_card(self, chat: str, reply_to=None, cmd: str = "/report") -> str:
+        """/report и /model: карточка с цифрами и графиками в тот чат, где спросили, текст — ответом как раньше."""
+        from . import cards, progress
+        eng = self.eng
+        text = eng.report(daily=False) if cmd == "/report" else progress.daily(eng.cfg.state_dir, eng.now or None)
         if not (cards.CARDS and cards.available() and self.enabled):
             return text
         try:
-            with self.eng.lock:
-                d = cards.snapshot(self.eng, "📊 Состояние", "day")
-            png = cards.render(d)
-            data = {"chat_id": chat, "caption": cards.caption(d)[:1024]}
+            if cmd == "/report":
+                with eng.lock:
+                    d = cards.snapshot(eng, "📊 Состояние", "day")
+                png, cap = cards.render(d), cards.caption(d)
+            else:
+                png, cap = progress.card(eng.cfg.state_dir, eng.now or None), "📐 Строим универсального солдата"
+            data = {"chat_id": chat, "caption": cap[:1024]}
             if reply_to:
                 data["reply_parameters"] = json.dumps({"message_id": int(reply_to), "allow_sending_without_reply": True})
             requests.post(API.format(token=self.token, method="sendPhoto"), data=data,
@@ -1077,8 +1081,8 @@ class CryptoPanel:
             return self.intro_text(who)
         if _cmd(text)[0] in ("/market", "/ta"):
             return heard + self.insight_reply(text, ctx.get("chat", cid), msg.get("message_id"))
-        if _cmd(text)[0] == "/report" and role != "viewer":
-            return heard + self.report_card(ctx.get("chat", cid), msg.get("message_id"))
+        if _cmd(text)[0] in ("/report", "/model") and role != "viewer":
+            return heard + self.report_card(ctx.get("chat", cid), msg.get("message_id"), _cmd(text)[0])
         tid = chart_request(text)
         if tid:                                  # «пришли скрин/график сделки 15» или /chart А-3
             return heard + self.send_trade_chart(tid, ctx.get("chat", cid), msg.get("message_id"))

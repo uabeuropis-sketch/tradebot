@@ -98,6 +98,9 @@ def send_charts(panel, engines) -> None:
                 print(f"chart error: {type(ex).__name__}: {ex}", flush=True)
                 panel.send(j["text"])
                 continue
+            if j.get("db"):                   # картинка и в базу сделок, для разборов и моделей
+                from tradebot.crypto import tradedb
+                tradedb.save_png(j["db"], png)
             panel.send_photo(png, cap)
 
 

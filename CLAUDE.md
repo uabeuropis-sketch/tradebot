@@ -38,7 +38,8 @@
 - `scripts/` — запуск бэктеста и ежедневного цикла
 - `tradebot/crypto/` — крипто-боты на бумаге: `strategies.py` (4 бота), `engine.py` («мозг»), `paper.py` (бумажный счёт),
   `market.py` (цены Coinbase), `panel.py` (пульт Telegram), `replay.py` (прогон на истории),
-  `brain.py` (контролёр: одобряет/урезает/отклоняет каждую заявку, см. docs/BRAIN_RU.md), `review.py` (ежедневный разбор)
+  `brain.py` (контролёр: одобряет/урезает/отклоняет каждую заявку, см. docs/BRAIN_RU.md), `review.py` (ежедневный разбор),
+  `tradedb.py` (база закрытых сделок со свечами и контекстом для разборов и моделей, в отчётах `tradedb/`)
 - Выходы из позиций мозг не блокирует никогда. Новые проверки добавлять в `Brain._check_open` с тестом.
 - `tradebot/crypto/export.py` + `scripts/export_reports.py` — раз в час отчёты в ветку `reports` репозитория (только белый список файлов, секреты вычищаются)
 - `tradebot/selfupdate.py` + `scripts/self_update.py` — сервер раз в 10 мин (до tradebot-setup — 30) ставит новый `main`: тесты → установка → проверка → откат.

@@ -68,6 +68,8 @@ class Engine:
         self.trade_alerts = default_alerts.lower() if persist else "off"
         self.account.on_fill = self._on_fill
         self.charts: list[dict] = []             # картинки закрытых сделок, ждут отправки (run_crypto)
+        self.tradedb_last: dict[str, object] = {}  # №сделки -> путь записи в базе сделок (для картинки)
+        self.tradedb_wait: list | None = None    # записи, ждущие свечей «после выхода» (None — ещё не искали)
 
     # ---------- данные и микроотчёты ----------
     def update_staleness(self, behind: dict, now: float) -> None:
@@ -134,6 +136,8 @@ class Engine:
                 w.writerow(row)
         except OSError as e:
             print(f"trades.csv write failed: {e}", flush=True)
+        if kind == "закрыта":
+            self._tradedb(f, tid)
         if self.trade_alerts == "off" or (self.trade_alerts == "close" and not closing):
             return
         text = f"№{tid} " + fill_text(f, self.names.get(f["bot"], f["bot"]), verdict, self.prices.get(f["coin"]))
@@ -141,6 +145,40 @@ class Engine:
         if kind == "закрыта" and self._chart_job(f, tid, text):
             return                               # уйдёт картинкой с этой подписью (В-2)
         self.events.append(text)
+
+    def _tradedb(self, f: dict, tid: str) -> None:
+        """Запись закрытой сделки в базу для разборов и моделей (tradedb.py). Сбой не мешает торговле."""
+        from . import charts, tradedb
+        try:
+            fills = charts.position_fills(self.cfg.state_dir / "trades.csv", f["bot"], f["coin"])
+            if not fills:
+                return
+            base = getattr(self, "bot_base", {}).get(f["bot"], f["bot"])
+            rec = tradedb.build(tid, f["bot"], base, f["coin"], fills, self.hist, int(self.now or 0),
+                                {"stop": f.get("stop"), "target": f.get("target")})
+            p = tradedb.save(self.cfg.state_dir, rec)
+            if p:
+                self.tradedb_last[tid] = p
+                del_keys = list(self.tradedb_last)[:-200]
+                for k in del_keys:
+                    self.tradedb_last.pop(k, None)
+                if self.tradedb_wait is not None:
+                    self.tradedb_wait.append(p)
+        except Exception as e:  # noqa: BLE001
+            print(f"tradedb error: {type(e).__name__}: {e}", flush=True)
+
+    def _tradedb_after(self) -> None:
+        """Раз в час: дописать свечи за 24 ч после выхода тем сделкам, у которых они прошли."""
+        from . import tradedb
+        if not self.persist:
+            return
+        try:
+            if self.tradedb_wait is None:
+                self.tradedb_wait = tradedb.pending_after(self.cfg.state_dir)
+            if self.tradedb_wait:
+                self.tradedb_wait = tradedb.fill_after(self.tradedb_wait, self.hist, int(self.now or 0))
+        except Exception as e:  # noqa: BLE001
+            print(f"tradedb after error: {type(e).__name__}: {e}", flush=True)
 
     def _chart_job(self, f: dict, tid: str, text: str) -> bool:
         """Картинка закрытой сделки: основной портфель всегда, арена — если итог больше ARENA_CHART_SHARE счёта бота.
@@ -160,7 +198,8 @@ class Engine:
         side = fills[0].get("side", "лонг") if fills else "лонг"
         title = f"№{tid} · {self.names.get(f['bot'], f['bot'])} · {f['coin']} {side}"
         self.charts.append({"bars": bars, "coin": f["coin"], "title": title, "fills": fills, "side": side,
-                            "stop": f.get("stop"), "target": f.get("target"), "text": text})
+                            "stop": f.get("stop"), "target": f.get("target"), "text": text,
+                            "db": self.tradedb_last.get(tid)})
         return True
 
     # ---------- состав (арена подменяет эти два метода) ----------
@@ -246,6 +285,7 @@ class Engine:
             self._brake(dd)
             if not self.equity_log or self.now - self.equity_log[-1][0] >= 3600:
                 self.equity_log.append((self.now, round(eq, 2)))
+                self._tradedb_after()
                 del self.equity_log[:-24 * 400]
             day = self.now // 86400
             if not self.bot_daily or self.bot_daily[-1][0] != day:

@@ -89,7 +89,7 @@ def _cut(s: str, n: int) -> str:
 
 
 def render(bars: list, coin: str, title: str, fills: list[dict], side: str,
-           stop: float | None = None, target: float | None = None) -> bytes:
+           stop: float | None = None, target: float | None = None, review: dict | None = None) -> bytes:
     """PNG для обучения: сверху свечи по часам с входом, доборами, выходом, стопом и целью;
     зона удержания закрашена зелёным (прибыль) или красным (убыток). Снизу — итог простыми словами."""
     import matplotlib
@@ -101,9 +101,12 @@ def render(bars: list, coin: str, title: str, fills: list[dict], side: str,
     good, bad = "#2e7d32", "#c62828"
     t0 = min((_ts(f["time_utc"]) for f in fills), default=bars[-1].t if bars else 0) - 12 * 3600
     view = [b for b in bars if b.t >= t0][-120:] or bars[-48:]
-    fig = plt.figure(figsize=(8.6, 6.2), dpi=110)
-    gs = fig.add_gridspec(2, 1, height_ratios=[3.3, 1.6], hspace=0.08)
+    rv_h = _review_height(review)
+    fig = plt.figure(figsize=(8.6, 6.2 + rv_h), dpi=110)
+    gs = fig.add_gridspec(3 if rv_h else 2, 1, height_ratios=[3.3, 1.6] + ([rv_h * 1.0] if rv_h else []), hspace=0.08)
     ax, tx = fig.add_subplot(gs[0]), fig.add_subplot(gs[1])
+    if rv_h:
+        _review_panel(fig.add_subplot(gs[2]), review, plt)
     w = 0.6 / 24
     for b in view:
         x = b.t / 86400
@@ -177,10 +180,103 @@ def render(bars: list, coin: str, title: str, fills: list[dict], side: str,
                 parse_math=False)
     fig.text(0.99, 0.005, "время UTC · бумажный счёт (учебные деньги)", ha="right", fontsize=6, color="#777")
     buf = io.BytesIO()
-    fig.subplots_adjust(left=0.08, right=0.96, top=0.95, bottom=0.03)
+    fig.subplots_adjust(left=0.08, right=0.96, top=1 - 0.31 / (6.2 + rv_h), bottom=0.19 / (6.2 + rv_h))
     fig.savefig(buf, format="png")
     plt.close(fig)
     return buf.getvalue()
+
+
+_DESK_RU = {"вход": "Вход", "выход": "Выход", "риск": "Риск", "режим": "Режим рынка", "издержки": "Издержки",
+            "кванты": "Кванты"}
+_WRAP = 100
+
+
+def _review_lines(rv: dict) -> dict:
+    import textwrap
+    br = rv.get("brain") or {}
+    desks = [(_DESK_RU.get(d, d), float(v.get("score") or 0), _cut(v.get("note", ""), 85))
+             for d, v in (br.get("desks") or {}).items()]
+    return {"pe": [f"{k}: {x}" for k, x in (("Вход", rv.get("entry")), ("Выход", rv.get("exit")),
+                                              ("Рынок", rv.get("market"))) if x],
+            "desks": desks, "verdict": br.get("verdict", ""), "total": br.get("total"),
+            "lesson": textwrap.wrap(_cut(rv.get("lesson", ""), 300), _WRAP)[:3],
+            "apply": textwrap.wrap(_cut(rv.get("apply", ""), 200), _WRAP)[:2],
+            "process": rv.get("process", ""), "outcome": rv.get("outcome", "")}
+
+
+def _review_height(rv: dict | None) -> float:
+    """Высота блока «Выводы» в дюймах; 0 — блока нет (разбора нет)."""
+    if not rv:
+        return 0.0
+    L = _review_lines(rv)
+    n = 2 + len(L["pe"]) + len(L["desks"]) + (1 if L["verdict"] else 0) + len(L["lesson"]) + len(L["apply"]) + 1
+    return 0.5 + n * 0.21
+
+
+def _review_panel(ax, rv: dict, plt) -> None:
+    """Выводы по сделке: процесс и итог, рапорт каждого отдела со шкалой оценки, слово мозга, урок."""
+    import textwrap
+    L = _review_lines(rv)
+    good, bad, mid, ink = "#2e7d32", "#c62828", "#ef6c00", "#1d2433"
+    ax.axis("off")
+    ax.set_xlim(0, 1), ax.set_ylim(0, 1)
+    ax.add_patch(plt.Rectangle((0, 0), 1, 1, color="#f6f7fb", ec="#e3e6ee", lw=1, transform=ax.transAxes))
+    rows = 2 + len(L["pe"]) + len(L["desks"]) + (1 if L["verdict"] else 0) + len(L["lesson"]) + len(L["apply"]) + 1
+    step = 1 / (rows + 0.6)
+    y = 1 - step * 0.8
+
+    def T(x, yy, t, **kw):
+        ax.text(x, yy, t, transform=ax.transAxes, va="center", parse_math=False, **kw)
+
+    T(0.015, y, "ВЫВОДЫ ПО СДЕЛКЕ", fontsize=10.5, fontweight="bold", color=ink)
+    col = {"хорошо": good, "нормально": mid, "плохо": bad}
+    T(0.40, y, f"процесс: {L['process'] or '—'}", fontsize=8.5, fontweight="bold", color=col.get(L["process"], ink))
+    T(0.62, y, f"итог: {L['outcome'] or '—'}", fontsize=8.5, fontweight="bold", color=col.get(L["outcome"], ink))
+    y -= step
+    for ln in L["pe"]:
+        T(0.015, y, _cut(textwrap.shorten(ln, 120, placeholder="…"), 125), fontsize=7.8, color=ink)
+        y -= step
+    if L["desks"]:
+        y -= step * 0.2
+        T(0.015, y, "Отделы:", fontsize=8.5, fontweight="bold", color=ink)
+        y -= step
+        for name, sc, note in L["desks"]:
+            c = good if sc > 0.05 else bad if sc < -0.05 else "#9aa0aa"
+            T(0.03, y, name, fontsize=7.8, color=ink)
+            ax.add_patch(plt.Rectangle((0.15, y - step * 0.25), 0.12, step * 0.5, color="#e3e6ee", transform=ax.transAxes))
+            ax.add_patch(plt.Rectangle((0.21, y - step * 0.25), 0.06 * max(-1, min(1, sc)), step * 0.5, color=c,
+                                       transform=ax.transAxes))
+            T(0.285, y, f"{sc:+.1f}", fontsize=7.5, color=c, fontweight="bold")
+            T(0.33, y, note, fontsize=7.6, color=ink)
+            y -= step
+    if L["verdict"]:
+        v = L["verdict"]
+        c = good if v.startswith("сильн") else bad if v.startswith("слаб") else mid
+        T(0.015, y, f"Мозг: {v}" + (f"  ({L['total']:+.2f})" if L["total"] is not None else ""), fontsize=9,
+          fontweight="bold", color=c)
+        y -= step
+    for i, ln in enumerate(L["lesson"]):
+        T(0.015, y, ("Урок: " if i == 0 else "          ") + ln, fontsize=8.3, fontweight="bold" if i == 0 else None,
+          color="#1565c0")
+        y -= step
+    for i, ln in enumerate(L["apply"]):
+        T(0.015, y, ("Что меняем: " if i == 0 else "                     ") + ln, fontsize=7.8, color="#555")
+        y -= step
+
+
+def load_review(state_dir: Path, tid: str) -> dict | None:
+    """Разбор сделки из базы tradedb (<state>/tradedb/ГГГГ-ММ/<tid>.json): урок и рапорт отделов."""
+    import json
+    for p in sorted((Path(state_dir) / "tradedb").glob(f"*/{tid}.json"), reverse=True):
+        try:
+            rec = json.loads(p.read_text())
+        except (OSError, ValueError):
+            continue
+        les = rec.get("lesson") or None
+        if les and rec.get("brain_review"):
+            les = dict(les, brain=rec["brain_review"])
+        return les
+    return None
 
 
 def caption(text: str, fills: list[dict]) -> str:

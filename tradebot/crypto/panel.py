@@ -45,6 +45,10 @@ HELP = """Команды крипто-ботов:
 /market — рынок сейчас: режим, RSI, фандинг, подсказки по всем монетам
 /ta SOL — подробный теханализ монеты с картинкой
 /stocks — боты на акциях (бумага Alpaca)
+/health — дежурный: всё ли в порядке с данными и потоками
+/risk — риск-офис: весь портфель, перекос, стресс-тест BTC ±10%
+/desks — отделы: их точность, база знаний, карта «режим рынка → боты», отказы мозга
+/model — как строится модель: что сделано сегодня в каждом отделе и оценка Центра
 /stocks_resume [бот] — снять акции (или одного бота) с паузы после тормоза
 /requests — заявки партнёров; /approve N или /reject N
 /questions — вопросы партнёра, по которым ещё нет вывода (В-N)
@@ -64,6 +68,10 @@ PARTNER_HELP = """Ты партнёр: всё видишь и можешь сп�
 /arena — арена агрессивных ботов
 /market — рынок сейчас, /ta SOL — теханализ монеты
 /stocks — боты на акциях (бумага Alpaca)
+/health — дежурный: всё ли в порядке с данными и потоками
+/risk — риск-офис: весь портфель, перекос, стресс-тест BTC ±10%
+/desks — отделы: их точность, база знаний, карта «режим рынка → боты», отказы мозга
+/model — как строится модель: что сделано сегодня в каждом отделе и оценка Центра
 /idea текст — идея по стратегии (/idea без текста — шаблон), проверим на истории за сутки
 /feedback текст — твои выводы и предложения за день (каждый вечер в 21:00 по Минску бот спросит сам)
 /survey текст — дополнить ответы о твоём боковом усреднении на акциях
@@ -83,9 +91,13 @@ VIEW_HELP = """У тебя доступ только на просмотр. Ко
 /arena — арена агрессивных ботов
 /market — рынок сейчас, /ta SOL — теханализ монеты
 /stocks — боты на акциях (бумага Alpaca)
+/health — дежурный: всё ли в порядке с данными и потоками
+/risk — риск-офис: весь портфель, перекос, стресс-тест BTC ±10%
+/desks — отделы: их точность, база знаний, карта «режим рынка → боты», отказы мозга
+/model — как строится модель: что сделано сегодня в каждом отделе и оценка Центра
 Дневные и недельные отчёты и тревоги будут приходить сами."""
 
-VIEW_CMDS = {"/start", "/help", "/status", "/positions", "/trades", "/trade", "/report", "/week", "/brain", "/arena", "/stocks", "/intro", "/market", "/ta"}
+VIEW_CMDS = {"/start", "/help", "/status", "/positions", "/trades", "/trade", "/report", "/week", "/brain", "/arena", "/stocks", "/health", "/risk", "/desks", "/model", "/intro", "/market", "/ta"}
 
 RELEASE = "v1.14"   # при смене версии бот один раз присылает команде вводное письмо
 
@@ -323,6 +335,17 @@ def handle(eng: Engine, text: str, state: dict, viewer: bool = False) -> str:
             if cmd == "/stocks":
                 return "📈 Акции (бумага Alpaca)\n" + st.table()
             return st.resume(parts[1] if len(parts) > 1 else "")
+    if cmd == "/desks":
+        return desks_text(eng)
+    if cmd == "/model":
+        from . import progress
+        return progress.daily(eng.cfg.state_dir, eng.now or None)
+    if cmd == "/risk":
+        ro = getattr(eng, "riskoffice", None)
+        return ro.status() if ro else "Риск-офис ещё не запущен."
+    if cmd == "/health":
+        wd = getattr(eng, "watchdog", None)
+        return wd.status() if wd else "Дежурный ещё не запущен."
     if cmd == "/brain":
         return eng.brain.recent_text() + "\n\n" + eng.brain.day_summary(reset=False)
     if cmd == "/pause":
@@ -479,7 +502,7 @@ class CryptoPanel:
         side = fills[0].get("side", "лонг")
         title = f"№{tid} · {assistant.NAMES.get(fills[0]['bot'], fills[0]['bot'])} · {coin} {side}"
         try:
-            png = charts.render(bars, coin, title, fills, side)
+            png = charts.render(bars, coin, title, fills, side, review=charts.load_review(eng.cfg.state_dir, tid))
         except Exception as e:  # noqa: BLE001
             print(f"chart error: {type(e).__name__}: {e}", flush=True)
             return assistant.trade_card(eng.cfg.state_dir, tid) or ""
@@ -499,6 +522,29 @@ class CryptoPanel:
         except requests.RequestException as e:
             print(f"telegram sendPhoto failed: {type(e).__name__}", flush=True)
         return cap
+
+    def report_card(self, chat: str, reply_to=None, cmd: str = "/report") -> str:
+        """/report и /model: карточка с цифрами и графиками в тот чат, где спросили, текст — ответом как раньше."""
+        from . import cards, progress
+        eng = self.eng
+        text = eng.report(daily=False) if cmd == "/report" else progress.daily(eng.cfg.state_dir, eng.now or None)
+        if not (cards.CARDS and cards.available() and self.enabled):
+            return text
+        try:
+            if cmd == "/report":
+                with eng.lock:
+                    d = cards.snapshot(eng, "📊 Состояние", "day")
+                png, cap = cards.render(d), cards.caption(d)
+            else:
+                png, cap = progress.card(eng.cfg.state_dir, eng.now or None), "📐 Строим универсального солдата"
+            data = {"chat_id": chat, "caption": cap[:1024]}
+            if reply_to:
+                data["reply_parameters"] = json.dumps({"message_id": int(reply_to), "allow_sending_without_reply": True})
+            requests.post(API.format(token=self.token, method="sendPhoto"), data=data,
+                          files={"photo": ("report.png", png, "image/png")}, timeout=60)
+        except Exception as e:  # noqa: BLE001 — текст уйдёт в любом случае
+            print(f"report card error: {type(e).__name__}: {e}", flush=True)
+        return text
 
     def insight_reply(self, text: str, chat: str, reply_to=None) -> str:
         """/market — сводка рынка, /ta SOL — разбор монеты с картинкой (аналитика, а не сигналы)."""
@@ -1035,6 +1081,8 @@ class CryptoPanel:
             return self.intro_text(who)
         if _cmd(text)[0] in ("/market", "/ta"):
             return heard + self.insight_reply(text, ctx.get("chat", cid), msg.get("message_id"))
+        if _cmd(text)[0] in ("/report", "/model") and role != "viewer":
+            return heard + self.report_card(ctx.get("chat", cid), msg.get("message_id"), _cmd(text)[0])
         tid = chart_request(text)
         if tid:                                  # «пришли скрин/график сделки 15» или /chart А-3
             return heard + self.send_trade_chart(tid, ctx.get("chat", cid), msg.get("message_id"))
@@ -1157,3 +1205,23 @@ class CryptoPanel:
                     self.send_to(chat, answer, reply_to=msg.get("message_id") if self._is_group(msg) else None)
             except requests.RequestException:
                 time.sleep(5)
+
+
+def desks_text(eng) -> str:
+    """Отделы-аналитики, база знаний и карта «режим → боты» по основному портфелю и арене (desks.py, virtual.py)."""
+    from . import desks, virtual
+    parts = []
+    ar = getattr(eng, "arena", None)
+    for e, label in ((eng, " · основной"), (ar, " · арена")):
+        if e is None:
+            continue
+        tdir = e.cfg.state_dir / "tradedb"
+        pipe = e.desks or desks.Pipeline(tdir)
+        parts.append(desks.status_text(pipe, desks.knowledge(desks.load_reviews(tdir)), label))
+        parts.append(virtual.text(virtual.load(e.cfg.state_dir), label))
+    src = ar or eng
+    with src.lock:
+        now_rg = desks.current_regime({"BTC": list(src.hist.get("BTC", []))}, int(src.now or 0))
+    kb = desks.knowledge(desks.load_reviews(src.cfg.state_dir / "tradedb"), desks.load_history(src.cfg.state_dir))
+    parts.append(desks.playbook_text(desks.playbook(kb), now_rg))
+    return "\n\n".join(parts)

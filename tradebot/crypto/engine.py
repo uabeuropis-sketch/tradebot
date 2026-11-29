@@ -43,6 +43,7 @@ class Engine:
         self.mult = cfg.leverage
         self.paused = ""                         # пауза всего портфеля ("" = работает)
         self.bot_paused: dict[str, str] = {}     # пауза отдельных ботов
+        self.bot_errors: dict[str, int] = {}     # ошибки кода подряд по ботам (_safe)
         self.blocked: dict[str, int] = {}        # монета -> до какого времени не торгуем (обвал)
         self.brake_level = 0
         self.stale = False                       # нет свежих данных (ставит запускатель)
@@ -59,6 +60,9 @@ class Engine:
         self.bar_now: dict[str, Bar] = {}        # текущая минутная/часовая свеча по монете (для проверки цен мозгом)
         self.brain = Brain(self)
         self.account.gate = self.brain.review
+        from .virtual import VirtualBook          # несыгранные сделки по отказам мозга — для обучения (virtual.py)
+        self.virtual = VirtualBook(cfg.state_dir) if persist else None
+        self.desks = None                        # отделы-аналитики, создаются при первой закрытой сделке (desks.py)
         self.review_due = False                  # пора делать ежедневный ИИ-разбор (ставится вместе с дневным отчётом)
         self.stale_since = None                  # с какого времени стоят цены по ВСЕМ монетам
         self.stale_alerted = False               # тревогу в Telegram уже отправили
@@ -68,6 +72,7 @@ class Engine:
         self.trade_alerts = default_alerts.lower() if persist else "off"
         self.account.on_fill = self._on_fill
         self.charts: list[dict] = []             # картинки закрытых сделок, ждут отправки (run_crypto)
+        self.cards: list[dict] = []              # отчёты-карточки (дневной, недельный), ждут отправки (run_crypto)
         self.tradedb_last: dict[str, object] = {}  # №сделки -> путь записи в базе сделок (для картинки)
         self.tradedb_wait: list | None = None    # записи, ждущие свечей «после выхода» (None — ещё не искали)
 
@@ -136,27 +141,45 @@ class Engine:
                 w.writerow(row)
         except OSError as e:
             print(f"trades.csv write failed: {e}", flush=True)
-        if kind == "закрыта":
-            self._tradedb(f, tid)
+        les = self._tradedb(f, tid) if kind == "закрыта" else None
         if self.trade_alerts == "off" or (self.trade_alerts == "close" and not closing):
             return
         text = f"№{tid} " + fill_text(f, self.names.get(f["bot"], f["bot"]), verdict, self.prices.get(f["coin"]))
         text = ("🏟 Арена · " + text) if hasattr(self, "arena_names") else text
-        if kind == "закрыта" and self._chart_job(f, tid, text):
+        if les:                                  # разбор с уроком вместо общего «вывода» (правило 29.11)
+            from .postmortem import caption_lines
+            text = text.split("\n   вывод:")[0] + caption_lines(les)
+            if les.get("brain"):
+                from .desks import caption_line
+                text += caption_line(les["brain"])
+        if kind == "закрыта" and self._chart_job(f, tid, text, les):
             return                               # уйдёт картинкой с этой подписью (В-2)
         self.events.append(text)
 
-    def _tradedb(self, f: dict, tid: str) -> None:
-        """Запись закрытой сделки в базу для разборов и моделей (tradedb.py). Сбой не мешает торговле."""
-        from . import charts, tradedb
+    def _tradedb(self, f: dict, tid: str) -> dict | None:
+        """Запись закрытой сделки в базу для разборов и моделей (tradedb.py) и разбор с уроком (postmortem.py).
+        Возвращает урок для подписи. Сбой не мешает торговле."""
+        from . import charts, postmortem, tradedb
         try:
             fills = charts.position_fills(self.cfg.state_dir / "trades.csv", f["bot"], f["coin"])
             if not fills:
-                return
+                return None
             base = getattr(self, "bot_base", {}).get(f["bot"], f["bot"])
             rec = tradedb.build(tid, f["bot"], base, f["coin"], fills, self.hist, int(self.now or 0),
                                 {"stop": f.get("stop"), "target": f.get("target")})
+            les = postmortem.instant(rec)
+            rec["lesson"] = les
+            try:                                 # журнал сделки → все отделы → сводка мозга (desks.py)
+                from . import desks
+                if getattr(self, "desks", None) is None:
+                    self.desks = desks.Pipeline(tradedb.folder(self.cfg.state_dir), self.persist)
+                rec["brain_review"] = self.desks.process(rec, les)
+                les = dict(les, brain=rec["brain_review"])
+            except Exception as e:  # noqa: BLE001
+                print(f"desks error: {type(e).__name__}: {e}", flush=True)
             p = tradedb.save(self.cfg.state_dir, rec)
+            if self.persist:
+                postmortem.save(tradedb.folder(self.cfg.state_dir), rec, les)
             if p:
                 self.tradedb_last[tid] = p
                 del_keys = list(self.tradedb_last)[:-200]
@@ -164,8 +187,10 @@ class Engine:
                     self.tradedb_last.pop(k, None)
                 if self.tradedb_wait is not None:
                     self.tradedb_wait.append(p)
+            return les
         except Exception as e:  # noqa: BLE001
             print(f"tradedb error: {type(e).__name__}: {e}", flush=True)
+            return None
 
     def _tradedb_after(self) -> None:
         """Раз в час: дописать свечи за 24 ч после выхода тем сделкам, у которых они прошли."""
@@ -180,7 +205,7 @@ class Engine:
         except Exception as e:  # noqa: BLE001
             print(f"tradedb after error: {type(e).__name__}: {e}", flush=True)
 
-    def _chart_job(self, f: dict, tid: str, text: str) -> bool:
+    def _chart_job(self, f: dict, tid: str, text: str, les: dict | None = None) -> bool:
         """Картинка закрытой сделки: основной портфель всегда, арена — если итог больше ARENA_CHART_SHARE счёта бота.
         Здесь только собираем данные; рисует и отправляет цикл run_crypto (вне замка движка)."""
         from . import charts
@@ -199,7 +224,7 @@ class Engine:
         title = f"№{tid} · {self.names.get(f['bot'], f['bot'])} · {f['coin']} {side}"
         self.charts.append({"bars": bars, "coin": f["coin"], "title": title, "fills": fills, "side": side,
                             "stop": f.get("stop"), "target": f.get("target"), "text": text,
-                            "db": self.tradedb_last.get(tid)})
+                            "db": self.tradedb_last.get(tid), "review": les})
         return True
 
     # ---------- состав (арена подменяет эти два метода) ----------
@@ -233,7 +258,32 @@ class Engine:
                 self.now = max(self.now, hourly[-1].t + 3600)
                 for bot in self.bots:
                     if coin in bot.coins:
-                        bot.on_hour(coin, self.hist[coin], self._ctx(bot.name, coin))
+                        self._safe(bot, "on_hour", coin, self.hist[coin])
+
+    def _safe(self, bot, method: str, coin: str, data) -> None:
+        """Сбой кода одного бота не останавливает остальных (принцип 29.11: боты не мешают друг другу).
+        Ошибка — в журнал и дежурному; три ошибки подряд — этот бот на паузу с тревогой, остальные торгуют."""
+        try:
+            getattr(bot, method)(coin, data, self._ctx(bot.name, coin))
+            if self.bot_errors.get(bot.name):
+                self.bot_errors[bot.name] = 0
+        except Exception as e:  # noqa: BLE001
+            from . import watchdog
+            watchdog.note_error(f"бот {bot.name}")
+            n = self.bot_errors[bot.name] = self.bot_errors.get(bot.name, 0) + 1
+            print(f"bot {bot.name} {method} {coin} error #{n}: {type(e).__name__}: {e}", flush=True)
+            if n == 3 and bot.name not in self.bot_paused:
+                # стопы живут в коде бота: сломанный бот их не ведёт, поэтому его позиции закрываем сразу
+                self.bot_paused[bot.name] = f"сбой кода: {type(e).__name__}"
+                sl = self.account.sleeves.get(bot.name)
+                for c, p in list(sl.positions.items()) if sl else []:
+                    if p.qty and c in self.prices:
+                        self.account.close(bot.name, c, self.prices[c], "сбой кода бота: позиция закрыта для защиты")
+                        if isinstance(getattr(bot, "st", None), dict):
+                            bot.st[c] = {}
+                self.events.append(f"⚠️ {self.names.get(bot.name, bot.name)}: три ошибки кода подряд "
+                                   f"({type(e).__name__}). Его позиции закрыты (без кода бота стопы не работают), "
+                                   f"бот на паузе, остальные торгуют дальше. Разберёт Центр.")
 
     def on_bar(self, coin: str, bar: Bar, seconds: int) -> None:
         """Подать закрытую свечу длиной seconds (60 в живом режиме, 3600 в бэктесте)."""
@@ -244,7 +294,7 @@ class Engine:
             self._watch_move(coin, bar)
             for bot in self.bots:
                 if coin in bot.coins:
-                    bot.on_bar(coin, bar, self._ctx(bot.name, coin))
+                    self._safe(bot, "on_bar", coin, bar)
             hb = self.cur[coin]
             hstart = bar.t - bar.t % 3600
             if hb is not None and hb.t != hstart:   # пропущены минуты на стыке часов: закрываем прошлый час
@@ -259,7 +309,14 @@ class Engine:
                 self._close_hour(coin, hb)
 
     def _close_hour(self, coin: str, hb: Bar) -> None:
-        self.hist[coin].append(hb)
+        h = self.hist[coin]
+        if h and h[-1].t >= hb.t:                 # этот час уже есть (догрузка истории при старте взяла незакрытый час)
+            if h[-1].t == hb.t:
+                h[-1] = hb                         # заменяем незаконченную свечу закрытой, без повтора часа
+            else:
+                return                             # свеча из прошлого — не трогаем историю
+        else:
+            h.append(hb)
         del self.hist[coin][:-HIST_HOURS]
         self.cur[coin] = None
         if hb.close / hb.open - 1 <= -self.cfg.crash_1h:
@@ -272,7 +329,7 @@ class Engine:
                                f"монета заблокирована на 24 часа.")
         for bot in self.bots:
             if coin in bot.coins:
-                bot.on_hour(coin, self.hist[coin], self._ctx(bot.name, coin))
+                self._safe(bot, "on_hour", coin, self.hist[coin])
 
     # ---------- мозг: вызывать после свечей всех монет за отрезок ----------
     def end_of_slice(self, hours: float) -> None:
@@ -286,6 +343,11 @@ class Engine:
             if not self.equity_log or self.now - self.equity_log[-1][0] >= 3600:
                 self.equity_log.append((self.now, round(eq, 2)))
                 self._tradedb_after()
+                if getattr(self, "virtual", None) is not None:
+                    try:
+                        self.virtual.tick(self.hist, int(self.now or 0))
+                    except Exception as e:  # noqa: BLE001
+                        print(f"virtual tick error: {e}", flush=True)
                 del self.equity_log[:-24 * 400]
             day = self.now // 86400
             if not self.bot_daily or self.bot_daily[-1][0] != day:
@@ -301,7 +363,8 @@ class Engine:
                 if self.last_report_day is not None:
                     from .assistant import day_trades_text
                     since = datetime.fromtimestamp(self.now - 86400, timezone.utc).isoformat(timespec="seconds")
-                    self.events.append(self.report(daily=True) + "\n\n" + day_trades_text(self.cfg.state_dir, since)
+                    self._card_or_text("📊 Дневной отчёт", "day",
+                                       self.report(daily=True) + "\n\n" + day_trades_text(self.cfg.state_dir, since)
                                        + "\n\n" + self.brain.day_summary() + self._stocks_block())
                     self.review_due = True
                 self.last_report_day = day
@@ -310,7 +373,7 @@ class Engine:
                     self.week_start = (day, eq, {b: s.equity(p) for b, s in self.account.sleeves.items()},
                                        {b: (s.wins, s.losses) for b, s in self.account.sleeves.items()})
                 elif day - self.week_start[0] >= 7:
-                    self.events.append(self.weekly_review())
+                    self._card_or_text("🗓 Недельный разбор", "week", self.weekly_review())
                     self.week_start = (day, eq, {b: s.equity(p) for b, s in self.account.sleeves.items()},
                                        {b: (s.wins, s.losses) for b, s in self.account.sleeves.items()})
             if self.persist:
@@ -408,6 +471,17 @@ class Engine:
             return "🛑 Все позиции закрыты, боты на паузе. /resume чтобы продолжить."
 
     # ---------- отчёты ----------
+    def _card_or_text(self, title: str, period: str, text: str) -> None:
+        """Отчёт картинкой-карточкой (цифры, кривая счёта, боты) и подробным текстом следом; без matplotlib — текст."""
+        from . import cards
+        if cards.CARDS and self.persist and cards.available():
+            try:
+                self.cards.append({"data": cards.snapshot(self, title, period), "text": text})
+                return
+            except Exception as e:  # noqa: BLE001 — отчёт важнее картинки
+                print(f"card snapshot error: {type(e).__name__}: {e}", flush=True)
+        self.events.append(text)
+
     def _head(self, title):
         p = self.prices
         eq = self.account.equity(p)

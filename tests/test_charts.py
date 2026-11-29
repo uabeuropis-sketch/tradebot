@@ -93,3 +93,16 @@ def test_chart_note_kind():
     assert chart_ref("outbox/2026-11-29-0900-chart-a98.md") == "А-98"
     assert chart_ref("outbox/2026-11-29-0900-chart-15.md") == "15"
     assert chart_ref("outbox/2026-11-29-0900-note.md") is None and "chart" in ICONS
+
+
+def test_trade_card_has_review_block(tmp_path):
+    e = _eng(tmp_path)
+    e.account.fill("grid", "SOL", 2, 100.0, True, "вход")
+    e.account.fill("grid", "SOL", -2, 103.0, True, "выход")
+    j = e.charts[0]
+    rv = j.get("review")
+    assert rv and rv.get("lesson")
+    assert charts._review_height(rv) > 1 and charts._review_height(None) == 0
+    png = charts.render(j["bars"], j["coin"], j["title"], j["fills"], j["side"], review=rv)
+    assert png[:8] == b"\x89PNG\r\n\x1a\n"
+    assert charts.load_review(tmp_path, "2") is not None

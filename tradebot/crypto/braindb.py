@@ -5,7 +5,7 @@
   * копии источников (пересобираются из CSV/JSON при каждой сборке, ничего не теряется — источники только дописываются):
     fills (исполнения: крипта основной портфель, арена, акции), closed (закрытые сделки из tradedb с контекстом),
     decisions (решения быстрого мозга), features (признаки рынка раз в час), council (решения совета),
-    messages (идеи, вопросы, отзывы, голосования из Telegram);
+    messages (идеи, вопросы, отзывы, голосования из Telegram), trade_lessons (разбор и урок каждой закрытой сделки);
   * собственные таблицы мозга (живут только здесь, пересборка их не трогает):
     hypotheses — реестр гипотез с жизненным циклом, lessons — журнал обучения (итоги каждого цикла).
 Сохранность: файл пишется атомарно (сборка во временный файл → замена), раз в час уходит в отчёты GitHub
@@ -42,6 +42,19 @@ COPIES = {
     "features": "time_utc TEXT, coin TEXT, data TEXT",
     "council": "day TEXT, text TEXT, decision TEXT",
     "messages": "time_utc TEXT, kind TEXT, author TEXT, ref TEXT, text TEXT, status TEXT",
+    "trade_lessons": "source TEXT, id TEXT, stage TEXT, close_utc TEXT, bot TEXT, base TEXT, coin TEXT, side TEXT, "
+                     "pnl REAL, pnl_pct REAL, process TEXT, outcome TEXT, tags TEXT, entry TEXT, exit TEXT, "
+                     "market TEXT, lesson TEXT, apply TEXT",
+    "health": "time_utc TEXT, check_name TEXT, status TEXT, detail TEXT",
+    "trade_reviews": "source TEXT, id TEXT, close_utc TEXT, bot TEXT, base TEXT, coin TEXT, side TEXT, pnl REAL, "
+                     "pnl_pct REAL, r REAL, regime TEXT, entry_kind TEXT, quality REAL, d_entry REAL, d_exit REAL, "
+                     "d_risk REAL, d_regime REAL, d_costs REAL, d_quant REAL, total REAL, verdict TEXT, main TEXT",
+    "virtual": "source TEXT, time_utc TEXT, bot TEXT, coin TEXT, side TEXT, price REAL, reason TEXT, atr_pct REAL, "
+               "status TEXT, result_pct REAL, right_ TEXT",
+    "history_trades": "close_utc TEXT, bot TEXT, base TEXT, coin TEXT, side TEXT, hold_h REAL, pnl_pct REAL, r REAL, "
+                      "regime TEXT, entry_kind TEXT",
+    "risk": "time_utc TEXT, book TEXT, equity REAL, long_usd REAL, short_usd REAL, net_pct REAL, gross_x REAL, "
+            "n_long INTEGER, n_short INTEGER, stress_down_pct REAL, stress_up_pct REAL, worst_coin TEXT",
 }
 
 
@@ -87,6 +100,23 @@ def _rows(state_dir: Path) -> dict[str, list[tuple]]:
                                   _num(r.get("coin_7d")), _num(r.get("btc_24h")), _num(r.get("btc_7d")),
                                   _num(r.get("atr_pct")), _num(r.get("regime")), r.get("reason_in"), r.get("reason_out"),
                                   r.get("brain_in"), r.get("brain_out")))
+        for r in _csv(d / "tradedb" / "lessons.csv"):    # разбор каждой закрытой сделки с уроком (postmortem.py)
+            out["trade_lessons"].append((src, r.get("id"), r.get("stage"), r.get("close_utc"), r.get("bot"),
+                                         r.get("base"), r.get("coin"), r.get("side"), _num(r.get("pnl")),
+                                         _num(r.get("pnl_pct")), r.get("process"), r.get("outcome"), r.get("tags"),
+                                         r.get("entry"), r.get("exit"), r.get("market"), r.get("lesson"),
+                                         r.get("apply")))
+        for r in _csv(d / "tradedb" / "reviews.csv"):   # рапорты отделов и сводка мозга по сделке (desks.py)
+            out["trade_reviews"].append((src, r.get("id"), r.get("close_utc"), r.get("bot"), r.get("base"),
+                                         r.get("coin"), r.get("side"), _num(r.get("pnl")), _num(r.get("pnl_pct")),
+                                         _num(r.get("r")), r.get("regime"), r.get("entry_kind"), _num(r.get("quality")),
+                                         *(_num(r.get(f"d_{k}")) for k in ("вход", "выход", "риск", "режим",
+                                                                           "издержки", "кванты")),
+                                         _num(r.get("total")), r.get("verdict"), r.get("main")))
+        for r in _csv(d / "virtual.csv"):              # несыгранные сделки по отказам мозга (virtual.py)
+            out["virtual"].append((src, r.get("time_utc"), r.get("bot"), r.get("coin"), r.get("side"),
+                                   _num(r.get("price")), r.get("reason"), _num(r.get("atr_pct")), r.get("status"),
+                                   _num(r.get("result_pct")), r.get("right")))
         for r in _csv(d / "decisions.csv"):
             out["decisions"].append((src, r.get("time_utc"), r.get("bot"), r.get("coin"), r.get("side"),
                                      _num(r.get("asked_usd")), _num(r.get("approved_usd")), r.get("verdict"),
@@ -97,6 +127,17 @@ def _rows(state_dir: Path) -> dict[str, list[tuple]]:
         out["fills"].append(("stocks", r.get("time_utc"), "", r.get("bot"), r.get("symbol"),
                              "закрыта" if (_num(r.get("pnl")) or 0) != 0 else "сделка", "лонг" if q > 0 else "шорт",
                              abs(q) * px, px, _num(r.get("pnl")), 0.0, r.get("reason"), ""))
+    for r in _csv(sd / "arena" / "lab" / "history_trades.csv"):   # тренажёр на истории (lab.py)
+        out["history_trades"].append((r.get("close_utc"), r.get("bot"), r.get("base"), r.get("coin"), r.get("side"),
+                                      _num(r.get("hold_h")), _num(r.get("pnl_pct")), _num(r.get("r")), r.get("regime"),
+                                      r.get("entry_kind")))
+    for r in _csv(sd / "health.csv"):                   # дежурный по данным и сбоям (watchdog.py)
+        out["health"].append((r.get("time_utc"), r.get("check"), r.get("status"), r.get("detail")))
+    for r in _csv(sd / "risk.csv"):                     # риск-офис (riskoffice.py), строка в час на счёт
+        out["risk"].append((r.get("time_utc"), r.get("book"), _num(r.get("equity")), _num(r.get("long_usd")),
+                            _num(r.get("short_usd")), _num(r.get("net_pct")), _num(r.get("gross_x")),
+                            _num(r.get("n_long")), _num(r.get("n_short")), _num(r.get("stress_down_pct")),
+                            _num(r.get("stress_up_pct")), r.get("worst_coin")))
     for r in _csv(sd / "features.csv"):
         out["features"].append((r.pop("time_utc", ""), r.pop("coin", ""), json.dumps(r, ensure_ascii=False)))
     for p in sorted((sd / "arena" / "council").glob("*.md")):

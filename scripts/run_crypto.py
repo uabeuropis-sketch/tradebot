@@ -17,6 +17,7 @@ from tradebot.crypto.engine import HIST_HOURS, Engine  # noqa: E402
 from tradebot.crypto.lock import acquire, holder  # noqa: E402
 from tradebot.crypto.market import CoinbaseMarket  # noqa: E402
 from tradebot.crypto.panel import CryptoPanel  # noqa: E402
+from tradebot.crypto import riskoffice, watchdog  # noqa: E402
 from tradebot.crypto.review import ai_review, digest  # noqa: E402
 from datetime import datetime, timezone  # noqa: E402
 
@@ -56,6 +57,14 @@ def learning(eng, panel, arena=None) -> None:
             ctext, props = council.run(arena.cfg.state_dir, arena, eng.now)
             texts.append(ctext)
             st = council.load_state(arena.cfg.state_dir)
+            frozen = council.main_frozen(eng.now)
+            if frozen:                           # Р-5: основной портфель заморожен — предложения копим к концу срока
+                for prop in props:
+                    council.park_proposal(arena.cfg.state_dir, prop, eng.now)
+                if props:
+                    texts.append(f"🧊 Основной портфель заморожен до {frozen} (Р-5): предложений совета {len(props)}, "
+                                 f"они отложены в список к концу срока, на голосование не выносятся.")
+                props = []
             for prop in props:                   # основной портфель — только предложением с кнопками
                 st["proposals"] += 1
                 panel.post_vote(f"С-{st['proposals']}", "🏛 Совет предлагает для основного портфеля:\n" + prop)
@@ -67,6 +76,17 @@ def learning(eng, panel, arena=None) -> None:
                               council_text=ctext, learn_texts=texts, now=eng.now))
     except Exception as e:  # noqa: BLE001 — обучение не должно мешать торговле
         print(f"school error: {type(e).__name__}: {e}", flush=True)
+    try:                                         # отчёт о строительстве модели: отделы, выпуски, оценка Центра
+        from tradebot.crypto import progress
+        try:
+            png = progress.card(eng.cfg.state_dir, eng.now)
+            if png:
+                panel.send_photo(png, "📐 Строим универсального солдата: отделы, выпуски и оценка Центра. Подробности ниже 👇")
+        except Exception as e:  # noqa: BLE001 — картинка не важнее текста
+            print(f"progress card error: {type(e).__name__}: {e}", flush=True)
+        panel.send(progress.daily(eng.cfg.state_dir, eng.now))
+    except Exception as e:  # noqa: BLE001
+        print(f"progress error: {type(e).__name__}: {e}", flush=True)
     if datetime.fromtimestamp(eng.now, timezone.utc).weekday() == 6:
         crit = learn.critic(learn.weekly_pack(dirs))
         if crit:
@@ -74,6 +94,19 @@ def learning(eng, panel, arena=None) -> None:
             d.mkdir(parents=True, exist_ok=True)
             (d / f"{datetime.fromtimestamp(eng.now, timezone.utc):%Y-%m-%d}.md").write_text(crit)
             panel.send("🧐 Недельный независимый критик (вторая модель)\n" + crit)
+
+
+def lab_run(panel) -> None:
+    """Отдел развития: ночной прогон вариантов на истории отдельным процессом (nice 19), итог — в Telegram."""
+    import subprocess
+    script = Path(__file__).resolve().parent / "lab.py"
+    try:
+        r = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, timeout=3 * 3600)
+        out = (r.stdout or "").strip() or f"🔬 Отдел развития: прогон не удался ({(r.stderr or '').strip()[-300:]})"
+    except Exception as e:  # noqa: BLE001
+        out = f"🔬 Отдел развития: прогон не удался ({type(e).__name__})"
+    print(out, flush=True)
+    panel.send(out)
 
 
 def quick_export() -> None:
@@ -143,21 +176,34 @@ def insight_loop(ins) -> None:
     while True:
         try:
             ins.tick(time.time())
+            watchdog.beat("признаки рынка")
         except Exception as e:  # noqa: BLE001 — аналитика не должна мешать торговле
+            watchdog.note_error("признаки")
             print(f"insight error: {type(e).__name__}: {e}", flush=True)
         time.sleep(60)
 
 
 def send_charts(panel, engines) -> None:
     """Картинки закрытых сделок (В-2). Не нарисовалось — уходит текстом, сделку не теряем."""
-    from tradebot.crypto import charts
+    from tradebot.crypto import cards, charts
     for e in engines:
         with e.lock:
             jobs, e.charts = e.charts, []
+            reports, e.cards = getattr(e, "cards", []), []
+        for c in reports:                     # отчёт-карточка, подробный текст следом
+            try:
+                png = cards.render(c["data"])
+            except Exception as ex:  # noqa: BLE001
+                print(f"card error: {type(ex).__name__}: {ex}", flush=True)
+                png = None
+            if png is not None:
+                panel.send_photo(png, cards.caption(c["data"]))
+            panel.send(c["text"])
         for j in jobs:
             cap = charts.caption(j["text"], j["fills"])
             try:
-                png = charts.render(j["bars"], j["coin"], j["title"], j["fills"], j["side"], j["stop"], j["target"])
+                png = charts.render(j["bars"], j["coin"], j["title"], j["fills"], j["side"], j["stop"], j["target"],
+                            j.get("review"))
             except Exception as ex:  # noqa: BLE001 — картинка не должна мешать отчёту
                 print(f"chart error: {type(ex).__name__}: {ex}", flush=True)
                 panel.send(j["text"])
@@ -174,8 +220,10 @@ def stocks_loop(eng, stocks) -> None:
     while True:
         try:
             stocks.step()
+            watchdog.beat("акции")
             fails = 0
         except Exception as e:  # noqa: BLE001 — сбой Alpaca не должен трогать крипту
+            watchdog.note_error("акции")
             fails += 1
             print(f"stocks error: {type(e).__name__}: {e}", flush=True)
             if fails == 5:
@@ -257,9 +305,21 @@ def main() -> None:
     from tradebot.crypto.panel import RELEASE
     panel.release_intro(RELEASE)
     eng.stocks = start_stocks(eng, cfg)
+    eng.watchdog = watchdog.Watchdog(cfg.state_dir,
+                                     {"признаки рынка": 3 * 3600, "цикл цен": 10 * 60}
+                                     | ({"акции": 15 * 60} if eng.stocks else {}))
+    eng.watchdog.last = time.time() - 3600 + 600   # первая проверка через 10 минут после запуска
+    eng.riskoffice = riskoffice.RiskOffice(cfg.state_dir)
     fails = 0
+    lab_day = None
+    lab_hour = int(os.getenv("LAB_HOUR_UTC", "2"))
     while True:
         t0 = time.time()
+        today = time.gmtime(t0)
+        if (os.getenv("LAB", "on").lower() not in ("off", "no", "0") and today.tm_hour == lab_hour
+                and lab_day != today.tm_yday):
+            lab_day = today.tm_yday             # отдел развития: раз в сутки ночью
+            threading.Thread(target=lab_run, args=(panel,), daemon=True).start()
         try:
             fresh = 0
             for c in feed:
@@ -279,7 +339,9 @@ def main() -> None:
                 if arena:
                     arena.end_of_slice(1 / 60)
             fails = 0
+            watchdog.beat("цикл цен")
         except Exception as e:  # сеть/биржа: не падаем, но сообщаем
+            watchdog.note_error("цены")
             fails += 1
             print(f"cycle error: {type(e).__name__}: {e}", flush=True)
             if fails == 5:
@@ -296,6 +358,15 @@ def main() -> None:
         if ev:                                  # всё за минуту одним сообщением, чтобы не засыпать чат
             panel.send("\n\n".join(ev))
         send_charts(panel, [eng] + ([arena] if arena else []))
+        try:                                   # дежурный по данным и сбоям: раз в час, тревога только при смене
+            msg = eng.watchdog.tick([eng, arena])
+            if msg:
+                panel.send(msg)
+            msg = eng.riskoffice.tick([(eng, "основной"), (arena, "арена")], time.time())   # риск-офис: весь портфель
+            if msg:
+                panel.send(msg)
+        except Exception as e:  # noqa: BLE001
+            print(f"watchdog error: {type(e).__name__}: {e}", flush=True)
         try:
             panel.tick(time.time())            # вечерний вопрос партнёру о выводах дня
         except Exception as e:  # noqa: BLE001

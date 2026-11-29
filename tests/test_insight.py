@@ -232,3 +232,21 @@ def test_market_and_ta_commands_in_telegram(tmp_path, monkeypatch):
     txt, png = e.insight.detail("XRP")
     assert "нет у ботов" in txt and png is None
     assert "/market" in P.HELP and "/market" in P.VIEW_CMDS and "/ta" in P.VIEW_CMDS
+
+
+def test_duplicate_hours_do_not_break_features():
+    """Сервер 29.11: повтор часа в истории давал «truth value of a Series is ambiguous» и терял строку базы."""
+    bars = _walk(400, drift=0.001, seed=9)
+    dup = []
+    for b in bars:
+        dup.append(b)
+        if b.t % (3 * 3600) == 0:
+            dup.append(b)                                  # тот же час ещё раз
+    df = ta.to_frame(dup)
+    assert df.index.is_unique and len(df) == 400
+    r = insight.features("BNB", dup, dup, FAKE_D)
+    assert r.get("rsi") not in (None, "") and "divergence" in r and "support" in r
+    # фигуры на прямом индексе с повторами тоже не падают
+    raw = pd.DataFrame([{"open": b.open, "high": b.high, "low": b.low, "close": b.close} for b in dup],
+                       index=pd.to_datetime([b.t for b in dup], unit="s", utc=True))
+    assert ta.rsi_divergence(raw) in ("", "bull", "bear")

@@ -18,7 +18,7 @@ MARK, BAD, SRC = HOME / ".tradebot_deployed", HOME / ".tradebot_bad", HOME / "tr
 SERVICE = "tradebot-crypto"
 OWNER_OPS = {"/version", "/update", "/restart", "/settings"}
 
-OPS_HELP = """Сервер (только владелец):
+OPS_HELP = """Сервер (решения — Центр принятия решений):
 /version — какая версия стоит, когда проверялось обновление
 /update — проверить и поставить обновление из GitHub сейчас (тесты + откат, как обычно)
 /restart — перезапустить ботов (счёт и позиции сохраняются)

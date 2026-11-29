@@ -268,9 +268,9 @@ def test_partner_control_goes_to_owner_for_approval(tmp_path):
     e, p, sent = _partner_panel(tmp_path)
     assert p.role("2") == "partner" and p.role("3") == "viewer"    # партнёр важнее зрителя
     ans = p.reply(msg(2, "/pause"))
-    assert "подтверждение" in ans and not e.paused                  # сразу ничего не меняется
+    assert "рассмотрит Центр принятия решений" in ans and not e.paused                  # сразу ничего не меняется
     assert any(c == "1" and "Заявка №1" in t and "/pause" in t for c, t in sent)
-    assert "только владелец" in p.reply(msg(2, "/approve 1"))
+    assert "рассматривает Центр принятия решений" in p.reply(msg(2, "/approve 1"))
     assert "Нет такой" in p.reply(msg(1, "/approve 9"))
     ok = p.reply(msg(1, "/approve 1", "Стас"))
     assert "одобрена" in ok and e.paused
@@ -283,7 +283,7 @@ def test_partner_control_goes_to_owner_for_approval(tmp_path):
 def test_partner_kill_needs_owner_confirm(tmp_path):
     e, p, sent = _partner_panel(tmp_path)
     p.reply(msg(2, "/kill"))
-    assert "только владелец" in p.reply(msg(2, "/kill_confirm"))
+    assert "рассмотрит Центр принятия решений" in p.reply(msg(2, "/kill_confirm"))
     assert "/kill_confirm" in p.reply(msg(1, "/approve 1"))         # одобрение → владелец ещё подтверждает
     assert "закрыты" in p.reply(msg(1, "/kill_confirm"))
 
@@ -316,7 +316,7 @@ def test_ai_daily_limit(tmp_path, monkeypatch):
     p.reply(msg(2, "раз"))
     p.reply(msg(2, "два"))
     ans = p.reply(msg(2, "три"))
-    assert "лимит" in ans and "В-" in ans and "куратору" in ans          # вопрос не теряется
+    assert "лимит" in ans and "В-" in ans and "Центр принятия решений" in ans          # вопрос не теряется
 
 
 def test_trades_text_explains_entry(tmp_path):

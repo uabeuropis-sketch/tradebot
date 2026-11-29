@@ -49,7 +49,7 @@ HELP = """Команды крипто-ботов:
 Под предложениями Claude (🗳 Р-N) кнопки ✅ / ❌: решает твоё нажатие, только для бумаги
 Любой вопрос простым текстом или голосом: отвечает ИИ по данным бота."""
 
-PARTNER_HELP = """Ты партнёр: всё видишь и можешь спрашивать, изменения подтверждает владелец.
+PARTNER_HELP = """Ты партнёр: всё видишь и можешь спрашивать, изменения рассматривает Центр принятия решений.
 /status — счёт, просадка, плечо, паузы
 /positions — открытые позиции
 /trades — последние сделки с пояснениями (/trades 20 — больше)
@@ -62,7 +62,7 @@ PARTNER_HELP = """Ты партнёр: всё видишь и можешь сп�
 /idea текст — идея по стратегии (/idea без текста — шаблон), проверим на истории за сутки
 /feedback текст — твои выводы и предложения за день (каждый вечер в 21:00 по Минску бот спросит сам)
 /survey текст — дополнить ответы о твоём боковом усреднении на акциях
-/pause, /resume, /resume_bot, /stocks_resume, /leverage, /rebalance, /kill — уйдут владельцу на подтверждение
+/pause, /resume, /resume_bot, /stocks_resume, /leverage, /rebalance, /kill — обращение рассмотрит Центр принятия решений
 /questions — твои вопросы, по которым ещё ждём вывод
 /intro — ввод в курс дела: что, где и как торгуем, позиции, выводы
 Любой вопрос простым текстом или голосом: «почему вошли в SOL?», «как дела у грида за неделю?»
@@ -178,7 +178,7 @@ CONTROL_CMDS = {"/pause", "/resume", "/resume_all", "/resume_bot", "/stocks_resu
 
 VIEW_DENIED = ("🙏 Извини, у тебя доступ только на просмотр, менять ничего нельзя. "
                "Доступные команды: /status, /positions, /trades, /report, /week, /brain, /arena. "
-               "Если нужно что-то поменять, напиши владельцу.")
+               "Если нужно что-то поменять, напиши: обращение рассмотрит Центр принятия решений.")
 
 AI_DAILY_LIMIT = int(os.getenv("AI_DAILY_LIMIT", "40"))   # вопросов ИИ в сутки на человека (защита от расходов)
 FEEDBACK_TIME_UTC = os.getenv("FEEDBACK_TIME_UTC", "18:00")  # 18:00 UTC = 21:00 по Минску: вопрос партнёру о выводах дня
@@ -232,7 +232,7 @@ MENU_VIEW = [("status", "счёт, просадка, плечо"), ("positions",
              ("trades", "сделки с пояснениями"), ("trade", "сделка по номеру, /trade 15"), ("report", "отчёт по ботам"), ("week", "недельный разбор"),
              ("brain", "решения мозга"), ("stocks", "боты на акциях"), ("help", "все команды")]
 MENU_PARTNER = MENU_VIEW[:-1] + [("intro", "ввод в курс дела"), ("questions", "мои вопросы без вывода"), ("feedback", "выводы и предложения за день"), ("idea", "идея по стратегии"),
-                                 ("pause", "попросить паузу (подтвердит владелец)"), ("help", "все команды")]
+                                 ("pause", "попросить паузу (рассмотрит Центр принятия решений)"), ("help", "все команды")]
 MENU_GROUP = MENU_VIEW[:-1] + [("intro", "ввод в курс дела"), ("feedback", "выводы и предложения за день"), ("idea", "идея по стратегии"),
                                ("requests", "заявки партнёров"), ("questions", "вопросы без вывода"),
                                ("help", "все команды")]
@@ -558,7 +558,7 @@ class CryptoPanel:
         kb = {"inline_keyboard": [[{"text": "✅ Да", "callback_data": f"v:{n}:y"},
                                    {"text": "❌ Нет", "callback_data": f"v:{n}:n"}]]}
         body = (f"{text}\n\n🗳 Решение {rid}. Только для бумажного счёта. "
-                f"Решает кнопка владельца, мнение партнёра тоже записываем.")
+                f"Решение принимает Центр принятия решений, мнение каждого записываем.")
         targets = [self.group_id] if self.group_id else [self.chat_id, *sorted(self.partners)]
         for cid in targets:
             if not self.enabled:
@@ -594,7 +594,7 @@ class CryptoPanel:
         except ValueError:
             kind = ""
         if kind != "v" or role not in ("owner", "partner"):
-            note = "Это решение принимает владелец."
+            note = "Голос записан, решение примет Центр принятия решений."
         else:
             rid, yes = f"Р-{n}", v == "y"
             done = self._vote_decided(rid)
@@ -603,7 +603,7 @@ class CryptoPanel:
                 note = f"По {rid} уже решено: {done}."
             elif role == "partner":
                 self._append_csv("votes.csv", self.VOTE_HEADER, [now, rid, who, "partner", "да" if yes else "нет", "мнение"])
-                note = "Голос записан, решает владелец."
+                note = "Голос записан, решение примет Центр принятия решений."
                 self.send_to(str(msg.get("chat", {}).get("id", self.group_id or self.chat_id)),
                              f"🗳 {who} по {rid}: {'✅ за' if yes else '❌ против'}")
             else:
@@ -617,7 +617,7 @@ class CryptoPanel:
                                    reply_markup={"inline_keyboard": []})
                 except requests.RequestException:
                     pass
-                self.send(f"{'✅' if yes else '❌'} {rid} {status} владельцем. "
+                self.send(f"{'✅' if yes else '❌'} {rid} {status} Центром принятия решений. "
                           + ("Claude внесёт изменение в ботов, сообщение «боты обновлены» придёт сюда." if yes
                              else "Оставляем как есть."))
                 if self.on_decided:
@@ -790,15 +790,15 @@ class CryptoPanel:
         r = self.requests.pop(int(arg))
         if not approve:
             self._log_request(r, "отклонено")
-            res = f"❌ Заявка №{r['id']} отклонена владельцем."
+            res = f"❌ Заявка №{r['id']} отклонена Центром принятия решений."
         elif r["kind"] == "команда":
             out = handle(self.eng, r["text"], self.state)   # /kill и тут попросит /kill_confirm у владельца
             self._log_request(r, "выполнено")
-            res = f"✅ Заявка №{r['id']} ({r['text']}) одобрена владельцем.\n{out}"
+            res = f"✅ Заявка №{r['id']} ({r['text']}) одобрена Центром принятия решений.\n{out}"
         else:
             self._log_request(r, "в разбор")
             res = (f"✅ Идея №{r['id']} взята в разбор. Сначала проверим её на истории, "
-                   f"на ботов она попадёт только после проверки и «да» владельца.")
+                   f"на ботов она попадёт только после проверки на истории и решения Центра принятия решений.")
         if r["chat"] != here:                  # в том же чате ответ и так придёт
             self.send_to(r["chat"], res)
         return res
@@ -893,7 +893,7 @@ class CryptoPanel:
             role = self.role(uid)
             if role not in ("owner", "partner"):
                 return None
-            who = sender.get("first_name") or ("владелец" if role == "owner" else "партнёр")
+            who = sender.get("first_name") or ("Станислав" if role == "owner" else "партнёр")
             self.names[uid] = who
             voice = bool(msg.get("voice") or msg.get("audio"))
             waiting = uid in self.awaiting_survey or time.time() - self.awaiting_feedback.get(uid, 0) < FEEDBACK_WAIT_H * 3600
@@ -910,7 +910,7 @@ class CryptoPanel:
             if role is None:
                 return None
             uid = cid
-            who = sender.get("first_name") or ("владелец" if role == "owner" else "партнёр")
+            who = sender.get("first_name") or ("Станислав" if role == "owner" else "партнёр")
             self.names[uid] = who
         ctx: dict = {"chat": cid}
         answer = self._reply(msg, uid, role, who, ctx)
@@ -941,7 +941,7 @@ class CryptoPanel:
                 return VIEW_DENIED
             text = self._voice_text(msg)
             if not text:
-                return ("🎙 Не смог разобрать голосовое. Если голос ещё не подключён, владельцу нужно вписать "
+                return ("🎙 Не смог разобрать голосовое. Если голос ещё не подключён, на сервере нужно вписать "
                         "OPENAI_API_KEY в .env. Можно написать текстом.")
             heard = f"🎙 Услышал: «{text}»\n\n"
         ctx["text"] = text
@@ -975,14 +975,14 @@ class CryptoPanel:
                         if miss else "\nВсе части есть, проверим на истории с комиссиями за сутки.")
                 return heard + f"📝 Идея №{n} записана в журнал заявок.{tail} Результат придёт ответом на твоё сообщение."
             if cmd == "/kill_confirm":
-                return "Подтверждает /kill только владелец. Твой /kill уходит ему заявкой."
+                return "Твоё обращение /kill передано: его рассмотрит Центр принятия решений."
             if cmd in CONTROL_CMDS:
                 n = self._new_request(who, ctx.get("chat", cid), "команда", " ".join(text.split()[:2]))
-                return heard + f"📝 Команда ушла владельцу на подтверждение (заявка №{n}). Сообщу, когда он решит."
+                return heard + f"📝 Обращение №{n} принято, его рассмотрит Центр принятия решений. Сообщу о решении."
             if cmd in ("/requests", "/approve", "/reject"):
-                return "Заявки подтверждает только владелец."
+                return "Заявки рассматривает Центр принятия решений."
             if cmd in ops.OWNER_OPS:
-                return "Сервером (/version, /update, /restart, /settings) управляет только владелец."
+                return "Сервер (/version, /update, /restart, /settings): обращение рассмотрит Центр принятия решений."
             sv = None
             if cmd == "/survey":
                 sv = text.strip()[len("/survey"):].strip() or None
@@ -1008,7 +1008,7 @@ class CryptoPanel:
                 self.awaiting_feedback.pop(cid, None)
                 self._save_feedback(who, fb)
                 self._notify_owner(f"🗣 Отзыв дня от {who}: {fb}", ctx.get("chat", ""))
-                return heard + "🙏 Спасибо, записал в журнал отзывов и передал владельцу. Разберём при улучшении ботов."
+                return heard + "🙏 Спасибо, записал в журнал отзывов и передал в Центр принятия решений. Разберём при улучшении ботов."
         if cmd:
             return heard + handle(self.eng, text, self.state)
         # простой текст или голос → ИИ (только объясняет, ничего не меняет)
@@ -1026,7 +1026,12 @@ class CryptoPanel:
         """Вопрос без ответа: номер В-N, куратор (Claude в проекте) разберёт и ответит на это сообщение."""
         qid = self._new_question(who, ctx.get("chat", ""), msg.get("message_id"), "к куратору", text)
         ctx["qid"] = qid
-        return (f"📌 Вопрос {qid} записал и передал куратору проекта ({why}). "
+        if self.on_decided:                      # сразу выгрузить отчёты: Центр принятия решений увидит вопрос без ожидания часа
+            try:
+                self.on_decided()
+            except Exception as e:  # noqa: BLE001
+                print(f"quick export failed: {type(e).__name__}", flush=True)
+        return (f"📌 Вопрос {qid} записал и передал в Центр принятия решений ({why}). "
                 f"Разберём и ответим сюда, ответом на твоё сообщение.")
 
     def poll_forever(self) -> None:

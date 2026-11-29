@@ -52,7 +52,7 @@ def test_group_bot_answers_when_addressed(tmp_path):
 def test_group_partner_control_is_request_seen_in_group(tmp_path):
     e, p, sent = setup(tmp_path)
     ans = p.reply(g(2, "/pause"))
-    assert "подтверждение" in ans and not e.paused
+    assert "рассмотрит Центр принятия решений" in ans and not e.paused
     assert any(kw["chat_id"] == G and "Заявка №1" in kw["text"] for _, kw in sent)
     sent.clear()
     ok = p.reply(g(1, "/approve 1", "Стас"))

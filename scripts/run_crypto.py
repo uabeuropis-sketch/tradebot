@@ -70,6 +70,12 @@ def learning(eng, panel, arena=None) -> None:
         print(f"school error: {type(e).__name__}: {e}", flush=True)
     try:                                         # отчёт о строительстве модели: отделы, выпуски, оценка Центра
         from tradebot.crypto import progress
+        try:
+            png = progress.card(eng.cfg.state_dir, eng.now)
+            if png:
+                panel.send_photo(png, "📐 Строим универсального солдата: отделы, выпуски и оценка Центра. Подробности ниже 👇")
+        except Exception as e:  # noqa: BLE001 — картинка не важнее текста
+            print(f"progress card error: {type(e).__name__}: {e}", flush=True)
         panel.send(progress.daily(eng.cfg.state_dir, eng.now))
     except Exception as e:  # noqa: BLE001
         print(f"progress error: {type(e).__name__}: {e}", flush=True)

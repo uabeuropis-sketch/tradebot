@@ -68,7 +68,7 @@ def _tip(d: dict) -> str:
 
 def _plain(t: str) -> str:
     """Эмодзи в шрифте сервера нет — на картинке убираем (в подписи к фото они остаются)."""
-    return "".join(ch for ch in t if ord(ch) < 0x2190 or 0x2500 <= ord(ch) < 0x25A0).strip()
+    return "".join(ch for ch in t if ord(ch) < 0x2200 or 0x2500 <= ord(ch) < 0x25A0).strip()
 
 
 def render(d: dict) -> bytes:
@@ -157,3 +157,73 @@ def caption(d: dict) -> str:
     per = "за неделю" if d["period"] == "week" else "за сутки"
     return (f"{d['title']}: счёт ${d['equity']:,.0f}"
             + ("" if ch is None else f", {per} {ch:+.2%}") + f", просадка {d['dd']:.1%}. Подробности ниже 👇")
+
+
+# ---------- отчёт о строительстве модели (progress.daily) карточкой ----------
+_MARK = {"✅": (GOOD, "доволен"), "⚠️": ("#ef6c00", "есть вопросы"), "❌": (BAD, "недоволен")}
+
+
+def progress_render(day_label: str, secs: list[tuple[str, str, str, str]], releases: list[str]) -> bytes:
+    """Карточка «Строим универсального солдата»: шкала готовности, по строке на отдел с цветной меткой,
+    «сделано» и «дальше» — простыми строками. Данные — progress.sections() как есть."""
+    import textwrap
+
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    W = 92
+    rows = []
+    for name, mark, did, change in secs:
+        col, word = _MARK.get(mark, (MUTED, ""))
+        body = ([(x, INK) for x in textwrap.wrap("Сделано: " + _plain(did), W)]
+                + [(x, NEUTRAL) for x in textwrap.wrap("Дальше: " + _plain(change), W)])
+        rows.append((name, col, word, body[:6]))
+    rel = [textwrap.shorten(_plain(r), 95, placeholder="…") for r in releases[:5]]
+    line_h = 0.21                                   # дюймы на строку текста
+    h = 1.55 + (0.35 + 0.25 * len(rel) if rel else 0.3) + sum(0.42 + line_h * len(b) for *_, b in rows) + 0.3
+    fig = plt.figure(figsize=(8.4, h), dpi=110, facecolor=BG)
+    y = h - 0.35
+
+    def T(x, yy, s, **kw):
+        fig.text(x, yy / h, s, parse_math=False, **kw)
+
+    T(0.04, y, "Строим универсального солдата", fontsize=16, fontweight="bold", color=INK, va="top")
+    y -= 0.38
+    T(0.04, y, f"{day_label} · отчёт Центра принятия решений о модели", fontsize=9, color=MUTED, va="top")
+    y -= 0.35
+    ok = sum(1 for s in secs if s[1] == "✅")
+    n = max(len(secs), 1)
+    ax = fig.add_axes([0.04, (y - 0.22) / h, 0.92, 0.18 / h])
+    ax.axis("off"), ax.set_xlim(0, 1), ax.set_ylim(0, 1)
+    ax.add_patch(plt.Rectangle((0, 0), 1, 1, color="#e3e6ee"))
+    ax.add_patch(plt.Rectangle((0, 0), ok / n, 1, color=GOOD))
+    y -= 0.27
+    T(0.04, y, f"Отделов в порядке: {ok} из {len(secs)}", fontsize=8.5, color=INK, va="top")
+    y -= 0.35
+    if rel:
+        T(0.04, y, "Выпущено за сутки", fontsize=10, fontweight="bold", color=NEUTRAL, va="top")
+        y -= 0.27
+        for r in rel:
+            T(0.06, y, "• " + r, fontsize=8, color=INK, va="top")
+            y -= 0.25
+    else:
+        T(0.04, y, "Выпусков за сутки нет", fontsize=9, color=MUTED, va="top")
+        y -= 0.3
+    for name, col, word, body in rows:
+        bh = 0.36 + line_h * len(body)
+        ax = fig.add_axes([0.04, (y - bh) / h, 0.92, bh / h])
+        ax.axis("off"), ax.set_xlim(0, 1), ax.set_ylim(0, 1)
+        ax.add_patch(plt.Rectangle((0, 0), 1, 1, color=TILE, ec="#e3e6ee", lw=1))
+        ax.add_patch(plt.Rectangle((0, 0), 0.008, 1, color=col))
+        T(0.06, y - 0.07, _plain(name), fontsize=10, fontweight="bold", color=INK, va="top")
+        T(0.94, y - 0.07, word, fontsize=8.5, fontweight="bold", color=col, va="top", ha="right")
+        yy = y - 0.33
+        for ln, c in body:
+            T(0.06, yy, ln, fontsize=8, color=c, va="top")
+            yy -= line_h
+        y -= bh + 0.06
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png", facecolor=BG)
+    plt.close(fig)
+    return buf.getvalue()

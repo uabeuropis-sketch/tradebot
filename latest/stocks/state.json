@@ -1,0 +1,61 @@
+{
+ "sleeves": {
+  "sideavg_2x": {
+   "capital": 2500.0,
+   "realized": 0.0,
+   "pos": {},
+   "peak": 2500.0,
+   "paused": "",
+   "trades": 0,
+   "wins": 0
+  },
+  "sideavg_1x": {
+   "capital": 2500.0,
+   "realized": 0.0,
+   "pos": {},
+   "peak": 2500.0,
+   "paused": "",
+   "trades": 0,
+   "wins": 0
+  },
+  "orb_4x": {
+   "capital": 2500.0,
+   "realized": 0.0,
+   "pos": {},
+   "peak": 2500.0,
+   "paused": "",
+   "trades": 0,
+   "wins": 0
+  },
+  "orb_2x": {
+   "capital": 2500.0,
+   "realized": 0.0,
+   "pos": {},
+   "peak": 2500.0,
+   "paused": "",
+   "trades": 0,
+   "wins": 0
+  }
+ },
+ "day": "",
+ "day_start": 0.0,
+ "paused": "",
+ "summary_day": "",
+ "bot_day": {
+  "sideavg_2x": "",
+  "sideavg_1x": "",
+  "orb_4x": "",
+  "orb_2x": ""
+ },
+ "orb": {
+  "orb_4x": {
+   "ranges": {},
+   "done": []
+  },
+  "orb_2x": {
+   "ranges": {},
+   "done": []
+  }
+ },
+ "saved": "2026-11-29T03:07:46+00:00"
+}

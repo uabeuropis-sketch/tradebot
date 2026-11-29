@@ -1,0 +1,37 @@
+# Сервер: версия и настройки
+
+- Стоит версия: 7d03cc3df177; отклонённых версий: 0
+- Службы и таймеры из репозитория ставятся сами: да
+- Команда замены ключей tradebot-key: есть
+
+```
+⚙️ Настройки
+
+Из репозитория (config/settings.env, меняет Claude):
+  (ничего)
+
+Только на сервере (.env):
+  ALPACA_API_KEY = задан, скрыт
+  ALPACA_PAPER = true
+  ALPACA_SECRET_KEY = задан, скрыт
+  ANTHROPIC_API_KEY = задан, скрыт
+  BRAKE_HALF_DD = 0.30
+  BRAKE_STOP_DD = 0.50
+  BUDGET_S1 = 1000
+  BUDGET_S2 = 1000
+  BUDGET_S3 = 1000
+  BUDGET_S4 = 1000
+  BUDGET_S5 = 1000
+  CRYPTO_LEVERAGE = 4
+  CRYPTO_MODE = paper
+  CRYPTO_PAPER_CAPITAL = 10000
+  CRYPTO_TELEGRAM_BOT_TOKEN = НЕ ЗАДАН
+  LIVE_TRADING_CONFIRMED = no
+  OPENAI_API_KEY = задан, скрыт
+  REPORTS_REPO = git@github.com:uabeuropis-sketch/tradebot.git
+  REPORT_HOUR_UTC = 1
+  TELEGRAM_ALLOWED_CHAT_ID = ***
+  TELEGRAM_BOT_TOKEN = задан, скрыт
+  TELEGRAM_GROUP_CHAT_ID = -5316192564
+  TELEGRAM_PARTNER_CHAT_IDS = 293180331
+```

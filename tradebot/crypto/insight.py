@@ -48,6 +48,16 @@ def _f(x, nd=6):
     return "" if math.isnan(v) or math.isinf(v) else round(v, nd)
 
 
+def _try(row: dict, coin: str, key: str, fn) -> None:
+    try:
+        row[key] = fn()
+    except Exception as e:  # noqa: BLE001 — один признак не должен ломать остальные
+        import traceback
+        where = traceback.extract_tb(e.__traceback__)[-1]
+        print(f"insight {coin}.{key}: {type(e).__name__}: {e} ({Path(where.filename).name}:{where.lineno})", flush=True)
+        row[key] = ""
+
+
 def features(coin: str, bars: list, btc_bars: list | None = None, d: dict | None = None) -> dict:
     """Признаки по последней закрытой часовой свече. bars — список Bar по возрастанию времени."""
     df = ta.to_frame(bars)
@@ -80,20 +90,27 @@ def features(coin: str, bars: list, btc_bars: list | None = None, d: dict | None
     row.update(vol_pct=rg["vol_pct"], er=rg["er"], hurst=rg["hurst"], regime=rg["label"])
     row["rvol_ann"] = quant.realized_vol(c.tail(24 * 7).to_numpy())
     row["var_ratio"] = quant.variance_ratio(c.tail(24 * 14).to_numpy())
-    row["candles"] = " ".join(ta.last_candles(df, 2))
-    row["pattern"] = ta.double_top_bottom(df)
-    row["divergence"] = ta.rsi_divergence(df)
-    lv = ta.levels(df.tail(24 * 14))
-    sup = [x["price"] for x in lv if x["price"] < px]
-    res = [x["price"] for x in lv if x["price"] > px]
-    row["support"] = max(sup) if sup else ""
-    row["resistance"] = min(res) if res else ""
+    # фигуры и связи с BTC — по отдельности: сбой одной не должен терять всю строку базы
+    _try(row, coin, "candles", lambda: " ".join(ta.last_candles(df, 2)))
+    _try(row, coin, "pattern", lambda: ta.double_top_bottom(df))
+    _try(row, coin, "divergence", lambda: ta.rsi_divergence(df))
+
+    def _levels():
+        lv = ta.levels(df.tail(24 * 14))
+        sup = [x["price"] for x in lv if x["price"] < px]
+        res = [x["price"] for x in lv if x["price"] > px]
+        row["resistance"] = min(res) if res else ""
+        return max(sup) if sup else ""
+    _try(row, coin, "support", _levels)
     if btc_bars and coin != "BTC" and len(btc_bars) > 50:
         bc = {b.t: b.close for b in btc_bars}
-        common = [b for b in bars[-24 * 14:] if b.t in bc]
+        common = list({b.t: b for b in bars[-24 * 14:] if b.t in bc}.values())
         if len(common) > 30:
-            beta, corr = quant.beta_corr([b.close for b in common], [bc[b.t] for b in common])
-            row.update(beta_btc=beta, corr_btc=corr)
+            def _beta():
+                beta, corr = quant.beta_corr([b.close for b in common], [bc[b.t] for b in common])
+                row["corr_btc"] = corr
+                return beta
+            _try(row, coin, "beta_btc", _beta)
     d = d or {}
     hl = (d.get("hl") or {}).get(coin) or {}
     row.update(funding_1h=hl.get("funding_1h", ""), funding_ann=hl.get("funding_ann", ""), oi_usd=hl.get("oi_usd", ""),
@@ -293,7 +310,10 @@ class Insight:
             try:
                 rows.append(features(c, hist[c], btc, self.d))
             except Exception as e:  # noqa: BLE001
-                print(f"insight {c}: {type(e).__name__}: {e}", flush=True)
+                import traceback
+                where = traceback.extract_tb(e.__traceback__)[-1]
+                print(f"insight {c}: {type(e).__name__}: {e} ({Path(where.filename).name}:{where.lineno})", flush=True)
+                rows.append({"coin": c})
         self.rows = rows
         if log:
             log_features(self.eng.cfg.state_dir, rows)

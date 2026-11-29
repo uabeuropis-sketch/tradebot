@@ -188,7 +188,8 @@ def send_charts(panel, engines) -> None:
         for j in jobs:
             cap = charts.caption(j["text"], j["fills"])
             try:
-                png = charts.render(j["bars"], j["coin"], j["title"], j["fills"], j["side"], j["stop"], j["target"])
+                png = charts.render(j["bars"], j["coin"], j["title"], j["fills"], j["side"], j["stop"], j["target"],
+                            j.get("review"))
             except Exception as ex:  # noqa: BLE001 — картинка не должна мешать отчёту
                 print(f"chart error: {type(ex).__name__}: {ex}", flush=True)
                 panel.send(j["text"])

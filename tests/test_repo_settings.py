@@ -178,7 +178,7 @@ def test_owner_server_commands(tmp_path, monkeypatch):
     assert calls[-1] == ["sudo", "-n", "/usr/bin/systemctl", "start", "--no-block", "tradebot-update.service"]
     assert "Версия" in p.reply(_dm(1, "/version"))
     assert "Настройки" in p.reply(_dm(1, "/settings"))
-    assert "только владелец" in p.reply(_dm(2, "/restart"))
+    assert "Центр принятия решений" in p.reply(_dm(2, "/restart"))
     assert "только на просмотр" in p.reply(_dm(3, "/update"))
 
 

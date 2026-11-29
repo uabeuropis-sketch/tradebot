@@ -204,7 +204,7 @@ def test_unknown_question_goes_to_curator(tmp_path):
     e, p, sent = setup(tmp_path)
     p.ask_fn = lambda q, ctx, who: "🤖 КУРАТОР: нужны данные по фандингу за месяц"
     ans = p.reply(g(1, "какой фандинг был по SOL в октябре?", 70, "Стас"))
-    assert "В-1" in ans and "куратору" in ans and "фандингу" in ans and "🔖" not in ans
+    assert "В-1" in ans and "Центр принятия решений" in ans and "фандингу" in ans and "🔖" not in ans
     assert "к куратору" in (tmp_path / "questions.csv").read_text()
     p.ask_fn = lambda q, ctx, who: "🤖 Нет связи с ИИ, попробуй через минуту."
     assert "В-2" in p.reply(g(2, "что с рынком?", 71))
@@ -253,3 +253,27 @@ def test_stocks_commands(tmp_path):
     handle(eng, "/stocks_resume", {})
     assert eng.stocks.resumed == ""
     assert "Акции (бумага Alpaca)" in eng._stocks_block()
+
+
+def test_no_owner_or_curator_words_in_bot_texts():
+    """29.11: в текстах бота нет «владелец» и «куратор», обращения идут в Центр принятия решений."""
+    import re
+    from pathlib import Path
+    from tradebot.crypto import assistant, ops
+    texts = [panel_mod.HELP, panel_mod.PARTNER_HELP, panel_mod.VIEW_HELP, ops.OPS_HELP]   # SYSTEM для ИИ сам запрещает эти слова
+    texts += [d for _, d in panel_mod.MENU_PARTNER + panel_mod.MENU_GROUP + panel_mod.MENU_VIEW]
+    src = re.sub(r'"""[\s\S]*?"""', "", Path(panel_mod.__file__).read_text())   # docstrings — для разработчика
+    src = re.sub(r"#[^\n]*", "", src)
+    strings = [m for m in re.findall(r'f?"([^"\n]*)"', src)]
+    strings = [x for x in strings if x != "к куратору"]       # внутренняя метка в questions.csv
+    for t in texts + strings:
+        assert "владел" not in t.lower() and "куратор" not in t.lower(), t
+
+
+def test_escalation_triggers_quick_export(tmp_path):
+    e, p, sent = setup(tmp_path)
+    calls = []
+    p.on_decided = lambda: calls.append(1)
+    p.ask_fn = lambda q, ctx, who: "КУРАТОР: нужны данные"
+    ans = p.reply(g(2, "бот, сколько фандинг за год?", 900))
+    assert "Центр принятия решений" in ans and calls == [1]

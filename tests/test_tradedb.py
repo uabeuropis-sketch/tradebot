@@ -74,3 +74,14 @@ def test_export_copies_tradedb(tmp_path):
     w = copy_tradedb(tmp_path / "state", out)
     assert any(x.endswith(".json") for x in w) and "tradedb/main/index.csv" in w
     assert copy_tradedb(tmp_path / "state", out) == []        # второй раз копировать нечего
+
+
+def test_close_hour_never_duplicates_hour(tmp_path):
+    e, t0 = _eng(tmp_path, hours=10)
+    last = e.hist["SOL"][-1]
+    e._close_hour("SOL", Bar(last.t, 1, 2, 0.5, 1.5))          # тот же час ещё раз — заменить, не дублировать
+    assert len(e.hist["SOL"]) == 10 and e.hist["SOL"][-1].close == 1.5
+    e._close_hour("SOL", Bar(last.t - 7200, 1, 2, 0.5, 1.5))   # старый час — пропустить
+    assert len(e.hist["SOL"]) == 10
+    e._close_hour("SOL", Bar(last.t + 3600, 1, 2, 0.5, 1.5))
+    assert len(e.hist["SOL"]) == 11 and len({b.t for b in e.hist["SOL"]}) == 11

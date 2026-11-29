@@ -259,7 +259,14 @@ class Engine:
                 self._close_hour(coin, hb)
 
     def _close_hour(self, coin: str, hb: Bar) -> None:
-        self.hist[coin].append(hb)
+        h = self.hist[coin]
+        if h and h[-1].t >= hb.t:                 # этот час уже есть (догрузка истории при старте взяла незакрытый час)
+            if h[-1].t == hb.t:
+                h[-1] = hb                         # заменяем незаконченную свечу закрытой, без повтора часа
+            else:
+                return                             # свеча из прошлого — не трогаем историю
+        else:
+            h.append(hb)
         del self.hist[coin][:-HIST_HOURS]
         self.cur[coin] = None
         if hb.close / hb.open - 1 <= -self.cfg.crash_1h:

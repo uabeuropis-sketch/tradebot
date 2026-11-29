@@ -230,3 +230,24 @@ def test_fill_carries_stop_and_target(tmp_path):
     bot.manage("SOL", Bar(e.now, px, px, px * 0.98, px * 0.985), ctx)
     close = got[-1]
     assert close["stop"] == pytest.approx(px * 0.99, rel=1e-3) and close["target"] == pytest.approx(px * 1.02, rel=1e-3)
+
+
+def test_max_side_open_limits_same_direction_entries():
+    from tradebot.crypto.arena import RiskBot
+    from tradebot.crypto.paper import Position
+
+    class Acc:
+        last_filled = True
+
+        def __init__(self):
+            self.sleeves = {"x": type("S", (), {"positions": {"A": Position(qty=1, avg=1), "B": Position(qty=2, avg=1)},
+                                                "equity": lambda self, p: 10_000})()}
+            self.calls = 0
+
+        def fill(self, *a, **k):
+            self.calls += 1
+            return 1.0
+    b = RiskBot(["A", "B", "C"])
+    b.name, b.max_side_open = "x", 2
+    ctx = type("C", (), {"account": Acc(), "prices": {}, "now": 0, "mult": 4})()
+    assert b.enter("C", 1, 1.0, 0.99, 1.02, ctx, "лонг") is False and ctx.account.calls == 0

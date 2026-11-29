@@ -310,10 +310,13 @@ def rsi_divergence(bars: pd.DataFrame, k: int = 3, n: int = 14) -> str:
     lows = b["low"][pv["pivot_low"]].tail(2)
     highs = b["high"][pv["pivot_high"]].tail(2)
     res = ""
-    if len(lows) == 2 and lows.iloc[1] < lows.iloc[0] and r[lows.index[1]] > r[lows.index[0]]:
+    rv = r.iloc[: len(b)].to_numpy()          # по позициям: не зависит от повторов в индексе
+    li = np.flatnonzero(pv["pivot_low"].to_numpy())[-2:]
+    hi = np.flatnonzero(pv["pivot_high"].to_numpy())[-2:]
+    if len(lows) == 2 and lows.iloc[1] < lows.iloc[0] and rv[li[1]] > rv[li[0]]:
         res = "bull"
-    if len(highs) == 2 and highs.iloc[1] > highs.iloc[0] and r[highs.index[1]] < r[highs.index[0]]:
-        if not res or highs.index[1] > lows.index[1]:
+    if len(highs) == 2 and highs.iloc[1] > highs.iloc[0] and rv[hi[1]] < rv[hi[0]]:
+        if not res or hi[1] > li[1]:
             res = "bear"
     return res
 
@@ -346,5 +349,7 @@ def to_frame(bars) -> pd.DataFrame:
     df = pd.DataFrame(rows)
     if df.empty:
         return pd.DataFrame(columns=["open", "high", "low", "close"])
+    # повторы одного часа (бывают после перезапуска/догрузки свечей) ломают выбор по времени — оставляем последнюю
+    df = df.drop_duplicates("t", keep="last").sort_values("t")
     df.index = pd.to_datetime(df.pop("t"), unit="s", utc=True)
     return df

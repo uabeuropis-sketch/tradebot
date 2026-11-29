@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import csv
 import os
+import threading
 import time
 from datetime import datetime, timezone
 
@@ -96,6 +97,32 @@ IDEA_PARTS = {"рынок": ("рынок", "монет", "акци", "btc", "eth
 def idea_missing(text: str) -> list[str]:
     t = text.lower()
     return [k for k, keys in IDEA_PARTS.items() if not any(w in t for w in keys)]
+
+
+# Просьбы к боту в группе без слова «бот» (v1.15): «дай отчёт», «покажи позиции», «сколько заработали?».
+# Сообщение, начатое с имени человека («Серёг, …», «Стас, …»), — разговор людей, бот молчит.
+REQUEST_STARTS = ("дай", "покажи", "пришли", "скинь", "расскажи", "объясни", "сделай", "выведи", "сколько", "почему",
+                  "зачем", "что с ", "что по ", "как дела", "какие", "какой", "какая", "когда", "отчёт", "отчет", "статус",
+                  "итог", "сводк", "разбер", "проанализ", "оцени", "подскажи", "напомни")
+PEOPLE_STARTS = ("серг", "серёг", "серег", "серый", "серёж", "сереж", "стас", "станислав", "игоревна")
+
+
+SLOW_REPLY_SEC = float(os.getenv("SLOW_REPLY_SEC", "60"))
+GROUP_REPLY = os.getenv("GROUP_REPLY", "all").lower()   # all — бот отвечает на всё в группе; mention — только на обращения
+SMALL_TALK = {"ок", "окей", "ok", "да", "нет", "ага", "угу", "ясно", "понял", "поняла", "понятно", "спасибо", "спс",
+              "хорошо", "ладно", "отлично", "супер", "класс", "+", "++", "👍", "👌", "🙏", "🔥", "😂", "))", ")"}
+
+
+def is_small_talk(t: str) -> bool:
+    w = t.strip().lower().strip(" .,!?")
+    return not w or w in SMALL_TALK or (len(w) <= 2 and not w.isalnum())
+
+
+def looks_like_request(t: str) -> bool:
+    t = t.strip().lower().lstrip("«\"'.,!- ")
+    if not t or t.startswith(PEOPLE_STARTS):
+        return False
+    return t.startswith(REQUEST_STARTS)
 
 
 # Ввод в курс дела (v1.13): приходит партнёру сам, когда он входит в общую группу или впервые пишет боту,
@@ -308,6 +335,12 @@ class CryptoPanel:
         # В группе бот отвечает, только когда к нему обращаются (команда, @имя бота, ответ на его сообщение,
         # слово «бот» в начале), остальное — разговор людей, его бот молча пишет в журнал chat.csv.
         self.group_id = os.getenv("TELEGRAM_GROUP_CHAT_ID", "").strip() if group_id is None else str(group_id)
+        try:                                     # группа стала супергруппой — новый номер запомнили сами
+            moved = (eng.cfg.state_dir / "group_id.txt").read_text().strip()
+            if moved and self.group_id and moved != self.group_id:
+                self.old_group_id, self.group_id = self.group_id, moved
+        except OSError:
+            pass
         self.username = ""                       # @имя бота, узнаём через getMe
         self.offset = 0
         self.state: dict = {}
@@ -335,13 +368,23 @@ class CryptoPanel:
 
     def _call(self, method: str, **params):
         r = requests.post(API.format(token=self.token, method=method), json=params, timeout=40)
+        if not r.ok:
+            # точная причина от Телеграма (401 — токен отозван, 400 chat not found — человек не нажал /start).
+            # Токен в лог не попадает: печатаем только метод, код и описание ошибки.
+            try:
+                why = str(r.json().get("description", ""))[:150]
+            except ValueError:
+                why = ""
+            print(f"telegram {method} -> {r.status_code} {why} (чат {params.get('chat_id', '-')})", flush=True)
         r.raise_for_status()
         return r.json()
 
-    def send_to(self, chat_id: str, text: str, reply_to: int | str | None = None) -> None:
+    def send_to(self, chat_id: str, text: str, reply_to: int | str | None = None) -> bool:
+        """True, если Телеграм принял все части сообщения."""
         if not self.enabled:
             print(text, flush=True)
-            return
+            return True
+        ok = True
         for i in range(0, len(text), 3900):
             extra = {}
             if reply_to and i == 0:              # ответом на исходное сообщение (если оно удалено — просто сообщением)
@@ -350,6 +393,8 @@ class CryptoPanel:
                 self._call("sendMessage", chat_id=chat_id, text=text[i:i + 3900], **extra)
             except requests.RequestException as e:   # токен в лог не пишем
                 print(f"telegram send failed: {type(e).__name__}", flush=True)
+                ok = False
+        return ok
 
     def send(self, text: str) -> None:
         """Отчёты и тревоги: в общую группу (или владельцу и партнёрам лично) и зрителям."""
@@ -569,9 +614,14 @@ class CryptoPanel:
         if not self._intro_once(f"release-{version}"):
             return False
         text = f"🆕 Система обновлена до {version}. Ниже — вводное письмо, которое получает новый участник.\n\n"
-        self.send(text + self.intro_text("Команда"))
-        if not self.group_id:                       # партнёр получил письмо лично — второй раз при первом сообщении не шлём
-            for c in self.partners:
+        body = text + self.intro_text("Команда")
+        if self.group_id:
+            self.send(body)
+            return True
+        for cid in [self.chat_id, *sorted(self.viewers)]:
+            self.send_to(cid, body)
+        for c in sorted(self.partners):             # партнёру — лично; если дошло, при первом сообщении не повторяем
+            if self.send_to(c, body):
                 self._intro_once(c)
         return True
 
@@ -740,6 +790,19 @@ class CryptoPanel:
             return ""
         return self.transcribe_fn(audio) or ""
 
+    def _is_group(self, msg: dict) -> bool:
+        return (msg.get("chat") or {}).get("type") in ("group", "supergroup")
+
+    def _slow_notice(self, chat: str, msg_id) -> threading.Timer:
+        """Если ответ готовится дольше SLOW_REPLY_SEC, одна строка «готовлю ответ». Быстрые ответы — без шума."""
+        def note():
+            if chat and (chat == self.group_id or self.role(chat) is not None):
+                self.send_to(chat, "⏳ Принял, собираю данные, ответ будет через минуту-другую.", reply_to=msg_id)
+        t = threading.Timer(SLOW_REPLY_SEC, note)
+        t.daemon = True
+        t.start()
+        return t
+
     def _addressed(self, msg: dict, text: str) -> bool:
         """В группе: обращаются ли к боту."""
         t = text.strip().lower()
@@ -750,7 +813,15 @@ class CryptoPanel:
         if t.startswith(("бот", "меркурий", "mercury")):
             return True
         rt = (msg.get("reply_to_message") or {}).get("from") or {}
-        return bool(rt.get("is_bot"))
+        if rt.get("is_bot"):
+            return True
+        if GROUP_REPLY == "mention":
+            return looks_like_request(t)
+        # По умолчанию (решение владельца 29.11) всё в группе — к боту. Кроме: сообщение начинается с имени
+        # человека («Стас, …», «Серёг, …»), ответ на сообщение человека, короткое «ок», «спасибо», «👍».
+        if rt and not rt.get("is_bot"):
+            return False
+        return not (t.lstrip("«\"'.,!- ").startswith(PEOPLE_STARTS) or is_small_talk(t))
 
     def reply(self, msg: dict) -> str | None:
         """Ответ на одно входящее сообщение (None = молчим). Всё пишется в chat.csv."""
@@ -763,6 +834,15 @@ class CryptoPanel:
         if text0.strip().lower().split("@")[0] == "/chatid" and uid == self.chat_id:
             return f"Id этого чата: {cid}" + (
                 f"\nДля общей группы впиши в .env строку TELEGRAM_GROUP_CHAT_ID={cid} и перезапусти ботов." if in_group else "")
+        new_id = msg.get("migrate_to_chat_id")
+        if new_id and self.group_id and cid in (self.group_id, getattr(self, "old_group_id", "")):
+            self.group_id = str(new_id)          # Телеграм перевёл группу в супергруппу с новым номером
+            if self.eng.persist:
+                f = self.eng.cfg.state_dir / "group_id.txt"
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.write_text(self.group_id + "\n")
+            print(f"group migrated to {self.group_id}", flush=True)
+            return None
         if in_group and msg.get("new_chat_members") and self.group_id and cid == self.group_id:
             outs = []
             for mbr in msg["new_chat_members"]:
@@ -805,7 +885,7 @@ class CryptoPanel:
             self.awaiting_survey.add(cid_person)
             answer = (answer + "\n\n" if answer else "") + SURVEY_ASK.format(name=nick() if PARTNER_JOKES else who)
         cmd0 = _cmd(ctx.get("text", msg.get("text", "") or ""))[0]
-        if role == "partner" and answer and cmd0 not in VIEW_CMDS | {"/questions", "/requests"}:
+        if role == "partner" and answer and not ctx.get("qid") and cmd0 not in VIEW_CMDS | {"/questions", "/requests"}:
             qid = self._new_question(who, ctx.get("chat", cid), msg.get("message_id"), ctx.get("kind", "вопрос"),
                                      ctx.get("text", msg.get("text", "") or ""))
             if QUESTION_TAGS:
@@ -892,8 +972,21 @@ class CryptoPanel:
             return heard + handle(self.eng, text, self.state)
         # простой текст или голос → ИИ (только объясняет, ничего не меняет)
         if not self._ai_allowed(cid):
-            return f"🤖 Лимит {AI_DAILY_LIMIT} вопросов в сутки исчерпан, завтра снова можно. Команды работают."
-        return heard + self.ask_fn(text, assistant.context_text(self.eng), who)
+            return heard + self._escalate(msg, ctx, who, text, f"лимит {AI_DAILY_LIMIT} вопросов ИИ в сутки исчерпан")
+        ans = self.ask_fn(text, assistant.context_text(self.eng), who)
+        if assistant.CURATOR_MARK in ans:          # ИИ не нашёл ответа в данных или нужно решение
+            why = ans.split(assistant.CURATOR_MARK, 1)[1].strip(" :.\n") or "нужно уточнить"
+            return heard + self._escalate(msg, ctx, who, text, why)
+        if ans.startswith(assistant.FAIL_PREFIXES):  # ИИ недоступен — вопрос не теряем
+            return heard + self._escalate(msg, ctx, who, text, "ИИ сейчас недоступен")
+        return heard + ans
+
+    def _escalate(self, msg: dict, ctx: dict, who: str, text: str, why: str) -> str:
+        """Вопрос без ответа: номер В-N, куратор (Claude в проекте) разберёт и ответит на это сообщение."""
+        qid = self._new_question(who, ctx.get("chat", ""), msg.get("message_id"), "к куратору", text)
+        ctx["qid"] = qid
+        return (f"📌 Вопрос {qid} записал и передал куратору проекта ({why}). "
+                f"Разберём и ответим сюда, ответом на твоё сообщение.")
 
     def poll_forever(self) -> None:
         if not self.enabled:
@@ -910,13 +1003,17 @@ class CryptoPanel:
                             print(f"panel callback error: {type(e).__name__}: {e}", flush=True)
                         continue
                     msg = u.get("message") or {}
+                    chat = str((msg.get("chat") or {}).get("id", ""))
+                    slow = self._slow_notice(chat, msg.get("message_id"))
                     try:
                         answer = self.reply(msg)
                     except Exception as e:   # одна кривая команда не должна ронять пульт
                         print(f"panel error: {type(e).__name__}: {e}", flush=True)
                         answer = "Что-то пошло не так с этой командой, посмотри журнал сервера."
+                    finally:
+                        slow.cancel()
                     if answer is None:
                         continue  # чужие чаты игнорируем
-                    self.send_to(str(msg["chat"]["id"]), answer)
+                    self.send_to(chat, answer, reply_to=msg.get("message_id") if self._is_group(msg) else None)
             except requests.RequestException:
                 time.sleep(5)

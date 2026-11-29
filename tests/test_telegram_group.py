@@ -33,7 +33,8 @@ def test_reports_go_to_group_and_viewers_only(tmp_path):
 def test_group_people_talk_is_logged_not_answered(tmp_path):
     e, p, sent = setup(tmp_path)
     assert p.reply(g(1, "Серёга, глянь на SOL", "Стас")) is None
-    assert p.reply(g(2, "вижу, вход ранний")) is None
+    assert p.reply(g(2, "вижу, вход ранний", reply_to_message={"from": {"id": 1, "is_bot": False}})) is None
+    assert p.reply(g(2, "ок")) is None
     log = (tmp_path / "chat.csv").read_text()
     assert "глянь на SOL" in log and "вход ранний" in log and "группа" in log
 

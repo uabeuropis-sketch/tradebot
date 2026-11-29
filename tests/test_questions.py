@@ -40,7 +40,7 @@ def test_partner_question_gets_number_and_tag(tmp_path, monkeypatch):
 def test_unaddressed_group_question_is_numbered_with_eyes(tmp_path):
     e, p, sent = setup(tmp_path)
     assert p.reply(g(2, "Стас, может сузить стоп на ETH?", 610)) is None
-    assert p.reply(g(2, "ладно, посмотрим", 611)) is None            # без вопроса — просто разговор
+    assert p.reply(g(2, "Стас, ладно, посмотрим", 611)) is None      # без вопроса — просто разговор
     assert any(m == "setMessageReaction" and kw["message_id"] == 610 for m, kw in sent)
     assert "сузить стоп" in p.questions_text() and "посмотрим" not in p.questions_text()
 
@@ -149,3 +149,77 @@ def test_shadow_runs_next_to_control(tmp_path, monkeypatch):
     assert sh.step == 0.015
     assert abs(a.account.sleeves["grid15"].capital - a.account.sleeves["orig_grid"].capital) < 1e-6
     assert "рано судить" in a.table()
+
+
+def test_telegram_error_logged_without_token(tmp_path, monkeypatch, capsys):
+    import requests
+    from tradebot.crypto import panel as pm
+    e, p, sent = setup(tmp_path)
+    p.token = "123:SECRET"
+    del p._call                                                # настоящий _call
+
+    class R:
+        ok, status_code = False, 400
+        def json(self): return {"description": "Bad Request: chat not found"}
+        def raise_for_status(self): raise requests.HTTPError("https://api.telegram.org/bot123:SECRET/sendMessage")
+    monkeypatch.setattr(pm.requests, "post", lambda *a, **k: R())
+    p.send_to("2", "привет")
+    out = capsys.readouterr().out
+    assert "chat not found" in out and "чат 2" in out and "SECRET" not in out
+
+
+def test_release_intro_partner_not_marked_if_undelivered(tmp_path):
+    import requests
+    e, p, sent = setup(tmp_path, group="")
+
+    def call(method, **kw):
+        if kw.get("chat_id") == "2":
+            raise requests.HTTPError("403")
+        sent.append((method, kw))
+        return {}
+    p._call = call
+    p.release_intro("v9")
+    assert any(kw["chat_id"] == "1" for _, kw in sent)
+    assert p._intro_once("2")                    # письмо не дошло — при первом сообщении пришлём снова
+
+
+def test_group_migration_to_supergroup_followed(tmp_path):
+    e, p, sent = setup(tmp_path, group="-5316")
+    assert p.reply({"chat": {"id": -5316, "type": "group"}, "from": {"id": 1}, "migrate_to_chat_id": -100777}) is None
+    assert p.group_id == "-100777"
+    p2 = CryptoPanel(e, token="x", chat_id="1", partner_ids="2", viewer_ids="", group_id="-5316")
+    assert p2.group_id == "-100777"                        # после перезапуска помнит новый номер
+
+
+def test_group_understands_requests_without_bot_word(tmp_path):
+    e, p, sent = setup(tmp_path)
+    assert p.reply(g(1, "дай полный отчет по сегодняшнему дню", 1, "Стас")).startswith("ИИ:")
+    assert p.reply(g(2, "Покажи, что с ETH", 2)).startswith("ИИ:")
+    assert p.reply(g(1, "Серёг, дай знать, когда будешь", 3, "Стас")) is None   # людям — молчим
+    assert p.reply(g(1, "ну и рынок сегодня", 4, "Стас")).startswith("ИИ:")       # всё в группе — к боту
+    assert p.reply(g(1, "спасибо!", 5, "Стас")) is None
+
+
+def test_unknown_question_goes_to_curator(tmp_path):
+    e, p, sent = setup(tmp_path)
+    p.ask_fn = lambda q, ctx, who: "🤖 КУРАТОР: нужны данные по фандингу за месяц"
+    ans = p.reply(g(1, "какой фандинг был по SOL в октябре?", 70, "Стас"))
+    assert "В-1" in ans and "куратору" in ans and "фандингу" in ans and "🔖" not in ans
+    assert "к куратору" in (tmp_path / "questions.csv").read_text()
+    p.ask_fn = lambda q, ctx, who: "🤖 Нет связи с ИИ, попробуй через минуту."
+    assert "В-2" in p.reply(g(2, "что с рынком?", 71))
+
+
+def test_slow_reply_notice(tmp_path, monkeypatch):
+    import time as _t
+    from tradebot.crypto import panel as pm
+    monkeypatch.setattr(pm, "SLOW_REPLY_SEC", 0.05)
+    e, p, sent = setup(tmp_path)
+    t = p._slow_notice(G, 5)
+    _t.sleep(0.2)
+    assert any("Принял" in kw.get("text", "") for _, kw in sent)
+    sent.clear()
+    t = p._slow_notice(G, 6)
+    t.cancel()
+    _t.sleep(0.2)
+    assert sent == []

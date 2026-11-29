@@ -315,7 +315,8 @@ def test_ai_daily_limit(tmp_path, monkeypatch):
     e, p, sent = _partner_panel(tmp_path)
     p.reply(msg(2, "раз"))
     p.reply(msg(2, "два"))
-    assert "Лимит" in p.reply(msg(2, "три"))
+    ans = p.reply(msg(2, "три"))
+    assert "лимит" in ans and "В-" in ans and "куратору" in ans          # вопрос не теряется
 
 
 def test_trades_text_explains_entry(tmp_path):

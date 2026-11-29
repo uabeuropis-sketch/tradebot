@@ -2,6 +2,7 @@ pandas>=2.2
 numpy>=1.26
 alpaca-py>=0.30
 requests>=2.31
+matplotlib>=3.8  # картинки закрытых сделок в Telegram (без него — только текст)
 python-dotenv>=1.0
 pytest>=8.0
 anthropic>=2.14  # по желанию: ИИ-разбор журнала, нужен ANTHROPIC_API_KEY

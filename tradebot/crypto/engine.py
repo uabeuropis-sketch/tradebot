@@ -67,6 +67,7 @@ class Engine:
         default_alerts = os.getenv("ARENA_TRADE_ALERTS", "close") if hasattr(self, "arena_names") else os.getenv("TRADE_ALERTS", "all")
         self.trade_alerts = default_alerts.lower() if persist else "off"
         self.account.on_fill = self._on_fill
+        self.charts: list[dict] = []             # картинки закрытых сделок, ждут отправки (run_crypto)
 
     # ---------- данные и микроотчёты ----------
     def update_staleness(self, behind: dict, now: float) -> None:
@@ -136,7 +137,31 @@ class Engine:
         if self.trade_alerts == "off" or (self.trade_alerts == "close" and not closing):
             return
         text = f"№{tid} " + fill_text(f, self.names.get(f["bot"], f["bot"]), verdict, self.prices.get(f["coin"]))
-        self.events.append(("🏟 Арена · " + text) if hasattr(self, "arena_names") else text)
+        text = ("🏟 Арена · " + text) if hasattr(self, "arena_names") else text
+        if kind == "закрыта" and self._chart_job(f, tid, text):
+            return                               # уйдёт картинкой с этой подписью (В-2)
+        self.events.append(text)
+
+    def _chart_job(self, f: dict, tid: str, text: str) -> bool:
+        """Картинка закрытой сделки: основной портфель всегда, арена — если итог больше ARENA_CHART_SHARE счёта бота.
+        Здесь только собираем данные; рисует и отправляет цикл run_crypto (вне замка движка)."""
+        from . import charts
+        if not (charts.TRADE_CHARTS and charts.available()):
+            return False
+        if hasattr(self, "arena_names"):
+            sl = self.account.sleeves.get(f["bot"])
+            eq = sl.equity(self.prices) if sl else self.cfg.paper_capital
+            if abs(f["pnl"] - f["fee"]) < charts.ARENA_CHART_SHARE * eq:
+                return False
+        bars = list(self.hist.get(f["coin"], []))
+        if len(bars) < 5:
+            return False
+        fills = charts.position_fills(self.cfg.state_dir / "trades.csv", f["bot"], f["coin"])
+        side = fills[0].get("side", "лонг") if fills else "лонг"
+        title = f"№{tid} · {self.names.get(f['bot'], f['bot'])} · {f['coin']} {side}"
+        self.charts.append({"bars": bars, "coin": f["coin"], "title": title, "fills": fills, "side": side,
+                            "stop": f.get("stop"), "target": f.get("target"), "text": text})
+        return True
 
     # ---------- состав (арена подменяет эти два метода) ----------
     def _target_weights(self) -> dict:

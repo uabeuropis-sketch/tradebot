@@ -63,6 +63,23 @@ def notes_loop(panel, state_dir) -> None:
         time.sleep(every)
 
 
+def send_charts(panel, engines) -> None:
+    """Картинки закрытых сделок (В-2). Не нарисовалось — уходит текстом, сделку не теряем."""
+    from tradebot.crypto import charts
+    for e in engines:
+        with e.lock:
+            jobs, e.charts = e.charts, []
+        for j in jobs:
+            cap = charts.caption(j["text"], j["fills"])
+            try:
+                png = charts.render(j["bars"], j["coin"], j["title"], j["fills"], j["side"], j["stop"], j["target"])
+            except Exception as ex:  # noqa: BLE001 — картинка не должна мешать отчёту
+                print(f"chart error: {type(ex).__name__}: {ex}", flush=True)
+                panel.send(j["text"])
+                continue
+            panel.send_photo(png, cap)
+
+
 def stocks_loop(eng, stocks) -> None:
     """Боты на акциях (бумага Alpaca) в своём потоке: шаг раз в минуту, события в общую ленту Telegram."""
     fails = 0
@@ -185,6 +202,7 @@ def main() -> None:
             threading.Thread(target=daily_review, args=(eng, panel), daemon=True).start()
         if ev:                                  # всё за минуту одним сообщением, чтобы не засыпать чат
             panel.send("\n\n".join(ev))
+        send_charts(panel, [eng] + ([arena] if arena else []))
         try:
             panel.tick(time.time())            # вечерний вопрос партнёру о выводах дня
         except Exception as e:  # noqa: BLE001

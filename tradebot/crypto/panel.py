@@ -421,6 +421,26 @@ class CryptoPanel:
         for cid in [*team, *sorted(self.viewers)]:
             self.send_to(cid, text)
 
+    def send_photo(self, png: bytes, caption: str) -> bool:
+        """Картинка (график сделки) туда же, куда отчёты: в группу (или владельцу и партнёрам) и зрителям."""
+        if not self.enabled:
+            print(caption, flush=True)
+            return True
+        team = [self.group_id] if self.group_id else [self.chat_id, *sorted(self.partners)]
+        ok = True
+        for cid in [*team, *sorted(self.viewers)]:
+            try:
+                r = requests.post(API.format(token=self.token, method="sendPhoto"),
+                                  data={"chat_id": cid, "caption": caption[:1024]},
+                                  files={"photo": ("trade.png", png, "image/png")}, timeout=60)
+                if not r.ok:
+                    print(f"telegram sendPhoto -> {r.status_code} (чат {cid})", flush=True)
+                    ok = False
+            except requests.RequestException as e:
+                print(f"telegram sendPhoto failed: {type(e).__name__} (чат {cid})", flush=True)
+                ok = False
+        return ok
+
     def _notify_owner(self, text: str, origin_chat: str = "") -> None:
         """Сообщение владельцу. Если оно родилось в общей группе, владелец его уже видит."""
         if self.group_id and origin_chat == self.group_id:

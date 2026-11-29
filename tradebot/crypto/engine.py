@@ -371,12 +371,13 @@ class Engine:
             eq, lines = self._head("📊 Дневной отчёт" if daily else "📊 Состояние")
             if daily:
                 lines.insert(2, f"За день: {eq / self.day_start_equity - 1:+.2%}")
-            lines += ["", "Бот: баланс (реализовано / открыто / комиссии) · закрытых в плюсе"]
+            lines += ["", "Бот: баланс (реализовано / открыто / комиссии / фандинг) · закрытых в плюсе"]
             for b, s in self.account.sleeves.items():
                 n = s.wins + s.losses
                 pz = f" ⏸ {self.bot_paused[b]}" if b in self.bot_paused else ""
+                # фандинг отдельно: шорты его получают (+), и раньше он прятал комиссии (2.99 − 1.86 показывалось как «−1»)
                 lines.append(f"{self.names[b]}: ${s.equity(p):,.0f} ({s.realized:+,.0f} / {s.unrealized(p):+,.0f} / "
-                             f"−{s.fees + s.funding:,.0f}) · {s.wins}/{n}{pz}")
+                             f"−{s.fees:,.2f} / {-s.funding:+,.2f}) · {s.wins}/{n}{pz}")
             lines.append("Смотри на «Счёт»: убытки открытых позиций уже внутри баланса.")
             return "\n".join(lines)
 

@@ -1,0 +1,201 @@
+"""Единая база мозга (просьба Станислава 30.11.2026): все сделки, решения, признаки рынка, советы, гипотезы и уроки
+в одном файле SQLite — state/crypto/brain.db. Её читают отдел обучения (school.py), разборы Центра и ИИ-помощник.
+
+Два вида таблиц:
+  * копии источников (пересобираются из CSV/JSON при каждой сборке, ничего не теряется — источники только дописываются):
+    fills (исполнения: крипта основной портфель, арена, акции), closed (закрытые сделки из tradedb с контекстом),
+    decisions (решения быстрого мозга), features (признаки рынка раз в час), council (решения совета),
+    messages (идеи, вопросы, отзывы, голосования из Telegram);
+  * собственные таблицы мозга (живут только здесь, пересборка их не трогает):
+    hypotheses — реестр гипотез с жизненным циклом, lessons — журнал обучения (итоги каждого цикла).
+Сохранность: файл пишется атомарно (сборка во временный файл → замена), раз в час уходит в отчёты GitHub
+(brain/brain.db.gz + читаемые brain/hypotheses.csv и brain/lessons.md), то есть у базы всегда есть копия вне сервера.
+Если файл базы пропал, собственные таблицы восстанавливаются из последней копии (restore_own).
+"""
+from __future__ import annotations
+
+import csv
+import gzip
+import json
+import shutil
+import sqlite3
+from datetime import datetime, timezone
+from pathlib import Path
+
+OWN = {
+    "hypotheses": """CREATE TABLE IF NOT EXISTS hypotheses (
+        id TEXT PRIMARY KEY, born TEXT, source TEXT, bot TEXT, base TEXT, kind TEXT, text TEXT,
+        status TEXT, result TEXT, updated TEXT)""",
+    "lessons": """CREATE TABLE IF NOT EXISTS lessons (
+        day TEXT, source TEXT, found TEXT, understood TEXT, apply TEXT, next TEXT, missing TEXT, raw TEXT,
+        PRIMARY KEY (day, source))""",
+}
+COPIES = {
+    "fills": "source TEXT, time_utc TEXT, id TEXT, bot TEXT, symbol TEXT, action TEXT, side TEXT, usd REAL, price REAL, "
+             "pnl REAL, fee REAL, reason TEXT, brain TEXT",
+    "closed": "source TEXT, id TEXT, close_utc TEXT, bot TEXT, base TEXT, symbol TEXT, side TEXT, entries INTEGER, hold_h REAL, "
+              "usd_max REAL, pnl REAL, fees REAL, pnl_pct REAL, mfe_pct REAL, mae_pct REAL, giveback_pct REAL, coin_24h REAL, "
+              "coin_7d REAL, btc_24h REAL, btc_7d REAL, atr_pct REAL, regime INTEGER, reason_in TEXT, reason_out TEXT, "
+              "brain_in TEXT, brain_out TEXT",
+    "decisions": "source TEXT, time_utc TEXT, bot TEXT, coin TEXT, side TEXT, asked_usd REAL, approved_usd REAL, "
+                 "verdict TEXT, why TEXT, bot_basis TEXT",
+    "features": "time_utc TEXT, coin TEXT, data TEXT",
+    "council": "day TEXT, text TEXT, decision TEXT",
+    "messages": "time_utc TEXT, kind TEXT, author TEXT, ref TEXT, text TEXT, status TEXT",
+}
+
+
+def db_path(state_dir: Path) -> Path:
+    return Path(state_dir) / "brain.db"
+
+
+def connect(state_dir: Path) -> sqlite3.Connection:
+    con = sqlite3.connect(db_path(state_dir))
+    for sql in OWN.values():
+        con.execute(sql)
+    return con
+
+
+def _csv(p: Path) -> list[dict]:
+    try:
+        with p.open(newline="") as fh:
+            return list(csv.DictReader(fh))
+    except OSError:
+        return []
+
+
+def _num(x):
+    try:
+        return float(x)
+    except (TypeError, ValueError):
+        return None
+
+
+def _rows(state_dir: Path) -> dict[str, list[tuple]]:
+    sd = Path(state_dir)
+    out: dict[str, list[tuple]] = {k: [] for k in COPIES}
+    for src, d in (("main", sd), ("arena", sd / "arena")):
+        for r in _csv(d / "trades.csv"):
+            out["fills"].append((src, r.get("time_utc"), r.get("id"), r.get("bot"), r.get("coin"), r.get("action"),
+                                 r.get("side"), _num(r.get("usd")), _num(r.get("price")), _num(r.get("result_usd")),
+                                 _num(r.get("fee")), r.get("reason"), r.get("brain")))
+        for r in _csv(d / "tradedb" / "index.csv"):
+            out["closed"].append((src, r.get("id"), r.get("close_utc"), r.get("bot"), r.get("base"), r.get("coin"),
+                                  r.get("side"), _num(r.get("entries")), _num(r.get("hold_h")), _num(r.get("usd_max")),
+                                  _num(r.get("pnl")), _num(r.get("fees")), _num(r.get("pnl_pct")), _num(r.get("mfe_pct")),
+                                  _num(r.get("mae_pct")), _num(r.get("giveback_pct")), _num(r.get("coin_24h")),
+                                  _num(r.get("coin_7d")), _num(r.get("btc_24h")), _num(r.get("btc_7d")),
+                                  _num(r.get("atr_pct")), _num(r.get("regime")), r.get("reason_in"), r.get("reason_out"),
+                                  r.get("brain_in"), r.get("brain_out")))
+        for r in _csv(d / "decisions.csv"):
+            out["decisions"].append((src, r.get("time_utc"), r.get("bot"), r.get("coin"), r.get("side"),
+                                     _num(r.get("asked_usd")), _num(r.get("approved_usd")), r.get("verdict"),
+                                     r.get("why"), r.get("bot_basis")))
+    for r in _csv(sd / "stocks" / "trades.csv"):           # акции: строка на исполнение, итог в pnl у закрытий
+        q = _num(r.get("qty")) or 0
+        px = _num(r.get("price")) or 0
+        out["fills"].append(("stocks", r.get("time_utc"), "", r.get("bot"), r.get("symbol"),
+                             "закрыта" if (_num(r.get("pnl")) or 0) != 0 else "сделка", "лонг" if q > 0 else "шорт",
+                             abs(q) * px, px, _num(r.get("pnl")), 0.0, r.get("reason"), ""))
+    for r in _csv(sd / "features.csv"):
+        out["features"].append((r.pop("time_utc", ""), r.pop("coin", ""), json.dumps(r, ensure_ascii=False)))
+    for p in sorted((sd / "arena" / "council").glob("*.md")):
+        text = p.read_text(errors="replace")
+        dec = text.split("## Решение (после проверки)")[-1] if "## Решение (после проверки)" in text else ""
+        out["council"].append((p.stem, text.split("## Доклады отделов")[0].strip(), dec.strip().strip("`json\n")))
+    for r in _csv(sd / "requests.csv"):
+        out["messages"].append((r.get("time_utc"), "заявка/" + r.get("kind", ""), r.get("from", ""), r.get("id", ""),
+                                r.get("text", ""), r.get("status", "")))
+    for r in _csv(sd / "questions.csv"):
+        out["messages"].append((r.get("time_utc"), "вопрос", r.get("from", ""), r.get("id", ""), r.get("text", ""),
+                                r.get("status", "")))
+    for r in _csv(sd / "feedback.csv"):
+        out["messages"].append((r.get("time_utc"), "отзыв", r.get("from", ""), "", r.get("text", ""), ""))
+    for r in _csv(sd / "votes.csv"):
+        out["messages"].append((r.get("time_utc"), "голос", r.get("from", ""), r.get("id", ""), r.get("vote", ""),
+                                r.get("status", "")))
+    return out
+
+
+def build(state_dir: Path) -> dict[str, int]:
+    """Пересобирает копии источников; свои таблицы (гипотезы, уроки) переносит как есть. Атомарно."""
+    sd = Path(state_dir)
+    final = db_path(sd)
+    tmp = final.with_suffix(".tmp")
+    if tmp.exists():
+        tmp.unlink()
+    con = sqlite3.connect(tmp)
+    for sql in OWN.values():
+        con.execute(sql)
+    if final.exists():
+        con.execute("ATTACH DATABASE ? AS old", (str(final),))
+        for t in OWN:
+            try:
+                con.execute(f"INSERT OR REPLACE INTO {t} SELECT * FROM old.{t}")
+            except sqlite3.Error:
+                pass
+        con.commit()
+        con.execute("DETACH DATABASE old")
+    counts = {}
+    for name, rows in _rows(sd).items():
+        con.execute(f"CREATE TABLE {name} ({COPIES[name]})")
+        if rows:
+            ph = ",".join("?" * len(rows[0]))
+            con.executemany(f"INSERT INTO {name} VALUES ({ph})", rows)
+        counts[name] = len(rows)
+    con.execute("CREATE INDEX IF NOT EXISTS closed_bot ON closed(bot)")
+    con.execute("CREATE INDEX IF NOT EXISTS fills_bot ON fills(bot)")
+    con.commit()
+    for t in OWN:
+        counts[t] = con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+    con.close()
+    tmp.replace(final)
+    return counts
+
+
+def backup(state_dir: Path, out_dir: Path) -> list[str]:
+    """Копия базы в отчёты: сжатый файл + читаемые таблицы гипотез и уроков."""
+    src = db_path(state_dir)
+    if not src.exists():
+        return []
+    d = Path(out_dir) / "brain"
+    d.mkdir(parents=True, exist_ok=True)
+    with src.open("rb") as fi, gzip.open(d / "brain.db.gz", "wb", compresslevel=6) as fo:
+        shutil.copyfileobj(fi, fo)
+    con = sqlite3.connect(src)
+    try:
+        rows = con.execute("SELECT * FROM hypotheses ORDER BY born, id").fetchall()
+        cols = [c[0] for c in con.execute("SELECT * FROM hypotheses LIMIT 0").description]
+        with (d / "hypotheses.csv").open("w", newline="") as fh:
+            w = csv.writer(fh)
+            w.writerow(cols)
+            w.writerows(rows)
+        lines = ["# Журнал обучения мозга\n"]
+        for day, source, found, und, app, nxt, miss, _raw in con.execute(
+                "SELECT * FROM lessons ORDER BY day DESC, source"):
+            lines.append(f"## {day} · {source}\n\n**Что выяснили:** {found}\n\n**Что поняли:** {und}\n\n"
+                         f"**Что применяем:** {app}\n\n**Что проверяем дальше:** {nxt}\n\n**Чего не хватает:** {miss}\n")
+        (d / "lessons.md").write_text("\n".join(lines))
+    finally:
+        con.close()
+    return ["brain/brain.db.gz", "brain/hypotheses.csv", "brain/lessons.md"]
+
+
+def restore_own(state_dir: Path, backup_gz: Path) -> int:
+    """Если brain.db пропал, вернуть гипотезы и уроки из копии (brain.db.gz из отчётов)."""
+    tmp = Path(state_dir) / "brain_restore.db"
+    with gzip.open(backup_gz, "rb") as fi, tmp.open("wb") as fo:
+        shutil.copyfileobj(fi, fo)
+    con = connect(state_dir)
+    con.execute("ATTACH DATABASE ? AS b", (str(tmp),))
+    n = 0
+    for t in OWN:
+        n += con.execute(f"INSERT OR IGNORE INTO {t} SELECT * FROM b.{t}").rowcount
+    con.commit()
+    con.close()
+    tmp.unlink()
+    return n
+
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")

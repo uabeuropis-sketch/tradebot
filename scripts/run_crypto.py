@@ -26,6 +26,15 @@ def daily_review(eng, panel, arena=None) -> None:
     text = digest(eng.cfg.state_dir, since)
     ai = ai_review(text)
     panel.send("🔎 Ежедневный разбор журнала\n" + (ai if ai else text))
+    stocks = getattr(eng, "stocks", None)
+    if stocks is not None:                       # акции видны в отчёте каждый день, даже без сделок (просьба 30.11)
+        try:
+            wd = datetime.fromtimestamp(eng.now, timezone.utc).weekday()
+            note = " Биржа США закрыта (выходные)." if wd >= 5 else ""
+            with stocks.lock:
+                panel.send("📈 Акции (бумага Alpaca)." + note + "\n" + stocks.table())
+        except Exception as e:  # noqa: BLE001
+            print(f"stocks report error: {type(e).__name__}: {e}", flush=True)
     try:
         learning(eng, panel, arena)
     except Exception as e:  # noqa: BLE001 — обучение не должно мешать торговле
@@ -33,11 +42,13 @@ def daily_review(eng, panel, arena=None) -> None:
 
 
 def learning(eng, panel, arena=None) -> None:
-    """Самообучение (29.11.2026): ученик на базе сделок → совет отделов → решение председателя (learn.py, council.py).
+    """Самообучение (29–30.11.2026): ученик на базе сделок → совет отделов → решение председателя → центр обучения
+    (единая база brain.db, реестр гипотез, математика входов, журнал обучения). learn.py, council.py, school.py.
     Раз в неделю (вс) — независимый критик второй моделью, если CRITIC=on."""
-    from tradebot.crypto import council, learn
+    from tradebot.crypto import council, learn, school
     texts = [learn.daily(eng.cfg.state_dir, " · основной портфель", eng.now)]
     dirs = [("основной портфель", eng.cfg.state_dir)]
+    ctext = ""
     if arena is not None:
         texts.append(learn.daily(arena.cfg.state_dir, " · арена", eng.now))
         dirs.append(("арена", arena.cfg.state_dir))
@@ -50,6 +61,12 @@ def learning(eng, panel, arena=None) -> None:
                 panel.post_vote(f"С-{st['proposals']}", "🏛 Совет предлагает для основного портфеля:\n" + prop)
             council.save_state(arena.cfg.state_dir, st)
     panel.send("\n\n".join(texts))
+    stocks = getattr(eng, "stocks", None)
+    try:
+        panel.send(school.run(eng.cfg.state_dir, arena, stocks_text=stocks.table() if stocks else "",
+                              council_text=ctext, learn_texts=texts, now=eng.now))
+    except Exception as e:  # noqa: BLE001 — обучение не должно мешать торговле
+        print(f"school error: {type(e).__name__}: {e}", flush=True)
     if datetime.fromtimestamp(eng.now, timezone.utc).weekday() == 6:
         crit = learn.critic(learn.weekly_pack(dirs))
         if crit:

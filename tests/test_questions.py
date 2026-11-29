@@ -223,3 +223,33 @@ def test_slow_reply_notice(tmp_path, monkeypatch):
     t.cancel()
     _t.sleep(0.2)
     assert sent == []
+
+
+class _FakeStocks:
+    def __init__(self):
+        import threading
+        self.lock = threading.Lock()
+        self.resumed = None
+
+    def table(self):
+        return "Всего $20,000\nУсреднение 2x: $10,000 (+0.0%)"
+
+    def resume(self, name=""):
+        self.resumed = name
+        return f"▶️ {name or 'Акции'} снова работает"
+
+
+def test_stocks_commands(tmp_path):
+    from tradebot.crypto.panel import handle, VIEW_CMDS
+    from tradebot.crypto.engine import Engine
+    from tradebot.crypto.config import CryptoConfig
+    eng = Engine(CryptoConfig(coins=["SOL"], trend_coins=["SOL"], state_dir=tmp_path), persist=False)
+    assert "выключены" in handle(eng, "/stocks", {})
+    eng.stocks = _FakeStocks()
+    assert "Всего $20,000" in handle(eng, "/stocks", {}, viewer=True)
+    assert "/stocks" in VIEW_CMDS and "/stocks_resume" not in VIEW_CMDS
+    assert "Нет" not in handle(eng, "/stocks_resume sideavg2x", {})
+    assert eng.stocks.resumed == "sideavg2x"
+    handle(eng, "/stocks_resume", {})
+    assert eng.stocks.resumed == ""
+    assert "Акции (бумага Alpaca)" in eng._stocks_block()

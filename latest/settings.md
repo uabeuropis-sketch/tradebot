@@ -1,6 +1,6 @@
 # Сервер: версия и настройки
 
-- Стоит версия: 7d03cc3df177; отклонённых версий: 0
+- Стоит версия: b50761a6d69e; отклонённых версий: 1
 - Службы и таймеры из репозитория ставятся сами: да
 - Команда замены ключей tradebot-key: есть
 
@@ -8,7 +8,8 @@
 ⚙️ Настройки
 
 Из репозитория (config/settings.env, меняет Claude):
-  (ничего)
+  TELEGRAM_GROUP_CHAT_ID = -5316192564
+  TELEGRAM_PARTNER_CHAT_IDS = 293180331
 
 Только на сервере (.env):
   ALPACA_API_KEY = задан, скрыт
@@ -32,6 +33,4 @@
   REPORT_HOUR_UTC = 1
   TELEGRAM_ALLOWED_CHAT_ID = ***
   TELEGRAM_BOT_TOKEN = задан, скрыт
-  TELEGRAM_GROUP_CHAT_ID = -5316192564
-  TELEGRAM_PARTNER_CHAT_IDS = 293180331
 ```

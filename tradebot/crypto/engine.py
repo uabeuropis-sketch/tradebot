@@ -136,27 +136,34 @@ class Engine:
                 w.writerow(row)
         except OSError as e:
             print(f"trades.csv write failed: {e}", flush=True)
-        if kind == "закрыта":
-            self._tradedb(f, tid)
+        les = self._tradedb(f, tid) if kind == "закрыта" else None
         if self.trade_alerts == "off" or (self.trade_alerts == "close" and not closing):
             return
         text = f"№{tid} " + fill_text(f, self.names.get(f["bot"], f["bot"]), verdict, self.prices.get(f["coin"]))
         text = ("🏟 Арена · " + text) if hasattr(self, "arena_names") else text
+        if les:                                  # разбор с уроком вместо общего «вывода» (правило 29.11)
+            from .postmortem import caption_lines
+            text = text.split("\n   вывод:")[0] + caption_lines(les)
         if kind == "закрыта" and self._chart_job(f, tid, text):
             return                               # уйдёт картинкой с этой подписью (В-2)
         self.events.append(text)
 
-    def _tradedb(self, f: dict, tid: str) -> None:
-        """Запись закрытой сделки в базу для разборов и моделей (tradedb.py). Сбой не мешает торговле."""
-        from . import charts, tradedb
+    def _tradedb(self, f: dict, tid: str) -> dict | None:
+        """Запись закрытой сделки в базу для разборов и моделей (tradedb.py) и разбор с уроком (postmortem.py).
+        Возвращает урок для подписи. Сбой не мешает торговле."""
+        from . import charts, postmortem, tradedb
         try:
             fills = charts.position_fills(self.cfg.state_dir / "trades.csv", f["bot"], f["coin"])
             if not fills:
-                return
+                return None
             base = getattr(self, "bot_base", {}).get(f["bot"], f["bot"])
             rec = tradedb.build(tid, f["bot"], base, f["coin"], fills, self.hist, int(self.now or 0),
                                 {"stop": f.get("stop"), "target": f.get("target")})
+            les = postmortem.instant(rec)
+            rec["lesson"] = les
             p = tradedb.save(self.cfg.state_dir, rec)
+            if self.persist:
+                postmortem.save(tradedb.folder(self.cfg.state_dir), rec, les)
             if p:
                 self.tradedb_last[tid] = p
                 del_keys = list(self.tradedb_last)[:-200]
@@ -164,8 +171,10 @@ class Engine:
                     self.tradedb_last.pop(k, None)
                 if self.tradedb_wait is not None:
                     self.tradedb_wait.append(p)
+            return les
         except Exception as e:  # noqa: BLE001
             print(f"tradedb error: {type(e).__name__}: {e}", flush=True)
+            return None
 
     def _tradedb_after(self) -> None:
         """Раз в час: дописать свечи за 24 ч после выхода тем сделкам, у которых они прошли."""

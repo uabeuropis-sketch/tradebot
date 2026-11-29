@@ -196,3 +196,22 @@ def test_copy_gets_base_open_limit(tmp_path):
     e = ArenaEngine(cfg(tmp_path), persist=False)
     assert e.brain._open_limit("grid1") == 40 and e.brain._open_limit("orig_grid") == 40
     assert e.brain._open_limit("coin") == 10
+
+
+def test_open_limit_scales_with_coins(tmp_path, monkeypatch):
+    monkeypatch.setenv("ARENA_EXTRA_COINS", "XRP,ADA,AVAX,LINK,LTC,SUI,BTC,DOGE,PEPE,BNB")
+    e = ArenaEngine(cfg(tmp_path), persist=False)
+    n = len(next(b for b in e.bots if b.name == "dca24").coins)
+    assert n >= 12 and e.brain._open_limit("dca24") >= 40      # 20 на 6 монет → вдвое на 12
+
+
+def test_frequent_pause_cleared_on_load(tmp_path):
+    e = ArenaEngine(cfg(tmp_path))
+    for c in e.all_coins:
+        e.seed_history(c, wave(1500))
+    e.bot_paused["dca"] = "автопауза мозга: слишком частые заявки"
+    e.bot_paused["coin"] = "тормоз: -35% от своего пика"
+    e.end_of_slice(1)
+    e2 = ArenaEngine(cfg(tmp_path))
+    assert e2.load()
+    assert "dca" not in e2.bot_paused and "coin" in e2.bot_paused

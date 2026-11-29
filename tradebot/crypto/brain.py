@@ -12,13 +12,18 @@
 """
 from __future__ import annotations
 
+import os
+
 import csv
 from collections import Counter, deque
 from datetime import datetime, timezone
 
 # заявок на открытие в час на бота, выше считаем сбоем (грид в обвал делает много покупок)
-MAX_OPENS_PER_HOUR = {"grid": 40, "ladder": 20, "breakout": 8, "trend": 8}
+MAX_OPENS_PER_HOUR = {"grid": 40, "ladder": 20, "dca": 20, "breakout": 8, "trend": 8}
 MIN_ORDER_USD = 5.0
+# Р-2: общий лимит позиции по одной монете на всех ботах, доля счёта на каждый 1x плеча. Было 0.60 (при 4x = 2.4 счёта).
+COIN_CAP = float(os.getenv("BRAIN_COIN_CAP", "0.60"))
+NET_CAP = float(os.getenv("BRAIN_NET_CAP", "1.00"))     # перекос всех ботов в одну сторону, доля счёта на 1x плеча
 # Фильтр комиссий (v1.8): ожидаемое движение сделки должно быть хотя бы в FEE_EDGE_MULT раз больше
 # полной стоимости входа и выхода (комиссии + проскальзывание; выход считаем по рынку, с запасом).
 FEE_EDGE_MULT = 3.0
@@ -40,8 +45,8 @@ class Brain:
         return {
             "order": 0.10 * m * eq,          # одна сделка не больше 10% счёта на каждый 1x плеча
             "gross": 1.25 * m * eq,          # все позиции вместе
-            "coin": 0.60 * m * eq,           # все боты по одной монете
-            "net": 1.00 * m * eq,            # перекос в одну сторону (лонг минус шорт)
+            "coin": COIN_CAP * m * eq,       # все боты по одной монете (Р-2, проверка 29.11)
+            "net": NET_CAP * m * eq,         # перекос в одну сторону (лонг минус шорт)
             "day_loss": 0.04 * self.eng.lev_target,   # 4x → новые входы стоп при −16% за день
         }
 
@@ -136,10 +141,12 @@ class Brain:
 
     def _open_limit(self, bot) -> int:
         """Лимит открытий в час. Копии на арене (grid1, orig_grid…) берут лимит своего основного бота."""
-        if bot in MAX_OPENS_PER_HOUR:
-            return MAX_OPENS_PER_HOUR[bot]
         base = getattr(self.eng, "bot_base", {}).get(bot)
-        return MAX_OPENS_PER_HOUR.get(base, 10)
+        lim = MAX_OPENS_PER_HOUR.get(bot) or MAX_OPENS_PER_HOUR.get(base, 10)
+        # 29.11: на арене 12 монет вместо 5–6 — лесенка ставит старт по всем сразу, и лимит «на 5 монет» душил её
+        # (dca24 ушёл на автопаузу через 5 минут). Лимит растёт с числом монет бота.
+        n = next((len(getattr(b, "coins", [])) for b in getattr(self.eng, "bots", []) if b.name == bot), 0)
+        return int(lim * max(1.0, n / 6))
 
     def _anomaly(self, bot, what):
         e = self.eng

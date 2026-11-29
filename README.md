@@ -7,3 +7,4 @@
 - `latest/chat.csv` — переписка с ботом в Telegram, `latest/requests.csv` — заявки партнёра, `latest/feedback.csv` — его вечерние отзывы, `latest/survey.csv` — его ответы о стратегиях
 - `latest/state.json` — состояние счёта
 - `latest/service_log.txt` — последние строки журнала службы
+- `tradedb/{main,arena}/` — база закрытых сделок: `index.csv` (строка на сделку) и `ГГГГ-ММ/<№>.json` (исполнения, причины, слово мозга, свечи до и после, контекст рынка), `<№>.png` — картинка

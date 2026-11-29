@@ -502,7 +502,7 @@ class CryptoPanel:
         side = fills[0].get("side", "лонг")
         title = f"№{tid} · {assistant.NAMES.get(fills[0]['bot'], fills[0]['bot'])} · {coin} {side}"
         try:
-            png = charts.render(bars, coin, title, fills, side)
+            png = charts.render(bars, coin, title, fills, side, review=charts.load_review(eng.cfg.state_dir, tid))
         except Exception as e:  # noqa: BLE001
             print(f"chart error: {type(e).__name__}: {e}", flush=True)
             return assistant.trade_card(eng.cfg.state_dir, tid) or ""

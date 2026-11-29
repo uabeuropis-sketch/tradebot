@@ -152,7 +152,7 @@ class Engine:
             if les.get("brain"):
                 from .desks import caption_line
                 text += caption_line(les["brain"])
-        if kind == "закрыта" and self._chart_job(f, tid, text):
+        if kind == "закрыта" and self._chart_job(f, tid, text, les):
             return                               # уйдёт картинкой с этой подписью (В-2)
         self.events.append(text)
 
@@ -205,7 +205,7 @@ class Engine:
         except Exception as e:  # noqa: BLE001
             print(f"tradedb after error: {type(e).__name__}: {e}", flush=True)
 
-    def _chart_job(self, f: dict, tid: str, text: str) -> bool:
+    def _chart_job(self, f: dict, tid: str, text: str, les: dict | None = None) -> bool:
         """Картинка закрытой сделки: основной портфель всегда, арена — если итог больше ARENA_CHART_SHARE счёта бота.
         Здесь только собираем данные; рисует и отправляет цикл run_crypto (вне замка движка)."""
         from . import charts
@@ -224,7 +224,7 @@ class Engine:
         title = f"№{tid} · {self.names.get(f['bot'], f['bot'])} · {f['coin']} {side}"
         self.charts.append({"bars": bars, "coin": f["coin"], "title": title, "fills": fills, "side": side,
                             "stop": f.get("stop"), "target": f.get("target"), "text": text,
-                            "db": self.tradedb_last.get(tid)})
+                            "db": self.tradedb_last.get(tid), "review": les})
         return True
 
     # ---------- состав (арена подменяет эти два метода) ----------

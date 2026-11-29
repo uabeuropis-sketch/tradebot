@@ -98,7 +98,7 @@ class Brain:
                                           f"встречную позицию не открываю")
         if self._too_frequent(bot):
             self._anomaly(bot, "слишком частые заявки")
-            return 0.0, "отклонено", f"больше {MAX_OPENS_PER_HOUR.get(bot, 10)} открытий за час"
+            return 0.0, "отклонено", f"больше {self._open_limit(bot)} открытий за час"
         prices = e.prices
         eq = acc.equity(prices)
         if eq <= 0:
@@ -132,7 +132,14 @@ class Brain:
         dq = self.opens.setdefault(bot, deque())
         while dq and dq[0] <= self.eng.now - 3600:
             dq.popleft()
-        return len(dq) >= MAX_OPENS_PER_HOUR.get(bot, 10)
+        return len(dq) >= self._open_limit(bot)
+
+    def _open_limit(self, bot) -> int:
+        """Лимит открытий в час. Копии на арене (grid1, orig_grid…) берут лимит своего основного бота."""
+        if bot in MAX_OPENS_PER_HOUR:
+            return MAX_OPENS_PER_HOUR[bot]
+        base = getattr(self.eng, "bot_base", {}).get(bot)
+        return MAX_OPENS_PER_HOUR.get(base, 10)
 
     def _anomaly(self, bot, what):
         e = self.eng

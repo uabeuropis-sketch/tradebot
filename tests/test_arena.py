@@ -12,6 +12,11 @@ from tradebot.crypto.panel import handle
 T0 = 1_700_000_000 - 1_700_000_000 % 86400
 
 
+@pytest.fixture(autouse=True)
+def _no_extra_coins(monkeypatch):
+    monkeypatch.setenv("ARENA_EXTRA_COINS", "")       # в тестах свечи только SOL и ETH
+
+
 def cfg(tmp_path):
     return CryptoConfig(coins=["SOL", "ETH"], trend_coins=["SOL", "ETH"], state_dir=tmp_path)
 
@@ -170,3 +175,24 @@ def test_shadows_registered_with_protection_attrs():
     b = ARENA_BOTS["flush_trail"](["SOL"])
     assert b.name == "flush_trail" and b.trail_r == 1.0
     assert SHADOW_BASE["flush_trail"] == "flush"
+
+
+def test_extra_coins_only_on_arena(tmp_path, monkeypatch):
+    monkeypatch.setenv("ARENA_EXTRA_COINS", "XRP,LINK")
+    e = ArenaEngine(cfg(tmp_path), persist=False)
+    assert {"XRP", "LINK"} <= set(e.all_coins)
+    assert "XRP" not in Engine(cfg(tmp_path), persist=False).all_coins
+
+
+def test_param_copies_keep_risk():
+    from tradebot.crypto.arena import ARENA_BOTS
+    for n in ("fastbo_n4", "flush3", "pyramid120", "dca24", "grid1", "trend_fast"):
+        b = ARENA_BOTS[n](["SOL"])
+        assert b.name == n
+        assert getattr(b, "risk", 0.01) <= 0.01
+
+
+def test_copy_gets_base_open_limit(tmp_path):
+    e = ArenaEngine(cfg(tmp_path), persist=False)
+    assert e.brain._open_limit("grid1") == 40 and e.brain._open_limit("orig_grid") == 40
+    assert e.brain._open_limit("coin") == 10

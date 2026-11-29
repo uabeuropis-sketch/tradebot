@@ -1,6 +1,9 @@
 """Прогон арены на часовых свечах: python scripts/replay_arena.py <папка со свечами> [боты через запятую]"""
+import os
 import sys
 from pathlib import Path
+
+os.environ.setdefault("ARENA_EXTRA_COINS", "")   # монеты берём только те, чьи свечи лежат в папке
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tradebot.crypto.arena import ARENA_NAMES, ArenaEngine  # noqa: E402

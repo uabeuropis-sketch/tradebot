@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import argparse
+
 import shutil
 import subprocess
 import sys
@@ -30,10 +31,27 @@ def run(cmd, cwd=None, env=None, timeout=900):
     return subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout)
 
 
+def update_chat(env: dict) -> str:
+    """Куда писать об обновлениях: в общую группу, если она есть, иначе владельцу (как пульт, v1.12)."""
+    try:                                          # группа стала супергруппой: номер запомнил пульт
+        moved = (LIVE / "state" / "crypto" / "group_id.txt").read_text().strip()
+    except OSError:
+        moved = ""
+    group = ""
+    try:                                          # несекретные настройки из репозитория (config/settings.env)
+        for line in (LIVE / "config" / "settings.env").read_text().splitlines():
+            if line.startswith("TELEGRAM_GROUP_CHAT_ID="):
+                group = line.split("=", 1)[1].strip()
+    except OSError:
+        pass
+    group = group or (env.get("TELEGRAM_GROUP_CHAT_ID") or "").strip()
+    return (moved if moved and group else group) or env.get("TELEGRAM_ALLOWED_CHAT_ID", "")
+
+
 def tell(env: dict, text: str) -> None:
     print(text, flush=True)
     token = env.get("CRYPTO_TELEGRAM_BOT_TOKEN") or env.get("TELEGRAM_BOT_TOKEN")
-    chat = env.get("TELEGRAM_ALLOWED_CHAT_ID")
+    chat = update_chat(env)
     if not token or not chat:
         return
     try:

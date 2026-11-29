@@ -174,6 +174,11 @@ def build(state_dir: Path, out_dir: Path, env_file: Path, log_text: str | None =
     (dst / "settings.md").write_text(scrub(server_status(env_file), secrets))   # v1.16: что откуда взято, без секретов
     written.append("latest/settings.md")
     written += copy_tradedb(state_dir, out_dir)
+    from .braindb import backup                    # единая база мозга: копия вне сервера (30.11)
+    try:
+        written += backup(state_dir, out_dir)
+    except Exception as e:  # noqa: BLE001
+        print(f"brain backup failed: {type(e).__name__}", flush=True)
     if log_text is not None:
         (dst / "service_log.txt").write_text(scrub(log_text, secrets))
         written.append("latest/service_log.txt")
@@ -186,6 +191,7 @@ def build(state_dir: Path, out_dir: Path, env_file: Path, log_text: str | None =
         "- `tradedb/{main,arena}/` — база закрытых сделок: `index.csv` (строка на сделку) и `ГГГГ-ММ/<№>.json` "
         "(исполнения, причины, слово мозга, свечи до и после, контекст рынка), `<№>.png` — картинка\n"
         "- `learn/{main,arena}/` — ученик: разрез по обстановке, правила, выходы, гипотезы, конспект `notes.md`\n"
+        "- `brain/` — единая база мозга `brain.db.gz` (SQLite), реестр гипотез `hypotheses.csv`, журнал обучения `lessons.md`\n"
         "- `council/` — совет Центра принятия решений: доклады отделов и решение за каждый день, `council.json`\n")
     (out_dir / ".gitignore").write_text(".env\n*.env\n*.pem\nid_*\n")
     return written

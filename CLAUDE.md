@@ -40,7 +40,8 @@
   `market.py` (цены Coinbase), `panel.py` (пульт Telegram), `replay.py` (прогон на истории),
   `brain.py` (контролёр: одобряет/урезает/отклоняет каждую заявку, см. docs/BRAIN_RU.md), `review.py` (ежедневный разбор),
   `tradedb.py` (база закрытых сделок со свечами и контекстом для разборов и моделей, в отчётах `tradedb/`),
-  `learn.py` (ученик) и `council.py` (совет отделов с председателем; сам меняет только арену в белом списке, docs/COUNCIL_RU.md)
+  `learn.py` (ученик) и `council.py` (совет отделов с председателем; сам меняет только арену в белом списке, docs/COUNCIL_RU.md),
+  `braindb.py` (единая база мозга brain.db с копией в отчётах) и `school.py` (центр обучения: реестр гипотез, математика входов, журнал обучения)
 - `tradebot/ta.py` (теханализ: индикаторы, свечные модели, уровни, фигуры), `tradebot/quant.py` (метрики, PSR/дефлированный Шарп,
   Монте-Карло, Хёрст, режим рынка, walk-forward, логистическая регрессия), `tradebot/crypto/derivs.py` (фандинг/OI Hyperliquid, DVOL Deribit,
   стакан Coinbase, страх/жадность), `tradebot/crypto/insight.py` (/market, /ta, база признаков `features.csv` раз в час). См. docs/TOOLS_RU.md.

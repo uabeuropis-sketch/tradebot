@@ -148,3 +148,21 @@ def test_heartbeat_push_is_single_commit(tmp_path, monkeypatch):
     body = subprocess.run(["git", "-C", str(remote), "show", "heartbeat:heartbeat.json"], capture_output=True, text=True)
     d = json.loads(body.stdout)
     assert d["epoch"] == 1400 and d["bots_age_s"]["main"] == 400 and d["service_active"] is True
+
+
+def test_close_order_does_not_reopen_after_brain_closed_position(tmp_path):
+    """30.11 (найдено экзаменом): мозг во время проверки заявки на закрытие ставит бота на автопаузу и сам закрывает
+    позицию — исходная заявка не должна открыть встречную позицию без стопа."""
+    from tradebot.crypto.paper import PaperAccount
+    acc = PaperAccount({"b": 10_000.0}, 0.0004, 0.0012, 0.0005)
+    acc.fill("b", "SOL", -5.0, 100.0, True, "вход шорт")
+
+    def gate(bot, coin, qty, price, maker, reason):
+        if reason == "тейк":
+            acc.gate = None
+            acc.close(bot, coin, 60.0, "мозг: автопауза")       # закрыл сам внутри проверки
+            acc.gate = gate
+        return qty
+    acc.gate = gate
+    acc.fill("b", "SOL", 5.0, 94.0, True, "тейк")
+    assert acc.sleeves["b"].pos("SOL").qty == 0 and acc.last_filled == 0

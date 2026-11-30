@@ -35,7 +35,10 @@ HAIRCUT = 0.5          # запас на неопределённость: бу�
 WARMUP_H = 1400
 BASES = ("pyramid", "fastbo", "flush", "coin")
 GRID = [{"trail_r": 0.75}, {"trail_r": 1.5}, {"trail_r": 2.5}, {"stall_h": 6.0, "stall_min_r": 0.5},
-        {"stall_h": 24.0, "stall_min_r": 1.0}, {"take_r": 2.0}, {"take_r": 3.0}]
+        {"stall_h": 24.0, "stall_min_r": 1.0}, {"take_r": 2.0}, {"take_r": 3.0},
+        # 29.11 «больше гипотез»: сочетания выходов (проверка 1/3 истории та же, кандидат — только если держится на ней)
+        {"trail_r": 1.0, "stall_h": 12.0, "stall_min_r": 0.5}, {"take_r": 3.0, "trail_r": 1.5},
+        {"take_r": 1.5}, {"stall_h": 3.0, "stall_min_r": 0.3}]
 
 
 def lab_dir(arena_dir: Path) -> Path:
@@ -157,12 +160,27 @@ def _collector(eng, out: list, only: set | None = None):
     return on_fill
 
 
+def _full_coins(folder: str, share: float = 0.9) -> list[str]:
+    """Монеты арены, у которых в папке свечей не меньше 90% от BTC: иначе общее окно истории сожмётся до самой короткой."""
+    from .arena import ARENA_EXTRA_DEFAULT
+
+    def rows(c: str) -> int:
+        try:
+            with (Path(folder) / f"{c}.csv").open() as fh:
+                return sum(1 for _ in fh)
+        except OSError:
+            return 0
+    ref = rows("BTC")
+    extra = [c.strip().upper() for c in os.getenv("ARENA_EXTRA_COINS", ARENA_EXTRA_DEFAULT).split(",") if c.strip()]
+    return [c for c in extra if ref and rows(c) >= share * ref]
+
+
 def history_trades(folder: str) -> list[dict]:
     """Тренажёр: все базовые боты арены на истории из папки, каждая сделка с режимом на входе."""
     from .arena import ARENA_BOTS, ArenaEngine
     from .replay import load_csv_dir, load_plain_csv
     saved = {k: os.environ.get(k) for k in ("ARENA_EXTRA_COINS", "ARENA_SHADOWS")}
-    os.environ["ARENA_EXTRA_COINS"] = ""
+    os.environ["ARENA_EXTRA_COINS"] = ",".join(_full_coins(folder))   # монеты арены с полной историей в папке
     os.environ["ARENA_SHADOWS"] = "off"
     try:
         bases = [n for n, b in ARENA_BOTS.items() if getattr(b, "base", n) == n]

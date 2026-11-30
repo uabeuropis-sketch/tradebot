@@ -294,8 +294,19 @@ def main() -> None:
     resumed = eng.load()
     a_resumed = arena.load() if arena else False
     feed = sorted(set(eng.all_coins) | set(arena.all_coins if arena else []))   # у арены монет больше
+    dead = []
     for c in feed:                                 # история для индикаторов: последние ~54 дня часовых свечей
-        bars = mkt.candles(c, 3600, hour - HIST_HOURS * 3600, hour)
+        try:
+            bars = mkt.candles(c, 3600, hour - HIST_HOURS * 3600, hour)
+        except Exception as ex:  # noqa: BLE001 — монета только арены не должна ронять запуск
+            if c in eng.all_coins:
+                raise
+            print(f"арена: монета {c} недоступна ({type(ex).__name__}), пропускаю")
+            dead.append(c)
+            continue
+        if not bars and c not in eng.all_coins:
+            dead.append(c)
+            continue
         for e, res in ((eng, resumed), (arena, a_resumed)):
             if e is None or c not in e.all_coins:
                 continue
@@ -309,6 +320,8 @@ def main() -> None:
     if arena:
         with arena.lock:
             arena.now = max(arena.now, hour)
+    feed = [c for c in feed if c not in dead]
+    panel_note = f"🏟 Арена: монеты без свечей на Coinbase пропущены: {', '.join(dead)}" if dead else ""
     last = {c: eng.now - 60 for c in feed}
     from tradebot.crypto.insight import INSIGHT, Insight
     eng.insight = Insight(eng) if INSIGHT else None   # /market, /ta и база признаков features.csv (29.11)
@@ -323,6 +336,8 @@ def main() -> None:
                f"плечо {eng.mult:g}x. /help — команды.")
     from tradebot.crypto.panel import RELEASE
     panel.release_intro(RELEASE)
+    if panel_note:
+        panel.send(panel_note)
     eng.stocks = start_stocks(eng, cfg)
     eng.watchdog = watchdog.Watchdog(cfg.state_dir,
                                      {"признаки рынка": 3 * 3600, "цикл цен": 10 * 60}
@@ -342,7 +357,14 @@ def main() -> None:
         try:
             fresh = 0
             for c in feed:
-                for bar in mkt.closed_minutes(c, last[c]):
+                try:
+                    new_bars = mkt.closed_minutes(c, last[c])
+                except Exception:  # noqa: BLE001 — сбой одной монеты арены не останавливает остальные
+                    if c in eng.all_coins:
+                        raise
+                    watchdog.note_error("цены арены")
+                    continue
+                for bar in new_bars:
                     if c in eng.all_coins:
                         eng.on_bar(c, bar, 60)
                     if arena and c in arena.all_coins:

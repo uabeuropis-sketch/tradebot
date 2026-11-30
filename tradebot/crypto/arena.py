@@ -390,7 +390,53 @@ SHADOWS: dict[str, tuple[str, str, dict]] = {
     "trend_fast": ("trend", "тренд EMA 10/30", {"fast": 10, "slow": 30}),
     "ladder_tight": ("ladder", "лесенка шаг 1.5%", {"step": 0.015}),
 }
+# 29.11.2026 «больше сделок» (просьба Станислава): быстрые копии на 15- и 5-минутных свечах. Бот тот же, но его
+# «часовая» логика получает 15-минутную (5-минутную) историю вместо часовой. Риск на сделку прежний. В базе знаний
+# у них своя метка («fastbo·15м»), чтобы быстрые сделки не смешивались с обычными. Комиссии те же — проверяем,
+# не съедают ли они микросделки (прошлый опыт Станислава: 100–200 сделок в день).
+SHADOWS.update({
+    "fastbo_m15": ("fastbo", "быстрый пробой на 15-мин свечах", {"tf_min": 15, "n": 8, "min_width": 0.004,
+                                                                  "max_width": 0.02, "trail_r": 1.0}),
+    "fastbo_m5": ("fastbo", "быстрый пробой на 5-мин свечах", {"tf_min": 5, "n": 12, "min_width": 0.003,
+                                                                "max_width": 0.015, "trail_r": 1.0}),
+    "coin_m15": ("coin", "монетка на 15-мин свечах (контроль быстрых)", {"tf_min": 15, "every_h": 6}),
+    "flush_m15": ("flush", "пролив 2% за 15 минут", {"window": 900, "move": 0.02, "hours": 3.0, "trail_r": 1.0}),
+})
 SHADOW_BASE: dict[str, str] = {}     # тень или контроль -> с кем сравнивать
+DESK_BASE: dict[str, str] = {}       # быстрые копии -> своя метка в базе знаний («fastbo·15м»)
+FAST_HIST = 2000                     # сколько быстрых свечей держать в памяти бота
+
+
+def fast_tf(b, minutes: int):
+    """Перевести бота на свечи minutes минут: его on_hour зовётся на закрытии каждой такой свечи
+    с историей этих свечей, а на закрытии часа ничего не делает. Стопы (on_bar) работают по минутам как раньше."""
+    sec = minutes * 60
+    orig_hour, orig_bar = b.on_hour, b.on_bar
+    buf: dict[str, list] = {}
+
+    def on_bar(coin, bar, ctx):
+        h = buf.setdefault(coin, [[], None])
+        start = bar.t - bar.t % sec
+        cur = h[1]
+        if cur is not None and cur.t != start:        # пропущены минуты на стыке: закрываем прошлую свечу
+            h[0].append(cur)
+            del h[0][:-FAST_HIST]
+            cur = None
+            orig_hour(coin, h[0], ctx)
+        cur = Bar(start, bar.open, bar.high, bar.low, bar.close) if cur is None else \
+            Bar(cur.t, cur.open, max(cur.high, bar.high), min(cur.low, bar.low), bar.close)
+        h[1] = cur
+        orig_bar(coin, bar, ctx)
+        if (bar.t + 60) % sec == 0:                   # быстрая свеча закрылась
+            h[0].append(cur)
+            del h[0][:-FAST_HIST]
+            h[1] = None
+            orig_hour(coin, h[0], ctx)
+
+    b.on_bar = on_bar
+    b.on_hour = lambda coin, hist, ctx: None
+    b.tf_min = minutes
+    return b
 
 
 def register_shadow(name: str, base: str, label: str, kw: dict | None = None) -> None:
@@ -401,13 +447,17 @@ def register_shadow(name: str, base: str, label: str, kw: dict | None = None) ->
     params = inspect.signature(cls.__init__).parameters if isinstance(cls, type) else {}
     attrs = {k: kw.pop(k) for k in list(kw) if isinstance(cls, type) and k not in params}   # trail_r, stall_h…
 
-    def make(coins, _n=name, _cls=cls, _kw=kw, _attrs=attrs):
+    tf = int(attrs.pop("tf_min", 0) or 0)
+
+    def make(coins, _n=name, _cls=cls, _kw=kw, _attrs=attrs, _tf=tf):
         b = _cls(coins, **_kw)
         b.name = _n
         for k, v in _attrs.items():
             setattr(b, k, v)
-        return b
+        return fast_tf(b, _tf) if _tf else b
     make.base = base
+    if tf:
+        DESK_BASE[name] = f"{base}·{tf}м"
     ARENA_BOTS[name] = make
     ARENA_NAMES[name] = f"Тень · {label}"
     if base in MAIN_BOTS:
@@ -438,6 +488,13 @@ def shadow_names() -> list[str]:
     return out
 
 
+# 29.11.2026 (просьба Станислава «расширь монетный фонд гораздо больше»): 28 монет сверх основных 6, итого 34.
+# Только крупные ликвидные монеты Coinbase с парой к USD и непрерывными часовыми свечами; мемкоины-однодневки не берём.
+# Монета, которой нет на бирже, при запуске пропускается (run_crypto.py), сбой одной монеты не останавливает остальные.
+ARENA_EXTRA_DEFAULT = ("XRP,ADA,AVAX,LINK,LTC,SUI,"            # с 28.11
+                       "DOT,BCH,NEAR,APT,UNI,AAVE,ATOM,ARB,OP,FIL,ICP,ETC,HBAR,XLM,INJ,TIA,RENDER,ALGO,CRV,SHIB,SEI,FET")
+
+
 class ArenaEngine(Engine):
     """Тот же движок и мозг, но: у каждого бота свой счёт, нет ребаланса, нет запрета встречных позиций
     между ботами (это разные счета), тормоз у каждого бота свой (−50% от своего пика → закрыть и пауза)."""
@@ -455,7 +512,7 @@ class ArenaEngine(Engine):
         else:
             self.learn_rules = {}
         # Больше монет только на арене (основной портфель не трогаем): ликвидные крупные монеты Coinbase, не мемкоины-однодневки.
-        extra = [c.strip().upper() for c in os.getenv("ARENA_EXTRA_COINS", "XRP,ADA,AVAX,LINK,LTC,SUI").split(",") if c.strip()]
+        extra = [c.strip().upper() for c in os.getenv("ARENA_EXTRA_COINS", ARENA_EXTRA_DEFAULT).split(",") if c.strip()]
         coins = list(dict.fromkeys(list(cfg.coins) + extra))
         tcoins = list(dict.fromkeys(list(cfg.trend_coins) + extra))
         cfg = replace(cfg, coins=coins, trend_coins=tcoins, paper_capital=capital_each * len(self.arena_names), no_conflict=False,
@@ -468,6 +525,7 @@ class ArenaEngine(Engine):
         self.bot_stop_dd = float(os.getenv("ARENA_BOT_STOP_DD", "0.35"))   # тормоз бота: всё закрыть и пауза
         self.bot_half_dd = float(os.getenv("ARENA_BOT_HALF_DD", "0.20"))   # защита прибыли: риск вдвое
         self.bot_base = {n: getattr(ARENA_BOTS[n], "base", n) for n in self.arena_names}   # для лимитов мозга
+        self.desk_base = {n: DESK_BASE[n] for n in self.arena_names if n in DESK_BASE}     # метка быстрых в базе знаний
         super().__init__(cfg, persist)
         self.account.levels_fn = self._levels       # стоп и цель на картинке сделки в Telegram (В-2)
 

@@ -255,7 +255,7 @@ def _save_chart(j, charts):
     """Рисует картинку сделки и кладёт её в базу сделок (для разборов и моделей). None — не нарисовалось."""
     try:
         png = charts.render(j["bars"], j["coin"], j["title"], j["fills"], j["side"], j["stop"], j["target"],
-                            j.get("review"))
+                            j.get("review"), j.get("bar_s", 3600))
     except Exception as ex:  # noqa: BLE001 — картинка не должна мешать отчёту
         print(f"chart error: {type(ex).__name__}: {ex}", flush=True)
         return None
@@ -263,6 +263,24 @@ def _save_chart(j, charts):
         from tradebot.crypto import tradedb
         tradedb.save_png(j["db"], png)
     return png
+
+
+def stock_bars(api, job, step: int = 300) -> list:
+    """Минутные свечи Alpaca вокруг сделки, собранные в 5-минутные. Пусто — если Alpaca не ответила."""
+    from tradebot.crypto import charts
+    from tradebot.crypto.market import Bar
+    ts = [charts._ts(f["time_utc"]) for f in job["fills"]] or [time.time()]
+    try:
+        rows = api.minute_bars([job["coin"]], min(ts) - 2 * 3600, max(ts) + 15 * 60).get(job["coin"], [])
+    except Exception as e:  # noqa: BLE001
+        print(f"stock bars error: {type(e).__name__}: {e}", flush=True)
+        return []
+    out: dict[int, list] = {}
+    for t, o, h, lo, c in rows:
+        k = int(t // step * step)
+        b = out.get(k)
+        out[k] = [o, h, lo, c] if b is None else [b[0], max(b[1], h), min(b[2], lo), c]
+    return [Bar(k, *v) for k, v in sorted(out.items())]
 
 
 def stocks_loop(eng, stocks) -> None:
@@ -282,6 +300,15 @@ def stocks_loop(eng, stocks) -> None:
                     eng.events.append(f"⚠️ Акции: 5 ошибок подряд у Alpaca ({type(e).__name__}). Продолжаю пытаться.")
         with stocks.lock:
             ev, stocks.events = stocks.events, []
+            jobs, stocks.charts = stocks.charts, []
+        for j in jobs:                           # карточка закрытой сделки на акциях: свечи 5 мин из Alpaca
+            j["bars"], j["bar_s"], j["target"] = stock_bars(stocks.api, j), 300, None
+            if len(j["bars"]) < 3:               # нет свечей — сделка уходит текстом
+                ev.append(j["text"])
+                j = None
+            if j:
+                with eng.lock:
+                    eng.charts.append(j)
         if ev:
             with eng.lock:
                 eng.events += ev

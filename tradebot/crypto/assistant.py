@@ -163,13 +163,52 @@ def context_text(eng) -> str:
         try:
             with st.lock:
                 parts.append("Боты на акциях (бумага Alpaca):\n" + st.table())
-            parts.append("Сделки на акциях:\n" + trades_text(eng.cfg.state_dir / "stocks", 15))
+            parts.append("Сделки на акциях:\n" + stocks_trades_text(eng.cfg.state_dir / "stocks", 15))
         except Exception:  # noqa: BLE001
             pass
     learn = school_text(eng.cfg.state_dir)
     if learn:
         parts.append(learn)
     return "\n\n".join(parts)
+
+
+def stocks_trades_text(state_dir: Path, n: int = 15) -> str:
+    """Последние сделки ботов на акциях из stocks/trades.csv (своя схема: qty со знаком, pnl, reason)."""
+    f = Path(state_dir) / "trades.csv"
+    try:
+        with f.open(newline="") as fh:
+            rows = list(csv.DictReader(fh))[-n:]
+    except OSError:
+        rows = []
+    if not rows:
+        return "Сделок на акциях пока нет."
+    out = []
+    for r in rows:
+        try:
+            q, px, pnl = float(r["qty"]), float(r["price"]), float(r.get("pnl") or 0)
+        except (KeyError, ValueError):
+            continue
+        out.append(f"{r.get('time_utc', '')[:16]} {r.get('bot', '')} {r.get('symbol', '')} "
+                   f"{'купил' if q > 0 else 'продал'} {abs(q):g} по ${px:,.2f}"
+                   + (f", итог {pnl:+,.2f}$" if pnl else "") + f" — {r.get('reason', '')}")
+    return "\n".join(out) or "Сделок на акциях пока нет."
+
+
+def history_text(state_dir: Path, who: str, n: int = 3) -> str:
+    """Последние обмены с этим же человеком из chat.csv: чтобы короткий ответ («да», «подробнее»)
+    понимался как ответ на предыдущее предложение бота."""
+    if not who:
+        return ""
+    try:
+        with (Path(state_dir) / "chat.csv").open(newline="") as fh:
+            rows = [r for r in csv.DictReader(fh) if r.get("from") == who and (r.get("answer") or "").strip()]
+    except OSError:
+        return ""
+    if not rows:
+        return ""
+    return "Недавняя переписка с этим человеком (старые сверху):\n" + "\n".join(
+        f"- {r.get('time_utc', '')[:16]} вопрос: {r.get('text', '')[:300]}\n  ответ бота: {r.get('answer', '')[:600]}"
+        for r in rows[-n:])
 
 
 def school_text(state_dir: Path, lessons: int = 5, hyps: int = 15) -> str:

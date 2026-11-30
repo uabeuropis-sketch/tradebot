@@ -1177,7 +1177,8 @@ class CryptoPanel:
         # простой текст или голос → ИИ (только объясняет, ничего не меняет)
         if not self._ai_allowed(cid):
             return heard + self._escalate(msg, ctx, who, text, f"лимит {AI_DAILY_LIMIT} вопросов ИИ в сутки исчерпан")
-        ans = self.ask_fn(text, assistant.context_text(self.eng), who)
+        hist = assistant.history_text(self.eng.cfg.state_dir, who)
+        ans = self.ask_fn(text, assistant.context_text(self.eng) + ("\n\n" + hist if hist else ""), who)
         if assistant.CURATOR_MARK in ans:          # ИИ не нашёл ответа в данных или нужно решение
             why = ans.split(assistant.CURATOR_MARK, 1)[1].strip(" :.\n") or "нужно уточнить"
             return heard + self._escalate(msg, ctx, who, text, why)

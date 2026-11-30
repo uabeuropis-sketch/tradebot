@@ -31,7 +31,10 @@ def main() -> int:
     print("собрано:", ", ".join(files))
     if os.getenv("EXPORT_MARKET", "on").lower() not in ("off", "no", "0"):
         cfg = CryptoConfig()
-        print(update_market(repo, sorted(set(cfg.coins) | set(cfg.trend_coins))))
+        main = sorted(set(cfg.coins) | set(cfg.trend_coins))
+        from tradebot.crypto.arena import ARENA_EXTRA_DEFAULT      # часовые свечи и монет арены: для тренажёра и базы монет
+        extra = [c.strip().upper() for c in os.getenv("ARENA_EXTRA_COINS", ARENA_EXTRA_DEFAULT).split(",") if c.strip()]
+        print(update_market(repo, main, hourly_only=[c for c in extra if c not in main]))
     if a.dry_run:
         print(f"проверка: файлы лежат в {repo}/latest, на GitHub ничего не отправлено")
         return 0

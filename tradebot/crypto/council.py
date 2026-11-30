@@ -187,6 +187,12 @@ def departments(arena_dir: Path, arena=None, today: str | None = None) -> dict:
         acc = {}
     rep["отделы"] = {"точность": acc, "знания": [e for e in kb if e["status"] != "мало данных"][:20],
                      "карта": desks.playbook(kb), "отказы мозга": virtual.stats(virtual.load(arena_dir))[:8]}
+    from . import coinbook                        # база поведения монет: какими торговать, как себя ведут
+    try:
+        hist = {c: list(b) for c, b in arena.hist.items()} if arena is not None else {}
+        rep["монеты"] = [r for r in coinbook.write(arena_dir, hist) if not r["verdict"].startswith("мало")][:20]
+    except Exception as e:  # noqa: BLE001
+        print(f"coinbook error: {type(e).__name__}: {e}", flush=True)
     from . import school                          # память: что центр обучения уже выяснил за неделю
     rep["память"] = school.memory(arena_dir.parent)
     return rep

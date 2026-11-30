@@ -164,7 +164,8 @@ class Engine:
             fills = charts.position_fills(self.cfg.state_dir / "trades.csv", f["bot"], f["coin"])
             if not fills:
                 return None
-            base = getattr(self, "bot_base", {}).get(f["bot"], f["bot"])
+            base = (getattr(self, "desk_base", {}).get(f["bot"])            # быстрые копии арены: «fastbo·15м»
+                    or getattr(self, "bot_base", {}).get(f["bot"], f["bot"]))
             rec = tradedb.build(tid, f["bot"], base, f["coin"], fills, self.hist, int(self.now or 0),
                                 {"stop": f.get("stop"), "target": f.get("target")})
             les = postmortem.instant(rec)

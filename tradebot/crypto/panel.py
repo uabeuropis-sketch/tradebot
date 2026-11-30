@@ -48,6 +48,7 @@ HELP = """Команды крипто-ботов:
 /health — дежурный: всё ли в порядке с данными и потоками
 /risk — риск-офис: весь портфель, перекос, стресс-тест BTC ±10%
 /desks — отделы: их точность, база знаний, карта «режим рынка → боты», отказы мозга
+/coins — база монет арены: какими торговать, как каждая себя ведёт
 /model — как строится модель: что сделано сегодня в каждом отделе и оценка Центра
 /stocks_resume [бот] — снять акции (или одного бота) с паузы после тормоза
 /requests — заявки партнёров; /approve N или /reject N
@@ -71,6 +72,7 @@ PARTNER_HELP = """Ты партнёр: всё видишь и можешь сп�
 /health — дежурный: всё ли в порядке с данными и потоками
 /risk — риск-офис: весь портфель, перекос, стресс-тест BTC ±10%
 /desks — отделы: их точность, база знаний, карта «режим рынка → боты», отказы мозга
+/coins — база монет арены: какими торговать, как каждая себя ведёт
 /model — как строится модель: что сделано сегодня в каждом отделе и оценка Центра
 /idea текст — идея по стратегии (/idea без текста — шаблон), проверим на истории за сутки
 /feedback текст — твои выводы и предложения за день (каждый вечер в 21:00 по Минску бот спросит сам)
@@ -94,10 +96,11 @@ VIEW_HELP = """У тебя доступ только на просмотр. Ко
 /health — дежурный: всё ли в порядке с данными и потоками
 /risk — риск-офис: весь портфель, перекос, стресс-тест BTC ±10%
 /desks — отделы: их точность, база знаний, карта «режим рынка → боты», отказы мозга
+/coins — база монет арены: какими торговать, как каждая себя ведёт
 /model — как строится модель: что сделано сегодня в каждом отделе и оценка Центра
 Дневные и недельные отчёты и тревоги будут приходить сами."""
 
-VIEW_CMDS = {"/start", "/help", "/status", "/positions", "/trades", "/trade", "/report", "/week", "/brain", "/arena", "/stocks", "/health", "/risk", "/desks", "/model", "/intro", "/market", "/ta"}
+VIEW_CMDS = {"/start", "/help", "/status", "/positions", "/trades", "/trade", "/report", "/week", "/brain", "/arena", "/stocks", "/health", "/risk", "/desks", "/coins", "/model", "/intro", "/market", "/ta"}
 
 RELEASE = "v1.14"   # при смене версии бот один раз присылает команде вводное письмо
 
@@ -337,6 +340,8 @@ def handle(eng: Engine, text: str, state: dict, viewer: bool = False) -> str:
             return st.resume(parts[1] if len(parts) > 1 else "")
     if cmd == "/desks":
         return desks_text(eng)
+    if cmd == "/coins":
+        return coins_text(eng)
     if cmd == "/model":
         from . import progress
         return progress.daily(eng.cfg.state_dir, eng.now or None)
@@ -1225,3 +1230,12 @@ def desks_text(eng) -> str:
     kb = desks.knowledge(desks.load_reviews(src.cfg.state_dir / "tradedb"), desks.load_history(src.cfg.state_dir))
     parts.append(desks.playbook_text(desks.playbook(kb), now_rg))
     return "\n\n".join(parts)
+
+
+def coins_text(eng) -> str:
+    """База поведения монет арены (coinbook.py)."""
+    from . import coinbook
+    src = getattr(eng, "arena", None) or eng
+    with src.lock:
+        hist = {c: list(b) for c, b in src.hist.items()}
+    return coinbook.text(coinbook.write(src.cfg.state_dir, hist))

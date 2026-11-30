@@ -191,7 +191,7 @@ def build(state_dir: Path, out_dir: Path, env_file: Path, log_text: str | None =
         "- `tradedb/{main,arena}/` — база закрытых сделок: `index.csv` (строка на сделку) и `ГГГГ-ММ/<№>.json` "
         "(исполнения, причины, слово мозга, свечи до и после, контекст рынка, разбор с уроком), `<№>.png` — картинка, "
         "`lessons.csv` — урок по каждой сделке (сразу и через 24 ч), `reviews.csv` — рапорты отделов и сводка мозга, "
-        "`knowledge.json` — база знаний бот × режим, `playbook.json` — карта «режим → боты»\n"
+        "`knowledge.json` — база знаний бот × режим, `playbook.json` — карта «режим → боты», `coins.json` — база поведения монет (арена)\n"
         "- `learn/{main,arena}/` — ученик: разрез по обстановке, правила, выходы, гипотезы, конспект `notes.md`\n"
         "- `lab/` — отдел развития: ночные прогоны вариантов на истории `ГГГГ-ММ-ДД.md`, кандидаты `candidates.json`\n"
         "- `brain/` — единая база мозга `brain.db.gz` (SQLite), реестр гипотез `hypotheses.csv`, журнал обучения `lessons.md`\n"
@@ -232,7 +232,7 @@ def copy_tradedb(state_dir: Path, out_dir: Path) -> list[str]:
 MARKET = {"1h": (3600, 365 * 86400, None), "1m": (60, 3 * 86400, 3 * 86400)}  # шаг, глубина первой загрузки, хранить
 
 
-def update_market(out_dir: Path, coins: list[str], mkt=None, now: int | None = None) -> str:
+def update_market(out_dir: Path, coins: list[str], mkt=None, now: int | None = None, hourly_only: list[str] = ()) -> str:
     """Свечи с Coinbase для проверки улучшений на свежих данных (с v1.8): market/1h/*.csv копятся с запасом
     в год, market/1m/*.csv — последние 3 дня. Догружается только новое, ошибка сети выгрузку не ломает."""
     import csv
@@ -246,7 +246,7 @@ def update_market(out_dir: Path, coins: list[str], mkt=None, now: int | None = N
         d = out_dir / "market" / name
         d.mkdir(parents=True, exist_ok=True)
         end = now - now % sec
-        for c in coins:
+        for c in list(coins) + (list(hourly_only) if name == "1h" else []):   # минутки — только основным монетам
             f = d / f"{c}.csv"
             rows = {}
             if f.exists():

@@ -251,3 +251,21 @@ def test_max_side_open_limits_same_direction_entries():
     b.name, b.max_side_open = "x", 2
     ctx = type("C", (), {"account": Acc(), "prices": {}, "now": 0, "mult": 4})()
     assert b.enter("C", 1, 1.0, 0.99, 1.02, ctx, "лонг") is False and ctx.account.calls == 0
+
+
+def test_breakeven_only_after_move_in_our_favour():
+    """30.11 (утренний разбор): безубыток включался и при ходе ПРОТИВ нас (abs), стоп подтягивался к входу,
+    и обычный стоп помечался «СТОП (безубыток)» (PEPE −81$). Теперь только при ходе в нашу сторону."""
+    from tradebot.crypto.arena import RiskBot
+    from tradebot.crypto.market import Bar
+    from tradebot.crypto.paper import PaperAccount
+    acc = PaperAccount({"fastbo": 10_000.0}, 0.0, 0.0, 0.0)
+    acc.fill("fastbo", "SOL", 10.0, 100.0, True, "вход")
+    b = RiskBot(["SOL"])
+    b.name = "fastbo"
+    b.st["SOL"] = {"d": 1, "entry": 100.0, "stop": 95.0, "take": 120.0, "r": 5.0, "best": 100.0, "tbest": 0}
+    ctx = type("C", (), {"account": acc, "prices": {}, "now": 0, "mult": 1})()
+    b.manage("SOL", Bar(0, 96.0, 96.5, 95.5, 96.4), ctx, be_r=0.0001)   # отскок вверх ниже входа
+    assert not b.st["SOL"].get("be") and b.st["SOL"]["stop"] == 95.0
+    b.manage("SOL", Bar(3600, 100.0, 106.0, 100.0, 105.0), ctx, be_r=1.0)  # +1R в нашу сторону
+    assert b.st["SOL"]["be"] and b.st["SOL"]["stop"] > 100.0

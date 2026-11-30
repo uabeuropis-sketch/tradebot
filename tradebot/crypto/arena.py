@@ -208,9 +208,13 @@ class PyramidBot(RiskBot):
 class FastBreakoutBot(RiskBot):
     name = "fastbo"
 
-    def __init__(self, coins, n=8, max_width=0.05, min_width=0.015, take_r=2.0, max_losses=3, risk=0.01, with_regime=True):
+    def __init__(self, coins, n=8, max_width=0.05, min_width=0.015, take_r=2.0, max_losses=3, risk=0.01, with_regime=True,
+                 btc_gate=0):
         super().__init__(coins)
         self.with_regime = with_regime
+        # 30.11 (разбор): btc_gate=−1 — входить только когда режим BTC «падает» и только в его сторону (шорт).
+        # Тренажёр: быстрый пробой в плюсе лишь в режиме «BTC падает / шорт по тренду» (+0.11R, n 618).
+        self.btc_gate = btc_gate
         self.n, self.max_w, self.min_w, self.take_r, self.max_losses, self.risk = n, max_width, min_width, take_r, max_losses, risk
 
     def on_hour(self, coin, hist, ctx):
@@ -223,6 +227,8 @@ class FastBreakoutBot(RiskBot):
         w = (hi - lo) / mid
         s["box"] = [hi, lo] if self.min_w <= w <= self.max_w else None
         s["reg"] = market_regime(hist) if self.with_regime else 0
+        if self.btc_gate and coin == "BTC":
+            self.btc_reg = market_regime(hist)        # режим BTC для всех монет бота (запаздывает не больше часа)
         day = ctx.now // 86400
         if s.get("day") != day:
             s["day"], s["losses"] = day, 0
@@ -244,9 +250,11 @@ class FastBreakoutBot(RiskBot):
         hi, lo = box
         mid = (hi + lo) / 2
         reg = s.get("reg", 0)
-        if bar.high > hi and (reg >= 0 or not self.with_regime):
+        if self.btc_gate and getattr(self, "btc_reg", 0) * self.btc_gate <= 0:
+            return                                   # BTC не в нужном режиме — новых входов нет
+        if bar.high > hi and (reg >= 0 or not self.with_regime) and self.btc_gate >= 0:
             d, px = 1, max(hi, bar.open)
-        elif bar.low < lo and (reg <= 0 or not self.with_regime):
+        elif bar.low < lo and (reg <= 0 or not self.with_regime) and self.btc_gate <= 0:
             d, px = -1, min(lo, bar.open)
         else:
             return
@@ -379,6 +387,9 @@ SHADOWS: dict[str, tuple[str, str, dict]] = {
     "fastbo_n4": ("fastbo", "быстрый пробой 4ч", {"n": 4, "trail_r": 1.0}),
     "fastbo_n24": ("fastbo", "быстрый пробой 24ч", {"n": 24, "trail_r": 1.0}),
     "fastbo_take3": ("fastbo", "быстрый пробой, цель 3R", {"take_r": 3.0, "trail_r": 1.0}),
+    # 30.11 гипотеза разбора: только шорты и только при падающем BTC. Год истории, 6 монет: по третям +3.5%, −2.9%,
+    # +3.8%/мес, просадка −31% против −35% (исходный встал на тормоз). Не устойчиво — меряем вживую.
+    "fastbo_btcdown": ("fastbo", "быстрый пробой только при падающем BTC + трейлинг 1R", {"btc_gate": -1, "trail_r": 1.0}),
     "flush3": ("flush", "пролив от 3%", {"move": 0.03, "trail_r": 1.0}),
     "flush6": ("flush", "пролив от 6%", {"move": 0.06, "trail_r": 1.0}),
     "pyramid120": ("pyramid", "пирамида 120ч", {"n": 120}),

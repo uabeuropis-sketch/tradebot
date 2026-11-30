@@ -269,3 +269,17 @@ def test_breakeven_only_after_move_in_our_favour():
     assert not b.st["SOL"].get("be") and b.st["SOL"]["stop"] == 95.0
     b.manage("SOL", Bar(3600, 100.0, 106.0, 100.0, 105.0), ctx, be_r=1.0)  # +1R в нашу сторону
     assert b.st["SOL"]["be"] and b.st["SOL"]["stop"] > 100.0
+
+
+def test_grid_pair_both_sides_ignores_regime():
+    """30.11 (Р-6): пара копий сетки «всегда лонг» и «всегда шорт» не смотрит на режим рынка."""
+    from tradebot.crypto.arena import ARENA_BOTS, SHADOW_BASE
+    from tradebot.crypto.market import Bar
+    down = [Bar(i * 3600, 100 - i * 0.5, 100 - i * 0.5, 100 - i * 0.5, 100 - i * 0.5) for i in range(150)]
+    up = [Bar(i * 3600, 50 + i * 0.5, 50 + i * 0.5, 50 + i * 0.5, 50 + i * 0.5) for i in range(150)]
+    lo, sh = ARENA_BOTS["grid_long"](["SOL"]), ARENA_BOTS["grid_short"](["SOL"])
+    for hist in (down, up):
+        lo.on_hour("SOL", hist, None)
+        sh.on_hour("SOL", hist, None)
+        assert lo.st["SOL"]["want"] == 1 and sh.st["SOL"]["want"] == -1
+    assert SHADOW_BASE.get("grid_long") == "orig_grid" or "orig_grid" in ARENA_BOTS

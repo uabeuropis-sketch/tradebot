@@ -84,13 +84,17 @@ class GridBot(Bot):
     только когда все лоты закрыты, поэтому сетка не держит лонг и шорт одновременно."""
     name = "grid"
 
-    def __init__(self, coins, step=0.02, levels=25, two_sided=True, stop=0.0, cooldown_h=48):
+    def __init__(self, coins, step=0.02, levels=25, two_sided=True, stop=0.0, cooldown_h=48, side=0):
         super().__init__(coins)
         self.step, self.levels, self.two_sided = step, levels, two_sided
+        # 30.11 (арена, Р-6): side=1/−1 — сетка всегда в одну сторону, без режима (пара копий = сетка в обе стороны)
+        self.side = side
         self.stop, self.cool = stop, cooldown_h * 3600   # v1.10: стоп за самым дальним лотом (0 = нет)
 
     def on_hour(self, coin, hist, ctx):
-        if self.two_sided:
+        if self.side:
+            self.st[coin]["want"] = self.side
+        elif self.two_sided:
             self.st[coin]["want"] = -1 if market_regime(hist) < 0 else 1
 
     def guard_stop(self, coin, qty):

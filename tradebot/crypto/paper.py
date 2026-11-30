@@ -62,11 +62,17 @@ class PaperAccount:
         """qty > 0 купить, < 0 продать. Маркет-заявки получают проскальзывание. Возвращает цену исполнения.
         Если подключён мозг, он может урезать или отклонить открывающую часть заявки (см. last_filled)."""
         if qty and self.gate is not None:
+            pre = self.sleeves[bot].pos(coin).qty
             self.cur_edge = edge      # ожидаемое движение сделки (доля), мозг сравнивает его с комиссиями
             try:
                 qty = self.gate(bot, coin, qty, price, maker, reason)
             finally:
                 self.cur_edge = None
+            cur = self.sleeves[bot].pos(coin).qty
+            if qty and pre and (qty > 0) != (pre > 0) and abs(qty) <= abs(pre) + 1e-12 and cur != pre:
+                # 30.11: заявка на закрытие, а мозг во время проверки сам закрыл позицию (автопауза бота).
+                # Закрываем только то, что осталось; иначе «закрытие» открыло бы новую позицию без стопа.
+                qty = 0.0 if not cur or (cur > 0) != (pre > 0) else -min(abs(qty), abs(cur)) * (1 if cur > 0 else -1)
         self.last_filled = qty
         if qty == 0:
             return price

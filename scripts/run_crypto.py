@@ -109,6 +109,38 @@ def lab_run(panel) -> None:
     panel.send(out)
 
 
+def exam_run(panel) -> None:
+    """Воскресный экзамен ботов на исторических кризисах (exam.py) отдельным процессом (nice 19), итог — в группу."""
+    import subprocess
+
+    from tradebot.crypto import exam
+    if exam.ran_today(CryptoConfig().state_dir / "arena"):
+        return                                  # перезапуск бота в воскресенье не повторяет экзамен
+    script = Path(__file__).resolve().parent / "exam.py"
+    try:
+        r = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, timeout=3 * 3600)
+        out = (r.stdout or "").strip() or f"🎓 Экзамен ботов: прогон не удался ({(r.stderr or '').strip()[-300:]})"
+    except Exception as e:  # noqa: BLE001
+        out = f"🎓 Экзамен ботов: прогон не удался ({type(e).__name__})"
+    print(out, flush=True)
+    panel.send(out)
+
+
+def lesson_run(panel, state_dir) -> None:
+    """Урок недели по одной реальной сделке (lesson.py): картинка сделки и текст в группу."""
+    from tradebot.crypto import lesson
+    if lesson.sent_today(state_dir):
+        return
+    try:
+        text, png, c = lesson.build(state_dir, ai=lesson.claude)
+        if png is not None:
+            panel.send_photo(png, text.split("\n", 1)[0][:1000])
+        panel.send(text)
+        lesson.remember(state_dir, c)
+    except Exception as e:  # noqa: BLE001
+        print(f"lesson error: {type(e).__name__}: {e}", flush=True)
+
+
 def quick_export() -> None:
     """После решения владельца кнопкой: сразу выгрузить отчёты, чтобы Claude увидел решение без ожидания часа."""
     import subprocess
@@ -351,6 +383,10 @@ def main() -> None:
     fails = 0
     lab_day = None
     lab_hour = int(os.getenv("LAB_HOUR_UTC", "2"))
+    exam_day = lesson_day = None
+    exam_hour = int(os.getenv("EXAM_HOUR_UTC", "4"))            # воскресенье 7:00 Минск
+    _lh, _lm = (os.getenv("LESSON_TIME_UTC", "15:00") + ":0").split(":")[:2]
+    lesson_at = (int(_lh), int(_lm))                               # воскресенье 18:00 Минск
     while True:
         t0 = time.time()
         today = time.gmtime(t0)
@@ -358,6 +394,14 @@ def main() -> None:
                 and lab_day != today.tm_yday):
             lab_day = today.tm_yday             # отдел развития: раз в сутки ночью
             threading.Thread(target=lab_run, args=(panel,), daemon=True).start()
+        if (os.getenv("EXAM", "on").lower() not in ("off", "no", "0") and today.tm_wday == 6
+                and today.tm_hour == exam_hour and exam_day != today.tm_yday):
+            exam_day = today.tm_yday            # воскресный экзамен на кризисах истории
+            threading.Thread(target=exam_run, args=(panel,), daemon=True).start()
+        if (os.getenv("WEEK_LESSON", "on").lower() not in ("off", "no", "0") and today.tm_wday == 6
+                and (today.tm_hour, today.tm_min) >= lesson_at and lesson_day != today.tm_yday):
+            lesson_day = today.tm_yday          # урок недели по одной реальной сделке
+            threading.Thread(target=lesson_run, args=(panel, cfg.state_dir), daemon=True).start()
         try:
             fresh = 0
             for c in feed:

@@ -57,6 +57,12 @@ class Bot:
 
     def on_hour(self, coin: str, hist: list[Bar], ctx: Ctx) -> None: ...
 
+    def guard_stop(self, coin: str, qty: float) -> float | None:
+        """Уровень, на котором бот сам закрыл бы позицию по стопу (для стоп-дублёра sentinel.py).
+        Только читает состояние бота, логику выходов не меняет. None — стопа у позиции нет."""
+        v = self.st.get(coin, {}).get("stop")
+        return float(v) if v else None
+
     def close_all(self, ctx: Ctx, reason: str) -> None:
         for c in self.coins:
             if c in ctx.prices:
@@ -86,6 +92,14 @@ class GridBot(Bot):
     def on_hour(self, coin, hist, ctx):
         if self.two_sided:
             self.st[coin]["want"] = -1 if market_regime(hist) < 0 else 1
+
+    def guard_stop(self, coin, qty):
+        lots = self.st.get(coin, {}).get("lots") or []
+        if not (self.stop and lots and qty):
+            return None
+        d = 1 if qty > 0 else -1
+        worst = min(x[0] for x in lots) if d > 0 else max(x[0] for x in lots)
+        return worst * (1 - d * self.stop)
 
     def on_bar(self, coin, bar, ctx):
         s = self.st[coin]
@@ -159,6 +173,11 @@ class BreakoutBot(Bot):
             s["hh2"] = max(b.high for b in hist[-self.n_out:])
             s["reg"] = market_regime(hist) if self.two_sided else 1
 
+    def guard_stop(self, coin, qty):
+        s = self.st.get(coin, {})
+        v = s.get("ll") if qty > 0 else s.get("hh2")
+        return float(v) if v else None
+
     def on_bar(self, coin, bar, ctx):
         s = self.st[coin]
         if "hh" not in s:
@@ -219,6 +238,12 @@ class LadderBot(Bot):
         if self.day["d"] != d:
             self.day = {"d": d, "start": eq}
         return eq >= self.day["start"] * (1 - self.day_limit)
+
+    def guard_stop(self, coin, qty):
+        s = self.st.get(coin, {})
+        if not (qty and s.get("last") and (s.get("k", 0) >= self.nmax or s.get("capped"))):
+            return None
+        return s["last"] * (1 - (1 if qty > 0 else -1) * self.stop)
 
     def on_bar(self, coin, bar, ctx):
         s = self.st[coin]
@@ -362,6 +387,15 @@ class TrendBot(Bot):
         entry = ctx.account.fill(self.name, coin, sig * lim["usd"] / px, px, touched, why, edge=lim["edge"])
         if ctx.account.last_filled:
             s["entry"] = entry
+
+    def guard_stop(self, coin, qty):
+        s = self.st.get(coin, {})
+        if not (qty and s.get("entry") and s.get("atr")):
+            return None
+        if s.get("be"):
+            return s["entry"] * (1.002 if qty > 0 else 0.998)
+        d = self.stop_atr * s["atr"]
+        return s["entry"] - d if qty > 0 else s["entry"] + d
 
     def on_bar(self, coin, bar, ctx):
         self._work_limit(coin, bar, ctx)

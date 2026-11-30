@@ -1,0 +1,55 @@
+# Внешний сторож (30.11.2026, пункт 2): сервер раз в 5 минут кладёт пульс в ветку heartbeat (scripts/sentinel.py).
+# Этот шаг на стороне GitHub проверяет пульс. Нет пульса 15+ минут — открывает задачу «Сервер не отвечает»
+# (GitHub пришлёт уведомление на почту и в приложение). Пульс вернулся — закрывает её с временем простоя.
+# Расписание GitHub неточное: проверка идёт раз в 5–15 минут. Если заданы секреты TELEGRAM_BOT_TOKEN и
+# TELEGRAM_ALERT_CHAT_ID, тревога уходит ещё и в Telegram (необязательно).
+name: heartbeat
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: heartbeat
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: check server pulse
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TG_CHAT: ${{ secrets.TELEGRAM_ALERT_CHAT_ID }}
+          LIMIT_MIN: "15"
+        run: |
+          set -u
+          title="🚨 Сервер ботов не отвечает"
+          tg() { [ -n "$TG_TOKEN" ] && [ -n "$TG_CHAT" ] && curl -s -o /dev/null \
+                 "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" --data-urlencode "chat_id=${TG_CHAT}" \
+                 --data-urlencode "text=$1" || true; }
+          body=$(gh api "repos/$REPO/contents/heartbeat.json?ref=heartbeat" --jq .content 2>/dev/null | base64 -d 2>/dev/null || true)
+          if [ -z "$body" ]; then echo "ветки heartbeat ещё нет — сторож на сервере не запускался"; exit 0; fi
+          beat=$(echo "$body" | jq -r .epoch)
+          now=$(date +%s)
+          age=$(( (now - beat) / 60 ))
+          bots=$(echo "$body" | jq -r '.bots_age_s.main // empty')
+          echo "пульс $age мин назад; боты отвечали ${bots:-?} с назад"
+          open=$(gh issue list -R "$REPO" --state open --search "in:title \"$title\"" --json number --jq '.[0].number // empty')
+          if [ "$age" -ge "$LIMIT_MIN" ] || { [ -n "$bots" ] && [ "$bots" -ge 900 ]; }; then
+            why="пульса сервера нет $age мин"
+            [ "$age" -lt "$LIMIT_MIN" ] && why="сервер жив, но боты не отвечают $(( bots / 60 )) мин (сторож на сервере их перезапускает)"
+            if [ -z "$open" ]; then
+              gh issue create -R "$REPO" --title "$title" --body "Внешний сторож: $why. Последний пульс: $(echo "$body" | jq -r .time_utc).
+
+          Что проверить: сервер DigitalOcean включён? Служба tradebot-crypto работает? Задача закроется сама, когда пульс вернётся."
+              tg "🚨 Внешний сторож: $why. Проверь сервер."
+            fi
+          elif [ -n "$open" ]; then
+            gh issue close -R "$REPO" "$open" --comment "✅ Пульс вернулся ($(echo "$body" | jq -r .time_utc)). Сервер снова отвечает."
+            tg "✅ Внешний сторож: сервер снова отвечает."
+          fi

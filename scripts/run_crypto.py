@@ -293,6 +293,10 @@ def main() -> None:
     hour = now - now % 3600
     resumed = eng.load()
     a_resumed = arena.load() if arena else False
+    from tradebot.crypto import sentinel          # сторожу сразу видно, что процесс жив (загрузка истории — ~1 мин)
+    for e in (eng, arena):
+        if e is not None:
+            sentinel.write_snapshot(e)
     feed = sorted(set(eng.all_coins) | set(arena.all_coins if arena else []))   # у арены монет больше
     dead = []
     for c in feed:                                 # история для индикаторов: последние ~54 дня часовых свечей
@@ -387,6 +391,11 @@ def main() -> None:
             print(f"cycle error: {type(e).__name__}: {e}", flush=True)
             if fails == 5:
                 eng.events.append(f"⚠️ 5 ошибок подряд при получении цен ({type(e).__name__}). Продолжаю пытаться.")
+        # пульс цикла и стопы для сторожа: каждую минуту, даже без новых цен
+        for e in (eng, arena):
+            if e is not None:
+                with e.lock:
+                    sentinel.write_snapshot(e)
         if arena:
             with arena.lock:
                 eng.events += arena.events

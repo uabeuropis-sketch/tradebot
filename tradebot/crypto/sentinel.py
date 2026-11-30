@@ -1,0 +1,256 @@
+"""Сторож и стоп-дублёр (просьба Станислава 30.11.2026, пункты 1 и 2).
+
+Зачем. Стопы живут в коде ботов: если процесс бота завис или упал, позиции остаются без защиты.
+На настоящей бирже стоп стоит у самой биржи. На бумаге его роль играет отдельный процесс-сторож
+(scripts/sentinel.py, таймер systemd раз в минуту), который не зависит от процесса ботов.
+
+Как работает:
+1. Движок при каждом сохранении пишет guard.json: время, открытые позиции и уровень стопа каждой.
+   Уровень берётся у самого бота (Bot.guard_stop): сторож ничего не придумывает, он только дублирует.
+2. Сторож раз в минуту смотрит, свеж ли guard.json. Свежий — всё в порядке.
+3. Если файл не обновлялся дольше STALE_S (5 минут), бот считается зависшим: в группу уходит тревога,
+   сторож сам берёт минутные свечи Coinbase и проверяет, не пробила ли цена стоп. Пробила — пишет
+   «исполнение» в guard_fills.json по цене стопа (или хуже, если свеча открылась за ним) и сообщает в группу.
+4. Когда движок оживает (после перезапуска или сам), он закрывает эти позиции по цене сторожа, если позиция
+   та же самая. Если бот успел закрыть её сам, запись сторожа просто отбрасывается.
+5. Раз в 5 минут сторож отправляет «пульс» в ветку heartbeat репозитория. Если пульса нет 15+ минут,
+   GitHub Action (.github/workflows/heartbeat.yml) открывает задачу «сервер не отвечает» — это внешний сторож
+   на случай, когда выключен весь сервер и сказать об этом изнутри некому.
+"""
+from __future__ import annotations
+
+import json
+import os
+import time
+from pathlib import Path
+
+STALE_S = int(os.getenv("SENTINEL_STALE_S", "300"))
+GUARD = "guard.json"
+FILLS = "guard_fills.json"
+
+
+# ---------- сторона движка ----------
+def snapshot(eng) -> dict:
+    pos = []
+    for b in eng.bots:
+        sl = eng.account.sleeves.get(b.name)
+        if not sl:
+            continue
+        for c, p in sl.positions.items():
+            if not p.qty:
+                continue
+            try:
+                stop = b.guard_stop(c, p.qty)
+            except Exception:  # noqa: BLE001 — сбой одного бота не мешает остальным
+                stop = None
+            pos.append({"bot": b.name, "coin": c, "qty": p.qty, "avg": p.avg,
+                        "stop": round(float(stop), 10) if stop else None})
+    return {"wall": time.time(), "now": int(eng.now or 0), "positions": pos}
+
+
+def write_snapshot(eng) -> None:
+    d = Path(eng.cfg.state_dir)
+    try:
+        tmp = d / (GUARD + ".tmp")
+        tmp.write_text(json.dumps(snapshot(eng)))
+        tmp.replace(d / GUARD)
+    except OSError as e:
+        print(f"guard write failed: {e}", flush=True)
+
+
+def apply_fills(eng) -> list[str]:
+    """Закрыть позиции, по которым сторож отработал стоп, пока бот не отвечал. Возвращает сообщения."""
+    f = Path(eng.cfg.state_dir) / FILLS
+    if not f.exists():
+        return []
+    try:
+        fills = json.loads(f.read_text())
+    except (OSError, ValueError):
+        fills = []
+    out = []
+    for x in fills:
+        sl = eng.account.sleeves.get(x["bot"])
+        p = sl.pos(x["coin"]) if sl else None
+        if not p or not p.qty or abs(p.qty - x["qty"]) > 1e-9 * max(1.0, abs(x["qty"])):
+            out.append(f"🛡 Стоп-дублёр: {x['bot']} {x['coin']} — бот закрыл позицию сам, запись сторожа отброшена")
+            continue
+        eng.account.close(x["bot"], x["coin"], float(x["price"]),
+                          f"стоп-дублёр: бот не отвечал, стоп {float(x['stop']):.6g} сработал в {x['time_utc']}")
+        bot = next((b for b in eng.bots if b.name == x["bot"]), None)
+        if bot is not None and isinstance(getattr(bot, "st", None), dict):
+            keep = {k: v for k, v in bot.st.get(x["coin"], {}).items() if k in ("cool_until", "day", "losses")}
+            bot.st[x["coin"]] = keep
+        out.append(f"🛡 Стоп-дублёр: {eng.names.get(x['bot'], x['bot'])} {x['coin']} закрыт по {float(x['price']):.6g} "
+                   f"(стоп сработал, пока бот не отвечал)")
+    try:
+        f.rename(f.with_suffix(f".done-{int(time.time())}.json"))
+    except OSError:
+        f.unlink(missing_ok=True)
+    return out
+
+
+# ---------- сторона сторожа ----------
+def crossed(stop: float, qty: float, bars) -> tuple[float, int] | None:
+    """Первая минутная свеча, пробившая стоп: (цена исполнения, время). Как у ботов: по стопу или хуже по открытию."""
+    for b in bars:
+        if qty > 0 and b.low <= stop:
+            return min(stop, b.open), b.t
+        if qty < 0 and b.high >= stop:
+            return max(stop, b.open), b.t
+    return None
+
+
+def check(state_dir: Path, mkt, now: float | None = None) -> dict:
+    """Одна проверка одной папки состояния. {'age': сек, 'stale': bool, 'fills': [новые], 'naked': [без стопа]}."""
+    from datetime import datetime, timezone
+    now = now or time.time()
+    d = Path(state_dir)
+    try:
+        g = json.loads((d / GUARD).read_text())
+    except (OSError, ValueError):
+        return {"age": None, "stale": False, "fills": [], "naked": []}
+    age = now - g.get("wall", now)
+    res = {"age": age, "stale": age > STALE_S, "fills": [], "naked": []}
+    if not res["stale"]:
+        return res
+    try:
+        done = json.loads((d / FILLS).read_text())
+    except (OSError, ValueError):
+        done = []
+    seen = {(x["bot"], x["coin"]) for x in done}
+    since = max(int(g["wall"]), int(now) - 86400)  # не больше суток назад: лимит запросов к бирже
+    since -= since % 60
+    cache: dict[str, list] = {}
+    for p in g.get("positions", []):
+        if (p["bot"], p["coin"]) in seen:
+            continue
+        if not p.get("stop"):
+            res["naked"].append(f"{p['bot']} {p['coin']}")
+            continue
+        c = p["coin"]
+        if c not in cache:
+            try:
+                cache[c] = mkt.candles(c, 60, since, int(now) - int(now) % 60)
+            except Exception:  # noqa: BLE001 — нет сети: проверим на следующей минуте
+                cache[c] = []
+        hit = crossed(float(p["stop"]), float(p["qty"]), cache[c])
+        if hit:
+            px, t = hit
+            x = {**p, "price": px, "time_utc": datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%d %H:%M UTC")}
+            done.append(x)
+            res["fills"].append(x)
+    if res["fills"]:
+        tmp = d / (FILLS + ".tmp")
+        tmp.write_text(json.dumps(done, ensure_ascii=False))
+        tmp.replace(d / FILLS)
+    return res
+
+
+def service_alive(name: str = "tradebot-crypto") -> bool | None:
+    import subprocess
+    try:
+        r = subprocess.run(["/usr/bin/systemctl", "is-active", name], capture_output=True, text=True, timeout=10)
+        return r.stdout.strip() == "active"
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+RESTART_AFTER_S = int(os.getenv("SENTINEL_RESTART_S", "600"))   # завис дольше — перезапустить службу
+RESTART_EVERY_S = 1800                                          # не чаще раза в 30 минут
+
+
+def restart_service(name: str = "tradebot-crypto") -> bool:
+    import subprocess
+    try:
+        r = subprocess.run(["sudo", "-n", "/usr/bin/systemctl", "restart", name], capture_output=True, text=True,
+                           timeout=120)
+        return r.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def run_once(state_dir: Path, mkt, send, now: float | None = None, restart=restart_service) -> list[str]:
+    """Проверка основного портфеля и арены, тревоги один раз на случай простоя. Возвращает отправленное.
+    Основной портфель и арена живут в одном процессе, поэтому «завис» решаем по основному: если он свежий,
+    а файл арены старый, значит арену выключили, и тревоги нет."""
+    now = now or time.time()
+    memo_f = Path(state_dir) / "sentinel.json"
+    try:
+        memo = json.loads(memo_f.read_text())
+    except (OSError, ValueError):
+        memo = {}
+    msgs = []
+    main = check(Path(state_dir), mkt, now)
+    results = [("основной", main)]
+    if main["stale"]:
+        results.append(("арена", check(Path(state_dir) / "arena", mkt, now)))
+    for label, r in results:
+        for x in r["fills"]:
+            msgs.append(f"🛡 Стоп-дублёр ({label}): {x['bot']} {x['coin']} — цена пробила стоп {float(x['stop']):.6g}, "
+                        f"позиция будет закрыта по {float(x['price']):.6g}, как только бот оживёт")
+        if r["stale"] and r["naked"] and not memo.get(f"naked_{label}"):
+            memo[f"naked_{label}"] = True
+            msgs.append(f"⚠️ Сторож ({label}): у этих позиций своего стопа нет (так устроены лесенка и сетка), "
+                        f"их сторож не закроет: {', '.join(r['naked'][:10])}")
+    age = main["age"] or 0.0
+    if main["stale"]:
+        if not memo.get("down_since"):
+            memo["down_since"] = now - age
+            alive = service_alive()
+            msgs.insert(0, f"🚨 Сторож: боты не отвечают {age / 60:.0f} мин"
+                           + (" (служба остановлена)" if alive is False else " (служба работает, цикл завис)" if alive else "")
+                           + ". Стопы открытых позиций держу сам по ценам Coinbase.")
+        if age >= RESTART_AFTER_S and now - memo.get("restart_at", 0) >= RESTART_EVERY_S:
+            memo["restart_at"] = now
+            ok = restart()
+            msgs.append("🔄 Сторож: перезапускаю службу ботов" + ("" if ok else " — не получилось, нужен человек"))
+    elif memo.get("down_since"):
+        msgs.append(f"✅ Сторож: боты снова работают, простой {(now - memo['down_since']) / 60:.0f} мин.")
+        memo = {}
+    try:
+        memo_f.write_text(json.dumps(memo))
+    except OSError:
+        pass
+    for m in msgs:
+        send(m)
+    return msgs
+
+
+HEARTBEAT_BRANCH = "heartbeat"
+
+
+def push_heartbeat(work: Path, remote: str, key: Path | None, state_dir: Path, now: float | None = None) -> str:
+    """Пульс сервера в ветку heartbeat: один коммит, который каждый раз перезаписывается (ветка не растёт)."""
+    import subprocess
+    from datetime import datetime, timezone
+
+    from .export import _git, git_env
+    now = now or time.time()
+    env = git_env(key)
+    work.mkdir(parents=True, exist_ok=True)
+    if not (work / ".git").exists():
+        _git(work, "init", "-q", "-b", HEARTBEAT_BRANCH)
+        _git(work, "config", "user.name", "tradebot-server")
+        _git(work, "config", "user.email", "tradebot@localhost")
+        _git(work, "remote", "add", "origin", remote)
+    _git(work, "remote", "set-url", "origin", remote)
+    ages = {}
+    for label, d in (("main", Path(state_dir)), ("arena", Path(state_dir) / "arena")):
+        try:
+            ages[label] = round(now - json.loads((d / GUARD).read_text())["wall"])
+        except (OSError, ValueError, KeyError):
+            ages[label] = None
+    (work / "heartbeat.json").write_text(json.dumps({
+        "time_utc": datetime.fromtimestamp(now, timezone.utc).isoformat(timespec="seconds"), "epoch": int(now),
+        "bots_age_s": ages, "service_active": service_alive()}, ensure_ascii=False, indent=1) + "\n")
+    _git(work, "add", "-A")
+    # каждый раз новый корневой коммит: история ветки не копится
+    tree = _git(work, "write-tree").stdout.strip()
+    c = subprocess.run(["git", "-C", str(work), "commit-tree", tree, "-m", "пульс"], capture_output=True, text=True,
+                       timeout=60, env=dict(env, GIT_AUTHOR_NAME="tradebot-server", GIT_AUTHOR_EMAIL="tradebot@localhost",
+                                            GIT_COMMITTER_NAME="tradebot-server", GIT_COMMITTER_EMAIL="tradebot@localhost"))
+    sha = c.stdout.strip()
+    if not sha:
+        return "пульс: коммит не создан"
+    r = _git(work, "push", "-q", "--force", "origin", f"{sha}:refs/heads/{HEARTBEAT_BRANCH}", env=env)
+    return "пульс отправлен" if r.returncode == 0 else "пульс: push не удался"

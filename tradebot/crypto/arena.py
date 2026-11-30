@@ -103,7 +103,8 @@ class RiskBot(Bot):
                     self.st[coin] = {k: v for k, v in s.items() if k in ("losses", "cool_until", "day")}
                     self.st[coin]["losses"] = 0
                     return
-                if be_r and not s.get("be") and abs(b - s["entry"]) >= be_r * s["r"]:
+                # 30.11: ход считаем только в нашу сторону (раньше abs: цена у стопа «против нас» тоже включала безубыток)
+                if be_r and not s.get("be") and d * (b - s["entry"]) >= be_r * s["r"]:
                     s["be"] = True
                     s["stop"] = s["entry"] * (1 + d * 0.002)   # безубыток + комиссии
                 best = s.get("best", s["entry"])

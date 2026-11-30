@@ -1,3 +1,5 @@
 bot,n,mfe_avg,give_share,after_24h,after_n
-grid,1,,,,0
-ladder,5,0.009,0.0673,,0
+breakout,1,0.0028,16.3074,,0
+grid,2,,,-0.0101,1
+ladder,11,0.0097,-0.0758,-0.0425,5
+trend,1,,,,0

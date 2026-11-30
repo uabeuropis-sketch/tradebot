@@ -283,3 +283,27 @@ def test_grid_pair_both_sides_ignores_regime():
         sh.on_hour("SOL", hist, None)
         assert lo.st["SOL"]["want"] == 1 and sh.st["SOL"]["want"] == -1
     assert SHADOW_BASE.get("grid_long") == "orig_grid" or "orig_grid" in ARENA_BOTS
+
+
+def test_fastbo_btc_gate_blocks_entries_unless_btc_falls():
+    """30.11: тень fastbo_btcdown входит только в шорт и только когда режим BTC «падает»."""
+    from types import SimpleNamespace
+
+    from tradebot.crypto.arena import ARENA_BOTS
+    from tradebot.crypto.market import Bar
+    from tradebot.crypto.paper import PaperAccount
+    b = ARENA_BOTS["fastbo_btcdown"](["BTC", "SOL"])
+    acc = PaperAccount({b.name: 10_000.0}, 0.0, 0.0, 0.0)
+    ctx = SimpleNamespace(account=acc, prices={"SOL": 100.0}, mult=1, can_open=True, now=1_796_000_000)
+    b.st["SOL"] = {"box": [101.0, 99.0], "reg": -1}
+    b.btc_reg = 1                                              # BTC растёт — шорт не открываем
+    b.on_bar("SOL", Bar(ctx.now, 99.5, 99.6, 98.0, 98.2), ctx)
+    assert not acc.sleeves[b.name].pos("SOL").qty
+    b.btc_reg = -1                                             # BTC падает — шорт по пробою вниз
+    b.on_bar("SOL", Bar(ctx.now, 99.5, 99.6, 98.0, 98.2), ctx)
+    assert acc.sleeves[b.name].pos("SOL").qty < 0
+    b2 = ARENA_BOTS["fastbo_btcdown"](["SOL"])
+    b2.st["SOL"], b2.btc_reg = {"box": [101.0, 99.0], "reg": 1}, -1
+    acc2 = PaperAccount({b2.name: 10_000.0}, 0.0, 0.0, 0.0)
+    b2.on_bar("SOL", Bar(ctx.now, 100.5, 102.0, 100.4, 101.8), SimpleNamespace(**{**vars(ctx), "account": acc2}))
+    assert not acc2.sleeves[b2.name].pos("SOL").qty           # лонги выключены

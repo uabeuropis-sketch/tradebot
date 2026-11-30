@@ -89,7 +89,8 @@ def _cut(s: str, n: int) -> str:
 
 
 def render(bars: list, coin: str, title: str, fills: list[dict], side: str,
-           stop: float | None = None, target: float | None = None, review: dict | None = None) -> bytes:
+           stop: float | None = None, target: float | None = None, review: dict | None = None,
+           bar_s: int = 3600) -> bytes:
     """PNG для обучения: сверху свечи по часам с входом, доборами, выходом, стопом и целью;
     зона удержания закрашена зелёным (прибыль) или красным (убыток). Снизу — итог простыми словами."""
     import matplotlib
@@ -99,7 +100,7 @@ def render(bars: list, coin: str, title: str, fills: list[dict], side: str,
     sm = summary(fills, side)
     win = sm.get("result", 0) >= 0
     good, bad = "#2e7d32", "#c62828"
-    t0 = min((_ts(f["time_utc"]) for f in fills), default=bars[-1].t if bars else 0) - 12 * 3600
+    t0 = min((_ts(f["time_utc"]) for f in fills), default=bars[-1].t if bars else 0) - 12 * bar_s
     view = [b for b in bars if b.t >= t0][-120:] or bars[-48:]
     rv_h = _review_height(review)
     fig = plt.figure(figsize=(8.6, 6.2 + rv_h), dpi=110)
@@ -107,7 +108,7 @@ def render(bars: list, coin: str, title: str, fills: list[dict], side: str,
     ax, tx = fig.add_subplot(gs[0]), fig.add_subplot(gs[1])
     if rv_h:
         _review_panel(fig.add_subplot(gs[2]), review, plt)
-    w = 0.6 / 24
+    w = 0.6 * bar_s / 86400
     for b in view:
         x = b.t / 86400
         col = good if b.close >= b.open else bad
@@ -174,8 +175,9 @@ def render(bars: list, coin: str, title: str, fills: list[dict], side: str,
             lines.append(f"Почему вышли: {_cut(sm['why_out'], 110) or '—'}")
         if side == "шорт":
             lines.append("Шорт: сначала продали взаймы, потом откупили дешевле — зарабатываем, когда цена падает.")
-        lines.append("Как читать: свеча = 1 час; зелёная — цена за час выросла, красная — упала; "
-                     "тонкая линия — размах цены за час.")
+        per = "час" if bar_s >= 3600 else f"{bar_s // 60} мин"
+        lines.append(f"Как читать: свеча = {'1 ' if bar_s >= 3600 else ''}{per}; зелёная — цена за {per} выросла, "
+                     f"красная — упала; тонкая линия — размах цены за {per}.")
         tx.text(0.0, 0.70, "\n".join(lines), fontsize=8, va="top", transform=tx.transAxes, linespacing=1.5,
                 parse_math=False)
     fig.text(0.99, 0.005, "время UTC · бумажный счёт (учебные деньги)", ha="right", fontsize=6, color="#777")

@@ -28,6 +28,7 @@ NY = ZoneInfo("America/New_York")
 SIDE_UNIVERSE = ["AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "META", "AVGO", "JPM", "V", "MA", "UNH", "HD", "PG",
                  "KO", "PEP", "COST", "XOM", "JNJ", "WMT", "LLY"]
 ORB_SYMBOLS = ["QQQ", "SPY"]
+CHARTS = os.getenv("TRADE_CHARTS", "on").lower() not in ("off", "no", "0")   # карточка закрытой сделки
 MAX_LEV = 4.0                     # потолок Alpaca днём; на ночь 2x
 
 
@@ -273,6 +274,7 @@ class StockEngine:
         self.sleeves: dict[str, Sleeve] = {}
         self.prices: dict[str, float] = {}
         self.events: list[str] = []
+        self.charts: list[dict] = []        # закрытые сделки для карточки с графиком (рисует run_crypto, вне замка)
         self.notes_seen: set[str] = set()
         self.acct: dict = {}
         self.clock: dict = {}
@@ -394,9 +396,19 @@ class StockEngine:
         if done == 0:
             self.events.append(f"⚠️ Акции · {bot.label}: заявка {sym} {dq:+g} не исполнена")
             return False
+        prev = dict(s.pos.get(sym) or {})
         pnl = s.apply(sym, done, px)
+        fill = {"time_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"), "price": f"{px:.4f}",
+                "usd": f"{abs(done) * px:.2f}", "fee": "0", "reason": why}
+        if opening:
+            fill["action"] = "открыта" if not prev else "добор"
+        else:
+            fill.update(action="закрыта" if sym not in s.pos else "частично", result_usd=f"{pnl:.2f}",
+                        avg_entry=f"{prev.get('avg', 0):.4f}")
+        fills = list(prev.get("fills", [])) + [fill]
         if sym in s.pos:
             s.pos[sym].update(extra)
+            s.pos[sym]["fills"] = fills[-20:]
         self.prices[sym] = px
         side = ("купил" if done > 0 else "продал") if opening else ("закрыл лонг" if done < 0 else "закрыл шорт")
         if opening and done < 0:
@@ -404,7 +416,13 @@ class StockEngine:
         msg = f"{'🟢' if opening else ('✅' if pnl > 0 else '🔴')} Акции · {bot.label}: {side} {abs(done):g} {sym} по ${px:,.2f}"
         if not opening:
             msg += f", итог {pnl:+,.2f}$"
-        self.events.append(f"{msg}\n{why}")
+        text = f"{msg}\n{why}"
+        if sym not in s.pos and not opening and CHARTS:
+            self.charts.append({"coin": sym, "fills": fills, "side": "шорт" if done > 0 else "лонг",
+                                "stop": prev.get("stop"), "text": text,
+                                "title": f"Акции · {bot.label} · {sym} {'шорт' if done > 0 else 'лонг'}"})
+        else:
+            self.events.append(text)
         self.journal(bot, sym, done, px, pnl, why)
         try:
             self.acct = self.api.account()

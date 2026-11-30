@@ -1,0 +1,11 @@
+[Unit]
+Description=tradebot: сторож раз в минуту
+
+[Timer]
+OnBootSec=2min
+OnCalendar=*-*-* *:*:30
+AccuracySec=5s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

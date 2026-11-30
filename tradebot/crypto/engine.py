@@ -335,6 +335,12 @@ class Engine:
     # ---------- мозг: вызывать после свечей всех монет за отрезок ----------
     def end_of_slice(self, hours: float) -> None:
         with self.lock:
+            if self.persist:                      # стопы, которые сторож отработал, пока бот не отвечал
+                from . import sentinel
+                try:
+                    self.events += sentinel.apply_fills(self)
+                except Exception as e:  # noqa: BLE001
+                    print(f"guard fills error: {type(e).__name__}: {e}", flush=True)
             p = self.prices
             self.account.charge_funding(p, self.cfg.funding_annual, hours)
             eq = self.account.equity(p)
@@ -590,6 +596,8 @@ class Engine:
         tmp = d / "state.json.tmp"
         tmp.write_text(json.dumps(self.to_dict()))
         tmp.replace(d / "state.json")
+        from . import sentinel                    # позиции и стопы для стоп-дублёра (отдельный процесс-сторож)
+        sentinel.write_snapshot(self)
 
     def load(self) -> bool:
         f = self.cfg.state_dir / "state.json"

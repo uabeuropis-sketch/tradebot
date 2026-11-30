@@ -1,0 +1,12 @@
+[Unit]
+Description=tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=bot
+WorkingDirectory=/home/bot/tradebot
+ExecStart=/home/bot/tradebot/.venv/bin/python scripts/sentinel.py
+TimeoutStartSec=120
+Nice=5

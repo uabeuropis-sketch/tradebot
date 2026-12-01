@@ -1,0 +1,139 @@
+"""Ведущий позиции (pilot.py): план сделки при открытии, ведение по плану, тень и действие, критик."""
+from tradebot.crypto import drills, pilot
+from tradebot.crypto.market import Bar
+
+
+def _open(tmp_path, act):
+    e = drills._engine(tmp_path, persist=True)
+    bot = next(b for b in e.bots if b.name in ("trend", "breakout"))
+    bot.pilot = act
+    coin = bot.coins[0]
+    px = e.prices[coin]
+    e.account.fill(bot.name, coin, 100 / px, px, True, "тест: вход по тренду")
+    return e, bot, coin, px
+
+
+def test_plan_written_on_new_position(tmp_path):
+    e, bot, coin, px = _open(tmp_path, False)
+    p = e.pilot.plans[pilot.Pilot.key(bot.name, coin)]
+    assert p["side"] == 1 and p["atr"] > 0 and p["reason"].startswith("тест")
+    assert any(ev.startswith("📋 План сделки") and "критик" in ev and "безубыток" in ev for ev in e.events)
+    assert (tmp_path / "pilot_log.csv").exists() and (tmp_path / "plans.json").exists()
+
+
+def _against(e, coin, px, p):
+    e.brain._breadth = lambda: (-1, "BTC и 70% монет падают")
+    lo = px - 1.2 * p["atr"]
+    return Bar(int(e.now), px, px, lo, lo)
+
+
+def test_pilot_copy_closes_when_thesis_broken(tmp_path):
+    e, bot, coin, px = _open(tmp_path, True)
+    p = e.pilot.plans[pilot.Pilot.key(bot.name, coin)]
+    e.pilot.on_bar(e, coin, _against(e, coin, px, p))
+    assert e.account.sleeves[bot.name].pos(coin).qty == 0
+    assert e.pilot.stats["acted"] == 1 and not e.pilot.plans
+
+
+def test_shadow_records_and_scores_after_bot_exit(tmp_path):
+    e, bot, coin, px = _open(tmp_path, False)
+    p = e.pilot.plans[pilot.Pilot.key(bot.name, coin)]
+    bar = _against(e, coin, px, p)
+    e.pilot.on_bar(e, coin, bar)
+    assert e.account.sleeves[bot.name].pos(coin).qty > 0 and "тезис отменён" in p["fired"]
+    low = bar.close - 2 * p["atr"]                       # бот закрыл сам ещё ниже — закрыть по плану помогло бы
+    e.account.close(bot.name, coin, low, "стоп бота")
+    e.pilot.on_bar(e, coin, Bar(int(e.now) + 60, low, low, low, low))
+    assert e.pilot.stats["helped"] == 1 and e.pilot.stats["value"] > 0
+    assert "помогло бы 1" in e.pilot.text()
+
+
+def test_breakeven_then_back_to_entry(tmp_path):
+    e, bot, coin, px = _open(tmp_path, True)
+    p = e.pilot.plans[pilot.Pilot.key(bot.name, coin)]
+    hi = px + 1.6 * p["atr"]
+    e.pilot.on_bar(e, coin, Bar(int(e.now), px, hi, px, hi))
+    assert "безубыток" in p["fired"] and e.account.sleeves[bot.name].pos(coin).qty > 0
+    e.pilot.on_bar(e, coin, Bar(int(e.now) + 60, hi, hi, px * 0.999, px * 0.999))
+    assert e.account.sleeves[bot.name].pos(coin).qty == 0
+
+
+def test_critic_objects_to_chasing():
+    class E:
+        hist = {"X": [Bar(i * 3600, 100 + i, 101 + i, 99 + i, 100 + i) for i in range(20)]}
+        prices = {"X": 120.0}
+    obj = pilot.critic(E, "X", 1, 125.0, [("обучение", -1, "")])
+    assert any("догоняем" in o for o in obj) and any("против: обучение" in o for o in obj)
+    assert pilot.critic_vote(obj)[0] == -1 and pilot.critic_vote([])[0] == 1
+
+
+def _grid(tmp_path):
+    e = drills._engine(tmp_path, persist=True)
+    bot = next(b for b in e.bots if b.name == "grid")
+    bot.stop = 0                                         # у сетки на основном стопа нет (GRID_STOP=0)
+    coin = bot.coins[0]
+    px = e.prices[coin]
+    return e, bot, coin, px
+
+
+def test_golden_stop_closes_stopless_position(tmp_path):
+    """Золотое правило: позиция без стопа бота всё равно закрывается при убытке 2% капитала бота."""
+    e, bot, coin, px = _grid(tmp_path)
+    eq = e.account.sleeves["grid"].equity(e.prices)
+    qty = 0.5 * eq / px
+    e.account.fill("grid", coin, qty, px, True, "тест: лот сетки")
+    g = pilot.golden_stop(e, "grid", qty, px)
+    eq = e.account.sleeves["grid"].equity(e.prices)
+    assert g is not None and abs((px - g) * qty - pilot.GOLD_RISK * eq) < 1e-6 * eq
+    e.pilot.on_bar(e, coin, Bar(int(e.now), px, px, px * 0.999, px * 0.999))
+    assert e.account.sleeves["grid"].pos(coin).qty > 0          # стоп не задет — держим
+    lo = g * 0.99
+    e.pilot.on_bar(e, coin, Bar(int(e.now) + 60, px, px, lo, lo))
+    assert e.account.sleeves["grid"].pos(coin).qty == 0 and e.pilot.stats["golden"] == 1
+    assert any("золотой стоп" in ev for ev in e.events)
+
+
+def test_sentinel_sees_golden_stop(tmp_path):
+    from tradebot.crypto import sentinel
+    e, bot, coin, px = _grid(tmp_path)
+    e.account.fill("grid", coin, 10 / px, px, True, "тест")
+    snap = sentinel.snapshot(e)
+    assert all(x["stop"] for x in snap["positions"])       # у сторожа нет позиций без стопа
+
+
+def test_partial_take_and_trail(tmp_path):
+    e, bot, coin, px = _open(tmp_path, True)
+    p = e.pilot.plans[pilot.Pilot.key(bot.name, coin)]
+    q0 = e.account.sleeves[bot.name].pos(coin).qty
+    hi = px + 2.1 * p["atr"]
+    e.pilot.on_bar(e, coin, Bar(int(e.now), hi, hi, hi, hi))
+    q1 = e.account.sleeves[bot.name].pos(coin).qty
+    assert abs(q1 - q0 * 0.5) < 1e-9 * q0 and "частичная фиксация" in p["fired"]
+    top = hi + p["atr"]
+    e.pilot.on_bar(e, coin, Bar(int(e.now) + 60, hi, top, hi, top))
+    assert e.account.sleeves[bot.name].pos(coin).qty == q1          # растёт — держим остаток
+    drop = top - 1.6 * p["atr"]
+    e.pilot.on_bar(e, coin, Bar(int(e.now) + 120, top, top, drop, drop))
+    assert e.account.sleeves[bot.name].pos(coin).qty == 0           # скользящий стоп закрыл остаток
+
+
+def test_adopts_position_without_plan(tmp_path):
+    e, bot, coin, px = _grid(tmp_path)
+    e.account.fill("grid", coin, 10 / px, px, True, "тест")
+    e.pilot.plans.clear()
+    e.pilot.on_bar(e, coin, Bar(int(e.now), px, px, px, px))
+    assert pilot.Pilot.key("grid", coin) in e.pilot.plans and e.pilot.stats["adopted"] >= 1
+
+
+def test_main_promotes_rule_from_arena_shadows(tmp_path):
+    e, bot, coin, px = _open(tmp_path, False)
+    peer = pilot.Pilot(None)
+    peer.stats["rules"] = {"тезис отменён": {"n": 40, "helped": 30, "value": 250.0},
+                           "застой": {"n": 40, "helped": 10, "value": -90.0}}
+    e.pilot.peer = peer
+    assert e.pilot.promoted() == {"тезис отменён"}
+    p = e.pilot.plans[pilot.Pilot.key(bot.name, coin)]
+    e.pilot.on_bar(e, coin, _against(e, coin, px, p))
+    assert e.account.sleeves[bot.name].pos(coin).qty == 0           # мозг сам включил доказанное правило
+    peer.stats["rules"]["тезис отменён"]["value"] = -10.0
+    assert e.pilot.promoted() == set()                              # и сам снял, когда польза пропала

@@ -23,7 +23,7 @@ from .. import repo_settings
 
 EXPORT_FILES = ("journal.csv", "decisions.csv", "state.json",
                 "chat.csv", "requests.csv", "feedback.csv", "survey.csv", "trades.csv", "questions.csv", "votes.csv",
-                "features.csv", "virtual.csv", "oversight.json", "oversight.csv", "lookout.csv", "scenarios.json", "situations.csv", "dossiers.csv", "growth.csv", "brain_trust.json", "turn_shadows.csv", "turn_shadows.json", "execution.json", "heads.json", "checkup.json", "library.json", "audit.json", "audit.csv", "drills.json", "promises.json", "alert_queue.json", "roster.json")   # переписка Telegram, заявки и отзывы партнёра (v1.11); features.csv — база признаков рынка (29.11)
+                "features.csv", "virtual.csv", "oversight.json", "oversight.csv", "lookout.csv", "scenarios.json", "situations.csv", "dossiers.csv", "growth.csv", "brain_trust.json", "turn_shadows.csv", "turn_shadows.json", "execution.json", "heads.json", "checkup.json", "library.json", "audit.json", "audit.csv", "drills.json", "promises.json", "alert_queue.json", "roster.json", "debate.csv", "fast_rules.json", "fast_log.csv", "plans.json", "pilot_log.csv", "think.csv", "think.json", "playbook_journal.csv", "chronicle.csv")   # переписка Telegram, заявки и отзывы партнёра (v1.11); features.csv — база признаков рынка (29.11)
 LOG_LINES = 400
 
 # Telegram-токен, ключи Anthropic/OpenAI/GitHub, PEM-ключи, токен в адресе api.telegram.org/bot...
@@ -164,9 +164,12 @@ def build(state_dir: Path, out_dir: Path, env_file: Path, log_text: str | None =
     stocks = state_dir / "stocks"                  # боты на акциях, бумага Alpaca (с 29.11.2026)
     if stocks.is_dir():
         (dst / "stocks").mkdir(exist_ok=True)
-        for name in ("state.json", "trades.csv"):
+        # 01.12: решения мозга, планы, тени и база сделок с разборами — как у крипты (общий каркас, docs/MARKETS_RU.md)
+        for name in ("state.json", "trades.csv", "decisions.csv", "plans.json", "shadows.csv",
+                     "tradedb/index.csv", "tradedb/lessons.csv"):
             src = stocks / name
             if src.exists():
+                (dst / "stocks" / name).parent.mkdir(parents=True, exist_ok=True)
                 (dst / "stocks" / name).write_text(scrub(src.read_text(errors="replace"), secrets))
                 written.append(f"latest/stocks/{name}")
     (dst / "summary.md").write_text(scrub(summary(state_dir), secrets))

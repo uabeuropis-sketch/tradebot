@@ -145,6 +145,24 @@ def d_side_ban(tmp):
                                       else f"сторона проигрывает, мозг пускает: {why}")
 
 
+def d_no_chase(tmp):
+    """01.12: копия «не догонять» не пускает вход после хода монеты ≥ N часовых диапазонов за сутки в сторону сделки."""
+    from .market import Bar
+    e = _engine(tmp)
+    h = e.hist["SOL"]
+    t0, p0 = h[-1].t, h[-1].close
+    e.hist["SOL"] = h + [Bar(t0 + (i + 1) * 3600, p0 * (1 + 0.01 * i), p0 * (1 + 0.01 * i + 0.003),
+                             p0 * (1 + 0.01 * i - 0.003), p0 * (1 + 0.01 * (i + 1))) for i in range(26)]
+    bot = next(b for b in e.bots if b.name == "trend")
+    old, bot.no_chase_atr = bot.no_chase_atr, 3.0
+    try:
+        q, _, why = e.brain._check_open("trend", "SOL", 1.0, e.hist["SOL"][-1].close, False, maker=True)
+    finally:
+        bot.no_chase_atr = old
+    ok = q == 0 and "не догоняю" in why
+    return ("ok" if ok else "fail"), ("рост +26% за сутки — вход в лонг не пущен" if ok else f"догоняет: {why}")
+
+
 def d_day_stop(tmp):
     e = _engine(tmp)
     if not e.v2:
@@ -211,6 +229,37 @@ def d_audit(tmp):
     r = audit.check(rec, {"tags": "упустили_безубыток"})
     ok = any("ложный" in p for p in r["problems"])
     return ("ok" if ok else "fail"), ("ложный урок пойман ревизией" if ok else "ревизия не видит ложный урок")
+
+
+def d_inquest(tmp):
+    """Разбор причин (01.12): убыточная сделка, которая была в плюсе, — мозг находит отдел и «надо было»;
+    на настоящем движке закрытая в минус сделка попадает в базу разборов inquest.csv."""
+    from . import inquest, tradedb
+    H = 3600
+    t0 = T0
+    path = [(100, 100.3, 99.8, 100.2), (100.2, 103, 100.1, 102.8), (102.8, 103.5, 102, 103), (103, 103, 99, 99.2),
+            (99.2, 99.5, 96, 96.5)]
+    bars = [Bar(t0 + i * H, *x) for i, x in enumerate(path)]
+
+    def row(i, h, a, p_, usd, res=0.0):
+        return {"id": str(i), "time_utc": datetime.fromtimestamp(t0 + h * H + 600, timezone.utc).isoformat(),
+                "action": a, "side": "лонг", "usd": f"{usd:.2f}", "price": str(p_), "avg_entry": "100",
+                "result_usd": f"{res:.2f}", "fee": "0.04", "reason": "", "brain": ""}
+    fills = [row(1, 0, "открыта", 100, 100), row(2, 4, "закрыта", 96.5, 96.5, -3.5)]
+    rec = tradedb.build("9", "trend", "trend", "X", fills, {"X": bars}, t0 + 5 * H)
+    rec["context"]["atr_pct"] = 0.01
+    iq = inquest.analyse(rec)
+    if iq.get("cause") != "нет_безубытка" or iq.get("chance") != "да":
+        return "fail", f"сделка была в плюсе, а разбор нашёл «{iq.get('cause')}», шанс «{iq.get('chance')}»"
+    e = _engine(tmp, persist=True)
+    coin = e.all_coins[0]
+    px = e.prices[coin]
+    e.account.fill("trend", coin, 1.0, px, False, "учебная тревога: вход")
+    e.account.fill("trend", coin, -1.0, px * 0.99, False, "учебная тревога: стоп")
+    rows = inquest.load(tradedb.folder(tmp))
+    if not rows or not rows[-1].get("dept"):
+        return "fail", "сделка закрыта в минус, а в базе разборов inquest.csv её нет"
+    return "ok", f"был плюс — найден отдел «{iq['dept']}» и «надо было: {iq['todo'][:40]}…»; база разборов пишется"
 
 
 def d_against_market(tmp):
@@ -356,6 +405,120 @@ def d_pod_stop(tmp):
     if pod in pf.weights or pf.cool.get(pod, 0) <= now:
         return "fail", f"капсула {pod} −8% от пика осталась с долей {pf.weights.get(pod, 0):.0%}"
     return "ok", f"капсула {pod} −8% от пика выключена на {pods.POD_COOL_D} дней, доли пересчитаны"
+def _fast_rows(n_days: int, t0: float, bad: float = -0.01) -> list[dict]:
+    from datetime import datetime, timezone
+    rows = []
+    for d in range(n_days):
+        for i in range(6):
+            t = datetime.fromtimestamp(t0 + d * 86400 + i * 3600, timezone.utc).isoformat()
+            base = {"bot": "fastbo", "side": "лонг", "regime": "1", "btc_24h": "0.0", "close_utc": t}
+            rows.append({**base, "atr_pct": "0.008", "pnl_pct": f"{bad - 0.001 * (i % 3) - 0.0005 * (d % 4)}", "pnl": f"{bad * 1000:.2f}"})
+            rows.append({**base, "atr_pct": "0.003", "pnl_pct": "0.01", "pnl": "10"})
+    return rows
+
+
+def d_fast_loop(tmp):
+    """Урок → испытание на арене сразу → вердикт по сделкам после рождения → мозг урезает по правилу."""
+    from . import deputy
+    if not deputy._on("FAST_LOOP"):
+        return "off", "FAST_LOOP=off: быстрый цикл обучения выключен, уроки ждут совета раз в сутки"
+    t0 = 1_760_000_000
+    fl = deputy.FastLoop(tmp)
+    rows = _fast_rows(8, t0)
+    now = t0 + 8 * 86400
+    fl.step(rows, now)
+    k = "fastbo|волатильность|средняя"
+    if k not in fl.st["trial"]:
+        return "fail", "убыточная ячейка не стала испытанием за час"
+    later = _fast_rows(4, now + 60)
+    fl.step(rows + later, now + 5 * 86400)
+    if k not in fl.st["kept"]:
+        return "fail", "после 20+ убыточных сделок вне выборки правило не подтверждено"
+    e = _engine(tmp)
+    bot = next(b for b in e.bots if b.name in ("trend", "breakout", "grid"))
+    coin = bot.coins[0]
+    from .council import entry_buckets
+    cell = entry_buckets(e, coin, 1.0)[0]
+    e.fast_rules = {bot.name: {cell}}
+    q, v, _ = e.brain._learned(bot.name, coin, 1.0, "одобрено", "")
+    ok = abs(q - 0.5) < 1e-9 and v == "урезано"
+    return ("ok" if ok else "fail"), ("урок за час стал правилом арены, подтверждён, мозг урезает вход ×0.5" if ok
+                                      else "правило быстрого цикла есть, а мозг вход не урезал")
+
+
+def d_pilot(tmp):
+    """План сделки: цена ушла против на 1+ диапазон и рынок против — ведущий (копия *_pilot) закрывает сам."""
+    from .pilot import Pilot
+    e = _engine(tmp, persist=True)
+    if getattr(e, "pilot", None) is None:
+        return "off", "PILOT=off: планов сделок нет, мозг не ведёт позиции"
+    bot = next(b for b in e.bots if b.name in ("trend", "breakout"))
+    bot.pilot = True
+    coin = bot.coins[0]
+    px = e.prices[coin]
+    e.account.fill(bot.name, coin, 100 / px, px, True, "учебная тревога")
+    p = e.pilot.plans.get(Pilot.key(bot.name, coin))
+    if not p:
+        return "fail", "новая позиция открыта без плана сделки"
+    e.brain._breadth = lambda: (-1, "учебная тревога: рынок падает")
+    lo = px - 1.2 * p["atr"]
+    e.pilot.on_bar(e, coin, Bar(int(e.now), px, px, lo, lo))
+    ok = e.account.sleeves[bot.name].pos(coin).qty == 0
+    return ("ok" if ok else "fail"), ("тезис отменён — мозг закрыл позицию по плану" if ok
+                                      else "план видел отмену тезиса, а позиция осталась открытой")
+
+
+def d_live_brain(tmp):
+    """Мозг живёт в торговле: закрытая сделка → урок и испытание в ту же минуту (не через час),
+    и память похожих сделок видит её сразу."""
+    from types import SimpleNamespace
+    from . import deputy
+    from .advisor import Memory
+    if not deputy._on("FAST_LOOP"):
+        return "off", "FAST_LOOP=off: быстрый цикл обучения выключен"
+    t0 = 1_760_000_000
+    fl = deputy.FastLoop(tmp)
+    now = t0 + 8 * 86400
+    fl.st["last"] = now - 120                       # прошлый проход 2 минуты назад — по часам ещё рано
+    arena = SimpleNamespace(cfg=SimpleNamespace(state_dir=tmp), closed_n=1)
+    db = tmp / "tradedb"
+    db.mkdir(parents=True, exist_ok=True)
+    rows = _fast_rows(8, t0)
+    import csv
+    with (db / "index.csv").open("w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows(rows)
+    fl.tick(arena, now)
+    if "fastbo|волатильность|средняя" not in fl.st["trial"]:
+        return "fail", "сделка закрылась, а урок ждёт часового прохода"
+    m = Memory()
+    m.add_rec({"base": "grid", "side": "лонг", "pnl_pct": -0.01,
+               "context": {"regime": 1, "atr_pct": 0.006, "btc_24h": 0.0}})
+    if not m.groups:
+        return "fail", "память похожих сделок не видит только что закрытую сделку"
+    return "ok", "закрытая сделка → урок и испытание в ту же минуту, память похожих сделок пополнена сразу"
+
+
+def d_golden_stop(tmp):
+    """Золотое правило: у позиции без стопа бота (сетка, GRID_STOP=0) мозг всё равно ставит стоп и закрывает её."""
+    from . import pilot
+    e = _engine(tmp, persist=True)
+    if getattr(e, "pilot", None) is None:
+        return "fail", "ведущего позиции нет — у позиций без стопа бота нет защиты"
+    bot = next(b for b in e.bots if b.name == "grid")
+    bot.stop = 0
+    coin = bot.coins[0]
+    px = e.prices[coin]
+    e.account.fill("grid", coin, 0.5 * e.account.sleeves["grid"].equity(e.prices) / px, px, True, "учебная тревога")
+    q = e.account.sleeves["grid"].pos(coin).qty
+    g = pilot.golden_stop(e, "grid", q, px)
+    if g is None:
+        return "fail", "у позиции нет золотого стопа"
+    e.pilot.on_bar(e, coin, Bar(int(e.now), px, px, g * 0.99, g * 0.99))
+    if e.account.sleeves["grid"].pos(coin).qty:
+        return "fail", "цена прошла золотой стоп, а позиция осталась открытой"
+    return "ok", "позиция без стопа бота закрыта золотым стопом мозга, монета на паузе"
 
 
 SIGNALS = [
@@ -364,6 +527,7 @@ SIGNALS = [
     ("похожие сделки убыточны", "Мозг", "урезать ×0.5 или отказать", d_brain_gate),
     ("серия убытков бота", "Мозг", "пауза новых входов 4 ч", d_cooldown),
     ("сторона бота проигрывает против рынка", "Мозг (арена)", "выключить сторону, пока рынок против", d_side_ban),
+    ("монета уже ушла в сторону входа", "Мозг (арена, копии *_nochase)", "не догонять", d_no_chase),
     ("−3% за сутки", "Риск-офис / движок", "закрыть тренд и пробой, пауза до 00:00 UTC", d_day_stop),
     ("режим рынка против позиции", "Отдел режима рынка → пробой", "закрыть позицию против режима", d_breakout_desk),
     ("цены не приходят", "Дежурная часть → мозг", "не пускать входы", d_stale),
@@ -371,11 +535,16 @@ SIGNALS = [
     ("рынок повернул (быстрая ступень)", "Мозг", "не пускать входы против рынка", d_against_market),
     ("ложный урок в разборе", "Разборы сделок (ревизия)", "поймать и вызвать Центр", d_audit),
     ("сделка в плюсе отдаёт прибыль", "Мозг / тренд", "стоп в безубыток", d_trend_be),
+    ("сделка закрыта в минус", "Разборы сделок → Центр обучения", "разбор причин: отдел, обрыв, что надо было", d_inquest),
     ("счёт ниже −4% от пика", "Мозг", "новые сделки вполовину", d_half_dd),
     ("два изменения правил подряд / проверка вперёд просрочена", "Центр (реестр изменений)", "тревога в чекапе",
      d_change_flood),
     ("стратегия на арене сломалась", "Распределитель капитала", "вес 0, «выключить»", d_alloc_broken),
     ("капсула платформы −7,5% от пика", "Мозг платформы", "выключить капсулу на 7 дней", d_pod_stop),
+    ("бот повторно теряет в одной обстановке", "Мозг (быстрый цикл)", "испытать ×0.5 на арене сразу, подтвердить или откатить", d_fast_loop),
+    ("позиция идёт против плана сделки", "Мозг (ведущий позиции)", "закрыть по плану (копии *_pilot), на основном — в тени", d_pilot),
+    ("позиция без стопа бота ушла в убыток", "Мозг (золотой стоп)", "закрыть при убытке 2% капитала бота, пауза 24 ч", d_golden_stop),
+    ("сделка закрылась", "Мозг (учитель)", "урок, испытание и память похожих — в ту же минуту", d_live_brain),
     ("5-й убыток подряд", "Мозг", "перекрыть входы в ту же секунду", d_streak_guard),
     ("тревога ушла в Telegram", "Центр", "номер, отдел, ответ за час; противоречие — вызов сразу", d_alert_queue),
     ("бот на старых правилах", "Центр", "опись: расхождение → провал чекапа", d_roster),
@@ -438,3 +607,11 @@ def due(state_dir: Path, now: float, hour_utc: int = 2) -> bool:
     except OSError:
         return True                                   # первый прогон — сразу после установки
     return t.hour >= hour_utc and last.date() < t.date()
+
+
+# 01.12: тревоги других рынков (общий каркас, docs/MARKETS_RU.md) — в общем реестре, ночью и в чекапе
+try:
+    from ..stocks.drills import SIGNALS as _STOCK_SIGNALS
+    SIGNALS += _STOCK_SIGNALS
+except ImportError as _e:  # pragma: no cover
+    print(f"stock drills not loaded: {_e}", flush=True)

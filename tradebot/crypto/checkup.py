@@ -135,7 +135,8 @@ class Checkup:
         checks.append(validate.check(now))                         # одно изменение правил за раз, проверки вперёд
         checks.append(alertq.check_result(self.state_dir, now))   # каждая тревога в Telegram закрыта Центром за час
         try:                                                       # опись: все на новой модели, старые — тенями
-            rr = roster.build(eng, arena, now=now)
+            st = getattr(eng, "stocks", None)              # акции на том же каркасе (01.12, docs/MARKETS_RU.md)
+            rr = roster.build(eng, arena, stocks=st.roster_rows() if st is not None else None, now=now)
             roster.save(self.state_dir, rr)
             checks.append(roster.check(rr))
         except Exception as e:  # noqa: BLE001

@@ -40,6 +40,7 @@ class Brain:
         self.last_alert = {}
         self.conflict_logged: dict = {}                        # (бот, монета, сторона) -> когда записали отказ «конфликт»
         self.last_decision: dict = {}                          # (бот, монета) -> номер решения и обоснование (advisor.explain)
+        self._debate_logged: dict = {}                         # (бот, монета, сторона) -> когда записали спор в debate.csv
 
     # ---------- лимиты (зависят от текущего плеча) ----------
     def limits(self, eq: float) -> dict:
@@ -74,12 +75,24 @@ class Brain:
         self._log(bot, coin, open_part, price, approved, verdict, why, reason)
         if approved:
             self.opens.setdefault(bot, deque()).append(e.now)
+            pl = getattr(e, "pilot", None)
+            if pl is not None and p.qty == 0:            # новая позиция — план сделки (pilot.py)
+                try:
+                    from .pilot import critic
+                    sign = 1 if approved > 0 else -1
+                    did = (self.last_decision.get((bot, coin)) or {}).get("id") or f"план-{bot}-{coin}-{int(e.now or 0)}"
+                    pl.open(e, did, bot, coin, sign, price, reason,
+                            critic(e, coin, sign, price, getattr(self, "_last_votes", None)))
+                except Exception as ex:  # noqa: BLE001
+                    print(f"plan error: {type(ex).__name__}: {ex}", flush=True)
         return close_part + approved
 
     def _learned(self, bot, coin, q, verdict, why):
         """Правила «урезать», выученные на базе сделок и включённые советом (council.py), только арена.
         Только уменьшают размер (×0.5), никогда не увеличивают и не трогают выходы."""
-        rules = getattr(self.eng, "learn_rules", None)
+        rules = dict(getattr(self.eng, "learn_rules", None) or {})
+        for b_, cells in (getattr(self.eng, "fast_rules", None) or {}).items():   # быстрый цикл мозга (deputy.py), раз в час
+            rules[b_] = set(rules.get(b_, set())) | cells
         if not q or not rules or bot not in rules:
             return q, verdict, why
         from .council import entry_buckets
@@ -119,8 +132,21 @@ class Brain:
             if approved and risk is None and e.persist:       # прогоны на истории и экзамен — без лишних сценариев
                 risk = adv.risk(bot, coin, sign, approved, price)
             full, short = explain(did, verdict, why, learn, risk, applied, lg)
+            vs = []
+            try:                                   # спор отделов (deputy.py): каждый со своим доводом, веса равные
+                from . import deputy
+                vs = deputy.votes(e, self, bot, coin, sign, learn, risk)
+                self._last_votes = vs
+                side, line = deputy.tally(vs)
+                full += f". {line}: {deputy.votes_text(vs)}"
+                short += f"\n      🗣 {line}"
+                if e.persist and (e.now or 0) - self._debate_logged.get((bot, coin, sign), -1e18) >= 3600:
+                    self._debate_logged[(bot, coin, sign)] = e.now or 0
+                    deputy.log_debate(e.cfg.state_dir, did, bot, coin, sign, vs, verdict)
+            except Exception as ex:  # noqa: BLE001 — спор не мешает торговле
+                print(f"debate error: {type(ex).__name__}: {ex}", flush=True)
             self.last_decision[(bot, coin)] = {"id": did, "full": full, "short": short}
-            adv.note(did, verdict, learn, risk)
+            adv.note(did, verdict, learn, risk, vs)
             adv.record(bot, coin, q, price, approved, verdict, why, learn, applied, risk, did, full)
         except Exception as ex:  # noqa: BLE001 — справка не должна мешать торговле
             print(f"advisor error: {type(ex).__name__}: {ex}", flush=True)
@@ -167,6 +193,13 @@ class Brain:
         if bad_px:
             self._anomaly(bot, f"цена заявки {price:.6g} вне рынка")
             return 0.0, "отклонено", "цена заявки вне текущей свечи (похоже на ошибку)"
+        sl_ = acc.sleeves.get(bot)
+        if sl_ is None or sl_.equity(e.prices or {coin: price}) <= 0:
+            # золотое правило (01.12): без стопа не входим; золотой стоп мозга считается от капитала бота
+            return 0.0, "отклонено", "нельзя поставить стоп: у бота нет капитала — без стопа не входим"
+        pl = getattr(e, "pilot", None)
+        if pl is not None and pl.pause.get(f"{bot}|{coin}", 0) > (e.now or 0):
+            return 0.0, "отклонено", "после золотого стопа монета у бота на паузе"
         edge = getattr(e.account, "cur_edge", None)
         if edge is not None:
             acc_ = e.account
@@ -179,6 +212,14 @@ class Brain:
             # 01.12 решение Станислава: рынок повернул — против рынка не входим
             return 0.0, "отклонено", f"против рынка: {e.mkt_why}"
         bobj0 = next((b for b in getattr(e, "bots", []) if b.name == bot), None)
+        nc = getattr(bobj0, "no_chase_atr", 0)
+        if nc and acc.sleeves[bot].pos(coin).qty * q >= 0:
+            # 01.12 «не покупать на вершине» (проверка на арене): монета за сутки уже прошла в сторону сделки
+            # nc часовых диапазонов — не догоняем. На годе истории такие входы лучшие, за 29.11–01.12 — худшие.
+            run = self._run_atr(coin)
+            if run is not None and run * (1 if q > 0 else -1) >= nc:
+                return 0.0, "отклонено", (f"не догоняю: {coin} за сутки уже прошла {abs(run):.1f} часовых диапазона "
+                                          f"в сторону сделки (порог {nc:g})")
         if getattr(bobj0, "no_add_against", False) and acc.sleeves[bot].pos(coin).qty * q > 0:
             # 1.12 надзор (сделка А-8667: 6 доборов шорта ARB на росте всего рынка): добор — это рост риска,
             # и когда BTC и 60%+ монет идут против позиции, мозг добор не пускает. Стоп и выходы бота не трогаем.
@@ -280,6 +321,15 @@ class Brain:
         if room < MIN_ORDER_USD:
             return 0.0, "отклонено", f"нет места: {name}"
         return sign * room / price, "урезано", f"{name}: ${usd:,.0f} → ${room:,.0f}"
+
+    def _run_atr(self, coin: str) -> float | None:
+        """Ход монеты за 24 ч в часовых диапазонах ATR(14): +3 — выросла на 3 диапазона."""
+        h = (getattr(self.eng, "hist", {}) or {}).get(coin) or []
+        if len(h) < 26:
+            return None
+        tr = [max(b.high - b.low, abs(b.high - a.close), abs(b.low - a.close)) for a, b in zip(h[-15:-1], h[-14:])]
+        atr = sum(tr) / len(tr)
+        return (h[-1].close - h[-25].close) / atr if atr > 0 else None
 
     # ---------- надзор ----------
     def _price_bad(self, coin, price) -> bool:

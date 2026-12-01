@@ -594,6 +594,18 @@ SHADOWS: dict[str, tuple[str, str, dict]] = {
     "dca_noadd": ("dca", "DCA-лесенка без доборов против рынка", {"no_add_against": True}),
     "grid_noadd": ("grid", "сетка без доборов против рынка", {"no_add_against": True}),
     "trend_guard": ("trend", "тренд: после +2 диапазонов стоп в безубыток", {"guard_be": 2.0}),
+    # 1.12 ведущий позиции (pilot.py, просьба Станислава «мозг ведёт сделку в процессе»): мозг закрывает по плану
+    # сделки — безубыток после +1.5 диапазона, отмена тезиса (−1 и рынок против), застой 12 ч, отдача прибыли
+    "trend_pilot": ("trend", "тренд, мозг ведёт по плану сделки", {"pilot": True}),
+    "breakout_pilot": ("breakout", "пробой, мозг ведёт по плану сделки", {"pilot": True}),
+    "grid_pilot": ("grid", "сетка, мозг ведёт по плану сделки", {"pilot": True}),
+    "fastbo_pilot": ("fastbo", "быстрый пробой, мозг ведёт по плану сделки", {"pilot": True}),
+    # 01.12 «не покупать на вершине»: живые сделки 29.11–01.12 — чем дальше монета ушла за сутки в сторону входа,
+    # тем хуже (≥3 ATR: −$9…−16 на сделку, 51–66% в минус); на годе истории наоборот. Меряем вживую рядом с основой.
+    "fastbo_nochase": ("fastbo", "быстрый пробой, не догонять после 3 ATR за сутки", {"no_chase_atr": 3.0, "trail_r": 1.0}),
+    "trend_nochase": ("trend", "тренд, не догонять после 3 ATR за сутки", {"no_chase_atr": 3.0}),
+    "breakout_nochase": ("breakout", "пробой, не догонять после 3 ATR за сутки", {"no_chase_atr": 3.0}),
+    "dca_nochase": ("dca", "DCA-лесенка, не начинать после 3 ATR за сутки", {"no_chase_atr": 3.0}),
     # 01.12 «монеты не похожие на биткоин»: книга пар на возврат к среднему и лимит зависимости от BTC (бета)
     "pairs_rev": ("pairs", "пары: отставшие в лонг, ушедшие вперёд в шорт", {"mode": -1}),
     "grid_beta": ("grid", "сетка, лимит зависимости от BTC (бета ≤ 1 счёта)", {"beta_cap": 1.0}),
@@ -983,7 +995,7 @@ ARENA_EXTRA_DEFAULT = ("XRP,ADA,AVAX,LINK,LTC,SUI,"            # с 28.11
                        "DOT,BCH,NEAR,APT,UNI,AAVE,ATOM,ARB,OP,FIL,ICP,ETC,HBAR,XLM,INJ,TIA,RENDER,ALGO,CRV,SHIB,SEI,FET,"
                        # 01.12 «монеты не похожие на биткоин»: связь с BTC за 90 дней 0.09–0.60 (у ETH 0.89, SOL 0.86),
                        # оборот от $6 млн в сутки. Каких нет на Coinbase — сервер пропустит при запуске.
-                       "TRX,XMR,QNT,SKY,PAXG,JASMY,COMP,GRT,KAS,STX,DASH,ZEC,POL,XTZ,HYPE")
+                       "TRX,XMR,QNT,SKY,PAXG,JASMY,COMP,GRT,KAS,STX,DASH,ZEC,POL,XTZ,HYPE,ONDO")
 
 
 class ArenaEngine(Engine):

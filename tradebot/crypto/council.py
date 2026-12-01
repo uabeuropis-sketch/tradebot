@@ -26,6 +26,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -179,6 +180,9 @@ def departments(arena_dir: Path, arena=None, today: str | None = None) -> dict:
     from . import riskoffice                      # риск-офис: худший стресс и перекос за сутки
     rep["риск-офис"] = riskoffice.council_report(arena_dir.parent)
     rep["уроки сделок"] = [e for e in postmortem.stats(postmortem.load(arena_dir / "tradedb")) if e["n"] >= 10][:12]
+    from . import inquest                         # разбор причин (01.12): повторы причин с проверкой на истории
+    rep["разбор причин"] = {"повторы": inquest.repeats(inquest.load(arena_dir / "tradedb"), "арена", time.time())[:10],
+                            "проверки": inquest.proposals(arena_dir / "tradedb")[-10:]}
     from . import desks, virtual                  # отделы-аналитики, база знаний, карта «режим → боты», отказы мозга
     kb = desks.write_knowledge(arena_dir / "tradedb", arena_dir)
     try:

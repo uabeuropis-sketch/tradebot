@@ -220,6 +220,31 @@ def p_postmortem(c):
     return ("red" if bad else "ok"), "; ".join(out)
 
 
+def p_inquest(c):
+    """Разбор причин КАЖДОЙ закрытой сделки (01.12): разборов за сутки не меньше закрытых, у каждого убытка — отдел."""
+    import csv
+    since = datetime.fromtimestamp(c["now"] - 86400, timezone.utc).isoformat(timespec="seconds")
+    out, bad, any_closed = [], False, False
+    for name, d in (("осн.", c["sd"]), ("арена", c["sd"] / "arena")):
+        def rows(f, d=d):
+            try:
+                with (d / "tradedb" / f).open(newline="", errors="replace") as fh:
+                    return [r for r in csv.DictReader(fh) if (r.get("close_utc") or "") >= since]
+            except OSError:
+                return []
+        closed = {r.get("id") for r in rows("index.csv")}
+        iq = rows("inquest.csv")
+        done = {r.get("id") for r in iq}
+        no_dept = sum(1 for r in iq if float(r.get("pnl") or 0) < 0 and not r.get("dept"))
+        any_closed = any_closed or bool(closed)
+        out.append(f"{name}: закрыто {len(closed)}, разобрано причин {len(done & closed)}"
+                   + (f", без отдела {no_dept}" if no_dept else ""))
+        bad = bad or len(done & closed) < len(closed) * 0.95 or no_dept > 0
+    if not any_closed and _day(c["now"]) < "2026-12-03":
+        return "wait", "разбор причин включён 01.12 — ждёт первых закрытых сделок"
+    return ("red" if bad else "ok"), "; ".join(out)
+
+
 def p_audit(c):
     from .audit import check_result
     if _day(c["now"]) < "2026-12-02" and not (c["sd"] / "audit.json").exists():
@@ -265,6 +290,39 @@ def p_arena(c):
         return ("ok" if n else "red"), f"на арене копий ботов: {n}"
     n = len(getattr(a, "all_coins", []))
     return ("ok" if n >= 34 else "red"), f"на арене монет: {n} (договорились 34)"
+
+
+def p_fast_loop(c):
+    if not _env_on("FAST_LOOP", "on"):
+        return "red", "быстрый цикл обучения выключен (FAST_LOOP=off)"
+    return _fresh(c["sd"] / "arena" / "fast_rules.json", c["now"], 2, "быстрый цикл обучения мозга (на каждой сделке)")
+
+
+def p_live_brain(c):
+    if not _env_on("FAST_LOOP", "on"):
+        return "red", "быстрый цикл выключен (FAST_LOOP=off): мозг учится раз в сутки"
+    return _fresh(c["sd"] / "arena" / "fast_rules.json", c["now"], 2,
+                  "мозг в торговле: урок на каждой закрытой сделке, надзор на событии")
+
+
+def p_debate(c):
+    return _fresh(c["sd"] / "debate.csv", c["now"], 24, "спор отделов на входах основного счёта")
+
+
+def p_golden(c):
+    return _fresh(c["sd"] / "plans.json", c["now"], 24, "золотой стоп и ведение позиций мозгом")
+
+
+def p_head(c):
+    if not _env_on("THINK", "on"):
+        return "red", "размышления мозга через Claude выключены (THINK=off)"
+    return _fresh(c["sd"] / "chronicle.csv", c["now"], 24, "летопись мозга и книга трейдера")
+
+
+def p_pilot(c):
+    if not _env_on("PILOT", "on"):
+        return "red", "планы сделок выключены (PILOT=off)"
+    return _fresh(c["sd"] / "plans.json", c["now"], 24, "планы сделок и ведение позиций мозгом")
 
 
 def p_lab(c):
@@ -415,6 +473,34 @@ def p_capsules(c):
     return ("red", ev + "; " + "; ".join(bad)) if bad else ("ok", ev)
 
 
+def p_ext_audit(c):
+    """01.12 (Станислав): внешний аудит модели в выходные 5–6.12. К пятнице 4.12 всё влито и на сервере, прогнано
+    несколько раз (учебные тревоги, ревизия сделок, опись ботов чистые), к вечеру 4.12 — пакет для аудитора
+    docs/EXTERNAL_AUDIT_RU.md (копия в папке проекта architecture/): устройство, отделы и ответственность, стратегии
+    и параметры, риск, результаты с цифрами, слабые места, 10–15 вопросов. Без ключей, адреса сервера и личных данных."""
+    from .drills import check_result as drills_ok
+    sd, now = c["sd"], c["now"]
+    parts = []
+    d = drills_ok(sd, now) if (sd / "drills.json").exists() and (sd / "drills.json").stat().st_size else None
+    parts.append(("учебные тревоги", bool(d and d["ok"])))
+    rr = _json(sd / "roster.json")
+    parts.append(("опись ботов", bool(rr) and not rr.get("problems")))
+    try:
+        from .audit import check_result as audit_ok
+        a = audit_ok(sd, now)
+        parts.append(("ревизия сделок", bool(a["ok"])))
+    except Exception:  # noqa: BLE001
+        parts.append(("ревизия сделок", False))
+    pack = Path(__file__).resolve().parents[2] / "docs" / "EXTERNAL_AUDIT_RU.md"
+    parts.append(("пакет для аудитора", pack.exists()))
+    ev = ", ".join(f"{'✅' if ok else '—'} {k}" for k, ok in parts)
+    day = _day(now)
+    if day < "2026-12-04":
+        return "wait", "готовность к внешнему аудиту 5–6.12 (срок 4.12): " + ev
+    bad = [k for k, ok in parts if not ok]
+    return ("red", "к внешнему аудиту не готово: " + ", ".join(bad)) if bad else ("ok", "к внешнему аудиту готово: " + ev)
+
+
 # (номер, договорённость, когда и чья, владелец, доказательство)
 PROMISES = [
     ("Д-1", "сервер сам ставит каждую новую версию main; «влито» — только когда сервер показал версию",
@@ -436,6 +522,8 @@ PROMISES = [
     ("Д-16", "ежедневный бэкап таблиц и баз", "01.12", "Отдел данных", p_backup),
     ("Д-17", "разбор КАЖДОЙ закрытой сделки с уроком", "29.11", "Разборы сделок", p_postmortem),
     ("Д-18", "ревизия ВСЕХ сделок за сутки независимым пересчётом", "01.12", "Разборы сделок", p_audit),
+    ("Д-40", "разбор причин каждой убыточной сделки: шанс на плюс, отдел, обрыв, «надо было», табель", "01.12",
+     "Разборы сделок", p_inquest),
     ("Д-19", "учебные тревоги: видит — значит действует", "01.12", "Дежурная часть", p_drills),
     ("Д-20", "надзор Центра раз в 5 минут", "01.12", "Дежурная часть", p_oversight),
     ("Д-21", "сторож и стоп-дублёр раз в минуту", "30.11", "Дежурная часть", p_sentinel),
@@ -446,6 +534,15 @@ PROMISES = [
     ("Д-26", "отдел развития ночью: кандидаты", "30.11", "Отдел развития", p_lab),
     ("Д-27", "воскресный экзамен на кризисах", "30.11", "Экзаменационная комиссия", p_exam),
     ("Д-28", "безубыток тренда на основном", "01.12 (ждёт «да»)", "Мозг", p_trend_be),
+    ("Д-29", "мозг учится внутри дня: урок → испытание на арене → вердикт за часы, откат", "01.12 вечер", "Мозг (учитель)", p_fast_loop),
+    ("Д-30", "отделы спорят на каждом входе, мозг записывает, кто прав", "01.12 вечер", "Мозг (судья спора)", p_debate),
+    ("Д-31", "у каждой сделки план «если X — делаем Y», мозг ведёт позицию по плану", "01.12 вечер", "Мозг (ведущий позиции)", p_pilot),
+    ("Д-32", "мозг живёт в торговле: каждая минута цены, урок на каждой закрытой сделке, надзор на событии",
+     "01.12 вечер", "Мозг", p_live_brain),
+    ("Д-43", "золотое правило: ни одной позиции без стопа — золотой стоп мозга у каждой позиции, вход без стопа запрещён",
+     "01.12 вечер", "Мозг", p_golden),
+    ("Д-44", "мозг — голова: ведёт каждую позицию каждую минуту, книга трейдера, летопись всех действий, "
+             "размышления через Claude до $4/сутки", "01.12 вечер", "Мозг", p_head),
     ("Д-33", "v2 без смены правил (только ошибки и защита), итог 8.12, при малом числе сделок 15.12", "01.12 (Р-7)",
      "Центр", p_v2_term),
     ("Д-34", "двойник v1 рядом с v2 для сравнения", "01.12 (Р-7, PR #83)", "Отдел развития", p_twin_v1),
@@ -459,6 +556,8 @@ PROMISES = [
     ("Д-39", "многостратегийная платформа по образцу фондов: полный список недостающих инструментов, стратегий и "
              "подходов (фирма → подход → капсула → статус), каждый подход — соревнующаяся капсула, мозг по режиму, "
              "распределитель капитала, лестница повышения", "01.12 (список — сегодня)", "Сверка с фондами", p_capsules),
+    ("Д-42", "внешний аудит 5–6.12: к пятнице 4.12 всё влито и прогнано (тревоги, ревизия, опись чистые), вечером 4.12 — "
+             "пакет для аудитора без ключей и личных данных", "01.12 (срок 4.12)", "Центр", p_ext_audit),
 ]
 
 
@@ -498,3 +597,51 @@ def check(res: dict) -> dict:
     return {"name": "договорённости выполняются на сервере", "ok": not bad, "n": len(res.get("rows", [])),
             "detail": (f"выполняются {res.get('ok', 0)}, ждут {res.get('wait', 0)}" if not bad else
                        "красные: " + "; ".join(f"{r['id']} {r['promise']} — {r['evidence']}" for r in bad[:6]))}
+
+
+# ---------------- 01.12: акции на общем каркасе (docs/MARKETS_RU.md) ----------------
+def p_stocks_desk(c):
+    """Акции: каждый вход — решение мозга с номером, каждая закрытая сделка — разбор с ценой ошибки."""
+    import csv
+    sd = c["sd"] / "stocks"
+    if not (sd / "trades.csv").exists():
+        return "wait", "у ботов акций ещё нет сделок"
+    since = "2026-12-02"
+    try:
+        with (sd / "trades.csv").open(newline="", errors="replace") as fh:
+            rows = [r for r in csv.DictReader(fh) if (r.get("time_utc") or "") >= since]
+    except OSError:
+        rows = []
+    opens = sum(1 for r in rows if abs(float(r.get("pnl") or 0)) == 0)     # вход и добор — без итога
+    closes = sum(1 for r in rows if abs(float(r.get("pnl") or 0)) > 0)
+
+    def n(p):
+        try:
+            with p.open(newline="", errors="replace") as fh:
+                return sum(1 for r in csv.DictReader(fh) if (r.get("time_utc") or r.get("close_utc") or "") >= since)
+        except OSError:
+            return 0
+    dec, les = n(sd / "decisions.csv"), n(sd / "tradedb" / "lessons.csv")
+    if not rows:
+        return "wait", "с 02.12 сделок на акциях ещё не было (рынок США открыт 17:30–00:00 Минск)"
+    bad = (opens and dec < opens) or les < closes * 0.95
+    return ("red" if bad else "ok"), f"с 02.12: входов {opens}, решений мозга {dec}; закрыто {closes}, разобрано {les}"
+
+
+def p_stock_pilots(c):
+    st = _json(c["sd"] / "stocks" / "state.json") or {}
+    have = set((st.get("sleeves") or {}).keys())
+    want = {"rsi2_1x", "rsi2_2x", "macro_rot"}
+    if want <= have:
+        return "ok", "пилоты на акциях работают: " + ", ".join(sorted(want))
+    if _day(c["now"]) < "2026-12-03":
+        return "wait", "пилоты стартуют с новой версией сервера"
+    return "red", "нет пилотов: " + ", ".join(sorted(want - have))
+
+
+PROMISES += [
+    ("Д-50", "акции на общем каркасе: мозг с номером решения на каждый вход, разбор и цена ошибки каждой сделки, тени",
+     "01.12", "Мозг акций", p_stocks_desk),
+    ("Д-51", "пилоты на акциях: «Откат в тренде» 1x/2x и «Ротация фондов» (золото, облигации, доллар, сырьё)",
+     "01.12", "Отдел развития", p_stock_pilots),
+]

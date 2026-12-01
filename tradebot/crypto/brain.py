@@ -27,6 +27,13 @@ NET_CAP = float(os.getenv("BRAIN_NET_CAP", "1.00"))     # перекос все�
 # Фильтр комиссий (v1.8): ожидаемое движение сделки должно быть хотя бы в FEE_EDGE_MULT раз больше
 # полной стоимости входа и выхода (комиссии + проскальзывание; выход считаем по рынку, с запасом).
 FEE_EDGE_MULT = 3.0
+# 01.12 решение Станислава: входы против направления BTC не пускаем никому (MARKET_SIDE_GUARD=off выключает)
+MARKET_NEUTRAL = ("pairs", "hedge")
+MARKET_SIDE_MIN_BETA = float(os.getenv("MARKET_SIDE_MIN_BETA", "0.3"))
+
+
+def _on_env(key: str, default: str = "on") -> bool:
+    return os.getenv(key, default).lower() not in ("off", "no", "0", "false")
 
 
 STARVE_H, STARVE_MIN, STARVE_SHARE = 6, 20, 0.8     # 01.12 чекап: тревога «капитал простаивает»
@@ -154,6 +161,35 @@ class Brain:
             print(f"advisor error: {type(ex).__name__}: {ex}", flush=True)
         return approved, verdict, why
 
+    def _btc_side(self, coin: str) -> tuple[int, str]:
+        """Направление рынка по BTC (быстрый режим Engine.ADAPT_REG): +1 — BTC выше средней за 72 ч и выше, чем
+        сутки назад; −1 — ниже обеих; 0 — боковик, тогда фильтр ничего не запрещает. Для монет с бетой к BTC
+        ниже MARKET_SIDE_MIN_BETA (золото PAXG и т.п.) — 0: их направление не рынок."""
+        if not _on_env("MARKET_SIDE_GUARD"):
+            return 0, ""
+        e = self.eng
+        h = (getattr(e, "hist", None) or {}).get("BTC") or []
+        ma_h, back = getattr(e, "ADAPT_REG", (72, 24))
+        if len(h) <= max(ma_h, back):
+            return 0, ""
+        px = h[-1].close
+        ma = sum(b.close for b in h[-ma_h:]) / ma_h
+        ago = h[-1 - back].close
+        s = 1 if px > ma and px > ago else (-1 if px < ma and px < ago else 0)
+        if not s:
+            return 0, ""
+        if coin != "BTC":
+            try:
+                from . import scenarios
+                b = scenarios.beta(e, coin)
+            except Exception:  # noqa: BLE001
+                b = None
+            if b is not None and b < MARKET_SIDE_MIN_BETA:
+                return 0, ""
+        why = (f"BTC {'растёт' if s > 0 else 'падает'} ({'выше' if s > 0 else 'ниже'} средней за {ma_h} ч и "
+               f"{px / ago - 1:+.1%} за сутки)")
+        return s, why
+
     def _breadth(self) -> tuple[int, str]:
         """Ширина рынка (Engine.market_turn), не чаще раза в час на движок."""
         e = self.eng
@@ -213,6 +249,12 @@ class Brain:
         if mkt and (q > 0) != (mkt > 0):
             # 01.12 решение Станислава: рынок повернул — против рынка не входим
             return 0.0, "отклонено", f"против рынка: {e.mkt_why}"
+        bside, bwhy = self._btc_side(coin)
+        if bside and (q > 0) != (bside > 0) and bot.split("_")[0] not in MARKET_NEUTRAL:
+            # 01.12 решение Станислава («чтобы я больше не видел сделок против рынка»): после −$2 066 тренд-шортов
+            # на растущем рынке вход и добор против направления BTC не пускаем никому, а не только при ширине 60%.
+            # Исключения: рыночно-нейтральные книги (пары, страховка) и монеты, почти не зависящие от BTC.
+            return 0.0, "отклонено", f"против рынка: {bwhy}, а заявка — {'лонг' if q > 0 else 'шорт'}"
         bobj0 = next((b for b in getattr(e, "bots", []) if b.name == bot), None)
         nc = getattr(bobj0, "no_chase_atr", 0)
         if nc and acc.sleeves[bot].pos(coin).qty * q >= 0:

@@ -1,6 +1,6 @@
 # Сервер: версия и настройки
 
-- Стоит версия: b23d392e463c; отклонённых версий: 13
+- Стоит версия: 1e6ad7bc7fd4; отклонённых версий: 13
 - Службы и таймеры из репозитория ставятся сами: да
 - Команда замены ключей tradebot-key: есть
 
@@ -8,6 +8,7 @@
 ⚙️ Настройки
 
 Из репозитория (config/settings.env, меняет Claude):
+  ALERTS_TO_GROUP = off
   ARENA_CHART_SHARE = 0.003
   BRAIN_NET_CAP = 0.25
   BRAKE_HALF_DD = 0.15
@@ -20,6 +21,7 @@
   GOLDEN_RISK_GRID = 0.01
   MAIN_HALF_DD = on
   MAIN_STRATEGY = v2
+  OVERSIGHT_SILENCE_H = 4
   TELEGRAM_GROUP_CHAT_ID = -5316192564
   TELEGRAM_PARTNER_CHAT_IDS = 293180331
 

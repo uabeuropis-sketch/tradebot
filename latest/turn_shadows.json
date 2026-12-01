@@ -1,1 +1,1 @@
-{"episodes": [], "recommend_h": null, "stats": {"delays": {}, "episodes": 0, "forecast_hit": null, "forecast_n": 0}}
+{"episodes": [{"t": 1796158800, "dir": 1, "signals": ["BTC повернул", "ширина рынка", "корзина за сутки"], "eq": 9590.532591111318, "pos": {"BNB": [-0.13520045614131143, 571.61], "SUI": [-112.59815098462539, 0.6814]}, "forecast": "держать", "res": {}, "status": "идёт"}], "recommend_h": null, "stats": {"delays": {}, "episodes": 0, "forecast_hit": null, "forecast_n": 0}}

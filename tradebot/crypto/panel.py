@@ -17,6 +17,7 @@ import os
 import threading
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 
 import requests
 
@@ -338,7 +339,8 @@ def handle(eng: Engine, text: str, state: dict, viewer: bool = False) -> str:
     if cmd in ("/start", "/help"):
         return VIEW_HELP if viewer else HELP
     if cmd == "/status":
-        return eng.report(daily=False).split("\n\n")[0]
+        parts = eng.report(daily=False).split("\n\n")
+        return "\n\n".join([parts[0]] + [x for x in parts[1:] if x.startswith("⏸ Паузы")])
     if cmd == "/positions":
         return eng.positions_text()
     if cmd == "/trades":
@@ -555,6 +557,43 @@ class CryptoPanel:
         team = [self.group_id] if self.group_id else [self.chat_id, *sorted(self.partners)]
         for cid in [*team, *sorted(self.viewers)]:
             self.send_to(cid, text)
+
+    def send_to_team(self, text: str) -> None:
+        """Отчёт о работе механизма в группу без очереди тревог (действия Центра — не новая тревога)."""
+        if not self.enabled:
+            print(text, flush=True)
+            return
+        team = [self.group_id] if self.group_id else [self.chat_id, *sorted(self.partners)]
+        for cid in [*team, *sorted(self.viewers)]:
+            self.send_to(cid, text)
+
+    def alert(self, text: str, whole: bool = False) -> None:
+        """Тревоги — мозгу и Центру, не в группу (Станислав, 01.12: «в группе мы смотрим за работой механизма и
+        получаем отчёты; все тревоги должны приходить мозгу и тебе»). Тревожный абзац получает номер Т-N в очереди
+        Центра (alertq), ложится в center_feed.log (раз в час в отчёты, вызовы — сразу через надзор и линию Центра).
+        whole=True — всё сообщение тревожное (надзор, дежурный, риск-офис). В группу уходит только остальное:
+        сделки и отчёты. ALERTS_TO_GROUP=on — по-старому, всё в группу."""
+        if os.getenv("ALERTS_TO_GROUP", "off").lower() in ("on", "1", "yes", "true"):
+            self.send(text)
+            return
+        from . import alertq
+        keep, center = [], []
+        for p in text.split("\n\n"):
+            (center if whole or alertq.classify(p) or p.lstrip().startswith(("📞", "🛑", "🆘", "⚠️", "🧠")) else keep).append(p)
+        if center:
+            body = "\n\n".join(center)
+            if getattr(self.eng, "persist", False):
+                try:
+                    body = alertq.capture(self.eng.cfg.state_dir, body)
+                    f = Path(self.eng.cfg.state_dir) / "center_feed.log"
+                    old = f.read_text().split("\n§ ")[-299:] if f.exists() else []
+                    stamp = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())
+                    f.write_text("\n§ ".join([x for x in old if x.strip()] + [f"{stamp}\n{body}"]))
+                except Exception as e:  # noqa: BLE001 — очередь не должна мешать торговле
+                    print(f"center feed error: {type(e).__name__}: {e}", flush=True)
+            print("→ Центру и мозгу:\n" + body, flush=True)
+        if keep:
+            self.send("\n\n".join(keep))
 
     def send_photo(self, png: bytes, caption: str) -> bool:
         """Картинка (график сделки) туда же, куда отчёты: в группу (или владельцу и партнёрам) и зрителям."""

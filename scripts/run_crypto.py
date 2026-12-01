@@ -258,7 +258,12 @@ def notes_loop(panel, state_dir) -> None:
                     from tradebot.crypto import alertq     # «!ack Т-12 что делаем» — ответ Центра на тревогу
                     res += alertq.apply_acks(state_dir, text, time.time())
                     body = "\n".join(ln for ln in text.splitlines() if not ln.strip().startswith("!"))
-                    panel.send(body.rstrip() + ("\n\n" + "\n".join(res) if res else ""))
+                    cmds = [ln for ln in text.splitlines() if ln.strip().startswith("!") and not ln.strip().startswith("!ack")]
+                    if cmds:                                     # действие Центра — отчёт о работе механизма в группу
+                        panel.send_to_team(body.rstrip() + "\n\n" + "\n".join(r for r in res if not r.startswith("✅ Т-")))
+                    continue
+                if name.endswith("-report.md"):                 # Д-62: личный отчёт Центра после обхода — в группу как есть
+                    panel.send_to_team(text.strip())
                     continue
                 if vote_ref(name):
                     panel.post_vote(vote_ref(name), text)
@@ -632,16 +637,16 @@ def main() -> None:
             threading.Thread(target=daily_review, args=(eng, panel, arena), daemon=True).start()
         held += ev                               # всё за минуту одним сообщением, чтобы не засыпать чат;
         if held and (time.time() - sent_at >= 60 or any(x.startswith(("🛑", "🆘")) for x in ev)):
-            panel.send("\n\n".join(held))        # стоп мозга и беда — сразу, не ждём минуту
+            panel.alert("\n\n".join(held))       # стоп мозга и беда — сразу; тревоги — Центру, сделки — в группу
             held, sent_at = [], time.time()
         send_charts(panel, [eng] + ([arena] if arena else []))
         try:                                   # дежурный по данным и сбоям: раз в час, тревога только при смене
             msg = eng.watchdog.tick([eng, arena])
             if msg:
-                panel.send(msg)
+                panel.alert(msg, whole=True)
             msg = eng.riskoffice.tick([(eng, "основной"), (arena, "арена")], time.time())   # риск-офис: весь портфель
             if msg:
-                panel.send(msg)
+                panel.alert(msg, whole=True)
         except Exception as e:  # noqa: BLE001
             print(f"watchdog error: {type(e).__name__}: {e}", flush=True)
         try:                                   # чекап раз в час; сводка начальников — каждый час в файл, утром в Telegram
@@ -706,11 +711,12 @@ def main() -> None:
                                      extra=oversight.extra_from(eng.watchdog, eng.riskoffice) + look
                                      + getattr(eng, "growth_calls", []) + getattr(eng, "checkup_calls", [])
                                      + [c[:3] for c in getattr(eng, "inquest_calls", [])]
-                                     + alertq.extra(cfg.state_dir, time.time()) + ap_calls)
+                                     + alertq.extra(cfg.state_dir, time.time()) + ap_calls
+                                     + oversight.deploy_lag(time.time()))
             if eng.oversight.last != ran_at:            # событие учтено, только когда надзор правда прошёл
                 last_pulse = pulse
             if msg:
-                panel.send(msg)
+                panel.alert(msg, whole=True)          # 01.12: тревоги — мозгу и Центру, не в группу
         except Exception as e:  # noqa: BLE001
             watchdog.note_error("надзор")
             print(f"oversight error: {type(e).__name__}: {e}", flush=True)

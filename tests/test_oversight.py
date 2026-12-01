@@ -257,3 +257,32 @@ def test_promise_center_pass_reads_act_file_time(tmp_path, monkeypatch):
     now = datetime(2026, 12, 1, 22, 0, tzinfo=timezone.utc).timestamp()
     assert promises.p_center_pass({"now": now})[0] == "ok"
     assert promises.p_center_pass({"now": now + 3600})[0] == "red"
+
+
+# ---------- 01.12 21:50: мозг сам «стучится» к Центру — пакет за 30 мин и опасные сделки сразу ----------
+def test_center_pack_and_danger(tmp_path):
+    from tradebot.crypto import center_pack
+    e, t0 = _eng(tmp_path)
+    btc = e.hist["BTC"][-1].close
+    e.prices.update({"SOL": 100.0, "BTC": btc})
+    e.account.gate = None
+    e.account.fill("grid", "SOL", 30, 100.0, True, "вход")             # $3 000 лонг
+    e.prices["SOL"] = 97.0                                             # −$90 — около 0,9% счёта
+    d = center_pack.danger(e, "основной")
+    assert any("открытый убыток" in t for _, _, t in d)
+    assert all(lvl == "call" for lvl, _, _ in d)
+    pack, md = center_pack.build(e, None, e.now)
+    assert "Открытые позиции" in md and "SOL лонг" in md and "Опасное сейчас" in md
+    assert pack["main"]["positions"][0]["stop"] is not None             # золотое правило: стоп есть всегда
+    assert center_pack.write(e, None, e.now) and not center_pack.write(e, None, e.now + 60)   # раз в 30 мин
+    assert (tmp_path / "center_pack.md").exists()
+
+
+def test_center_pack_quiet_when_small(tmp_path):
+    from tradebot.crypto import center_pack
+    e, t0 = _eng(tmp_path)
+    e.prices.update({"SOL": 100.0, "BTC": e.hist["BTC"][-1].close})
+    e.account.gate = None
+    e.account.fill("grid", "SOL", 1, 100.0, True, "вход")
+    e.prices["SOL"] = 99.5
+    assert center_pack.danger(e, "основной") == []                     # мелочь — не шум

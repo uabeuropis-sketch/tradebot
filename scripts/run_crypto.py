@@ -17,7 +17,7 @@ from tradebot.crypto.engine import HIST_HOURS, Engine  # noqa: E402
 from tradebot.crypto.lock import acquire, holder  # noqa: E402
 from tradebot.crypto.market import CoinbaseMarket  # noqa: E402
 from tradebot.crypto.panel import CryptoPanel  # noqa: E402
-from tradebot.crypto import oversight, riskoffice, watchdog  # noqa: E402
+from tradebot.crypto import center_pack, oversight, riskoffice, watchdog  # noqa: E402
 from tradebot.crypto.review import ai_review, digest  # noqa: E402
 from datetime import datetime, timezone  # noqa: E402
 
@@ -712,7 +712,8 @@ def main() -> None:
                                      + getattr(eng, "growth_calls", []) + getattr(eng, "checkup_calls", [])
                                      + [c[:3] for c in getattr(eng, "inquest_calls", [])]
                                      + alertq.extra(cfg.state_dir, time.time()) + ap_calls
-                                     + oversight.deploy_lag(time.time()))
+                                     + oversight.deploy_lag(time.time())
+                                     + center_pack.danger(eng, "основной") + center_pack.danger(arena, "арена"))
             if eng.oversight.last != ran_at:            # событие учтено, только когда надзор правда прошёл
                 last_pulse = pulse
             if msg:
@@ -720,6 +721,10 @@ def main() -> None:
         except Exception as e:  # noqa: BLE001
             watchdog.note_error("надзор")
             print(f"oversight error: {type(e).__name__}: {e}", flush=True)
+        try:                                   # мозг сам «стучится» к Центру: пакет сделок раз в 30 мин (center_pack.py)
+            center_pack.write(eng, arena, time.time())
+        except Exception as e:  # noqa: BLE001
+            print(f"center pack error: {type(e).__name__}: {e}", flush=True)
         try:
             panel.tick(time.time())            # вечерний вопрос партнёру о выводах дня
         except Exception as e:  # noqa: BLE001

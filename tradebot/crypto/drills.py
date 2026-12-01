@@ -567,6 +567,79 @@ def d_incident(tmp):
     return "ok", "С1: вызов Центра сразу, без разбора «причина и исправление» за 24 ч — красная строка"
 
 
+def d_autopilot(tmp):
+    """Центр молчит 2+ ч: тревогу С2 закрывает автопилот по книге первых ответов, при открытом С1 — людям и входы вдвое."""
+    from . import alertq, continuity
+    now = T0 + 10 ** 6
+    alertq.capture(tmp, "🧠⏸ Мозг: «Тренд» 5 убытков подряд. Новые входы на паузе 4 ч.", now)
+    alertq.capture(tmp, "🛡 Риск-офис · стоп-кран: «trend» −8% от пика. Позиции закрыты, капсула выключена.", now)
+    calls, msgs = continuity.step(tmp, now + 3 * 3600)
+    q = alertq.load(tmp)
+    by = {r["sev"]: r for r in q["rows"]}
+    if by["С2"].get("by") != "автопилот":
+        return "fail", "тревогу С2 без ответа 3 ч автопилот не закрыл"
+    if by["С1"]["status"] != "open" or not calls:
+        return "fail", "инцидент С1 при молчании Центра не ушёл людям"
+    if continuity.load(tmp).get("books") != ["основной"]:
+        return "fail", "входы не урезаны при открытом С1 и молчании Центра"
+    alertq.apply_acks(tmp, f"!ack {by['С1']['id']} причина: просадка тренда; исправление: стоп-кран сработал", now + 4 * 3600)
+    continuity.step(tmp, now + 4 * 3600 + 60)
+    if continuity.load(tmp).get("books"):
+        return "fail", "Центр ответил, а входы всё ещё урезаны"
+    return "ok", "С2 закрыт автопилотом, С1 — людям и входы вдвое, ответ Центра снимает урезание"
+
+
+def d_scout(tmp):
+    """Разведка: две сделки «Тренда» отдали прибыль → вопрос Центру с вариантами лучших (С2, отдел «Центр обучения»),
+    гипотеза в обучение; ликвидная монета не из арены → на арену, мемкоин «k…» — нет."""
+    import json as _j
+    from . import alertq, scout
+    now = T0 + 10 ** 6
+    d = tmp / "tradedb" / datetime.fromtimestamp(now - 30 * 3600, timezone.utc).strftime("%Y-%m")
+    d.mkdir(parents=True)
+    for i in range(2):
+        rec = {"id": f"t{i}", "bot": "trend", "base": "trend", "coin": "SOL", "pnl": -5.0, "pnl_pct": -0.005, "fees": 0.5,
+               "close_utc": datetime.fromtimestamp(now - 30 * 3600, timezone.utc).isoformat(), "reason_out": "выход",
+               "inside": {"mfe_pct": 0.03, "mae_pct": -0.01, "giveback_pct": 0.035}}
+        (d / f"t{i}.json").write_text(_j.dumps(rec))
+    hl = {"NEWC": {"vol_24h": 50e6, "oi_usd": 30e6}, "kPEPE": {"vol_24h": 90e6, "oi_usd": 50e6},
+          "SOL": {"vol_24h": 900e6, "oi_usd": 500e6}}
+    txt, qs = scout.run(tmp, tmp, now, {"SOL"}, hl=hl, trending=[])
+    if not qs or "отдали" not in qs[0] or "Как это решают другие" not in qs[0]:
+        return "fail", "повтор «отдали» у Тренда не дал вопроса Центру с вариантами лучших"
+    alertq.capture(tmp, qs[0], now)
+    r = alertq.load(tmp)["rows"][-1]
+    if r["owner"] != "Центр обучения" or r["sev"] != "С2":
+        return "fail", f"вопрос разведки ушёл не туда: {r['owner']} {r['sev']}"
+    if scout.arena_coins(tmp) != ["NEWC"]:
+        return "fail", f"на арену поставлено {scout.arena_coins(tmp)}, ждали NEWC без мемкоина"
+    if "отдали" not in (tmp / "scout" / "hypotheses.csv").read_text():
+        return "fail", "гипотеза разведки не записана для центра обучения"
+    return "ok", "сомнение → вопрос Центру с 5 вариантами лучших, гипотеза → обучение, новая монета → арена"
+
+
+def d_day_council(tmp):
+    """Совет модели: провал проверки → в план мозга с меркой; назавтра провала нет → пункт выполнен, мозгу оценка;
+    отчёт отдела сверяется с проверкой; сообщение — Центру в очередь (сверка решения мозга)."""
+    import json as _j
+    from . import alertq, daycouncil
+    now = T0 + 10 ** 6 + 3600
+    (tmp / "checkup.json").write_text(_j.dumps({"checks": [{"name": "мозг: каждый вход с номером", "ok": False,
+                                                            "detail": "2 входа без номера"}]}))
+    p, txt = daycouncil.run(tmp, None, now)
+    plan = _j.loads((tmp / "council_day" / "plan.json").read_text())["items"]
+    if not any(it.get("check") == "check_ok" and "каждый вход" in it.get("name", "") for it in plan):
+        return "fail", "провал чекапа не попал в план мозга на завтра"
+    alertq.capture(tmp, txt, now)
+    if alertq.load(tmp)["rows"][-1]["owner"] != "Центр":
+        return "fail", "совет модели не ушёл Центру на сверку"
+    (tmp / "checkup.json").write_text(_j.dumps({"checks": []}))
+    _, txt2 = daycouncil.run(tmp, None, now + 86400)
+    if "мозг выполнил вчерашний план" not in txt2:
+        return "fail", "назавтра вчерашний план мозга не проверен"
+    return "ok", "отчёты → проверка → оценки → план мозга с меркой → завтра проверка плана → Центру"
+
+
 def d_liquidity(tmp):
     """Лимит ликвидности: позиция по монете не больше 1% её суточного объёма — заявка сверх урезается мозгом."""
     from . import crowd
@@ -672,6 +745,12 @@ SIGNALS = [
     ("толпа в лонгах: высокий фандинг и рост открытого интереса", "Мозг (фильтр толпы)", "копии *_crowd: вход за толпой отклонён, размер вдвое", d_crowd),
     ("капсула −7,5% от своего пика", "Риск-офис (стоп-кран)", "закрыть позиции, выключить капсулу; −5% — размер вдвое", d_crane),
     ("инцидент С1: деньги под угрозой", "Центр", "вызов сразу, разбор «причина и исправление» за 24 ч", d_incident),
+    ("Центр (Claude) молчит 2+ ч", "Автопилот → люди", "С2 закрыть по книге первых ответов; С1 — людям и входы вдвое",
+     d_autopilot),
+    ("сделки бота повторяют одну ошибку выхода", "Отдел разведки → Центр / обучение",
+     "вопрос Центру с вариантами лучших, гипотеза в реестр, новая монета на арену", d_scout),
+    ("закончились сутки", "Совет модели → мозг → Центр", "отчёты всех отделов, проверка по данным, оценки, план на "
+     "завтра, проверка вчерашнего плана, сверка Центра", d_day_council),
     ("позиция больше 1% суточного объёма монеты", "Риск-офис (ликвидность)", "урезать заявку до 1% объёма", d_liquidity),
     ("мозг отказывает боту почти во всём", "Риск-офис → Центр", "тревога «капитал простаивает», разбор противоречия", d_starve),
     ("позиция без стопа бота ушла в убыток", "Мозг (золотой стоп)", "закрыть при убытке 2% капитала бота, пауза 24 ч", d_golden_stop),

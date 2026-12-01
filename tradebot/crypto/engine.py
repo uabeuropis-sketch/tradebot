@@ -947,6 +947,8 @@ class Engine:
                     try:
                         from . import budget
                         budget.snapshot(self, self.cfg.state_dir)
+                        from . import utilization          # Mercury 2.0: доля капитала в работе
+                        utilization.snapshot(self, self.cfg.state_dir)
                     except Exception as e:  # noqa: BLE001
                         print(f"budget snapshot error: {type(e).__name__}: {e}", flush=True)
                     try:                          # 01.12 чекап: мозг отказывает боту почти во всём — капитал простаивает
@@ -990,6 +992,25 @@ class Engine:
                         self.events.append(committee.meeting(self.cfg.state_dir, float(self.now))[1])
                 except Exception as e:  # noqa: BLE001
                     print(f"committee error: {type(e).__name__}: {e}", flush=True)
+            if self.persist and not hasattr(self, "arena_names"):   # Mercury 2.0: ежедневный совет модели (daycouncil.py)
+                try:
+                    from . import daycouncil
+                    if daycouncil.due(float(self.now), self.cfg.state_dir):
+                        self.events.append(daycouncil.run(self.cfg.state_dir, self, float(self.now))[1])
+                except Exception as e:  # noqa: BLE001
+                    print(f"day council error: {type(e).__name__}: {e}", flush=True)
+            if self.persist and not hasattr(self, "arena_names"):   # Mercury 2.0: отдел разведки, 9:00 Минск (scout.py)
+                try:
+                    from . import scout
+                    if scout.due(float(self.now), self.cfg.state_dir):
+                        from .arena import ARENA_EXTRA_DEFAULT
+                        ac = set(self.cfg.coins) | {c.strip().upper() for c in os.getenv(
+                            "ARENA_EXTRA_COINS", ARENA_EXTRA_DEFAULT).split(",") if c.strip()}
+                        ac |= set(scout.arena_coins(self.cfg.state_dir))
+                        txt, qs = scout.run(self.cfg.state_dir, __import__("pathlib").Path(__file__).resolve().parents[2], float(self.now), ac)
+                        self.events += [txt] + qs
+                except Exception as e:  # noqa: BLE001
+                    print(f"scout error: {type(e).__name__}: {e}", flush=True)
             if self.now % 86400 >= self.cfg.report_second_utc and self.last_report_day != day:
                 book_txt = ""
                 try:                              # 01.12 вечерняя книга прибыли: откуда пришёл каждый доллар (pnlbook.py)

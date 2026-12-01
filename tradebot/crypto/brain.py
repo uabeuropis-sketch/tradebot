@@ -330,6 +330,9 @@ class Brain:
         cr = getattr(e, "crane", None)
         if cr is not None and cr.mult(bot) < 1:   # 01.12 стоп-кран риск-офиса: капсула ниже −5% от пика — вдвое
             caps["стоп-кран риск-офиса: капсула ниже −5% от пика"] = usd * cr.mult(bot)
+        from . import continuity                 # 01.12 Mercury 2.0: Центр молчит при открытом С1 — входы вдвое
+        if continuity.mult(e) < 1:
+            caps["автопилот: Центр молчит при инциденте С1"] = usd * continuity.mult(e)
         from . import budget                     # 01.12 бюджет волатильности капсулы и лимит ликвидности (Д-56)
         caps.update(budget.caps(e, bot, coin, sign, price))
         name, room = min(caps.items(), key=lambda kv: kv[1])

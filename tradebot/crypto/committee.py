@@ -62,16 +62,40 @@ def plan_share(folder: Path, since: str) -> dict:
     return out
 
 
+ARENA_MIN_TRADES = 30
+
+
+def week_mtm(folder: Path, since: str) -> dict:
+    """Неделя бота С ОТКРЫТЫМИ позициями (книга прибыли pnl_book.csv: сделки + переоценка − комиссии ± фандинг).
+    Чекап 01.12: лесенки и DCA «выигрывают» 100% закрытых сделок, а минусы держат открытыми — честно только так."""
+    import csv
+    out: dict = {}
+    try:
+        with (Path(folder) / "pnl_book.csv").open(newline="") as f:
+            for r in csv.DictReader(f):
+                if (r.get("day") or "") > since:
+                    out[r["bot"]] = out.get(r["bot"], 0.0) + float(r.get("pnl") or 0)
+    except (OSError, ValueError):
+        pass
+    return out
+
+
 def review_book(folder: Path, book: str, now: float) -> list[dict]:
     folder = Path(folder)
     last = datetime.fromtimestamp(now, timezone.utc).strftime("%Y-%m-%d")
     week0 = (datetime.fromtimestamp(now, timezone.utc) - timedelta(days=7)).strftime("%Y-%m-%d")
     j = folder / "journal.csv"
     days, closes = allocator.daily_pnl(j) if j.exists() else ({}, {})
+    if book == "основной":                       # Mercury 2.0: результат основного — только эпоха v2 (epoch.py)
+        from . import epoch
+        d0 = epoch.main_since_iso()[:10]
+        days = {b: {d: v for d, v in dm.items() if d >= d0} for b, dm in days.items()}
     crane = _load(folder / "crane.json")
     pods = _load(folder / "pods.json")
     w = pods.get("weights") or {}
     plan = plan_share(folder, week0)
+    mtm = week_mtm(folder, week0)
+    ctrl = mtm.get("coin")
     out = []
     for b in sorted(set(days) | set(crane.get("level") or {})):
         dm = days.get(b, {})
@@ -88,6 +112,10 @@ def review_book(folder: Path, book: str, now: float) -> list[dict]:
             dec = f"снять (вес 0): {brk}"
         elif wk < 0 and st.get("t", 0) < 0 and st.get("days", 0) >= 7:
             dec = "вес вдвое на неделю: неделя в минусе и живая уверенность отрицательная"
+        elif (book == "арена" and b != "coin" and not b.startswith("coin_") and ctrl is not None and b in mtm
+              and st["trades"] >= ARENA_MIN_TRADES and mtm[b] < ctrl):
+            dec = (f"снять с арены: {st['trades']} сделок, неделя с открытыми {mtm[b]:+,.0f}$ хуже монетки "
+                   f"{ctrl:+,.0f}$ — места на арене под новые идеи (как фонды режут хвост команд)")
         elif stg > cur:
             dec = f"повысить до ступени «{allocator.STAGES[stg]}»" + (" (по «да» Станислава)" if book == "основной" else "")
         else:
@@ -95,7 +123,7 @@ def review_book(folder: Path, book: str, now: float) -> list[dict]:
         out.append({"book": book, "bot": b, "week_usd": wk, "days": st.get("days", 0), "trades": st["trades"],
                     "t": st.get("t", 0.0), "dd": st.get("dd", 0.0), "stage": allocator.STAGES.get(stg, stg),
                     "crane": ("выключена" if lvl == 2 else "вдвое" if lvl == 1 else "норма"),
-                    "pod_w": w.get(b), "decision": dec,
+                    "pod_w": w.get(b), "decision": dec, "mtm": mtm.get(b),
                     "plan": (f"{plan[b][0] / plan[b][1]:.0%} из {plan[b][1]}" if plan.get(b) else "—")})
     return out
 
@@ -106,12 +134,15 @@ def meeting(state_dir: Path, now: float) -> tuple[Path, str]:
     day = datetime.fromtimestamp(now, timezone.utc).strftime("%Y-%m-%d")
     lines = [f"# Недельный комитет по капиталу — {day}", "",
              "Решения по основному счёту — только с «да» Станислава. По арене Центр применяет сам и отвечает ниже.", "",
-             "| Счёт | Бот | Неделя $ | Дней | Сделок | t | Просадка | Ступень | Стоп-кран | Доля платформы | По плану | Предложение |",
-             "|---|---|---|---|---|---|---|---|---|---|---|---|"]
+             "| Счёт | Бот | Неделя $ | С открытыми $ | Дней | Сделок | t | Просадка | Ступень | Стоп-кран | Доля платформы | По плану | Предложение |",
+             "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for r in rows:
         pw = f"{r['pod_w']:.0%}" if isinstance(r["pod_w"], (int, float)) else "—"
-        lines.append(f"| {r['book']} | {r['bot']} | {r['week_usd']:+,.0f} | {r['days']} | {r['trades']} | {r['t']:.1f} | "
+        mt = f"{r['mtm']:+,.0f}" if isinstance(r.get("mtm"), (int, float)) else "—"
+        lines.append(f"| {r['book']} | {r['bot']} | {r['week_usd']:+,.0f} | {mt} | {r['days']} | {r['trades']} | {r['t']:.1f} | "
                      f"{r['dd']:.0%} | {r['stage']} | {r['crane']} | {pw} | {r['plan']} | {r['decision']} |")
+    from . import utilization                    # Mercury 2.0: доля капитала в работе (молчаливые противоречия)
+    lines += ["", "## Капитал в работе", "", utilization.line(sd, "основной"), utilization.line(sd / "arena", "арена")]
     lines += ["", "## Ответ Центра", "", "(Центр дописывает решения и что применено)", ""]
     p = sd / "committee" / f"{day}.md"
     p.parent.mkdir(parents=True, exist_ok=True)

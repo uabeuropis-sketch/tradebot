@@ -752,3 +752,46 @@ PROMISES += [
     ("Д-58", "свой архив фандинга, открытого интереса, объёма и базиса раз в час — через месяц carry и basis можно "
      "проверить на своей истории", "01.12 вечер (разбор «фонды против Mercury»)", "Отдел данных", p_derivs_archive),
 ]
+
+
+def p_autopilot(c):
+    from . import continuity
+    if not continuity._on():
+        return "red", "автопилот выключен (AUTOPILOT=off)"
+    st = continuity.load(c["sd"])
+    return _due(c, "2026-12-02", "автопилот: работа без Центра (Claude молчит 2+ ч)", True,
+                "наготове" if not st.get("books") else f"включён с {continuity.alertq._iso(st['since'])}: входы вдвое")
+
+
+def p_scout(c):
+    files = sorted((c["sd"] / "scout").glob("20*.md")) if (c["sd"] / "scout").is_dir() else []
+    last = files[-1].stem if files else ""
+    ok = bool(last) and c["now"] - datetime.fromisoformat(last).replace(tzinfo=timezone.utc).timestamp() <= 30 * 3600
+    return _due(c, "2026-12-02", "отдел разведки: ежедневный отчёт 9:00 Минск", ok,
+                f"последний отчёт разведки {last}" if last else "отчётов разведки ещё нет (первый — 02.12 в 9:00 Минск)")
+
+
+PROMISES += [
+    ("Д-59", "работа без Центра: если Claude молчит 2+ ч — автопилот закрывает тревоги С2 по книге первых ответов, при "
+     "открытом С1 пишет людям и режет новые входы вдвое; торговля не останавливается", "01.12 вечер (Mercury 2.0)",
+     "Автопилот / Дежурная часть", p_autopilot),
+    ("Д-60", "отдел разведки (собственная безопасность + внешняя разведка): каждый день сомнения по сделкам с вариантами "
+     "«как у лучших» → вопросы Центру, гипотезы → обучение → мозг, новые монеты → арена", "01.12 вечер (Mercury 2.0)",
+     "Отдел разведки", p_scout),
+]
+
+
+def p_day_council(c):
+    f = c["sd"] / "council_day"
+    files = sorted(f.glob("20*.md")) if f.is_dir() else []
+    last = files[-1].stem if files else ""
+    ok = bool(last) and c["now"] - datetime.fromisoformat(last).replace(tzinfo=timezone.utc).timestamp() <= 50 * 3600
+    return _due(c, "2026-12-02", "совет модели каждый день (00:30 UTC): отчёты, проверка, оценки, план мозга", ok,
+                f"последний совет — итоги {last}" if last else "советов ещё не было (первый — 02.12 в 00:30 UTC)")
+
+
+PROMISES += [
+    ("Д-61", "совет модели каждый день: отчёт каждого отдела по каждой обязанности, проверка отчётов по первичным "
+     "данным, оценки 1–5, проверка вчерашнего плана мозга, решение и план на завтра, сверка Центра за час",
+     "01.12 вечер (правило Станислава)", "Мозг / Центр", p_day_council),
+]

@@ -84,3 +84,28 @@ def test_derivs_archive(tmp_path, monkeypatch):
     crowd.archive("funding", [{"coin": "BTC", "funding_ann": 0.1, "vol_24h": 1e9}], 1.7e9, tmp_path)
     t = (tmp_path / "archive" / "funding.csv").read_text()
     assert "BTC" in t and "vol_24h" in t
+
+
+def test_committee_prunes_arena_bot_worse_than_coin(tmp_path):
+    """Mercury 2.0: на арене бот с ≥30 сделками и неделей с открытыми хуже монетки — «снять с арены»."""
+    import csv
+    from datetime import datetime, timezone
+    from tradebot.crypto import committee
+    sun = datetime(2026, 12, 6, 16, 5, tzinfo=timezone.utc).timestamp()
+    a = tmp_path / "arena"
+    a.mkdir()
+    with (a / "journal.csv").open("w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["time_utc", "bot", "realized_pnl", "fee"])
+        for i in range(40):
+            day = datetime.fromtimestamp(sun - (i % 5 + 1) * 86400, timezone.utc).strftime("%Y-%m-%dT%H:00:00")
+            w.writerow([day, "ladder", "5", "0.1"])
+            w.writerow([day, "coin", "1", "0.1"])
+    with (a / "pnl_book.csv").open("w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["day", "book", "bot", "pnl"])
+        w.writerow(["2026-12-05", "арена", "ladder", "-400"])      # открытые минусы съели закрытые плюсы
+        w.writerow(["2026-12-05", "арена", "coin", "-50"])
+    rows = {r["bot"]: r for r in committee.review_book(a, "арена", sun)}
+    assert rows["ladder"]["decision"].startswith("снять с арены") and rows["ladder"]["mtm"] == -400
+    assert not rows["coin"]["decision"].startswith("снять с арены")

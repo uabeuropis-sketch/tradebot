@@ -954,7 +954,11 @@ SHADOWS: dict[str, tuple[str, str, dict]] = {
     "grid1": ("grid", "грид 1%", {"step": 0.01}),
     # 01.12 полный чекап: в боковике сетка v2 брала сторону по 50-дневному режиму каждой монеты — все 10 монет в одну
     # сторону, мозг упирался в лимит перекоса (312 отказов за 01.12). Копия: сторона по своей монете к EMA 3 дня.
+    "grid_rslow": ("grid", "сетка v2 до 01.12: в боковике сторона по медленному режиму монеты (контроль к нейтральной)",
+                   {"range_mode": "slow"}),
     "grid_rfast": ("grid", "сетка v2: в боковике сторона по своей монете к EMA 3 дня", {"range_mode": "fast"}),
+    "trend_rangehalf": ("trend", "тренд v2: в боковике новые входы вполовину (как Man AHL: размер от силы тренда)",
+                        {"range_half": True}),
     "trend_rangeoff": ("trend", "тренд v2: в боковике новых входов нет", {"range_off": True}),
     # 30.11 (Р-6, брифинг): основная сетка за сутки 642 раза «нет места: перекос» и почти не торгует.
     # Пара копий без режима — всегда лонг и всегда шорт; вместе это сетка в обе стороны. Сравниваем с orig_grid
@@ -1358,6 +1362,9 @@ class ArenaEngine(Engine):
             self.learn_rules = {}
         # Больше монет только на арене (основной портфель не трогаем): ликвидные крупные монеты Coinbase, не мемкоины-однодневки.
         extra = [c.strip().upper() for c in os.getenv("ARENA_EXTRA_COINS", ARENA_EXTRA_DEFAULT).split(",") if c.strip()]
+        if persist:                               # Mercury 2.0: монеты, которые поставил отдел разведки (scout.py)
+            from . import scout
+            extra += [c for c in scout.arena_coins(cfg.state_dir) if c not in extra]
         coins = list(dict.fromkeys(list(cfg.coins) + extra))
         tcoins = list(dict.fromkeys(list(cfg.trend_coins) + extra))
         cfg = replace(cfg, coins=coins, trend_coins=tcoins, paper_capital=capital_each * len(self.arena_names), no_conflict=False,

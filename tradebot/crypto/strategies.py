@@ -181,7 +181,7 @@ class GridBot(Bot):
             self.st[coin]["want"] = self.side
         elif self.desk is not None:
             # v2: сторона по режиму рынка; в боковике — по медленному режиму своей монеты (портфель почти нейтрален)
-            self.st[coin]["want"] = self.desk or self._range_side(hist)
+            self.st[coin]["want"] = self.desk or self._range_side(hist, coin)
         elif self.reg_fast:
             reg = self._fast_regime(hist, coin)
             s = self.st[coin]
@@ -193,9 +193,26 @@ class GridBot(Bot):
         elif self.two_sided:
             self.st[coin]["want"] = -1 if self._slow_regime(hist) < 0 else 1
 
-    def _range_side(self, hist) -> int:
-        """Сторона сетки в боковике. slow — медленный режим монеты (50 дней), fast — цена к EMA 3 дня (GRID_RANGE)."""
-        if (getattr(self, "range_mode", None) or os.getenv("GRID_RANGE", "slow")) == "fast" and len(hist) >= 80:
+    def _range_side(self, hist, coin: str | None = None) -> int:
+        """Сторона сетки в боковике (GRID_RANGE):
+        neutral (с 01.12, Mercury 2.0) — как у маркетмейкеров и фондов относительной стоимости: в боковике у рынка нет
+          направления, значит и портфель сетки нейтрален. Монеты ранжируются по силе за 3 дня: сильная половина —
+          лонг-сетка, слабая — шорт-сетка. Перекос портфеля ≈ 0, мозгу нечего резать (было: все монеты в шорт →
+          312 отказов «перекос в одну сторону», капитал простаивал);
+        slow — медленный режим своей монеты (50 дней); fast — цена к EMA 3 дня."""
+        mode = getattr(self, "range_mode", None) or os.getenv("GRID_RANGE", "neutral")
+        if mode == "neutral" and coin is not None and len(hist) >= 73:
+            if not hasattr(self, "_rs"):
+                self._rs = {}
+            self._rs[coin] = hist[-1].close / hist[-73].close - 1
+            rs = {c: v for c, v in self._rs.items() if c in self.coins}
+            if len(rs) >= 2:
+                order = sorted(rs, key=lambda c: rs[c], reverse=True)
+                i, n = order.index(coin), len(order)
+                if n % 2 and i == n // 2:          # средняя монета при нечётном числе — по своему ходу
+                    return 1 if rs[coin] >= 0 else -1
+                return 1 if i < n // 2 else -1
+        if mode == "fast" and len(hist) >= 80:
             cl = [b.close for b in hist[-216:]]
             k, e = 2 / 73, cl[0]
             for x in cl[1:]:
@@ -505,9 +522,14 @@ class TrendBot(Bot):
             return
         closes = [b[2] for b in bars4[-self.slow * 6:]]
         sig = 1 if self._ema(closes, self.fast) > self._ema(closes, self.slow) else -1
-        if self.desk == 0 and getattr(self, "range_off", False) and ctx.can_open:
+        rmode = ("off" if getattr(self, "range_off", False) else "half" if getattr(self, "range_half", False)
+                 else os.getenv("TREND_RANGE", "on").strip().lower())
+        if self.desk == 0 and rmode == "off" and ctx.can_open:
             # 01.12 чекап (арена, копия trend_rangeoff): в боковике тренд новых входов не открывает — пилит
             ctx = Ctx(ctx.account, ctx.prices, ctx.mult, False, ctx.now)
+        elif self.desk == 0 and rmode == "half":
+            # Mercury 2.0 (как Man AHL / Winton: размер тренда от силы тренда): в боковике новые входы вполовину
+            ctx = Ctx(ctx.account, ctx.prices, ctx.mult * 0.5, ctx.can_open, ctx.now)
         if self.desk and self.desk != sig and ctx.can_open:
             # v2: вход против режима рынка не открываем (выход по развороту работает как раньше)
             ctx = Ctx(ctx.account, ctx.prices, ctx.mult, False, ctx.now)

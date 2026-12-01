@@ -57,6 +57,7 @@
   Монте-Карло, Хёрст, режим рынка, walk-forward, логистическая регрессия), `tradebot/crypto/derivs.py` (фандинг/OI Hyperliquid, DVOL Deribit,
   стакан Coinbase, страх/жадность), `tradebot/crypto/insight.py` (/market, /ta, база признаков `features.csv` раз в час). См. docs/TOOLS_RU.md.
   Это данные и подсказки: в правила ботов — только через docs/STRATEGY_PROCESS_RU.md.
+- Стратегия основного крипто-портфеля v2 с 01.12 (`MAIN_STRATEGY=v2`, docs/STRATEGY_V2_RU.md): `regime_desk.py` (отдел режима рынка) даёт сторону сетке/тренду/пробою; лесенка выключена; дневной стоп −3%. Сравнение версий: `scripts/compare_strategies.py`.
 - Выходы из позиций мозг не блокирует никогда. Новые проверки добавлять в `Brain._check_open` с тестом.
 - `tradebot/crypto/export.py` + `scripts/export_reports.py` — раз в час отчёты в ветку `reports` репозитория (только белый список файлов, секреты вычищаются)
 - `tradebot/selfupdate.py` + `scripts/self_update.py` — сервер раз в 10 мин (до tradebot-setup — 30) ставит новый `main`: тесты → установка → проверка → откат.

@@ -87,6 +87,9 @@ class Bot:
     # 01.12 решение Станислава: основной портфель подстраивается под рынок. Когда рынок повернул (ширина рынка),
     # движок ставит сюда +1/−1, и боты берут сторону рынка вместо медленного 50-дневного режима. 0 — как раньше.
     mkt_override: int = 0
+    # 01.12 стратегия v2: режим от общего отдела режима рынка (regime_desk.py). None — бот его не слушает (арена,
+    # стратегия v1); +1/−1/0 — движок ставит сюда режим раз в час.
+    desk: int | None = None
 
     def _slow_regime(self, hist, ma_hours: int = 1200) -> int:
         return self.mkt_override or market_regime(hist, ma_hours)
@@ -156,6 +159,9 @@ class GridBot(Bot):
     def on_hour(self, coin, hist, ctx):
         if self.side:
             self.st[coin]["want"] = self.side
+        elif self.desk is not None:
+            # v2: сторона по режиму рынка; в боковике — по медленному режиму своей монеты (портфель почти нейтрален)
+            self.st[coin]["want"] = self.desk or (-1 if market_regime(hist) < 0 else 1)
         elif self.reg_fast:
             reg = self._fast_regime(hist, coin)
             s = self.st[coin]
@@ -249,6 +255,14 @@ class BreakoutBot(Bot):
             if self.reg_fast:
                 s["reg"] = self._fast_regime(hist, coin)
                 self._flip(coin, ctx, s["reg"], "пробой")
+            if self.desk is not None:
+                # v2: входы только по режиму рынка, в боковике новых входов нет; позиция против режима — закрыть
+                s["reg"] = self.desk if self.desk else None
+                q = ctx.account.sleeves[self.name].pos(coin).qty
+                if self.desk and q and (q > 0) != (self.desk > 0):
+                    ctx.account.close(self.name, coin, hist[-1].close,
+                                      f"пробой: режим рынка — {'рост' if self.desk > 0 else 'падение'}, "
+                                      f"закрываю позицию против режима")
 
     def guard_stop(self, coin, qty):
         s = self.st.get(coin, {})
@@ -262,6 +276,10 @@ class BreakoutBot(Bot):
         acc = ctx.account
         q = acc.sleeves[self.name].pos(coin).qty
         reg = s.get("reg", 1)
+        if reg is None:                        # v2, боковик: только выходы
+            reg = 1 if q > 0 else (-1 if q < 0 else 0)
+            if not q:
+                return
         if q > 0 and bar.low < s["ll"]:
             acc.close(self.name, coin, min(s["ll"], bar.open), "breakout exit: 2-day low")
         elif q < 0 and bar.high > s.get("hh2", float("inf")):
@@ -436,6 +454,9 @@ class TrendBot(Bot):
             return
         closes = [b[2] for b in bars4[-self.slow * 6:]]
         sig = 1 if self._ema(closes, self.fast) > self._ema(closes, self.slow) else -1
+        if self.desk and self.desk != sig and ctx.can_open:
+            # v2: вход против режима рынка не открываем (выход по развороту работает как раньше)
+            ctx = Ctx(ctx.account, ctx.prices, ctx.mult, False, ctx.now)
         atr = sum(h - l for h, l, _ in bars4[-self.atr_n:]) / self.atr_n
         s = self.st[coin]
         acc = ctx.account

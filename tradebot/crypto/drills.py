@@ -145,6 +145,24 @@ def d_side_ban(tmp):
                                       else f"сторона проигрывает, мозг пускает: {why}")
 
 
+def d_no_chase(tmp):
+    """01.12: копия «не догонять» не пускает вход после хода монеты ≥ N часовых диапазонов за сутки в сторону сделки."""
+    from .market import Bar
+    e = _engine(tmp)
+    h = e.hist["SOL"]
+    t0, p0 = h[-1].t, h[-1].close
+    e.hist["SOL"] = h + [Bar(t0 + (i + 1) * 3600, p0 * (1 + 0.01 * i), p0 * (1 + 0.01 * i + 0.003),
+                             p0 * (1 + 0.01 * i - 0.003), p0 * (1 + 0.01 * (i + 1))) for i in range(26)]
+    bot = next(b for b in e.bots if b.name == "trend")
+    old, bot.no_chase_atr = bot.no_chase_atr, 3.0
+    try:
+        q, _, why = e.brain._check_open("trend", "SOL", 1.0, e.hist["SOL"][-1].close, False, maker=True)
+    finally:
+        bot.no_chase_atr = old
+    ok = q == 0 and "не догоняю" in why
+    return ("ok" if ok else "fail"), ("рост +26% за сутки — вход в лонг не пущен" if ok else f"догоняет: {why}")
+
+
 def d_day_stop(tmp):
     e = _engine(tmp)
     if not e.v2:
@@ -412,6 +430,7 @@ SIGNALS = [
     ("похожие сделки убыточны", "Мозг", "урезать ×0.5 или отказать", d_brain_gate),
     ("серия убытков бота", "Мозг", "пауза новых входов 4 ч", d_cooldown),
     ("сторона бота проигрывает против рынка", "Мозг (арена)", "выключить сторону, пока рынок против", d_side_ban),
+    ("монета уже ушла в сторону входа", "Мозг (арена, копии *_nochase)", "не догонять", d_no_chase),
     ("−3% за сутки", "Риск-офис / движок", "закрыть тренд и пробой, пауза до 00:00 UTC", d_day_stop),
     ("режим рынка против позиции", "Отдел режима рынка → пробой", "закрыть позицию против режима", d_breakout_desk),
     ("цены не приходят", "Дежурная часть → мозг", "не пускать входы", d_stale),

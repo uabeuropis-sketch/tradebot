@@ -84,3 +84,11 @@ def test_capsules_list_rows_have_own_proof(tmp_path, monkeypatch):
         "firm,approach,capsule,status,evidence,updated\nMan AHL,тренд на фьючерсах,,в работе,,2026-12-01\n")
     st, ev = promises.p_capsules(c)
     assert st == "red" and "72" in ev
+
+
+def test_external_audit_readiness(tmp_path):
+    t = time.mktime((2026, 12, 2, 12, 0, 0, 0, 0, 0)) - time.timezone
+    st, ev = promises.p_ext_audit({"sd": tmp_path, "now": t})
+    assert st == "wait" and "4.12" in ev
+    st, ev = promises.p_ext_audit({"sd": tmp_path, "now": t + 3 * 86400})
+    assert st == "red" and "учебные тревоги" in ev

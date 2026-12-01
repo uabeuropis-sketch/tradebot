@@ -21,7 +21,10 @@ from ..crypto import postmortem
 from ..crypto.tradedb import INDEX_HEADER
 from .gate import Decision
 
-BE_UNITS = 1.0
+BE_UNITS = 1.0          # сделка ушла в плюс на 1 единицу хода → мозг переносит стоп в безубыток
+TRAIL_START = 2.0       # на 2 единицах → скользящий стоп за прибылью
+TRAIL_GAP = 1.5         # на расстоянии 1.5 единицы от лучшей цены
+EMERGENCY_UNITS = 2.0   # золотое правило: позиции без стопа нет — мозг ставит аварийный стоп в 2 единицах
 SHADOW_HEAD = ["close_utc", "id", "bot", "symbol", "side", "shadow", "armed_utc", "shadow_exit", "actual_pnl",
                "shadow_pnl", "better_usd"]
 
@@ -74,22 +77,32 @@ class TradeReview:
 
     # ---------- 1. план ----------
     def open(self, bot: str, sym: str, side: int, price: float, stop: float, now: float, decision: Decision | None,
-             unit_pct: float, target: float | None = None, ctx: dict | None = None, plan_extra: str = "") -> str:
+             unit_pct: float, target: float | None = None, ctx: dict | None = None, plan_extra: str = "",
+             managed: bool = True) -> str:
         unit = max(unit_pct, 1e-4) * price
         be = price + side * BE_UNITS * unit
+        golden = ""
+        if not stop or (price - stop) * side <= 0:          # стопа нет или он не с той стороны
+            stop = price - side * EMERGENCY_UNITS * unit
+            golden = f"⚠️ у бота не было стопа — мозг поставил аварийный ${stop:,.2f} (золотое правило)"
         p = {"bot": bot, "symbol": sym, "side": side, "entry": price, "stop": stop, "target": target,
-             "unit_pct": unit_pct, "be_at": be, "best": price, "worst": price, "armed": "", "be_hit": "",
+             "unit_pct": unit_pct, "unit": unit, "be_at": be, "bstop": stop, "bstop_why": "стоп плана",
+             "managed": managed, "best": price, "worst": price, "armed": "", "be_hit": "",
              "opened": _iso(now), "decision": decision.id if decision else "", "ctx": ctx or {},
              "reasons": decision.reasons if decision else [], "critic": decision.critic if decision else []}
         self.plans[self.key(bot, sym)] = p
         self._persist()
-        lines = [f"📋 План: стоп ${stop:,.2f}" + (f", цель ${target:,.2f}" if target else "")
-                 + f"; при ходе до ${be:,.2f} — тень безубытка" + (f"; {plan_extra}" if plan_extra else "")]
+        how = (f"мозг ведёт: с ${be:,.2f} стоп в безубыток, с {TRAIL_START:g} ед. хода — скользящий за прибылью"
+               if managed else f"контрольный бот: мозг не ведёт, тень безубытка с ${be:,.2f}")
+        lines = [f"📋 План: стоп ${stop:,.2f}" + (f", цель ${target:,.2f}" if target else "") + f"; {how}"
+                 + (f"; {plan_extra}" if plan_extra else "")] + ([golden] if golden else [])
         return "\n".join(lines)
 
     # ---------- 2. ведение ----------
-    def track(self, prices: dict, now: float) -> None:
-        changed = False
+    def track(self, prices: dict, now: float) -> list[dict]:
+        """Ведение каждую минуту. Возвращает команды мозга «закрыть» (бот обязан исполнить): цена дошла до стопа мозга.
+        Стоп мозга только подтягивается (безубыток → скользящий за прибылью), никогда не отодвигается."""
+        changed, orders = False, []
         for p in self.plans.values():
             c = prices.get(p["symbol"])
             if not c:
@@ -103,8 +116,28 @@ class TradeReview:
                 p["armed"], changed = _iso(now), True
             if p["armed"] and not p["be_hit"] and (c - p["entry"]) * s <= 0:
                 p["be_hit"], changed = _iso(now), True
+            if not p.get("managed", False):
+                continue
+            unit = p.get("unit") or p["entry"] * (p.get("unit_pct") or 0.01)
+            gain = (p["best"] - p["entry"]) * s / unit
+            new, why = p.get("bstop", p["stop"]), p.get("bstop_why", "стоп плана")
+            if gain >= BE_UNITS:
+                be = p["entry"] + s * 0.1 * unit                # безубыток с запасом на издержки
+                if (be - new) * s > 0:
+                    new, why = be, "безубыток"
+            if gain >= TRAIL_START:
+                tr = p["best"] - s * TRAIL_GAP * unit
+                if (tr - new) * s > 0:
+                    new, why = tr, "скользящий за прибылью"
+            if new != p.get("bstop"):
+                p["bstop"], p["bstop_why"], changed = new, why, True
+            if (c - p["bstop"]) * s <= 0 and not p.get("ordered"):
+                p["ordered"], changed = _iso(now), True
+                orders.append({"bot": p["bot"], "symbol": p["symbol"],
+                               "why": f"мозг: {p['bstop_why']} ${p['bstop']:,.2f}"})
         if changed:
             self._persist()
+        return orders
 
     # ---------- 3. разбор ----------
     def close(self, bot: str, sym: str, fills: list, pnl: float, exit_px: float, now: float, sleeve_eq: float,
@@ -204,6 +237,7 @@ class TradeReview:
         for p in self.plans.values():
             s = p["side"]
             mfe = (p["best"] / p["entry"] - 1) * s
-            out.append(f"{p['symbol']} ({p['bot']}, {p['decision'] or '—'}): лучший ход {mfe:+.1%}"
+            out.append(f"{p['symbol']} ({p['bot']}, {p['decision'] or '—'}): лучший ход {mfe:+.1%}, "
+                       f"стоп мозга ${p.get('bstop') or p['stop']:,.2f} ({p.get('bstop_why', 'стоп плана')})"
                        + (", тень безубытка взведена" if p["armed"] else "") + (" и сработала бы" if p["be_hit"] else ""))
         return "\n".join(out)

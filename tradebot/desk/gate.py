@@ -48,6 +48,7 @@ class Ask:
     min_from_open: int | None = None
     earnings_days: int | None = None             # торговых дней до отчётности (None — неизвестно/нет)
     daytrades_left: int | None = None            # None — без ограничения
+    target: float | None = None                  # цель бота, если есть (для «прибыль ≥ риска»)
 
 
 @dataclass
@@ -102,6 +103,13 @@ class Gatekeeper:
         if a.peak > 0 and a.equity <= a.peak * (1 - HALF_DD):
             mult *= 0.5
             reasons.append(f"счёт бота {a.equity / a.peak - 1:.1%} от пика — размер вдвое")
+        if a.target and a.price != a.stop:
+            rr = (a.target - a.price) * a.side / abs(a.price - a.stop)
+            if rr < 1:
+                mult *= 0.5
+                reasons.append(f"цель даёт {rr:.1f} риска (меньше 1:1) — размер вдвое")
+            else:
+                reasons.append(f"прибыль к риску {rr:.1f}:1")
         against = 0
         if a.bench_day is not None and a.bench_day * a.side <= -BENCH_AGAINST:
             critic.append(f"{s.bench} сегодня {a.bench_day:+.1%} — рынок против")

@@ -175,3 +175,47 @@ def test_stocks_in_roster():
     rep = roster.build(None, None, stocks=e.roster_rows())
     assert rep["rows"][0]["book"] == "акции" and rep["rows"][0]["brain"] and not rep["problems"]
     assert "Акции" in roster.text(rep)
+
+
+def test_brain_moves_stop_to_breakeven_then_trails_and_orders_exit(tmp_path):
+    r = TradeReview(tmp_path, "stocks", "SPY", "САК")
+    r.open("b", "X", 1, 100.0, 95.0, ts(1, 12, 0), None, 0.02)          # единица хода $2
+    assert not r.track({"X": 102.5}, ts(1, 12, 1))
+    assert r.plans["b|X"]["bstop_why"] == "безубыток" and r.plans["b|X"]["bstop"] == pytest.approx(100.2)
+    r.track({"X": 106}, ts(1, 12, 2))
+    assert r.plans["b|X"]["bstop_why"] == "скользящий за прибылью" and r.plans["b|X"]["bstop"] == pytest.approx(103)
+    r.track({"X": 104}, ts(1, 12, 3))
+    assert r.plans["b|X"]["bstop"] == pytest.approx(103)                 # стоп не отодвигается назад
+    o = r.track({"X": 102.9}, ts(1, 12, 4))
+    assert o and o[0]["bot"] == "b" and "скользящий" in o[0]["why"]
+
+
+def test_control_bot_not_managed_and_golden_rule(tmp_path):
+    r = TradeReview(tmp_path, "stocks", "SPY", "САК")
+    txt = r.open("c", "X", 1, 100.0, 0, ts(1, 12, 0), None, 0.02, managed=False)
+    assert "аварийный" in txt and r.plans["c|X"]["stop"] == pytest.approx(96)
+    r.track({"X": 106}, ts(1, 12, 1))
+    assert not r.track({"X": 90}, ts(1, 12, 2))                           # контроль: мозг не командует
+
+
+def test_gate_reward_to_risk():
+    g = Gatekeeper(STOCKS, None, "АК")
+    assert g.decide(ask(target=102)).mult == 0.5                           # прибыль 2 при риске 5
+    assert g.decide(ask(target=120)).mult == 1
+
+
+def test_engine_executes_brain_exit():
+    api = FakeAPI()
+    bot = RSI2Bot("r", "Откат", 1.0, symbols=["AAA"])
+    e = engine(api, [bot])
+    up = [100 + i * 0.5 for i in range(230)] + [210, 205]
+    api.daily["AAA"] = daily(up)
+    api.px["AAA"] = 200.0
+    e.step(ts(1, 15, 50))
+    assert "AAA" in e.sleeves["r"].pos
+    p = e.review.plans["r|AAA"]
+    api.px["AAA"] = 200 + 3 * p["unit"]
+    e.step(ts(1, 15, 51))
+    api.px["AAA"] = 200.0
+    e.step(ts(1, 15, 52))
+    assert "AAA" not in e.sleeves["r"].pos and api.orders[-1][2] < 0

@@ -30,6 +30,8 @@ from ..desk.spec import STOCKS
 from . import earnings
 
 NY = ZoneInfo("America/New_York")
+# контрольные боты: мозг их позиции не ведёт (только тени) — чтобы честно мерить, сколько даёт ведение мозгом
+BRAIN_CONTROL = {x.strip() for x in os.getenv("STOCK_BRAIN_CONTROL", "sideavg_1x,rsi2_1x").split(",") if x.strip()}
 SIDE_UNIVERSE = ["AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "META", "AVGO", "JPM", "V", "MA", "UNH", "HD", "PG",
                  "KO", "PEP", "COST", "XOM", "JNJ", "WMT", "LLY"]
 ORB_SYMBOLS = ["QQQ", "SPY"]
@@ -568,7 +570,8 @@ class StockEngine:
             now=now, overnight=bot.overnight, equity=s.equity(self.prices), peak=s.peak,
             day_pnl=s.equity(self.prices) - getattr(s, "day_eq", s.capital), recent=list(getattr(s, "results", [])),
             bench_day=self.day_change(STOCKS.bench), trend=(self.ctx.get(sym) or {}).get("trend", 0),
-            min_from_open=mins(now) - (9 * 60 + 30), earnings_days=earnings.days_to(sym, now), daytrades_left=left))
+            min_from_open=mins(now) - (9 * 60 + 30), earnings_days=earnings.days_to(sym, now), daytrades_left=left,
+            target=extra.get("M")))
 
     # --- помощники для ботов ---
     def note(self, text: str) -> None:
@@ -651,7 +654,7 @@ class StockEngine:
                       "bench_day": self.day_change(STOCKS.bench)}
                 text += "\n" + decision.text() + "\n" + self.review.open(
                     bot.name, sym, 1 if done > 0 else -1, px, float(extra.get("stop") or extra.get("L") or 0), now,
-                    decision, unit, target=extra.get("M"), ctx=cx)
+                    decision, unit, target=extra.get("M"), ctx=cx, managed=bot.name not in BRAIN_CONTROL)
             elif opening and decision is not None:
                 text += f"\n🧠 {decision.id}: {decision.verdict}"
             elif sym not in s.pos:
@@ -711,7 +714,14 @@ class StockEngine:
                 for sl in self.sleeves.values():
                     sl.day_eq = sl.equity(self.prices)
                 self.load_context(syms + ["SPY"])
-            self.review.track(self.prices, now)
+            # мозг ведёт каждую открытую позицию: его стоп (безубыток, скользящий) — команда, бот исполняет
+            for o in self.review.track(self.prices, now):
+                b = next((x for x in self.bots if x.name == o["bot"]), None)
+                p = self.sleeves[o["bot"]].pos.get(o["symbol"]) if b else None
+                if b and p:
+                    self.trade(b, o["symbol"], -p["qty"], o["why"])
+                elif b is None or p is None:
+                    self.review.plans.pop(TradeReview.key(o["bot"], o["symbol"]), None)
             for b in self.bots:
                 s = self.sleeves[b.name]
                 E = s.equity(self.prices)

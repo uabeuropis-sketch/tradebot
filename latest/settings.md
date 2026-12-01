@@ -1,6 +1,6 @@
 # Сервер: версия и настройки
 
-- Стоит версия: 847a66dadd3d; отклонённых версий: 1
+- Стоит версия: a6f0c15c4a84; отклонённых версий: 5
 - Службы и таймеры из репозитория ставятся сами: да
 - Команда замены ключей tradebot-key: есть
 
@@ -10,10 +10,14 @@
 Из репозитория (config/settings.env, меняет Claude):
   ARENA_CHART_SHARE = 0.003
   BRAIN_NET_CAP = 0.25
+  BRAKE_HALF_DD = 0.15
+  BRAKE_STOP_DD = 0.30
   COUNCIL = on
   COUNCIL_AI = on
   CRITIC = off
+  CRYPTO_NO_CONFLICT = off
   MAIN_FREEZE_UNTIL = 2026-12-28
+  MAIN_STRATEGY = v2
   TELEGRAM_GROUP_CHAT_ID = -5316192564
   TELEGRAM_PARTNER_CHAT_IDS = 293180331
 
@@ -22,8 +26,6 @@
   ALPACA_PAPER = true
   ALPACA_SECRET_KEY = задан, скрыт
   ANTHROPIC_API_KEY = задан, скрыт
-  BRAKE_HALF_DD = 0.30
-  BRAKE_STOP_DD = 0.50
   BUDGET_S1 = 1000
   BUDGET_S2 = 1000
   BUDGET_S3 = 1000
@@ -39,4 +41,6 @@
   REPORT_HOUR_UTC = 1
   TELEGRAM_ALLOWED_CHAT_ID = ***
   TELEGRAM_BOT_TOKEN = задан, скрыт
+
+В .env устарело (действует значение из репозитория): BRAKE_HALF_DD, BRAKE_STOP_DD
 ```

@@ -257,6 +257,13 @@ def test_promise_center_pass_reads_act_file_time(tmp_path, monkeypatch):
     now = datetime(2026, 12, 1, 22, 0, tzinfo=timezone.utc).timestamp()
     assert promises.p_center_pass({"now": now})[0] == "ok"
     assert promises.p_center_pass({"now": now + 3600})[0] == "red"
+    # на сервере журнал без рабочей копии: имена берутся из journal_seen.txt
+    (d / "2026-12-01-2102-act.md").unlink()
+    sd = tmp_path / "state"
+    sd.mkdir()
+    (sd / "journal_seen.txt").write_text("outbox/2026-12-01-2240-report.md\noutbox/2026-12-01-2236-act.md\n")
+    assert promises.p_center_pass({"now": now + 3600, "sd": sd})[0] == "ok"
+    assert promises.p_center_pass({"now": now, "sd": sd})[0] == "ok"
 
 
 # ---------- 01.12 21:50: мозг сам «стучится» к Центру — пакет за 30 мин и опасные сделки сразу ----------

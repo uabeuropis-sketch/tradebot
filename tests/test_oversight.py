@@ -170,3 +170,90 @@ def test_losses_during_pause_do_not_start_next_series(tmp_path):
     msg = ov.tick([(a, "арена")], later) or ""
     assert "Новые входы на паузе" not in msg and "опоздала" not in msg
     assert a.cooldown.get(bot, 0) <= later
+
+
+# ---------- 01.12: тишина книги, отказы мозга, сроки пауз, отставание версии (13 ч без входов на основном) ----------
+def test_main_silence_is_a_call_with_reasons_even_when_paused(tmp_path):
+    e, t0 = _eng(tmp_path)
+    e.prices.update({"SOL": 120.0, "BTC": e.hist["BTC"][-1].close})
+    e.account.gate = None
+    e.account.fill("grid", "SOL", 1, 120.0, True, "вход")             # последний вход
+    e.account.fill("grid", "SOL", -1, 121.0, True, "выход")
+    ov = oversight.Oversight(tmp_path)
+    ov.mem["cooldown"] = {"основной|trend": e.now + 30 * 3600}       # пауза мозга — раньше прятала простой
+    e.bot_paused["grid"] = "автопауза мозга: 3 странных действия"
+    msg = ov.tick([(e, "основной")], e.now + 5 * 3600)
+    txt = [i["text"] for i in ov.report["items"]]
+    sil = next(x for x in txt if "тишина" in x)
+    assert "нет новых входов 5 ч" in sil and "на паузе" in sil and "без входов" in sil
+    assert "📞 Вызов Центра" in msg
+    pz = ov.report["books"]["основной"]["pauses"]
+    assert "до " in pz["grid"] and "серия убытков" in pz["trend"]     # у каждой паузы есть срок и причина
+    assert "⏸ Паузы" in e.report()
+
+
+def test_brain_autopause_expires_and_version_change_lifts_old_pauses(tmp_path, monkeypatch):
+    e, t0 = _eng(tmp_path)
+    e.prices.update({"SOL": 120.0, "BTC": e.hist["BTC"][-1].close})
+    monkeypatch.setenv("MAIN_STRATEGY", "v2")
+    ov = oversight.Oversight(tmp_path)
+    e.bot_paused["grid"] = "автопауза мозга: 3 странных действия"
+    now = e.now
+    ov.tick([(e, "основной")], now)
+    assert "grid" in e.bot_paused
+    msg = ov.tick([(e, "основной")], now + (oversight.AUTOPAUSE_H + 1) * 3600)
+    assert "grid" not in e.bot_paused and "срок автопаузы" in msg
+    ov.mem["cooldown"]["основной|trend"] = now + 100 * 3600
+    e.cooldown = {"trend": now + 100 * 3600}
+    monkeypatch.setenv("MAIN_STRATEGY", "v3")
+    msg = ov.tick([(e, "основной")], now + 20 * 3600)
+    assert "новая версия стратегии v3" in msg and not e.cooldown and "основной|trend" not in ov.mem["cooldown"]
+
+
+def test_brain_rejecting_almost_everything_is_a_call(tmp_path):
+    e, t0 = _eng(tmp_path)
+    e.prices.update({"SOL": 120.0, "BTC": e.hist["BTC"][-1].close})
+    from datetime import datetime, timezone
+    t = datetime.fromtimestamp(e.now, timezone.utc).isoformat(timespec="seconds")
+    for i in range(10):
+        e.brain.recent.append([t, "grid", f"C{i}", "buy", "100", "0", "отклонено", "перекос: шорты", ""])
+    ov = oversight.Oversight(tmp_path)
+    ov.tick([(e, "основной")], e.now)
+    assert any("мозг отклонил 10 из 10" in i["text"] and "перекос ×10" in i["text"] for i in ov.report["items"])
+
+
+def test_deploy_lag_calls_center(tmp_path):
+    f = tmp_path / "u.json"
+    f.write_text(json.dumps({"main": "a" * 40, "main_ts": 1000, "deployed": "b" * 40, "checked": 4000}))
+    assert oversight.deploy_lag(1000 + 20 * 60, f) == []
+    out = oversight.deploy_lag(1000 + 45 * 60, f)
+    assert out and out[0][0] == "call" and "отстаёт от main 45 мин" in out[0][2]
+    f.write_text(json.dumps({"main": "a", "main_ts": 1000, "deployed": "a", "checked": 1000}))
+    assert "не проверяло" in oversight.deploy_lag(1000 + 90 * 60, f)[0][2]
+
+
+def test_alerts_go_to_center_not_group(tmp_path, monkeypatch):
+    from tradebot.crypto.panel import CryptoPanel as Panel
+    e, t0 = _eng(tmp_path)
+    p = Panel.__new__(Panel)
+    p.eng, p.enabled = e, False
+    sent = []
+    p.send = lambda text: sent.append(text)
+    p.alert("№12 Сетка купила SOL\n\n🧠⏸ Мозг (основной): «Тренд» 5 убытков подряд. Новые входы на паузе 4 ч")
+    assert sent == ["№12 Сетка купила SOL"]                          # сделка — в группу, тревога — нет
+    assert "убытков подряд" in (tmp_path / "center_feed.log").read_text()
+    assert oversight.json.loads((tmp_path / "alert_queue.json").read_text())["rows"]
+    p.alert("📞 Вызов Центра №1: тишина", whole=True)
+    assert len(sent) == 1
+
+
+def test_promise_center_pass_reads_act_file_time(tmp_path, monkeypatch):
+    from tradebot.crypto import promises
+    monkeypatch.setenv("HOME", str(tmp_path))
+    d = tmp_path / "journal_repo" / "outbox"
+    d.mkdir(parents=True)
+    (d / "2026-12-01-2102-act.md").write_text("x")
+    from datetime import datetime, timezone
+    now = datetime(2026, 12, 1, 22, 0, tzinfo=timezone.utc).timestamp()
+    assert promises.p_center_pass({"now": now})[0] == "ok"
+    assert promises.p_center_pass({"now": now + 3600})[0] == "red"

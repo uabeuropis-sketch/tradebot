@@ -75,6 +75,17 @@ def run_tests():
 
 
 SLOW = HOME / ".tradebot_slow_tests"
+STATE = HOME / ".tradebot_update_state.json"   # 01.12: что в main и что стоит — надзор зовёт Центр, если отстаём >30 мин
+
+
+def save_state(new: str, deployed: str | None) -> None:
+    import json
+    ct = run(["git", "-C", str(SRC), "log", "-1", "--format=%ct"]).stdout.strip()
+    try:
+        STATE.write_text(json.dumps({"main": new, "main_ts": int(ct or 0), "deployed": deployed or "",
+                                     "checked": int(time.time())}))
+    except OSError:
+        pass
 
 
 def slow_count(commit: str) -> int:
@@ -168,6 +179,7 @@ def main() -> int:
     deployed = MARK.read_text().strip() if MARK.exists() else None
     bad = set(BAD.read_text().split()) if BAD.exists() else set()
     what = decide(new, deployed, bad)
+    save_state(new, deployed)
     print(f"в репозитории {new[:8]}, стоит {(deployed or 'нет')[:8]}: {what}")
     if what != "install" or a.dry_run:
         return 0
@@ -189,16 +201,14 @@ def main() -> int:
     if tests is None:                         # не уложились по времени: сервер занят, версия не виновата
         note(new, f"тесты не уложились в {TEST_TIMEOUT // 60} мин, попробую через 10 минут", "")
         n = slow_count(new)
-        if n == 2:                            # 01.12: Mercury 2.0 молча не ставился часами — со 2-го раза зовём людей
-            tell(env, f"⚠️ Обновление {new[:8]} не ставится: тесты дважды не уложились в {TEST_TIMEOUT // 60} мин. "
-                      f"Боты работают на старой версии {(deployed or '?')[:8]}. Центр разбирает.")
+        if n == 2:                            # 01.12: Mercury 2.0 молча не ставился часами. Тревога — Центру (надзор
+            note(new, "тесты дважды не уложились — Центр получит вызов «версия отстаёт»", "")   # видит отставание), не в группу
         return 1
     if tests.returncode != 0:
         with BAD.open("a") as f:
             f.write(new + "\n")
         tail = (tests.stdout + tests.stderr).strip()[-1500:]
         note(new, "тесты не прошли дважды — версия отклонена", tail)
-        tell(env, f"⚠️ Обновление {new[:8]} не поставлено: тесты не прошли (дважды). Боты работают на старой версии.\n{tail}")
         return 1
 
     # 2) копия текущей версии и установка новой
@@ -211,6 +221,7 @@ def main() -> int:
     since = time.time()
     if restart_ok(since):
         MARK.write_text(new + "\n")
+        save_state(new, new)
         note(new, "поставлено, служба работает", "")
         tell(env, f"🔄 Боты обновлены до {new[:8]}: {msg}\nТесты прошли, служба работает. Счёт и ключи не тронуты."
                   + changes + (f"\nСлужбы: {units}" if units else ""))
@@ -225,8 +236,9 @@ def main() -> int:
         f.write(new + "\n")
     note(new, "служба не поднялась за 5 минут — откат на прошлую версию", "")
     back = restart_ok(time.time())
-    tell(env, f"⚠️ Обновление {new[:8]} не запустилось, вернул прошлую версию. "
-              + ("Боты снова работают." if back else "ВНИМАНИЕ: служба не поднялась и после отката, нужна проверка."))
+    if not back:                              # надзор внутри службы мёртв — звать людей больше некому
+        tell(env, f"⚠️ Обновление {new[:8]} не запустилось, вернул прошлую версию, но служба не поднялась и после "
+                  f"отката. Нужна проверка.")
     return 1
 
 

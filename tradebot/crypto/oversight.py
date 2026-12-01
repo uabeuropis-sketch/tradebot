@@ -33,7 +33,7 @@ import csv
 import json
 import os
 import re
-from collections import deque
+from collections import Counter, deque
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -61,6 +61,33 @@ SIDE_BAN_H = float(os.getenv("OVERSIGHT_SIDE_BAN_H", "12"))
 # 01.12 (Станислав): на обучении весь депозит должен работать — простой тоже беда, а не норма
 IDLE_H = {"основной": 12, "арена": 24}                     # бот без позиций и сделок дольше — простой
 USE_MIN = {"основной": 0.30, "арена": 0.70}               # доля депозита в позициях ниже — недогрузка
+# 01.12 (Станислав: «основной 13 часов молча не торговал — суть не в ответе бота, а в том, что так произошло»):
+# тишина считается по КНИГЕ, какой бы ни была причина (паузы мозга, дневной стоп, старая версия на сервере).
+SILENCE_H = {"основной": float(os.getenv("OVERSIGHT_SILENCE_H", "4")), "арена": 6.0}   # нет ни одного входа дольше
+REJECT_SHARE, REJECT_MIN = 0.9, int(os.getenv("OVERSIGHT_REJECT_MIN", "8"))   # отказов мозга за час — доля и минимум
+AUTOPAUSE_H = float(os.getenv("BRAIN_AUTOPAUSE_H", "12"))   # срок автопаузы мозга: потом снимается сама
+
+
+LAG_MIN = float(os.getenv("OVERSIGHT_DEPLOY_LAG_MIN", "30"))
+
+
+def deploy_lag(now: float, path: Path | None = None) -> list[tuple]:
+    """Версия на сервере отстаёт от main дольше LAG_MIN минут или самообновление давно не проверяло main —
+    вызов Центру (01.12: сервер 13 ч не ставил Mercury 2.0, а основной стоял с паузами прошлой версии)."""
+    f = path or Path.home() / ".tradebot_update_state.json"
+    try:
+        d = json.loads(f.read_text())
+    except (OSError, ValueError):
+        return []
+    out = []
+    if now - d.get("checked", now) > 2 * LAG_MIN * 60:
+        out.append(("call", "модель", f"самообновление не проверяло main {(now - d['checked']) / 60:.0f} мин "
+                                      f"(таймер обновления стоит?)"))
+    main, dep, ts = d.get("main", ""), d.get("deployed", ""), d.get("main_ts", 0)
+    if main and main != dep and ts and now - ts > LAG_MIN * 60:
+        out.append(("call", "модель", f"версия на сервере отстаёт от main {(now - ts) / 60:.0f} мин: стоит "
+                                      f"{dep[:8] or '?'}, в main {main[:8]} (причина — latest/update_log.txt)"))
+    return out
 
 
 def _on(name: str, default: str) -> bool:
@@ -366,7 +393,15 @@ class Oversight:
             if use < USE_MIN[book]:
                 add("watch", f"депозит работает на {use:.0%} (норма на обучении ≥{USE_MIN[book]:.0%}): "
                              f"в позициях ${gross:,.0f} из ${eq:,.0f}")
-        # 7. все заявки бота отклоняются (01.12 вечер: основной 13 ч без входов — пауза мозга от убытков v1 считалась
+        # 7. тишина книги, отказы мозга, сроки пауз (01.12): тревога идёт мозгу и Центру, не в группу
+        acts += self._pause_terms(eng, book, now, cds)
+        sil, rej = self._silence(eng, book, now, cds, nm)
+        lvl = "call" if book == "основной" else "watch"
+        if rej:
+            add(lvl, rej)
+        if sil and prices:
+            add(lvl, sil)
+        # 8. все заявки бота отклоняются (01.12 вечер: основной 13 ч без входов — пауза мозга от убытков v1 считалась
         # «отдыхом», а не простоем, и тревоги не было). Причина любая — пауза, данные, ошибка: если бот просит войти,
         # а мозг 3 ч подряд не пускает ни одной заявки, это инцидент для Центра, а не норма.
         if book == "основной":
@@ -379,8 +414,98 @@ class Oversight:
                 "cooldown": {b: _iso(v) for b, v in cds.items()},
                 "worst_positions": sorted(pos_out, key=lambda x: x["move_pct"])[:8],
                 "streaks": {b: v[0] for b, v in streaks.items() if v[0] >= 2},
-                "deposit_use_pct": round(use * 100, 1), "idle_bots": {b: round(h, 1) for b, h in idle}}
+                "deposit_use_pct": round(use * 100, 1), "idle_bots": {b: round(h, 1) for b, h in idle},
+                "pauses": dict(getattr(eng, "pause_info", {}) or {}),
+                "last_entry_utc": _iso(self.mem["last_entry"][book]) if self.mem["last_entry"].get(book) else None}
         return items, summ, acts
+
+    def _silence(self, eng, book, now, cds, nm) -> tuple[str, str]:
+        """Книга без новых входов дольше SILENCE_H и доля отказов мозга за час. Возвращает (тишина, отказы)."""
+        le = self.mem.setdefault("last_entry", {})
+        for r in _tail(Path(eng.cfg.state_dir) / "journal.csv", 2000):
+            try:
+                opening = abs(float(r.get("realized_pnl") or 0)) < 1e-9
+            except ValueError:
+                continue
+            if opening:
+                le[book] = max(le.get(book, 0.0), _ts(r.get("time_utc") or ""))
+        le.setdefault(book, now)                      # входов ещё не видели — отсчёт с первого прохода
+        # отказы мозга за час: одна заявка (бот × монета × сторона) считается один раз, по последнему решению
+        last: dict[tuple, tuple[str, str]] = {}
+        t_now = eng.now or now
+        for r in getattr(getattr(eng, "brain", None), "recent", []) or []:
+            if r[6] in ("одобрено", "урезано", "отклонено") and _ts(r[0]) >= t_now - 3600:
+                last[(r[1], r[2], r[3])] = (r[6], r[7])
+        rej_txt = ""
+        n_rej = sum(1 for v, _ in last.values() if v == "отклонено")
+        why_top = Counter(w.split(":")[0].split(" (")[0] for v, w in last.values() if v == "отклонено").most_common(3)
+        if len(last) >= REJECT_MIN and n_rej / len(last) > REJECT_SHARE:
+            rej_txt = (f"мозг отклонил {n_rej} из {len(last)} заявок за час — причины: "
+                       + ", ".join(f"{w} ×{k}" for w, k in why_top))
+        h = (now - le[book]) / 3600
+        if h < SILENCE_H[book]:
+            return "", rej_txt
+        why = []
+        if eng.paused:
+            why.append(f"портфель на паузе ({eng.paused})")
+        bp = dict(eng.bot_paused)
+        if bp:
+            why.append("на паузе " + ", ".join(f"{nm(b)} ({w[:50]})" for b, w in list(bp.items())[:6]))
+        if cds:
+            why.append("без входов " + ", ".join(f"{nm(b)} до {_iso(v)[11:16]} UTC" for b, v in list(cds.items())[:6]))
+        if why_top:
+            why.append("мозг отклоняет: " + ", ".join(f"{w} ×{k}" for w, k in why_top))
+        if not why:
+            why.append("паузы нет, мозг не отклоняет — боты не дают сигналов (проверить режим рынка и версию)")
+        return f"тишина: нет новых входов {h:.0f} ч (порог {SILENCE_H[book]:g} ч). Почему: " + "; ".join(why), rej_txt
+
+    def _pause_terms(self, eng, book, now, cds) -> list[str]:
+        """У каждой паузы мозга есть срок и причина (видно в /status). Автопауза мозга живёт AUTOPAUSE_H часов,
+        потом снимается сама. Смена версии стратегии (MAIN_STRATEGY или MAIN_EPOCH_UTC) снимает паузы мозга,
+        поставленные прошлой версией: её убытки не должны держать новую (урок 01.12, 13 ч без входов)."""
+        out = []
+        pu = self.mem.setdefault("pause_until", {})
+        nmf = getattr(eng, "names", {})
+        if book == "основной":
+            from . import epoch
+            ver = f"{os.getenv('MAIN_STRATEGY', 'v1')}|{epoch.main_since_iso()}"
+            sv = self.mem.setdefault("strategy_ver", {})
+            if sv.get(book) and sv[book] != ver:
+                lifted = [b for b in list(eng.bot_paused) if eng.bot_paused[b].startswith("автопауза мозга")]
+                for b in lifted:
+                    del eng.bot_paused[b]
+                for k in [k for k in self.mem["cooldown"] if k.startswith(book + "|")]:
+                    lifted.append(k.split("|", 1)[1])
+                    del self.mem["cooldown"][k]
+                    self.mem["streak_from"][k] = now
+                (getattr(eng, "cooldown", None) or {}).clear()
+                cds.clear()
+                if lifted:
+                    out.append(f"🧠▶️ Мозг (основной): новая версия стратегии {ver.split('|')[0]} — снял паузы прошлой "
+                               f"версии: " + ", ".join(nmf.get(b, b) for b in dict.fromkeys(lifted)))
+            sv[book] = ver
+        info = {}
+        for b, w in list(eng.bot_paused.items()):
+            k = f"{book}|{b}"
+            if w.startswith("автопауза мозга"):
+                pu.setdefault(k, now + AUTOPAUSE_H * 3600)
+                if now >= pu[k]:
+                    del eng.bot_paused[b]
+                    pu.pop(k, None)
+                    out.append(f"🧠▶️ Мозг ({book}): срок автопаузы «{nmf.get(b, b)}» ({AUTOPAUSE_H:g} ч) истёк — бот "
+                               f"снова входит. Причина паузы была: {w[len('автопауза мозга: '):][:80]}")
+                    continue
+                info[b] = f"{w} · до {_iso(pu[k])[11:16]} UTC {_iso(pu[k])[:10]}"
+            else:
+                info[b] = f"{w} · без срока, снимает владелец правила"
+        for k in [k for k in pu if k.startswith(book + "|") and k.split("|", 1)[1] not in eng.bot_paused]:
+            pu.pop(k)
+        why_cd = self.mem.setdefault("cooldown_why", {})
+        for b, v in cds.items():
+            info.setdefault(b, f"без новых входов до {_iso(v)[11:16]} UTC: "
+                               f"{why_cd.get(f'{book}|{b}', 'серия убытков')}")
+        eng.pause_info = info
+        return out
 
     def _idle(self, eng, book, rows, now, cds, names) -> list[tuple[str, float]]:
         """Боты без позиций и без сделок дольше IDLE_H. Пауза по решению мозга или Центра — не простой."""
@@ -421,6 +546,7 @@ class Oversight:
         if live:
             self.mem["streak_from"][k] = last_t or now   # следующая серия считается с нуля (после этой сделки)
             self.mem["cooldown"][k] = until
+            self.mem.setdefault("cooldown_why", {})[k] = f"{n} убытков подряд (${-s:,.0f}), мозг, {COOLDOWN_H:g} ч"
             cd = getattr(eng, "cooldown", None)
             if cd is None:
                 eng.cooldown = cd = {}
@@ -668,6 +794,7 @@ def _do(ov, eng, book, cmd, bot, arg, now, why) -> str:
             return f"❌ cooldown {bot}: часы «{arg}» не число"
         until = now + h * 3600
         ov.mem["cooldown"][k] = until
+        ov.mem.setdefault("cooldown_why", {})[k] = f"Центр: {why or 'пауза'}"[:100]
         if getattr(eng, "cooldown", None) is None:
             eng.cooldown = {}
         eng.cooldown[bot] = until

@@ -1190,6 +1190,12 @@ class Engine:
                 lines.append(f"{self.names[b]}: ${s.equity(p):,.0f} ({s.realized:+,.0f} / {s.unrealized(p):+,.0f} / "
                              f"−{s.fees:,.2f} / {-s.funding:+,.2f}) · {s.wins}/{n}{pz}")
             lines.append("Смотри на «Счёт»: убытки открытых позиций уже внутри баланса.")
+            pi = getattr(self, "pause_info", None) or {}
+            if self.paused or pi:              # 01.12: каждая пауза — с причиной и сроком (урок 13 ч без входов)
+                lines += ["", "⏸ Паузы (причина · срок):"]
+                if self.paused:
+                    lines.append(f"Весь портфель: {self.paused}" + (" · до 00:00 UTC" if self.paused.startswith("дневной стоп") else ""))
+                lines += [f"{self.names.get(b, b)}: {w}" for b, w in pi.items()]
             return "\n".join(lines)
 
     def weekly_review(self) -> str:

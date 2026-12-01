@@ -60,9 +60,13 @@ def _brain(sd: Path, now: float, eng) -> list[str]:
 
 
 def _regime(sd: Path, now: float, eng) -> list[str]:
+    out = []
+    desk = getattr(eng, "desk", None) if eng is not None else None
+    if desk is not None and hasattr(desk, "text"):
+        out.append(desk.text())
     if eng is not None and getattr(eng, "mkt", None):
-        return [f"рынок: {eng.mkt}" + (f" ({eng.mkt_why})" if getattr(eng, "mkt_why", "") else "")]
-    return []
+        out.append(f"рынок: {eng.mkt}" + (f" ({eng.mkt_why})" if getattr(eng, "mkt_why", "") else ""))
+    return out or ["рынок не повернул (быстрая ступень не включена)"]
 
 
 def _risk(sd: Path, now: float, eng) -> list[str]:

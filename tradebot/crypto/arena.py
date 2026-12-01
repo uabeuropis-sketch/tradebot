@@ -598,6 +598,24 @@ def seed_fast(b, coin: str, bars: list) -> None:
     h[0][:] = merged[-FAST_HIST:]
 
 
+# 01.12 «единая система» (Станислав: «все боты — по новой модели, старые версии только тенями»): копии основных
+# ботов v2 (сетка, тренд, пробой) и их контроли orig_* на арене слушают общий отдел режима рынка, как основной счёт.
+# Раньше у них desk=None — они торговали по-старому (свой режим), и сравнение «копия против основного» было нечестным.
+# Старые версии остаются только тенями: v1_<бот> (свой режим, как до 01.12), лесенка и DCA (в v2 выключены).
+# Их сделки пишутся в базу знаний с меткой «<бот>·v1» и не попадают в справку мозгу основного счёта.
+V2_BASES = ("grid", "trend", "breakout")
+V1_BASES = ("ladder", "dca")
+
+
+def arena_v2() -> bool:
+    return os.getenv("ARENA_V2", "on").lower() not in ("off", "no", "0")
+
+
+def _v2_desk(b, base: str, kw: dict) -> None:
+    if arena_v2() and base in V2_BASES and "side" not in kw and getattr(b, "desk", None) is None:
+        b.desk = 0                                   # слушает отдел режима рынка (engine ставит текущую сторону)
+
+
 def register_shadow(name: str, base: str, label: str, kw: dict | None = None) -> None:
     kw = dict(kw or {})
     cls = ARENA_BOTS.get(base) or MAIN_BOTS[base]
@@ -608,31 +626,48 @@ def register_shadow(name: str, base: str, label: str, kw: dict | None = None) ->
 
     tf = int(attrs.pop("tf_min", 0) or 0)
 
-    def make(coins, _n=name, _cls=cls, _kw=kw, _attrs=attrs, _tf=tf):
+    v1 = name.startswith("v1_")
+
+    def make(coins, _n=name, _cls=cls, _kw=kw, _attrs=attrs, _tf=tf, _v1=v1):
         b = _cls(coins, **_kw)
         b.name = _n
         for k, v in _attrs.items():
             setattr(b, k, v)
+        if not _v1:
+            _v2_desk(b, base, _kw)
         return fast_tf(b, _tf) if _tf else b
     make.base = base
     if tf:
         DESK_BASE[name] = f"{base}·{tf}м"
+    if v1 or base in V1_BASES:
+        DESK_BASE[name] = f"{base}·v1"                # старое поколение — своя метка, справку основному не портит
     ARENA_BOTS[name] = make
-    ARENA_NAMES[name] = f"Тень · {label}"
+    ARENA_NAMES[name] = (f"Тень v1 · {label}" if v1 or base in V1_BASES else f"Тень · {label}")
     if base in MAIN_BOTS:
         ctrl = f"orig_{base}"
         if ctrl not in ARENA_BOTS:
-            def make_ctrl(coins, _n=ctrl, _cls=cls):
+            def make_ctrl(coins, _n=ctrl, _cls=cls, _b=base):
                 b = _cls(coins)
                 b.name = _n
+                _v2_desk(b, _b, {})
                 return b
             make_ctrl.base = base
             ARENA_BOTS[ctrl] = make_ctrl
-            ARENA_NAMES[ctrl] = f"Контроль · {NAMES[base]} как сейчас"
+            ARENA_NAMES[ctrl] = (f"Контроль · {NAMES[base]} как на основном (v2)" if base in V2_BASES and arena_v2()
+                                 else f"Тень v1 · {NAMES[base]} как было (контроль)")
+            if base in V1_BASES:
+                DESK_BASE[ctrl] = f"{base}·v1"
         SHADOW_BASE[name] = ctrl
     else:
         SHADOW_BASE[name] = base
 
+
+# 01.12 «старые версии — тенями»: сетка, тренд и пробой ровно как до v2 (свой режим, без отдела режима рынка)
+SHADOWS.update({
+    "v1_grid": ("grid", "сетка как до 01.12 (свой режим, без отдела режима рынка)", {}),
+    "v1_trend": ("trend", "тренд как до 01.12 (свой режим, без отдела режима рынка)", {}),
+    "v1_breakout": ("breakout", "пробой как до 01.12 (свой режим, без отдела режима рынка)", {}),
+})
 
 for _n, (_b, _l, _kw) in SHADOWS.items():
     register_shadow(_n, _b, _l, _kw)

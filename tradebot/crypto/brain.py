@@ -153,6 +153,13 @@ class Brain:
         if cd.get(bot, 0) > (e.now or 0):
             # право мозга (oversight.py, 01.12): пауза новых входов после серии убытков; не аномалия, бот исправен
             return 0.0, "отклонено", "пауза после серии убытков"
+        # 01.12: серия убытков видна сразу при закрытии сделки (engine.loss_run), а не раз в 5 минут надзора —
+        # на 5-м убытке новые входы перекрыты в ту же секунду; пауза надзора обнулит счётчик.
+        lr = (getattr(e, "loss_run", None) or {}).get(bot, 0)
+        lim = int(os.getenv("OVERSIGHT_COOLDOWN_STREAK", "5"))
+        if lr >= lim and (getattr(e, "arena_names", None) is not None
+                          or os.getenv("OVERSIGHT_COOLDOWN_MAIN", "on").lower() not in ("off", "no", "0")):
+            return 0.0, "отклонено", f"{lr} убытков подряд — мозг перекрыл входы сразу, ставлю паузу"
         if e.stale:
             return 0.0, "отклонено", "нет свежих цен"
         if e.blocked.get(coin, 0) > e.now:

@@ -189,6 +189,13 @@ class Pilot:
                 self.forks = d.get("forks", [])
             except (OSError, ValueError):
                 pass
+            # Пустой основной счёт (пауза, нет позиций) не должен выглядеть как «мозг не ведёт позиции»:
+            # файлы планов и летописи создаются сразу при запуске, а не только на первой сделке.
+            if not (self.dir / "plans.json").exists():
+                self.save()
+            if not (self.dir / "chronicle.csv").exists():
+                from .playbook import note
+                note(self.dir, datetime.now(timezone.utc).timestamp(), "мозг", "запуск", "летопись начата")
 
     @staticmethod
     def key(bot, coin) -> str:

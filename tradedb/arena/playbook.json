@@ -1,19 +1,26 @@
 {
  "бурно, BTC боком": {
   "включать": [
-   "ladder",
-   "dca",
-   "grid"
+   "dca"
   ],
-  "выключать": [
-   "flush (история)"
-  ],
+  "выключать": [],
   "неясно": [
+   "ladder",
    "fastbo·5м",
+   "grid",
    "fastbo",
    "fastbo·15м",
+   "flush",
+   "ladder·адаптив 1м",
+   "ladder·адаптив 5м",
+   "breakout·адаптив 1м",
    "trend",
+   "ladder·адаптив 15м",
+   "grid·адаптив 5м",
    "coin",
+   "grid·адаптив 15м",
+   "breakout",
+   "grid·адаптив 1м",
    "pyramid"
   ]
  },
@@ -25,6 +32,10 @@
    "flush (история)"
   ],
   "неясно": [
+   "fastbo·5м",
+   "fastbo·15м",
+   "grid",
+   "ladder",
    "fastbo",
    "coin",
    "pyramid"
@@ -34,52 +45,102 @@
   "включать": [],
   "выключать": [],
   "неясно": [
+   "ladder",
+   "grid",
+   "ladder·v1",
+   "ladder·адаптив 1м",
+   "trend",
    "dca",
-   "flush",
+   "fastbo·15м",
+   "ladder·адаптив 5м",
+   "grid·адаптив 5м",
+   "ladder·адаптив 15м",
    "fastbo",
+   "grid·адаптив 1м",
+   "flush",
+   "breakout·адаптив 5м",
+   "breakout·адаптив 1м",
+   "dca·v1",
+   "breakout·адаптив 15м",
    "coin",
    "pyramid"
   ]
  },
  "средне, BTC боком": {
   "включать": [
-   "ladder",
-   "dca",
-   "grid"
+   "dca"
   ],
   "выключать": [
    "fastbo·5м",
    "fastbo",
-   "fastbo·15м",
-   "coin (история)"
+   "trend",
+   "breakout·адаптив 1м"
   ],
   "неясно": [
-   "trend",
+   "ladder",
+   "fastbo·15м",
+   "grid",
+   "ladder·адаптив 1м",
+   "ladder·адаптив 5м",
+   "coin",
    "flush",
-   "pyramid"
+   "ladder·адаптив 15м",
+   "breakout",
+   "breakout·адаптив 5м",
+   "grid·адаптив 5м",
+   "breakout·адаптив 15м",
+   "ladder·v1",
+   "pyramid",
+   "grid·адаптив 1м",
+   "grid·адаптив 15м"
   ]
  },
  "средне, BTC падает": {
   "включать": [
+   "fastbo·5м",
+   "fastbo·15м",
    "dca (история)",
    "flush (история)"
   ],
-  "выключать": [],
+  "выключать": [
+   "fastbo"
+  ],
   "неясно": [
-   "fastbo",
+   "grid",
+   "ladder",
+   "coin",
+   "trend",
    "pyramid",
-   "coin"
+   "breakout"
   ]
  },
  "средне, BTC растёт": {
-  "включать": [],
+  "включать": [
+   "ladder",
+   "grid"
+  ],
   "выключать": [
-   "fastbo (история)"
+   "fastbo",
+   "trend",
+   "fastbo·15м"
   ],
   "неясно": [
+   "ladder·адаптив 1м",
+   "ladder·v1",
+   "ladder·адаптив 5м",
+   "grid·адаптив 5м",
+   "breakout·адаптив 1м",
+   "dca·v1",
+   "grid·адаптив 1м",
+   "breakout·адаптив 5м",
+   "breakout·адаптив 15м",
+   "flush",
+   "grid·адаптив 15м",
+   "ladder·адаптив 15м",
+   "coin·15м",
+   "hedge",
    "dca",
-   "coin",
-   "flush"
+   "coin"
   ]
  },
  "тихо, BTC боком": {
@@ -88,8 +149,8 @@
   "неясно": [
    "trend",
    "dca",
-   "ladder",
    "coin",
+   "ladder",
    "fastbo",
    "pyramid"
   ]
@@ -109,6 +170,7 @@
   "включать": [],
   "выключать": [],
   "неясно": [
+   "ladder",
    "fastbo",
    "coin"
   ]

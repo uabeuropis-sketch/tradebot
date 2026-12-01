@@ -29,6 +29,7 @@ KEEP = 400
 # (шаблон, что случилось, отдел-владелец). Первое совпадение решает.
 KINDS = [
     (r"убыт\w* подряд", "серия убытков", "Мозг"),
+    (r"^🛡 Риск-офис", "риск портфеля", "Риск-офис"),
     (r"дневн\w* стоп|за (?:день|сутки) [−-]\d", "дневной убыток", "Риск-офис"),
     (r"отда\w* прибыл|упустил\w* безубыт", "отдача прибыли", "Мозг / тренд"),
     (r"расхожд|противореч|ложн\w* урок", "расхождение с расчётом", "Разборы сделок"),
@@ -37,7 +38,7 @@ KINDS = [
     (r"нет свежих цен|сбой|упал|ошибк", "сбой", "Дежурная часть"),
     (r"🚨|🔴|❗|тревог", "тревога", "Дежурная часть"),
 ]
-SKIP = (r"^(?:🏟 Арена · )?№", r"^✅ Т-", r"^📜 Договорённости", r"^🧯 Учебные тревоги", r"^📥 Очередь тревог")
+SKIP = (r"^(?:🏟 Арена · )?№", r"^✅", r"^📜 Договорённости", r"^🧯 Учебные тревоги", r"^📥 Очередь тревог")
 
 
 def _streak_limit() -> int:
@@ -66,6 +67,12 @@ def classify(text: str) -> tuple[str, str] | None:
         if re.search(pat, t, re.I):
             return kind, owner
     return None
+
+
+def _key(c: tuple, text: str) -> str:
+    """Одна и та же тревога (вид, отдел, первая строка без чисел) — одна строка очереди."""
+    first = re.sub(r"[\d.,%+−$-]+", "#", text.strip().splitlines()[0])[:120]
+    return f"{c[0]}|{c[1]}|{first}"
 
 
 def _book(text: str) -> str:
@@ -115,11 +122,18 @@ def capture(state_dir: Path | None, text: str, now: float | None = None) -> str:
             out.append(p)
             continue
         q = q or load(state_dir)
+        key = _key(c, p)
+        same = next((r for r in q["rows"] if r["status"] == "open" and r.get("key") == key), None)
+        if same is not None:                      # та же тревога повторилась — одна строка, счётчик повторов
+            same["repeats"] = same.get("repeats", 1) + 1
+            same["text"] = p[:600]
+            out.append(p + f"\n📥 {same['id']} (повтор {same['repeats']}) → {same['owner']}; Центр ответит в течение часа")
+            continue
         tid = f"Т-{q['next']}"
         q["next"] += 1
         an = anomaly(p)
         q["rows"].append({"id": tid, "time_utc": _iso(now), "kind": c[0], "owner": c[1], "book": _book(p),
-                          "text": p[:600], "anomaly": an, "status": "open", "called": False,
+                          "text": p[:600], "anomaly": an, "status": "open", "called": False, "key": key,
                           "answer": "", "answer_utc": ""})
         tag = f"📥 {tid} → {c[1]}; Центр ответит в течение часа"
         if an:

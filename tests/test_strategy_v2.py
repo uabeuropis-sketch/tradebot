@@ -210,3 +210,31 @@ def test_fast_guard_halves_against_and_blocks(tmp_path, monkeypatch):
     assert abs(e.account.sleeves["trend"].pos("BTC").qty + 1.0) < 1e-9
     e.account.fill("trend", "SOL", -1.0, e.prices["SOL"], False, "шорт против рынка")
     assert e.account.sleeves["trend"].pos("SOL").qty == 0
+
+
+def test_turn_shadows_episode_and_settle(tmp_path, monkeypatch):
+    from tradebot.crypto.turnshadow import TurnShadows, _branch
+    assert _branch(-1.0, [100, 101, 102], 0, "закрыть", 2) < 0
+    assert _branch(-1.0, [100, 101, 102], 0, "перевернуть", 2) > _branch(-1.0, [100, 101, 102], 0, "держать", 2)
+    e = _v2(tmp_path, monkeypatch)
+    down = _bars(1400, step=-0.001)
+    for c in e.all_coins:                              # падали, потом все резко растут
+        e.seed_history(c, down + _bars(30, start=down[-1].close, step=0.01, t0=T0 + 1400 * 3600))
+    e.now = T0 + 1430 * 3600
+    e._v2_migrate()
+    e.account.fill("trend", "BTC", -1.0, e.prices["BTC"], False, "шорт")
+    ts = TurnShadows(tmp_path)
+    msg = ts.tick(e)
+    assert msg and "Тень разворота №1" in msg and ts.d["episodes"][0]["dir"] == 1
+    assert ts.tick(e) is None or "№2" not in ts.tick(e)          # пауза 12 ч между эпизодами
+    for k in range(80):                                # рост продолжается 80 часов
+        for c in e.all_coins:
+            h = e.hist[c]
+            px = h[-1].close * 1.005
+            h.append(Bar(h[-1].t + 3600, h[-1].close, px, h[-1].close, px))
+        e.now += 3600
+        ts.tick(e)
+    ep = ts.d["episodes"][0]
+    assert ep["status"] == "закрыт" and ep["best0"] == "перевернуть"
+    assert ep["res"]["24"]["перевернуть|0"] > ep["res"]["24"]["держать|0"]
+    assert (tmp_path / "turn_shadows.csv").exists() and "Тени разворота" in ts.text()

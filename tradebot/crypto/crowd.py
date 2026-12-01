@@ -56,9 +56,43 @@ def refresh(now: float | None = None) -> None:
         return
     try:
         from . import derivs
-        update(derivs.hyperliquid(), now)
+        data = derivs.hyperliquid()
+        update(data, now)
+        archive("funding", [{"coin": c, **d} for c, d in data.items()], now)
     except Exception as e:  # noqa: BLE001 — нет данных: фильтр молчит, торговлю не держим
         print(f"crowd refresh failed: {type(e).__name__}: {e}", flush=True)
+
+
+ARCHIVE_COLS = {"funding": ["coin", "funding_1h", "funding_ann", "oi_usd", "premium", "vol_24h"],
+                "basis": ["currency", "instrument", "days", "basis", "basis_ann"]}
+
+
+def archive(kind: str, rows: list[dict], now: float, folder=None) -> None:
+    """01.12 (разбор «фонды против Mercury»): свой архив фандинга и базиса раз в час. Исторических данных по монетам у
+    нас нет, поэтому carry и basis нельзя проверить на истории; с этого дня архив копится и станет историей.
+    Файлы <state_dir>/archive/funding.csv и basis.csv."""
+    import csv
+    from datetime import datetime, timezone
+    from pathlib import Path
+    if not rows or os.getenv("DERIVS_ARCHIVE", "on").lower() in ("off", "no", "0"):
+        return
+    try:
+        if folder is None:
+            from .config import STATE_DIR
+            folder = STATE_DIR
+        p = Path(folder) / "archive" / f"{kind}.csv"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        cols = ARCHIVE_COLS[kind]
+        new = not p.exists()
+        t = datetime.fromtimestamp(now, timezone.utc).isoformat(timespec="seconds")
+        with p.open("a", newline="") as f:
+            w = csv.writer(f)
+            if new:
+                w.writerow(["time_utc"] + cols)
+            for r in rows:
+                w.writerow([t] + [r.get(c, "") for c in cols])
+    except OSError as e:
+        print(f"archive {kind} failed: {e}", flush=True)
 
 
 def oi_change(coin: str, now: float) -> float | None:

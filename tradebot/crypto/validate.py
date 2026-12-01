@@ -68,7 +68,7 @@ def weighted(res: dict, w: dict, key: str = "month") -> float | None:
 
 
 def verdict(cand: dict, base: dict, windows: dict, now: float, strict_cand: dict | None = None,
-            strict_base: dict | None = None, live: dict | None = None) -> dict:
+            strict_base: dict | None = None, live: dict | None = None, n_trials: int | None = None) -> dict:
     """Решение по варианту. cand/base: окно -> {"month", "dd", "trades"} (как у twins.replay).
     strict_*: то же при строгом исполнении (FILL_MODE=strict, FILL_PEN=0.001). live: {"diff": %/мес варианта минус
     текущего на живых данных, "trades": сколько сделок}. Возвращает {"ok", "score", "reasons"}."""
@@ -92,6 +92,17 @@ def verdict(cand: dict, base: dict, windows: dict, now: float, strict_cand: dict
         reasons.append(f"с весом свежести лучше всего на {score:+.2%}/мес — в пределах шума исполнения {NOISE:.0%}")
     else:
         reasons.append(f"с весом свежести лучше на {score:+.2%}/мес (шум {NOISE:.0%})")
+    # 01.12 (разбор «фонды против Mercury»): поправка на число попыток (Lopez de Prado). Лучший из N случайных
+    # вариантов «выигрывает» примерно σ·√(2 ln N), где σ — разброс выигрыша по окнам. Выигрыш ниже этой планки — удача.
+    if n_trials and n_trials >= 2 and len(diffs) >= 2:
+        m = sum(diffs.values()) / len(diffs)
+        sd = math.sqrt(sum((d - m) ** 2 for d in diffs.values()) / (len(diffs) - 1))
+        bar = sd / math.sqrt(len(diffs)) * math.sqrt(2 * math.log(n_trials))
+        if score <= bar:
+            ok = False
+            reasons.append(f"после поправки на {n_trials} попыток нужен выигрыш больше {bar:+.2%}/мес — это может быть удача")
+        else:
+            reasons.append(f"выдерживает поправку на {n_trials} попыток (планка {bar:+.2%}/мес)")
     # защита от шума: выигрыш должен остаться при строгом исполнении
     if strict_cand is not None and strict_base is not None:
         ws = weights({k: v for k, v in windows.items() if k in strict_cand and k in strict_base}, now)

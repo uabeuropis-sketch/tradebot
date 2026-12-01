@@ -123,7 +123,8 @@ def _verdicts(res: dict, ws: dict, end: int, base: str, names: list) -> str:
     for v in names:
         if v == base or v not in res:
             continue
-        r = validate.verdict(res[v], b, hist, end, res.get(v + "@strict"), res.get(base + "@strict"))
+        r = validate.verdict(res[v], b, hist, end, res.get(v + "@strict"), res.get(base + "@strict"),
+                             n_trials=validate.trials() or None)
         out.append(f"- {VARIANTS[v][0]}: {'ПРОХОДИТ на арену/двойника' if r['ok'] else 'не проходит'} — "
                    + "; ".join(r["reasons"]))
     note = validate.deflate_note(validate.trials() + len(names))

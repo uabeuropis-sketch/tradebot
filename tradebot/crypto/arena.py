@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import time
 from dataclasses import replace
 
 from .config import CryptoConfig
@@ -823,8 +824,10 @@ class BasisBot(Bot):
             return self.fetch(cur)
         if not self.live:
             return []
-        from . import derivs
-        return derivs.deribit_futures(cur)
+        from . import crowd, derivs
+        out = derivs.deribit_futures(cur)
+        crowd.archive("basis", [{"currency": cur, **x} for x in out], time.time())
+        return out
 
     def on_hour(self, coin, hist, ctx):
         h = int(ctx.now // 3600)

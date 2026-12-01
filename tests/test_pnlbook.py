@@ -61,3 +61,21 @@ def test_committee_protocol(tmp_path):
     assert "scalp" in body and ("вес вдвое" in body or "снять" in body)
     assert "fastbo" in body and "стоп-краном" in body
     assert "Недельный комитет" in txt and not committee.due(sun, tmp_path)
+
+
+def test_deflation_bar_rejects_lucky_variant():
+    from tradebot.crypto import validate
+    w = {"a": (0, 86400 * 30), "b": (86400 * 30, 86400 * 60), "c": (86400 * 60, None)}
+    base = {k: {"month": 0.0, "dd": -0.1} for k in w}
+    cand = {"a": {"month": 0.06, "dd": -0.1}, "b": {"month": -0.03, "dd": -0.1}, "c": {"month": 0.04, "dd": -0.1}}
+    assert validate.verdict(cand, base, w, 86400 * 90)["ok"]
+    r = validate.verdict(cand, base, w, 86400 * 90, n_trials=200)
+    assert not r["ok"] and any("попыток" in x for x in r["reasons"])
+
+
+def test_derivs_archive(tmp_path, monkeypatch):
+    from tradebot.crypto import crowd
+    monkeypatch.setenv("DERIVS_ARCHIVE", "on")
+    crowd.archive("funding", [{"coin": "BTC", "funding_ann": 0.1, "vol_24h": 1e9}], 1.7e9, tmp_path)
+    t = (tmp_path / "archive" / "funding.csv").read_text()
+    assert "BTC" in t and "vol_24h" in t

@@ -52,10 +52,47 @@ def daily_review(eng, panel, arena=None) -> None:
                 panel.send("📈 Акции (бумага Alpaca)." + note + "\n" + stocks.table())
         except Exception as e:  # noqa: BLE001
             print(f"stocks report error: {type(e).__name__}: {e}", flush=True)
+    try:                                          # разбор причин каждой убыточной сделки за сутки (правило 01.12)
+        from tradebot.crypto import inquest, tradedb
+        for e, lab in ((eng, " (основной)"), (arena, " (арена)")):
+            if e is not None:
+                t = inquest.day_text(inquest.load(tradedb.folder(e.cfg.state_dir)), since, lab,
+                                     limit=15 if e is eng else 8)
+                if t:
+                    panel.send(t)
+    except Exception as e:  # noqa: BLE001
+        print(f"inquest day error: {type(e).__name__}: {e}", flush=True)
     try:
         learning(eng, panel, arena)
     except Exception as e:  # noqa: BLE001 — обучение не должно мешать торговле
         print(f"learning error: {type(e).__name__}: {e}", flush=True)
+
+
+def inquest_tick(eng, panel, arena=None) -> None:
+    """Разбор причин сделок (01.12): повтор одной причины → проверка на истории → Telegram и вызов Центра;
+    раз в час — сводка дня <tradedb>/inquest/ГГГГ-ММ-ДД.md для совещания 22:00 NY (уходит в отчёты)."""
+    from tradebot.crypto import inquest, tradedb
+    now = time.time()
+    calls = [c for c in getattr(eng, "inquest_calls", []) if now - c[3] < 6 * 3600]
+    for e, book in ((eng, "основной"), (arena, "арена")):
+        if e is None or getattr(e, "inquest_book", None) is None:
+            continue
+        with e.lock:
+            reps = e.inquest_book.take()
+            hist = dict(e.hist)
+        sd = e.cfg.state_dir
+        dirs = [sd] + ([sd.parent] if book == "арена" else [])
+        for rep in reps:
+            chk = inquest.history_check(tradedb.folder(sd), rep["base"], rep["cause"], hist, now=now, dirs=dirs)
+            txt = inquest.proposal_text(rep, chk, book)
+            panel.send(txt)
+            calls.append(("call", book, "разбор причин: " + txt, now))
+            inquest.save_proposal(tradedb.folder(sd), rep, chk, txt, now)
+        hour = int(now // 3600)
+        if getattr(e, "inquest_hour", None) != hour:
+            e.inquest_hour = hour
+            inquest.write_day(tradedb.folder(sd), now, " (арена)" if book == "арена" else " (основной)")
+    eng.inquest_calls = calls
 
 
 def learning(eng, panel, arena=None) -> None:
@@ -597,6 +634,10 @@ def main() -> None:
         except Exception as e:  # noqa: BLE001
             watchdog.note_error("чекап")
             print(f"checkup error: {type(e).__name__}: {e}", flush=True)
+        try:                                   # разбор причин: повторы → проверка на истории → Центр (01.12)
+            inquest_tick(eng, panel, arena)
+        except Exception as e:  # noqa: BLE001
+            print(f"inquest tick error: {type(e).__name__}: {e}", flush=True)
         try:                                   # мозг-заместитель: быстрый цикл обучения на арене (раз в час, сам)
             if arena:
                 fl = eng.fast_loop.tick(arena, time.time())      # читает только базу сделок; правила ставит одним присвоением
@@ -617,6 +658,7 @@ def main() -> None:
                                      every=oversight.REACT_S if hot else oversight.EVERY_S,
                                      extra=oversight.extra_from(eng.watchdog, eng.riskoffice) + look
                                      + getattr(eng, "growth_calls", []) + getattr(eng, "checkup_calls", [])
+                                     + [c[:3] for c in getattr(eng, "inquest_calls", [])]
                                      + alertq.extra(cfg.state_dir, time.time()))
             if eng.oversight.last != ran_at:            # событие учтено, только когда надзор правда прошёл
                 last_pulse = pulse

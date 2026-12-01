@@ -219,7 +219,15 @@ class Engine:
             text = head + (f" · {label(role(self, bo, 'арена'))}" if bo is not None else "") + ("\n" + rest if rest else "")
         if les:                                  # разбор с уроком вместо общего «вывода» (правило 29.11)
             from .postmortem import caption_lines
-            text = text.split("\n   вывод:")[0] + caption_lines(les)
+            iq = les.get("inquest")
+            if iq and float(iq.get("pnl") or 0) < 0:   # убыток: разбор причин мозгом вместо урока (правило 01.12)
+                from .inquest import caption as iq_caption
+                text = text.split("\n   вывод:")[0] + iq_caption(iq)
+            else:
+                text = text.split("\n   вывод:")[0] + caption_lines(les)
+                if iq:
+                    from .inquest import caption as iq_caption
+                    text += iq_caption(iq)
             if les.get("brain"):
                 from .desks import caption_line
                 text += caption_line(les["brain"])
@@ -242,7 +250,28 @@ class Engine:
             rec = tradedb.build(tid, f["bot"], base, f["coin"], fills, self.hist, int(self.now or 0),
                                 {"stop": f.get("stop"), "target": f.get("target")})
             les = postmortem.instant(rec)
-            rec["lesson"] = les
+            try:                                 # разбор причин мозгом: шанс на плюс, отдел, обрыв, что надо было (01.12)
+                from pathlib import Path
+
+                from . import inquest
+                arena = hasattr(self, "arena_names")
+                sd = Path(self.cfg.state_dir)
+                try:
+                    eq = self.account.equity(self.prices)
+                except Exception:  # noqa: BLE001
+                    eq = None
+                iq = inquest.analyse(rec, self.hist, [sd] + ([sd.parent] if arena else []), eq,
+                                     "арена" if arena else "основной")
+                rec["inquest"] = iq
+                les = inquest.merge(les, iq)
+                if self.persist:
+                    inquest.save(tradedb.folder(sd), iq)
+                if getattr(self, "inquest_book", None) is None:
+                    self.inquest_book = inquest.Book(tradedb.folder(sd), "арена" if arena else "основной")
+                self.inquest_book.add(iq, float(self.now or 0))
+            except Exception as e:  # noqa: BLE001
+                print(f"inquest error: {type(e).__name__}: {e}", flush=True)
+            rec["lesson"] = {k: v for k, v in les.items() if k != "inquest"}
             try:                                 # журнал сделки → все отделы → сводка мозга (desks.py)
                 from . import desks
                 if getattr(self, "desks", None) is None:

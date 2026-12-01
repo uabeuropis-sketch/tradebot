@@ -231,6 +231,37 @@ def d_audit(tmp):
     return ("ok" if ok else "fail"), ("ложный урок пойман ревизией" if ok else "ревизия не видит ложный урок")
 
 
+def d_inquest(tmp):
+    """Разбор причин (01.12): убыточная сделка, которая была в плюсе, — мозг находит отдел и «надо было»;
+    на настоящем движке закрытая в минус сделка попадает в базу разборов inquest.csv."""
+    from . import inquest, tradedb
+    H = 3600
+    t0 = T0
+    path = [(100, 100.3, 99.8, 100.2), (100.2, 103, 100.1, 102.8), (102.8, 103.5, 102, 103), (103, 103, 99, 99.2),
+            (99.2, 99.5, 96, 96.5)]
+    bars = [Bar(t0 + i * H, *x) for i, x in enumerate(path)]
+
+    def row(i, h, a, p_, usd, res=0.0):
+        return {"id": str(i), "time_utc": datetime.fromtimestamp(t0 + h * H + 600, timezone.utc).isoformat(),
+                "action": a, "side": "лонг", "usd": f"{usd:.2f}", "price": str(p_), "avg_entry": "100",
+                "result_usd": f"{res:.2f}", "fee": "0.04", "reason": "", "brain": ""}
+    fills = [row(1, 0, "открыта", 100, 100), row(2, 4, "закрыта", 96.5, 96.5, -3.5)]
+    rec = tradedb.build("9", "trend", "trend", "X", fills, {"X": bars}, t0 + 5 * H)
+    rec["context"]["atr_pct"] = 0.01
+    iq = inquest.analyse(rec)
+    if iq.get("cause") != "нет_безубытка" or iq.get("chance") != "да":
+        return "fail", f"сделка была в плюсе, а разбор нашёл «{iq.get('cause')}», шанс «{iq.get('chance')}»"
+    e = _engine(tmp, persist=True)
+    coin = e.all_coins[0]
+    px = e.prices[coin]
+    e.account.fill("trend", coin, 1.0, px, False, "учебная тревога: вход")
+    e.account.fill("trend", coin, -1.0, px * 0.99, False, "учебная тревога: стоп")
+    rows = inquest.load(tradedb.folder(tmp))
+    if not rows or not rows[-1].get("dept"):
+        return "fail", "сделка закрыта в минус, а в базе разборов inquest.csv её нет"
+    return "ok", f"был плюс — найден отдел «{iq['dept']}» и «надо было: {iq['todo'][:40]}…»; база разборов пишется"
+
+
 def d_against_market(tmp):
     e = _engine(tmp)
     if not (getattr(e, "v2", False) or getattr(e, "adapt", False)):
@@ -438,6 +469,7 @@ SIGNALS = [
     ("рынок повернул (быстрая ступень)", "Мозг", "не пускать входы против рынка", d_against_market),
     ("ложный урок в разборе", "Разборы сделок (ревизия)", "поймать и вызвать Центр", d_audit),
     ("сделка в плюсе отдаёт прибыль", "Мозг / тренд", "стоп в безубыток", d_trend_be),
+    ("сделка закрыта в минус", "Разборы сделок → Центр обучения", "разбор причин: отдел, обрыв, что надо было", d_inquest),
     ("счёт ниже −4% от пика", "Мозг", "новые сделки вполовину", d_half_dd),
     ("бот повторно теряет в одной обстановке", "Мозг (быстрый цикл)", "испытать ×0.5 на арене сразу, подтвердить или откатить", d_fast_loop),
     ("позиция идёт против плана сделки", "Мозг (ведущий позиции)", "закрыть по плану (копии *_pilot), на основном — в тени", d_pilot),

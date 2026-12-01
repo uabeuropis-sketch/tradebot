@@ -53,6 +53,7 @@ HELP = """Команды крипто-ботов:
 /heads — сводка начальников отделов, /checkup — чекап согласованности, /promises — договорённости и доказательства, /alerts — очередь тревог Центра, /roster — кто на каких правилах
 /deputy — мозг-заместитель: карта решений, быстрый цикл обучения, спор отделов, поток ошибок
 /case 123 — дело сделки или решения мозга со всех полок библиотеки
+/inquest — разбор причин убыточных сделок: отдел, обрыв, что надо было сделать; табель ответственности
 /exam — воскресный экзамен ботов на кризисах прошлых лет
 /model — как строится модель: что сделано сегодня в каждом отделе и оценка Центра
 /stocks_resume [бот] — снять акции (или одного бота) с паузы после тормоза
@@ -82,6 +83,7 @@ PARTNER_HELP = """Ты партнёр: всё видишь и можешь сп�
 /heads — сводка начальников отделов, /checkup — чекап согласованности, /promises — договорённости и доказательства, /alerts — очередь тревог Центра, /roster — кто на каких правилах
 /deputy — мозг-заместитель: карта решений, быстрый цикл обучения, спор отделов, поток ошибок
 /case 123 — дело сделки или решения мозга со всех полок библиотеки
+/inquest — разбор причин убыточных сделок: отдел, обрыв, что надо было сделать; табель ответственности
 /exam — воскресный экзамен ботов на кризисах прошлых лет
 /model — как строится модель: что сделано сегодня в каждом отделе и оценка Центра
 /idea текст — идея по стратегии (/idea без текста — шаблон), проверим на истории за сутки
@@ -111,11 +113,12 @@ VIEW_HELP = """У тебя доступ только на просмотр. Ко
 /heads — сводка начальников отделов, /checkup — чекап согласованности, /promises — договорённости и доказательства, /alerts — очередь тревог Центра, /roster — кто на каких правилах
 /deputy — мозг-заместитель: карта решений, быстрый цикл обучения, спор отделов, поток ошибок
 /case 123 — дело сделки или решения мозга со всех полок библиотеки
+/inquest — разбор причин убыточных сделок: отдел, обрыв, что надо было сделать; табель ответственности
 /exam — воскресный экзамен ботов на кризисах прошлых лет
 /model — как строится модель: что сделано сегодня в каждом отделе и оценка Центра
 Дневные и недельные отчёты и тревоги будут приходить сами."""
 
-VIEW_CMDS = {"/start", "/help", "/status", "/positions", "/trades", "/trade", "/report", "/week", "/brain", "/arena", "/stocks", "/health", "/risk", "/center", "/desks", "/coins", "/exam", "/model", "/intro", "/market", "/ta", "/heads", "/checkup", "/case", "/promises", "/alerts", "/roster", "/deputy"}
+VIEW_CMDS = {"/start", "/help", "/status", "/positions", "/trades", "/trade", "/report", "/week", "/brain", "/arena", "/stocks", "/health", "/risk", "/center", "/desks", "/coins", "/exam", "/model", "/intro", "/market", "/ta", "/heads", "/checkup", "/case", "/promises", "/alerts", "/roster", "/deputy", "/inquest"}
 
 RELEASE = "v1.14"   # при смене версии бот один раз присылает команде вводное письмо
 
@@ -355,6 +358,11 @@ def handle(eng: Engine, text: str, state: dict, viewer: bool = False) -> str:
             return st.resume(parts[1] if len(parts) > 1 else "")
     if cmd == "/desks":
         return desks_text(eng)
+    if cmd == "/inquest":
+        from . import inquest, tradedb
+        ar = getattr(eng, "arena", None)
+        return inquest.status_text(tradedb.folder(eng.cfg.state_dir), tradedb.folder(ar.cfg.state_dir) if ar else None,
+                                   eng.now or None)
     if cmd == "/exam":
         from . import exam
         ad = (getattr(eng, "arena", None) or eng).cfg.state_dir

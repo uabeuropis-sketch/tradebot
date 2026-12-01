@@ -41,3 +41,24 @@ def test_nightly_writes_files(tmp_path):
     assert "Двойники" in out
     d = tmp_path / "arena" / "lab"
     assert json.loads((d / "twins.json").read_text())["live"]["base"] and (d / "twins.md").exists()
+
+
+def test_v1_twin_runs_old_strategy_and_restores_env(tmp_path, monkeypatch):
+    """1.12 Р-7: двойник V1 — целиком стратегия v1 (лесенка есть), настройки сервера после прогона прежние."""
+    import os
+
+    from tradebot.crypto.engine import Engine
+    monkeypatch.setenv("MAIN_STRATEGY", "v2")
+    monkeypatch.setenv("BRAKE_HALF_DD", "0.15")
+    _market(tmp_path / "m", hours=1700)
+    seen = []
+    orig = Engine.__init__
+
+    def spy(self, *a, **k):
+        orig(self, *a, **k)
+        seen.append((self.strategy, self.cfg.brake_half_dd, [b.name for b in self.bots]))
+    monkeypatch.setattr(Engine, "__init__", spy)
+    r = twins.replay(tmp_path / "m", 1_700_000_400 + 1600 * 3600, twins.VARIANTS["V1"][1])
+    assert "ret" in r and seen[0][0] == "v1" and seen[0][1] == 0.30 and "ladder" in seen[0][2]
+    assert os.environ["MAIN_STRATEGY"] == "v2" and os.environ["BRAKE_HALF_DD"] == "0.15"
+    assert "MAIN_ADAPT" not in os.environ

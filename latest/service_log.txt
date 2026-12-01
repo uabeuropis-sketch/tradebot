@@ -1,294 +1,3 @@
-2026-11-29T12:08:41+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 10.344s CPU time.
-2026-11-29T12:08:41+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-11-29T13:02:28+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
-2026-11-29T13:02:28+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
-2026-11-29T13:02:28+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-11-29T13:02:28+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 29.853s CPU time.
-2026-11-29T13:02:28+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-11-29T13:34:03+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
-2026-11-29T13:34:03+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
-2026-11-29T13:34:03+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-11-29T13:34:03+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 37.227s CPU time.
-2026-11-29T13:34:03+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-11-29T16:03:29+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[24632]: insight BNB: ValueError: The truth value of a Series is ambiguous. Use a.empty, a.item(), a.any() or a.all().
-2026-11-29T16:03:29+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[24632]: insight ETH: ValueError: The truth value of a Series is ambiguous. Use a.empty, a.item(), a.any() or a.all().
-2026-11-29T17:03:32+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[24632]: insight BNB: ValueError: The truth value of a Series is ambiguous. Use a.empty, a.item(), a.any() or a.all().
-2026-11-29T17:03:32+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[24632]: insight ETH: ValueError: The truth value of a Series is ambiguous. Use a.empty, a.item(), a.any() or a.all().
-2026-11-29T18:03:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[24632]: insight BNB: ValueError: The truth value of a Series is ambiguous. Use a.empty, a.item(), a.any() or a.all().
-2026-11-29T18:03:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[24632]: insight ETH: ValueError: The truth value of a Series is ambiguous. Use a.empty, a.item(), a.any() or a.all().
-2026-11-29T18:13:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
-2026-11-29T18:13:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
-2026-11-29T18:13:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-11-29T18:13:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 2min 29.260s CPU time.
-2026-11-29T18:13:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-11-29T18:24:25+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
-2026-11-29T18:24:25+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
-2026-11-29T18:24:25+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-11-29T18:24:25+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 15.207s CPU time.
-2026-11-29T18:24:25+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-11-29T19:39:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
-2026-11-29T19:39:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
-2026-11-29T19:39:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-11-29T19:39:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 39.005s CPU time.
-2026-11-29T19:39:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-11-29T19:49:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
-2026-11-29T19:49:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
-2026-11-29T19:49:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-11-29T19:49:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 14.453s CPU time.
-2026-11-29T19:49:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-11-29T20:31:26+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
-2026-11-29T20:31:26+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
-2026-11-29T20:31:26+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-11-29T20:31:26+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 25.473s CPU time.
-2026-11-29T20:31:26+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-11-29T20:41:43+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
-2026-11-29T20:41:43+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
-2026-11-29T20:41:43+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-11-29T20:41:43+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 7.746s CPU time.
-2026-11-29T20:41:43+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-11-29T20:52:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
-2026-11-29T20:52:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
-2026-11-29T20:52:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-11-29T20:52:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 8.560s CPU time.
-2026-11-29T20:52:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-11-29T22:09:12+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
-2026-11-29T22:09:12+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
-2026-11-29T22:09:12+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-11-29T22:09:12+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 41.344s CPU time.
-2026-11-29T22:09:12+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-11-29T22:19:59+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
-2026-11-29T22:19:59+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
-2026-11-29T22:19:59+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-11-29T22:19:59+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 11.508s CPU time.
-2026-11-29T22:19:59+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-11-29T22:30:48+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
-2026-11-29T22:30:48+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
-2026-11-29T22:30:48+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-11-29T22:30:48+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 8.450s CPU time.
-2026-11-29T22:30:48+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-11-29T23:55:27+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
-2026-11-29T23:55:27+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
-2026-11-29T23:55:27+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-11-29T23:55:27+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 55.103s CPU time.
-2026-11-29T23:55:27+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-11-30T00:06:50+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
-2026-11-30T00:06:50+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
-2026-11-30T00:06:50+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-11-30T00:06:50+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 16.750s CPU time.
-2026-11-30T00:06:50+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-11-30T00:18:08+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
-2026-11-30T00:18:08+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
-2026-11-30T00:18:08+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-11-30T00:18:08+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 27.520s CPU time, 151.1M memory peak, 0B memory swap peak.
-2026-11-30T00:18:08+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-11-30T02:24:21+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[33726]: 🔬 Отдел развития, ночь 2026-11-30: испробовано вариантов 44, честных кандидатов 0.
-2026-11-30T02:24:21+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[33726]: Ни один вариант не прошёл обе проверки — правила выхода оставляем как есть.
-2026-11-30T02:24:21+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[33726]: Тренажёр на истории: 7670 размеченных сделок базовых ботов (режим рынка на входе).
-2026-11-30T03:18:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
-2026-11-30T03:18:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
-2026-11-30T03:18:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-11-30T03:18:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 26min 48.737s CPU time.
-2026-11-30T03:18:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-11-30T06:18:53+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
-2026-11-30T06:18:53+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
-2026-11-30T06:18:53+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-11-30T06:18:53+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 4min 15.872s CPU time.
-2026-11-30T06:18:53+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-11-30T13:07:25+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
-2026-11-30T13:07:25+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
-2026-11-30T13:07:25+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-11-30T13:07:25+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 10min 37.890s CPU time.
-2026-11-30T13:07:25+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-11-30T18:15:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
-2026-11-30T18:15:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
-2026-11-30T18:15:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-11-30T18:15:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 11min 2.451s CPU time.
-2026-11-30T18:15:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-01T02:24:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[48019]: 🔬 Отдел развития, ночь 2026-12-01: испробовано вариантов 44, честных кандидатов 1.
-2026-12-01T02:24:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[48019]: • pyramid {'trail_r': 0.75}: на проверке +9.5%/мес против +0.0% (обучение тоже лучше на +1.4%), просадка -28% против -35%
-2026-12-01T02:24:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[48019]: Тренажёр на истории: 7668 размеченных сделок базовых ботов (режим рынка на входе).
-2026-12-01T04:29:14+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
-2026-12-01T04:29:14+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
-2026-12-01T04:29:14+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-01T04:29:14+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 39min 35.319s CPU time.
-2026-12-01T04:29:14+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-01T04:40:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
-2026-12-01T04:40:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
-2026-12-01T04:40:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-01T04:40:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 19.342s CPU time.
-2026-12-01T04:40:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-01T04:41:38+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[55233]: быстрые копии арены: история свечей [1, 5, 15] мин загружена
-2026-12-01T05:12:50+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
-2026-12-01T05:12:50+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
-2026-12-01T05:12:50+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-01T05:12:50+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 1min 21.368s CPU time.
-2026-12-01T05:12:50+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-01T05:13:55+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[55860]: быстрые копии арены: история свечей [1, 5, 15] мин загружена
-2026-12-01T05:26:30+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
-2026-12-01T05:26:30+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
-2026-12-01T05:26:30+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-01T05:26:30+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 32.673s CPU time.
-2026-12-01T05:26:30+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-01T05:27:37+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[56393]: быстрые копии арены: история свечей [1, 5, 15] мин загружена
-2026-12-01T05:47:06+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
-2026-12-01T05:47:06+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
-2026-12-01T05:47:06+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-01T05:47:06+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 1min 9.305s CPU time.
-2026-12-01T05:47:06+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-01T05:48:13+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[56899]: быстрые копии арены: история свечей [1, 5, 15] мин загружена
-2026-12-01T06:09:44+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
-2026-12-01T06:09:44+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
-2026-12-01T06:09:44+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-01T06:09:44+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 1min 36.624s CPU time.
-2026-12-01T06:09:44+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-01T06:10:53+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[57429]: быстрые копии арены: история свечей [1, 5, 15] мин загружена
-2026-12-01T06:41:57+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
-2026-12-01T06:41:57+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
-2026-12-01T06:41:57+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-01T06:41:57+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 2min 20.454s CPU time.
-2026-12-01T06:41:57+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-01T06:43:05+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[58233]: быстрые копии арены: история свечей [1, 5, 15] мин загружена
-2026-12-01T07:02:44+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
-2026-12-01T07:02:44+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
-2026-12-01T07:02:44+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-01T07:02:44+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 1min 42.888s CPU time.
-2026-12-01T07:02:44+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-01T07:03:55+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[58832]: быстрые копии арены: история свечей [1, 5, 15] мин загружена
-2026-12-01T11:58:56+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
-2026-12-01T11:58:56+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
-2026-12-01T11:58:56+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-01T11:58:56+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 29min 47.735s CPU time, 248.0M memory peak, 0B memory swap peak.
-2026-12-01T11:58:56+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-01T12:00:12+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[62931]: быстрые копии арены: история свечей [1, 5, 15] мин загружена
-2026-12-01T13:03:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
-2026-12-01T13:03:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
-2026-12-01T13:03:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-01T13:03:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 7min 22.778s CPU time.
-2026-12-01T13:03:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-01T13:04:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: быстрые копии арены: история свечей [1, 5, 15] мин загружена
-2026-12-01T14:01:55+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram sendMessage -> 429 Too Many Requests: retry after 36 (чат -5316192564)
-2026-12-01T14:01:55+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T14:01:56+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram sendMessage -> 429 Too Many Requests: retry after 35 (чат -5316192564)
-2026-12-01T14:01:56+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T14:32:23+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram sendMessage -> 429 Too Many Requests: retry after 36 (чат -5316192564)
-2026-12-01T14:32:23+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T14:32:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram sendMessage -> 429 Too Many Requests: retry after 35 (чат -5316192564)
-2026-12-01T14:32:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T14:32:25+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram sendMessage -> 429 Too Many Requests: retry after 34 (чат -5316192564)
-2026-12-01T14:32:25+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T14:32:28+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram sendMessage -> 429 Too Many Requests: retry after 31 (чат -5316192564)
-2026-12-01T14:32:28+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T14:32:29+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram sendMessage -> 429 Too Many Requests: retry after 30 (чат -5316192564)
-2026-12-01T14:32:29+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T14:32:29+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram sendMessage -> 429 Too Many Requests: retry after 30 (чат -5316192564)
-2026-12-01T14:32:29+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T14:32:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram sendPhoto -> 429 (чат -5316192564)
-2026-12-01T14:38:23+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram sendMessage -> 429 Too Many Requests: retry after 36 (чат -5316192564)
-2026-12-01T14:38:23+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T14:38:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram sendMessage -> 429 Too Many Requests: retry after 35 (чат -5316192564)
-2026-12-01T14:38:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T14:38:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram sendMessage -> 429 Too Many Requests: retry after 35 (чат -5316192564)
-2026-12-01T14:38:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T14:38:28+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram sendMessage -> 429 Too Many Requests: retry after 31 (чат -5316192564)
-2026-12-01T14:38:28+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T14:38:28+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram sendMessage -> 429 Too Many Requests: retry after 31 (чат -5316192564)
-2026-12-01T14:38:28+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T14:38:29+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram sendMessage -> 429 Too Many Requests: retry after 30 (чат -5316192564)
-2026-12-01T14:38:29+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T14:38:29+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram sendMessage -> 429 Too Many Requests: retry after 30 (чат -5316192564)
-2026-12-01T14:38:29+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T14:38:30+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram sendMessage -> 429 Too Many Requests: retry after 29 (чат -5316192564)
-2026-12-01T14:38:30+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T14:38:31+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram sendMessage -> 429 Too Many Requests: retry after 28 (чат -5316192564)
-2026-12-01T14:38:31+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T14:38:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram sendPhoto -> 429 (чат -5316192564)
-2026-12-01T14:40:28+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram sendMessage -> 429 Too Many Requests: retry after 39 (чат -5316192564)
-2026-12-01T14:40:28+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T14:40:28+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram sendMessage -> 429 Too Many Requests: retry after 39 (чат -5316192564)
-2026-12-01T14:40:28+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T14:40:29+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram sendMessage -> 429 Too Many Requests: retry after 38 (чат -5316192564)
-2026-12-01T14:40:29+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T14:40:32+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram sendMessage -> 429 Too Many Requests: retry after 35 (чат -5316192564)
-2026-12-01T14:40:32+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T14:40:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram sendMessage -> 429 Too Many Requests: retry after 34 (чат -5316192564)
-2026-12-01T14:40:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T14:40:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram sendMessage -> 429 Too Many Requests: retry after 31 (чат -5316192564)
-2026-12-01T14:40:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T14:40:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram sendMessage -> 429 Too Many Requests: retry after 30 (чат -5316192564)
-2026-12-01T14:40:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T14:40:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram sendMessage -> 429 Too Many Requests: retry after 30 (чат -5316192564)
-2026-12-01T14:40:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T15:20:48+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
-2026-12-01T15:20:48+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
-2026-12-01T15:20:48+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-01T15:20:48+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 18min 19.610s CPU time.
-2026-12-01T15:20:48+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-01T15:22:03+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[65872]: быстрые копии арены: история свечей [1, 5, 15] мин загружена
-2026-12-01T15:31:02+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
-2026-12-01T15:31:02+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
-2026-12-01T15:31:02+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-01T15:31:02+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 1min 18.615s CPU time.
-2026-12-01T15:31:02+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-01T15:32:20+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[66245]: быстрые копии арены: история свечей [1, 5, 15] мин загружена
-2026-12-01T15:42:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
-2026-12-01T15:42:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
-2026-12-01T15:42:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-01T15:42:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 1min 24.173s CPU time.
-2026-12-01T15:42:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-01T15:43:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[66630]: быстрые копии арены: история свечей [1, 5, 15] мин загружена
-2026-12-01T15:53:49+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
-2026-12-01T15:53:49+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
-2026-12-01T15:53:49+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-01T15:53:49+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 1min 26.436s CPU time.
-2026-12-01T15:53:49+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-01T15:54:20+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[67049]: арена: монета KAS недоступна (HTTPError), пропускаю
-2026-12-01T15:54:38+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[67049]: арена: монета TRX недоступна (HTTPError), пропускаю
-2026-12-01T15:54:41+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[67049]: арена: монета XMR недоступна (HTTPError), пропускаю
-2026-12-01T15:55:31+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[67049]: быстрые копии арены: история свечей [1, 5, 15] мин загружена
-2026-12-01T16:16:04+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
-2026-12-01T16:16:04+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
-2026-12-01T16:16:04+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-01T16:16:04+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 4min 51.874s CPU time.
-2026-12-01T16:16:04+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-01T16:16:38+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[67593]: арена: монета KAS недоступна (HTTPError), пропускаю
-2026-12-01T16:16:59+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[67593]: арена: монета TRX недоступна (HTTPError), пропускаю
-2026-12-01T16:17:02+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[67593]: арена: монета XMR недоступна (HTTPError), пропускаю
-2026-12-01T16:18:14+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[67593]: быстрые копии арены: история свечей [1, 5, 15] мин загружена
-2026-12-01T16:26:44+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
-2026-12-01T16:26:44+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
-2026-12-01T16:26:44+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-01T16:26:44+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 2min 39.961s CPU time.
-2026-12-01T16:26:44+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-01T16:27:17+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[67968]: арена: монета KAS недоступна (HTTPError), пропускаю
-2026-12-01T16:27:37+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[67968]: арена: монета TRX недоступна (HTTPError), пропускаю
-2026-12-01T16:27:39+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[67968]: арена: монета XMR недоступна (HTTPError), пропускаю
-2026-12-01T16:28:32+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[67968]: быстрые копии арены: история свечей [1, 5, 15] мин загружена
-2026-12-01T16:38:12+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
-2026-12-01T16:38:12+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
-2026-12-01T16:38:12+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-01T16:38:12+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 3min 10.073s CPU time.
-2026-12-01T16:38:12+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-01T16:38:43+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[68347]: арена: монета KAS недоступна (HTTPError), пропускаю
-2026-12-01T16:39:07+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[68347]: арена: монета TRX недоступна (HTTPError), пропускаю
-2026-12-01T16:39:09+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[68347]: арена: монета XMR недоступна (HTTPError), пропускаю
-2026-12-01T16:40:15+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[68347]: быстрые копии арены: история свечей [1, 5, 15] мин загружена
-2026-12-01T16:50:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
-2026-12-01T16:50:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
-2026-12-01T16:50:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-01T16:50:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 3min 11.747s CPU time.
-2026-12-01T16:50:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-01T16:50:49+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[68796]: арена: монета KAS недоступна (HTTPError), пропускаю
-2026-12-01T16:51:10+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[68796]: арена: монета TRX недоступна (HTTPError), пропускаю
-2026-12-01T16:51:12+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[68796]: арена: монета XMR недоступна (HTTPError), пропускаю
-2026-12-01T16:52:17+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[68796]: быстрые копии арены: история свечей [1, 5, 15] мин загружена
-2026-12-01T17:04:45+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
-2026-12-01T17:04:45+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
-2026-12-01T17:04:45+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-01T17:04:45+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 4min 54.116s CPU time.
-2026-12-01T17:04:45+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-01T17:05:16+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[69233]: арена: монета KAS недоступна (HTTPError), пропускаю
-2026-12-01T17:05:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[69233]: арена: монета TRX недоступна (HTTPError), пропускаю
-2026-12-01T17:05:38+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[69233]: арена: монета XMR недоступна (HTTPError), пропускаю
 2026-12-01T17:07:00+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[69233]: быстрые копии арены: история свечей [1, 5, 15] мин загружена
 2026-12-01T17:21:19+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
 2026-12-01T17:21:19+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
@@ -398,3 +107,294 @@
 2026-12-01T21:50:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
 2026-12-01T21:50:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 5min 47.879s CPU time.
 2026-12-01T21:50:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
+2026-12-01T21:51:08+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: арена: монета KAS недоступна (HTTPError), пропускаю
+2026-12-01T21:51:29+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: арена: монета TRX недоступна (HTTPError), пропускаю
+2026-12-01T21:51:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: арена: монета XMR недоступна (HTTPError), пропускаю
+2026-12-01T21:52:57+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: → Центру и мозгу:
+2026-12-01T21:52:57+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: 🛡 Риск-офис: весь портфель
+2026-12-01T21:52:57+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: основной: капитал $9,592; лонги $0 (0), шорты $153 (2); перекос -2%, плечо 0.02x
+2026-12-01T21:52:57+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]:    BTC −10% за час → +0.2% счёта, BTC +10% → -0.2%; больше всего теряет BNB +0.1%
+2026-12-01T21:52:57+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: арена: капитал $1,107,632; лонги $370,623 (569), шорты $628,793 (1394); перекос -23%, плечо 0.90x
+2026-12-01T21:52:57+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]:    BTC −10% за час → +2.5% счёта, BTC +10% → -2.5%; больше всего теряет SEI -0.1%
+2026-12-01T21:52:57+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: ⚠️ арена: 1394 шортов одновременно — позиции ведут себя как одна большая ставка
+2026-12-01T21:52:57+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: 🎲 Сценарии на сутки (основной): 2000 путей из 60 похожих часов истории.
+2026-12-01T21:52:57+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]:    в среднем +0.02% счёта; худшие 5% путей -0.09%; потерять больше 2% — 0% путей
+2026-12-01T21:52:57+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: 🎲 арена: худшие 5% путей за сутки -1.28%, потерять больше 2% — 0%
+2026-12-01T21:52:57+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: 📖 Книга ситуаций: такой ситуации в книге нет.
+2026-12-01T21:52:57+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: 📥 Т-58 (повтор 4) → Риск-офис; Центр ответит в течение часа
+2026-12-01T21:53:08+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: быстрые копии арены: история свечей [1, 5, 15] мин загружена
+2026-12-01T21:54:04+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: → Центру и мозгу:
+2026-12-01T21:54:04+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: ✅ Вызов №15 снят: дозор: сделка ladder PEPE стоила -1.86% счёта (больше 1%): лесенка: СТОП 6% от последнего добора
+2026-12-01T21:54:04+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: ✅ Вызов №35 снят: дозор: ошибка повторилась 3-й раз за неделю: ladder: рынок повернул (BTC и # монет растут (выше средней за #ч и в (ETH -0.04%)
+2026-12-01T21:54:04+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: ✅ Вызов №36 снят: дозор: ошибка повторилась 3-й раз за неделю: grid: рынок повернул (BTC и # монет растут (выше средней за #ч и в (BNB -0.01%)
+2026-12-01T21:54:04+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: ✅ Вызов №37 снят: дозор: ошибка повторилась 3-й раз за неделю: trend: рынок повернул (BTC и # монет растут (выше средней за #ч и в (ETH -0.23%)
+2026-12-01T22:04:16+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: → Центру и мозгу:
+2026-12-01T22:04:16+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: 🩺 Дежурный: новые проблемы
+2026-12-01T22:04:16+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: • основной: breakout: отрицательный капитал -0$
+2026-12-01T22:04:17+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: → Центру и мозгу:
+2026-12-01T22:04:17+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: 🧠🚫 Мозг (арена): у «Адаптив 1м · Лесенка» выключил шорты, пока рынок против них (BTC и 80% монет растут (выше средней за 72 ч и выше, чем сутки назад)). Причина: шорт против рынка за 7 дн: 32 из 51 в убыток, итог $-38. Открытые позиции и стопы работают, вторая сторона торгует.
+2026-12-01T22:04:17+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: 📥 Т-57 (повтор 2) → Дозор; Центр ответит в течение часа
+2026-12-01T22:04:17+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: 📞 Вызов Центра №45: очередь тревог: 2 без ответа Центра дольше часа — Т-55, Т-56
+2026-12-01T22:04:17+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: Центр (Claude) получит его в течение 5–15 минут и ответит здесь, что делаем.
+2026-12-01T22:04:17+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: 📥 Т-61 → Дежурная часть · С2; Центр ответит в течение часа
+2026-12-01T22:11:08+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: → Центру и мозгу:
+2026-12-01T22:11:08+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: 📞 Вызов Центра №46: чекап: «сделки пересчитаны независимо» не выполнено — сделок 2007, ревизия 5 ч назад; расхождения: основной 6 (54: лучший момент: в базе +1.75%, по пути от средней +0.28% — ложный, 60: лучший момент: в базе +3.43%, по пути от средней +0.18% — ложный); арена 199 (А-4338: лучший момент: в базе +0.50%, по пути от средней -0.60% — ложный, А-4399: лучший момент: в базе +2.52%, по пути от средней -0.13% — ложный) — через 0.3 ч после обновления 1e6ad7bc: проверить, не оно ли виновато; откат — прошлый выпуск в ~/releases
+2026-12-01T22:11:08+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: 📞 Вызов Центра №47: чекап: «изменения правил: одно за раз, у каждого проверка вперёд» не выполнено — в реестре 16 записей, изменений правил 6; известная причина: пачка изменений 01.12 влита до правила «одно за 72 ч», уйдёт сама 04.12; PR64 и PR65 влиты с разницей 0 ч — эффект не разделить; PR65 и PR66 влиты с разницей 0 ч — эффект не разделить; PR66 и PR67 влиты с разницей 0 ч — эффект не разделить — через 0.3 ч после обновления 1e6ad7bc: проверить, не оно ли виновато; откат — прошлый выпуск в ~/releases
+2026-12-01T22:11:08+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: 📞 Вызов Центра №48: чекап: «договорённости выполняются на сервере» не выполнено — красные: Д-1 сервер сам ставит каждую новую версию main; «влито» — только когда сервер показал версию — сервер не поставил f68753b4 (тесты не прошли дважды — версия отклонена, 7 мин назад), стоит 1e6ad7bc: FAILED tests/test_drills.py::test_drills_pass_with_server_strategy - Assertio...; Д-18 ревизия ВСЕХ сделок за сутки независимым пересчётом — сделок 2007, ревизия 5 ч назад; расхождения: основной 6 (54: лучший момент: в базе +1.75%, по пути от средней +0.28% — ложный, 60: лучший момент: в базе +3.43%, по пути от средней +0.18% — ложный); арена 199 (А-4338: лучший момент: в базе +0.50%, по пути от средней -0.60% — ложный, А-4399: лучший момент: в базе +2.52%, по пути от средней -0.13% — ложный); Д-40 разбор причин каждой убыточной сделки: шанс на плюс, отдел, обрыв, «надо было», табель — осн.: закрыто 15, разобрано причин 0; арена: закрыто 2396, разобрано причин 812; Д-62 Центр (Claude) каждый час основательно проверяет систему и учит модель: чекап (версия, тишина, отказы, паузы, стопы, связка отделов), разбор сделок за час → урок → правило мозгу/арене; короткий обход в :34; после каждого полного обхода — личный отчёт Станиславу: как идёт торговля, что нравится и нет, что настроил и убрал, что дал мозгу и отделам; тревоги — мозгу и Центру, не в группу; чекап по 11 зонам docs/CENTER_CHECKUP_RU.md — обходов Центра в журнале не видно (outbox/*-act.md) — через 0.3 ч после обновления 1e6ad7bc: проверить, не оно ли виновато; откат — прошлый выпуск в ~/releases
+2026-12-01T22:11:08+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: Центр (Claude) получит его в течение 5–15 минут и ответит здесь, что делаем.
+2026-12-01T22:11:08+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: 📥 Т-62 → Разборы сделок · С1; Центр ответит в течение часа; разбор «причина и исправление» за 24 ч
+2026-12-01T22:21:43+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
+2026-12-01T22:23:04+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: /home/bot/tradebot/tradebot/crypto/charts.py:186: UserWarning: Glyph 129517 (\N{COMPASS}) missing from font(s) DejaVu Sans.
+2026-12-01T22:23:04+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]:   fig.savefig(buf, format="png")
+2026-12-01T22:23:05+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: /home/bot/tradebot/tradebot/crypto/charts.py:186: UserWarning: Glyph 129517 (\N{COMPASS}) missing from font(s) DejaVu Sans.
+2026-12-01T22:23:05+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]:   fig.savefig(buf, format="png")
+2026-12-01T22:23:06+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: telegram sendPhoto -> 429 (чат -5316192564)
+2026-12-01T22:23:13+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: State 'stop-sigterm' timed out. Killing.
+2026-12-01T22:23:13+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Killing process 77565 (python) with signal SIGKILL.
+2026-12-01T22:23:13+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Failed to kill control group /system.slice/tradebot-crypto.service, ignoring: Invalid argument
+2026-12-01T22:23:13+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Main process exited, code=killed, status=9/KILL
+2026-12-01T22:23:13+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Failed with result 'timeout'.
+2026-12-01T22:23:13+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
+2026-12-01T22:23:13+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 15min 46.902s CPU time.
+2026-12-01T22:23:13+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
+2026-12-01T22:23:46+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: арена: монета KAS недоступна (HTTPError), пропускаю
+2026-12-01T22:24:07+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: арена: монета TRX недоступна (HTTPError), пропускаю
+2026-12-01T22:24:10+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: арена: монета XMR недоступна (HTTPError), пропускаю
+2026-12-01T22:25:26+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: быстрые копии арены: история свечей [1, 5, 15] мин загружена
+2026-12-01T22:25:42+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: → Центру и мозгу:
+2026-12-01T22:25:42+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: 🛡 Риск-офис: весь портфель
+2026-12-01T22:25:42+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: основной: капитал $9,591; лонги $0 (0), шорты $0 (0); перекос +0%, плечо 0.00x
+2026-12-01T22:25:42+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]:    BTC −10% за час → +0.0% счёта, BTC +10% → +0.0%
+2026-12-01T22:25:42+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: арена: капитал $1,107,111; лонги $680,101 (698), шорты $599,400 (1228); перекос +7%, плечо 1.16x
+2026-12-01T22:25:42+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]:    BTC −10% за час → -0.8% счёта, BTC +10% → +0.8%; больше всего теряет SOL -1.1%
+2026-12-01T22:25:42+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: ⚠️ арена: 1228 шортов одновременно — позиции ведут себя как одна большая ставка
+2026-12-01T22:25:42+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: 🎲 Сценарии (основной): позиций нет.
+2026-12-01T22:25:42+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: 🎲 арена: худшие 5% путей за сутки -1.45%, потерять больше 2% — 0%
+2026-12-01T22:25:42+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: 📖 Книга ситуаций: такой ситуации в книге нет.
+2026-12-01T22:25:42+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: 📥 Т-63 → Риск-офис · С2; Центр ответит в течение часа
+2026-12-01T22:25:43+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: → Центру и мозгу:
+2026-12-01T22:25:43+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: 📞 Вызов Центра №49: основной: простой: 2 ботов без сделок дольше 12 ч — Пробой 52 ч, Тренд 4ч 15 ч
+2026-12-01T22:25:43+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: 📞 Вызов Центра №50: 🎲 Сценарии (основной): позиций нет.
+2026-12-01T22:25:43+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: 📞 Вызов Центра №51: Т-62 инцидент С1: 📞 Вызов Центра №46: чекап: «сделки пересчитаны независимо» не выполнено — сделок 2007, ревизия 5 ч назад; расхождения: основной 6 (54: лучший момент: в базе +1.75%, по пути от средней +0.28% — ложный,
+2026-12-01T22:25:43+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: Центр (Claude) получит его в течение 5–15 минут и ответит здесь, что делаем.
+2026-12-01T22:25:43+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: 📥 Т-64 → Разборы сделок · С1; Центр ответит в течение часа; разбор «причина и исправление» за 24 ч
+2026-12-01T22:25:43+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: ✅ Вызов №43 снят: основной: простой: 1 ботов без сделок дольше 12 ч — Пробой 52 ч
+2026-12-01T22:25:43+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: ✅ Вызов №38 снят: 🎲 Сценарии на сутки (основной): 2000 путей из 60 похожих часов истории.
+2026-12-01T22:25:43+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]:    в среднем +0.02% счёта; худшие 5% путей -0.09%; потерять больше 2% — 0% путей
+2026-12-01T22:27:01+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: → Центру и мозгу:
+2026-12-01T22:27:01+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: ✅ Вызов №15 снят: дозор: сделка ladder PEPE стоила -1.86% счёта (больше 1%): лесенка: СТОП 6% от последнего добора
+2026-12-01T22:27:01+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: ✅ Вызов №35 снят: дозор: ошибка повторилась 3-й раз за неделю: ladder: рынок повернул (BTC и # монет растут (выше средней за #ч и в (ETH -0.04%)
+2026-12-01T22:27:01+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: ✅ Вызов №36 снят: дозор: ошибка повторилась 3-й раз за неделю: grid: рынок повернул (BTC и # монет растут (выше средней за #ч и в (BNB -0.01%)
+2026-12-01T22:27:01+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: ✅ Вызов №37 снят: дозор: ошибка повторилась 3-й раз за неделю: trend: рынок повернул (BTC и # монет растут (выше средней за #ч и в (ETH -0.23%)
+2026-12-01T22:32:54+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
+2026-12-01T22:33:06+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: → Центру и мозгу:
+2026-12-01T22:33:06+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: 🧠⏸ Мозг (арена): «Адаптив 15м · Лесенка» 8 убытков подряд (убыток $22). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 3 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-01T22:33:06+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: 📥 Т-65 → Мозг · С2; Центр ответит в течение часа
+2026-12-01T22:33:07+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: остановка по сигналу 15: проход цен доведён, состояние сохранено
+2026-12-01T22:33:08+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
+2026-12-01T22:33:08+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
+2026-12-01T22:33:08+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 4min 43.924s CPU time.
+2026-12-01T22:33:08+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
+2026-12-01T22:33:39+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: арена: монета KAS недоступна (HTTPError), пропускаю
+2026-12-01T22:33:59+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: арена: монета TRX недоступна (HTTPError), пропускаю
+2026-12-01T22:34:03+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: арена: монета XMR недоступна (HTTPError), пропускаю
+2026-12-01T22:35:07+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: → Центру и мозгу:
+2026-12-01T22:35:07+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: 🛡 Риск-офис: весь портфель
+2026-12-01T22:35:07+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: основной: капитал $9,591; лонги $0 (0), шорты $0 (0); перекос +0%, плечо 0.00x
+2026-12-01T22:35:07+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]:    BTC −10% за час → +0.0% счёта, BTC +10% → +0.0%
+2026-12-01T22:35:07+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: арена: капитал $1,107,086; лонги $679,428 (689), шорты $594,721 (1202); перекос +8%, плечо 1.15x
+2026-12-01T22:35:07+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]:    BTC −10% за час → -0.9% счёта, BTC +10% → +0.9%; больше всего теряет SOL -1.1%
+2026-12-01T22:35:07+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: ⚠️ арена: 1202 шортов одновременно — позиции ведут себя как одна большая ставка
+2026-12-01T22:35:07+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: 🎲 Сценарии (основной): позиций нет.
+2026-12-01T22:35:07+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: 🎲 арена: худшие 5% путей за сутки -1.51%, потерять больше 2% — 0%
+2026-12-01T22:35:07+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: 📖 Книга ситуаций: такой ситуации в книге нет.
+2026-12-01T22:35:07+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: 📥 Т-63 (повтор 2) → Риск-офис; Центр ответит в течение часа
+2026-12-01T22:35:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: быстрые копии арены: история свечей [1, 5, 15] мин загружена
+2026-12-01T22:36:28+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: → Центру и мозгу:
+2026-12-01T22:36:28+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: ✅ Вызов №15 снят: дозор: сделка ladder PEPE стоила -1.86% счёта (больше 1%): лесенка: СТОП 6% от последнего добора
+2026-12-01T22:36:28+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: ✅ Вызов №35 снят: дозор: ошибка повторилась 3-й раз за неделю: ladder: рынок повернул (BTC и # монет растут (выше средней за #ч и в (ETH -0.04%)
+2026-12-01T22:36:28+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: ✅ Вызов №36 снят: дозор: ошибка повторилась 3-й раз за неделю: grid: рынок повернул (BTC и # монет растут (выше средней за #ч и в (BNB -0.01%)
+2026-12-01T22:36:28+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: ✅ Вызов №37 снят: дозор: ошибка повторилась 3-й раз за неделю: trend: рынок повернул (BTC и # монет растут (выше средней за #ч и в (ETH -0.23%)
+2026-12-01T22:39:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 36 (чат -5316192564)
+2026-12-01T22:39:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:39:19+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 35 (чат -5316192564)
+2026-12-01T22:39:19+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:39:19+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 35 (чат -5316192564)
+2026-12-01T22:39:19+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:39:23+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 31 (чат -5316192564)
+2026-12-01T22:39:23+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:39:23+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 31 (чат -5316192564)
+2026-12-01T22:39:23+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:39:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 31 (чат -5316192564)
+2026-12-01T22:39:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:39:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 30 (чат -5316192564)
+2026-12-01T22:39:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:39:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 30 (чат -5316192564)
+2026-12-01T22:39:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:39:25+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 29 (чат -5316192564)
+2026-12-01T22:39:25+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:39:25+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 29 (чат -5316192564)
+2026-12-01T22:39:25+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:39:26+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 28 (чат -5316192564)
+2026-12-01T22:39:26+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:39:26+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 28 (чат -5316192564)
+2026-12-01T22:39:26+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:39:27+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 28 (чат -5316192564)
+2026-12-01T22:39:27+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:39:27+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 27 (чат -5316192564)
+2026-12-01T22:39:27+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:39:27+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 27 (чат -5316192564)
+2026-12-01T22:39:27+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:39:28+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 26 (чат -5316192564)
+2026-12-01T22:39:28+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:39:31+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendPhoto -> 429 (чат -5316192564)
+2026-12-01T22:39:58+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: → Центру и мозгу:
+2026-12-01T22:39:58+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: 🧠⏸ Мозг (арена): «Адаптив 15м · Пробой» 5 убытков подряд (убыток $130). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-01T22:39:58+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: 📥 Т-67 → Мозг · С2; Центр ответит в течение часа
+2026-12-01T22:47:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 30 (чат -5316192564)
+2026-12-01T22:47:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:47:19+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 29 (чат -5316192564)
+2026-12-01T22:47:19+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:47:19+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 29 (чат -5316192564)
+2026-12-01T22:47:19+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:47:20+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 28 (чат -5316192564)
+2026-12-01T22:47:20+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:47:20+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 28 (чат -5316192564)
+2026-12-01T22:47:20+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:47:21+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 28 (чат -5316192564)
+2026-12-01T22:47:21+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:47:21+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 27 (чат -5316192564)
+2026-12-01T22:47:21+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:47:21+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 27 (чат -5316192564)
+2026-12-01T22:47:21+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:47:22+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 26 (чат -5316192564)
+2026-12-01T22:47:22+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:47:22+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 26 (чат -5316192564)
+2026-12-01T22:47:22+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:47:23+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 25 (чат -5316192564)
+2026-12-01T22:47:23+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:47:23+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 25 (чат -5316192564)
+2026-12-01T22:47:23+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:47:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 24 (чат -5316192564)
+2026-12-01T22:47:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:47:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 24 (чат -5316192564)
+2026-12-01T22:47:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:47:25+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 24 (чат -5316192564)
+2026-12-01T22:47:25+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:47:25+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 23 (чат -5316192564)
+2026-12-01T22:47:25+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:47:25+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 23 (чат -5316192564)
+2026-12-01T22:47:25+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:47:26+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 22 (чат -5316192564)
+2026-12-01T22:47:26+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:47:26+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 22 (чат -5316192564)
+2026-12-01T22:47:26+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:47:27+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 21 (чат -5316192564)
+2026-12-01T22:47:27+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:47:27+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 21 (чат -5316192564)
+2026-12-01T22:47:27+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:47:28+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 20 (чат -5316192564)
+2026-12-01T22:47:28+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:47:28+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 20 (чат -5316192564)
+2026-12-01T22:47:28+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:47:31+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 17 (чат -5316192564)
+2026-12-01T22:47:31+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:47:31+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 17 (чат -5316192564)
+2026-12-01T22:47:31+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:47:32+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 16 (чат -5316192564)
+2026-12-01T22:47:32+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:47:32+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 16 (чат -5316192564)
+2026-12-01T22:47:32+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:47:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 15 (чат -5316192564)
+2026-12-01T22:47:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:47:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 15 (чат -5316192564)
+2026-12-01T22:47:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:47:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 15 (чат -5316192564)
+2026-12-01T22:47:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:47:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 14 (чат -5316192564)
+2026-12-01T22:47:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:47:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 14 (чат -5316192564)
+2026-12-01T22:47:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:47:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 13 (чат -5316192564)
+2026-12-01T22:47:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:47:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 13 (чат -5316192564)
+2026-12-01T22:47:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:47:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 12 (чат -5316192564)
+2026-12-01T22:47:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:47:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 12 (чат -5316192564)
+2026-12-01T22:47:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:47:37+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 11 (чат -5316192564)
+2026-12-01T22:47:37+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:47:37+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 11 (чат -5316192564)
+2026-12-01T22:47:37+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:47:38+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 11 (чат -5316192564)
+2026-12-01T22:47:38+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:47:38+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 10 (чат -5316192564)
+2026-12-01T22:47:38+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:47:38+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 10 (чат -5316192564)
+2026-12-01T22:47:38+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:47:39+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 9 (чат -5316192564)
+2026-12-01T22:47:39+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:47:39+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 9 (чат -5316192564)
+2026-12-01T22:47:39+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:47:48+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 3 (чат -5316192564)
+2026-12-01T22:47:48+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:48:17+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 33 (чат -5316192564)
+2026-12-01T22:48:17+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:48:17+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 32 (чат -5316192564)
+2026-12-01T22:48:17+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:48:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 31 (чат -5316192564)
+2026-12-01T22:48:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:48:21+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 28 (чат -5316192564)
+2026-12-01T22:48:21+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:48:21+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 28 (чат -5316192564)
+2026-12-01T22:48:21+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:48:22+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 27 (чат -5316192564)
+2026-12-01T22:48:22+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:48:22+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 27 (чат -5316192564)
+2026-12-01T22:48:22+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:48:23+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 26 (чат -5316192564)
+2026-12-01T22:48:23+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:48:23+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 26 (чат -5316192564)
+2026-12-01T22:48:23+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:48:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 25 (чат -5316192564)
+2026-12-01T22:48:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:48:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 25 (чат -5316192564)
+2026-12-01T22:48:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:48:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 25 (чат -5316192564)
+2026-12-01T22:48:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:48:25+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 24 (чат -5316192564)
+2026-12-01T22:48:25+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:48:25+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 24 (чат -5316192564)
+2026-12-01T22:48:25+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:48:26+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 23 (чат -5316192564)
+2026-12-01T22:48:26+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:48:26+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 23 (чат -5316192564)
+2026-12-01T22:48:26+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:48:27+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 22 (чат -5316192564)
+2026-12-01T22:48:27+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:48:27+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 22 (чат -5316192564)
+2026-12-01T22:48:27+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:48:28+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 22 (чат -5316192564)
+2026-12-01T22:48:28+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:48:28+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 21 (чат -5316192564)
+2026-12-01T22:48:28+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:48:28+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 21 (чат -5316192564)
+2026-12-01T22:48:28+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:48:29+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 20 (чат -5316192564)
+2026-12-01T22:48:29+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:48:29+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 20 (чат -5316192564)
+2026-12-01T22:48:29+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:48:30+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 19 (чат -5316192564)
+2026-12-01T22:48:30+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:48:30+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 19 (чат -5316192564)
+2026-12-01T22:48:30+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
+2026-12-01T22:48:39+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendPhoto -> 429 (чат -5316192564)
+2026-12-01T22:48:56+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: → Центру и мозгу:
+2026-12-01T22:48:56+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: 🩺 Дежурный: новые проблемы
+2026-12-01T22:48:56+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: • основной: breakout: отрицательный капитал -0$
+2026-12-01T22:48:57+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: → Центру и мозгу:
+2026-12-01T22:48:57+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: 🧠⏸ Мозг (арена): «Тень · тренд EMA 10/30» 5 убытков подряд (убыток $164). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-01T22:48:57+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: 📥 Т-68 → Мозг · С2; Центр ответит в течение часа
+2026-12-01T22:48:57+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: 📞 Вызов Центра №52: разбор причин: 🔁 Повтор причины (арена): breakout·адаптив 15м — «цена сразу пошла против» 6 раз за 7 дней, −$149.46, на этих сделках можно было спасти +$74.73 (№ А-13202, А-13238, А-13246, А-13368, А-13469). Отдел: Бот: вход. Проверка на истории для «ждать подтверждения входа (закрытие часа в сторону сделки)» пока недоступна — Центр разбирает вручную.
+2026-12-01T22:48:57+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: Центр (Claude) получит его в течение 5–15 минут и ответит здесь, что делаем.

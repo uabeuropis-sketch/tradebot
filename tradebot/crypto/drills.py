@@ -868,11 +868,52 @@ def d_fan(tmp):
     e = _engine(tmp)
     if getattr(e, "fan", None) is None:
         return "fail", "у движка нет веера вариантов"
-    c = next(x for x in e.all_coins if x != "BTC")
-    e.account.fill("trend", c, 1.0, e.prices[c], False, "учебная тревога: вход")
-    ok = any(k.startswith(f"trend|{c}|") for k in e.fan.open)
+    # сетка: на ровных учебных свечах закон С-1 (тренд без тренда) законно не пускает тренд — веер проверяем на сетке
+    grid = next(b for b in e.bots if b.name == "grid")
+    c = next(x for x in e.all_coins if x != "BTC" and x in grid.coins)
+    e.account.fill("grid", c, 0.5, e.prices[c], False, "учебная тревога: вход")
+    ok = any(k.startswith(f"grid|{c}|") for k in e.fan.open)
     return ("ok" if ok else "fail"), (f"вход {c} — веер из {len(e.fan.open[next(iter(e.fan.open))]['v'])} вариантов"
                                       if ok else "вход прошёл, а веер вариантов не развёрнут")
+
+
+def d_directive(tmp):
+    """Центр положил директиву в act-файл → мозг принял её, применил на следующем решении и показал в /status."""
+    from . import directives
+    from .oversight import Oversight, apply_actions
+    e = _engine(tmp, persist=True)
+    bot = next(b for b in e.bots if b.name in ("trend", "breakout", "grid"))
+    coin = bot.coins[0]
+    res = apply_actions(Oversight(tmp), {"основной": e},
+                        f"Учебная тревога\n!directive основной {bot.name} * no_long 2 учебная: лонги на паузе", e.now or 0)
+    if not any(r.startswith("🧭 Мозг принял") for r in res):
+        return "fail", f"директива не принята: {res}"
+    px = e.prices[coin]
+    got = e.brain.review(bot.name, coin, 50 / px, px, True, "учебная тревога")
+    if got > 1e-12:
+        return "fail", "директива «не входить в лонг» действует, а мозг пустил лонг"
+    if "Ц-1" not in directives.get(e).text(e.now or 0):
+        return "fail", "директивы нет в /status"
+    return "ok", "act-файл → директива принята за один проход, лонг отклонён с причиной, видна в /status"
+
+
+def d_decide(tmp):
+    """Мозг выбирает вариант по докладам отделов этой сделки и пишет, почему не другие; шаблон не проходит."""
+    from . import decide
+    e = _engine(tmp, persist=True)
+    bot = next(b for b in e.bots if b.name in ("trend", "breakout", "grid"))
+    coin = bot.coins[0]
+    px = e.prices[coin]
+    e.brain.review(bot.name, coin, 50 / px, px, True, "учебная тревога")
+    full = (e.brain.last_decision.get((bot.name, coin)) or {}).get("decide") or ""
+    if not full:
+        return "fail", "вход прошёл без решения мозга по докладам отделов"
+    miss = decide.quality(full)
+    if miss:
+        return "fail", "обоснование неполное: " + ", ".join(miss)
+    if not decide.quality("одобрено: в пределах всех лимитов"):
+        return "fail", "шаблонное «одобрено» прошло проверку качества"
+    return "ok", "решение с вариантами, «почему не» и отменой тезиса; шаблон ловится"
 
 
 SIGNALS = [
@@ -923,6 +964,9 @@ SIGNALS = [
     ("бот на старых правилах", "Центр", "опись: расхождение → провал чекапа", d_roster),
     ("сделка закрыта (эффективность)", "Мозг → Центр обучения", "взяли/достижимое, вердикт, обоснование, пересмотр 6/24 ч",
      d_efficiency),
+    ("Центр дал директиву мозгу", "Мозг ← Центр", "принять, применить перед каждым решением, показать в /status",
+     d_directive),
+    ("заявка на вход", "Мозг", "решить по докладам отделов: варианты, почему не другие, отмена тезиса", d_decide),
 ]
 
 

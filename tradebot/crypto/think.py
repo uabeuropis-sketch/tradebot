@@ -26,6 +26,8 @@ MODEL = os.getenv("THINK_MODEL", "claude-opus-5-5")
 PRICE_IN = float(os.getenv("THINK_PRICE_IN", "4")) / 1e6     # $ за токен
 PRICE_OUT = float(os.getenv("THINK_PRICE_OUT", "20")) / 1e6
 MAX_QUEUE = 5
+URGENT = ("убыточная сделка", "позиция против плана", "позиция: спорный вход")
+SHARE_LOW = float(os.getenv("THINK_SHARE_LOW", "0.6"))     # разборы — не больше 60% суточного бюджета
 ACTIONS = ("держать", "закрыть", "урезать", "ничего")
 HEAD = ["time_utc", "kind", "key", "cost_usd", "action", "guilty", "lesson", "rule", "did"]
 
@@ -101,9 +103,16 @@ class Thinker:
         self._day(now)
         return self.budget - self.st["spent"]
 
-    def ask(self, kind: str, key: str, case: str, now: float, target: dict | None = None) -> bool:
-        """Поставить случай в очередь. target: {"bot", "coin", "qty"} — позиция, которую можно закрыть по ответу."""
+    def ask(self, kind: str, key: str, case: str, now: float, target: dict | None = None, prio: int | None = None) -> bool:
+        """Поставить случай в очередь. target: {"bot", "coin", "qty"} — позиция, которую можно закрыть по ответу.
+        Распределение $4 в сутки (01.12): срочное (убыток, позиция против плана, спорный вход — prio 1) берётся, пока
+        бюджет не кончился; разборы и обоснования (prio 2) — только пока потрачено меньше SHARE_LOW бюджета, чтобы к
+        вечеру деньги на срочное оставались."""
+        if prio is None:
+            prio = 1 if kind in URGENT else 2
         if not self.enabled() or key in self.seen or len(self.q) >= MAX_QUEUE or self.left(now) <= 0.05:
+            return False
+        if prio > 1 and self.st["spent"] >= SHARE_LOW * self.budget:
             return False
         self.seen.add(key)
         if len(self.seen) > 2000:
@@ -198,18 +207,22 @@ class Thinker:
                 job = self.done.popleft()
             a, t, did = job["ans"], job.get("target"), []
             now = eng.now or job["now"]
-            if a["action"] == "закрыть" and t and job["kind"].startswith("позиция") and _on("THINK_ACT"):
+            if a["action"] in ("закрыть", "урезать") and t and job["kind"].startswith("позиция") and _on("THINK_ACT"):
                 sl = eng.account.sleeves.get(t["bot"])
                 pos = sl.pos(t["coin"]) if sl else None
-                if pos and pos.qty and (pos.qty > 0) == (t["qty"] > 0):
+                if pos and pos.qty and t.get("qty") and (pos.qty > 0) == (t["qty"] > 0):
+                    px = eng.prices.get(t["coin"], pos.avg)
+                    why = f"мозг подумал (Claude): {a.get('lesson', '')[:120]}"
                     with eng.lock:
-                        eng.account.close(t["bot"], t["coin"], eng.prices.get(t["coin"], pos.avg),
-                                          f"мозг подумал (Claude): {a.get('lesson', '')[:120]}")
-                        bobj = next((b for b in eng.bots if b.name == t["bot"]), None)
-                        if isinstance(getattr(bobj, "st", None), dict):
-                            bobj.st[t["coin"]] = {}
+                        if a["action"] == "закрыть":
+                            eng.account.close(t["bot"], t["coin"], px, why)
+                            bobj = next((b for b in eng.bots if b.name == t["bot"]), None)
+                            if isinstance(getattr(bobj, "st", None), dict):
+                                bobj.st[t["coin"]] = {}
+                        else:                          # урезать — закрыть половину (только снижение риска)
+                            eng.account.fill(t["bot"], t["coin"], -pos.qty * 0.5, px, False, why)
                     self.st["acts"] = self.st.get("acts", 0) + 1
-                    did.append("закрыл позицию")
+                    did.append("закрыл позицию" if a["action"] == "закрыть" else "урезал позицию вдвое")
             r = a.get("rule")
             if r and fast_loop is not None and t:
                 bot = t["bot"]

@@ -80,6 +80,7 @@ class Brain:
         if abs(open_part) < 1e-12:
             return qty
         approved, verdict, why = self._check_open(bot, coin, open_part, price, bad_px, maker)
+        approved, verdict, why = self._directed(bot, coin, approved, verdict, why, p.qty != 0)
         approved, verdict, why = self._learned(bot, coin, approved, verdict, why)
         approved, verdict, why = self._advised(bot, coin, open_part, price, approved, verdict, why)
         self._log(bot, coin, open_part, price, approved, verdict, why, reason)
@@ -92,7 +93,8 @@ class Brain:
                     sign = 1 if approved > 0 else -1
                     did = (self.last_decision.get((bot, coin)) or {}).get("id") or f"план-{bot}-{coin}-{int(e.now or 0)}"
                     pl.open(e, did, bot, coin, sign, price, reason,
-                            critic(e, coin, sign, price, getattr(self, "_last_votes", None)))
+                            critic(e, coin, sign, price, getattr(self, "_last_votes", None)),
+                            (self.last_decision.get((bot, coin)) or {}).get("decide"))
                 except Exception as ex:  # noqa: BLE001
                     print(f"plan error: {type(ex).__name__}: {ex}", flush=True)
             fan = getattr(e, "fan", None)
@@ -102,6 +104,52 @@ class Brain:
                 except Exception as ex:  # noqa: BLE001
                     print(f"fan error: {type(ex).__name__}: {ex}", flush=True)
         return close_part + approved
+
+    def _directed(self, bot, coin, q, verdict, why, adding: bool):
+        """Директивы Центра (directives.py): мозг читает их перед каждым решением; только урезают или отказывают."""
+        self._dir_notes = []
+        if not q:
+            return q, verdict, why
+        try:
+            from . import directives
+            q2, notes, refuse = directives.get(self.eng).apply(self.eng.now or 0, bot, coin, q, adding)
+        except Exception as ex:  # noqa: BLE001 — директивы не должны мешать торговле
+            print(f"directives error: {type(ex).__name__}: {ex}", flush=True)
+            return q, verdict, why
+        self._dir_notes = notes
+        if refuse:
+            return 0.0, "отклонено", refuse
+        if q2 != q:
+            return q2, "урезано", "директива Центра: размер вдвое" + (f"; {why}" if verdict == "урезано" else "")
+        return q, verdict, why
+
+    def _decide(self, bot, coin, q, price, approved, verdict, why, learn, risk, vs, may_act):
+        """Мозг взвешивает доклады отделов по этой сделке и выбирает вариант (decide.py). Только урезать/отказать."""
+        from . import decide as dc
+        e = self.eng
+        side = "лонг" if q > 0 else "шорт"
+        eff = {}
+        try:
+            if hasattr(e, "effbook_get"):
+                base = (getattr(e, "desk_base", {}).get(bot) or getattr(e, "bot_base", {}).get(bot, bot)).split("·")[0]
+                b = e.effbook_get()
+                eff = dict(b.stats(b.rows(base, side)), hint=b.hint(base, side))
+        except Exception:  # noqa: BLE001
+            eff = {}
+        from .pilot import atr_of
+        d = dc.decide({"bot": bot, "coin": coin, "side": side, "price": price, "atr": atr_of(e, coin),
+                       "usd": abs(approved or q) * price, "votes": vs, "learn": learn, "risk": risk or {}, "eff": eff,
+                       "directives": getattr(self, "_dir_notes", []),
+                       "trust": getattr(getattr(self, "advisor", None), "trust", None), "may_act": may_act})
+        miss = dc.quality(d["text"])
+        if approved and may_act:
+            if miss:
+                return 0.0, "отклонено", "мозг не смог обосновать вход: " + ", ".join(miss), d
+            if d["mult"] < 1:
+                approved *= d["mult"]
+                verdict = "отклонено" if not approved else "урезано"
+                why = f"решение мозга: «{d['choice']}» — " + d["text"].split("выбрал «", 1)[-1].split("\n")[0].split(": ", 1)[-1]
+        return approved, verdict, why, d
 
     def _learned(self, bot, coin, q, verdict, why):
         """Правила «урезать», выученные на базе сделок и включённые советом (council.py), только арена.
@@ -156,12 +204,31 @@ class Brain:
                 side, line = deputy.tally(vs)
                 full += f". {line}: {deputy.votes_text(vs)}"
                 short += f"\n      🗣 {line}"
+                try:                               # 01.12: мозг сам выбирает вариант по докладам отделов (decide.py)
+                    approved, verdict, why, dec = self._decide(bot, coin, q, price, approved, verdict, why, learn,
+                                                                risk, vs, lg)
+                    full += "\n" + dec["text"]
+                    tx = dec["text"].splitlines()
+                    short += "\n      🧠 " + "\n      ".join(x.strip() for x in tx if x.strip().startswith(
+                        ("выбрал", "не «", "тезис", "директивы Центра: Ц")))
+                    self._decision = dec
+                    th = getattr(e, "thinker", None)
+                    if (th is not None and approved and not hasattr(e, "arena_names") and e.persist
+                            and (dec["contested"] or abs(approved) * price >= 0.05 * e.account.equity(e.prices))):
+                        th.ask("позиция: спорный вход", f"{did}:вход",
+                               "Мозг только что вошёл в сделку основного счёта. Проверь его решение как управляющий "
+                               "фонда: держать, урезать или закрыть, и почему.\n" + dec["text"],
+                               e.now or 0, {"bot": bot, "coin": coin, "qty": approved}, prio=1)
+                except Exception as ex:  # noqa: BLE001
+                    print(f"decide error: {type(ex).__name__}: {ex}", flush=True)
                 if e.persist and (e.now or 0) - self._debate_logged.get((bot, coin, sign), -1e18) >= 3600:
                     self._debate_logged[(bot, coin, sign)] = e.now or 0
                     deputy.log_debate(e.cfg.state_dir, did, bot, coin, sign, vs, verdict)
             except Exception as ex:  # noqa: BLE001 — спор не мешает торговле
                 print(f"debate error: {type(ex).__name__}: {ex}", flush=True)
-            self.last_decision[(bot, coin)] = {"id": did, "full": full, "short": short}
+            self.last_decision[(bot, coin)] = {"id": did, "full": full, "short": short,
+                                               "decide": (getattr(self, "_decision", None) or {}).get("text")}
+            self._decision = None
             adv.note(did, verdict, learn, risk, vs)
             adv.record(bot, coin, q, price, approved, verdict, why, learn, applied, risk, did, full)
         except Exception as ex:  # noqa: BLE001 — справка не должна мешать торговле

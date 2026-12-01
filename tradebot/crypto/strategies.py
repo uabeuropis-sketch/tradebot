@@ -277,8 +277,11 @@ class LadderBot(Bot):
     name = "ladder"
 
     def __init__(self, coins, base=0.15, step=0.025, mult=1.3, nmax=5, tp=0.008, stop=0.06,
-                 exp_cap=3.0, day_limit=0.05, cooldown_h=48, ma_hours=1200, two_sided=True):
+                 exp_cap=3.0, day_limit=0.05, cooldown_h=48, ma_hours=1200, two_sided=True, add_brake=0.0):
         super().__init__(coins)
+        # 1.12 (арена): «тормоз доборов» — если монета за 4 часа ушла против позиции больше add_brake средних часовых
+        # диапазонов, 4 часа не добираем в импульс (30.11 лесенка добирала шорты PEPE/DOGE в рост и взяла стопы). 0 = выкл.
+        self.add_brake = add_brake
         self.two_sided = two_sided
         self.base, self.step, self.k_mult, self.nmax, self.tp, self.stop = base, step, mult, nmax, tp, stop
         self.exp_cap, self.day_limit, self.cool, self.ma_hours = exp_cap, day_limit, cooldown_h * 3600, ma_hours
@@ -286,6 +289,11 @@ class LadderBot(Bot):
 
     def on_hour(self, coin, hist, ctx):
         s = self.st[coin]
+        if self.add_brake and len(hist) > 15 and s.get("d"):
+            atr = sum(b.high - b.low for b in hist[-14:]) / 14
+            move = hist[-1].close - hist[-5].close
+            if atr > 0 and move * s["d"] <= -self.add_brake * atr:
+                s["brake_until"] = ctx.now + 4 * 3600
         if self.reg_fast:
             reg = self._fast_regime(hist, coin)
             s["regime"], s["dir"] = reg > 0, reg
@@ -350,7 +358,8 @@ class LadderBot(Bot):
             if p.qty == 0:
                 break
             if (b < a) if d > 0 else (b > a):          # цена идёт против позиции: доборы и стоп
-                while s["k"] < self.nmax and not s.get("capped") and ((b <= s["next"]) if d > 0 else (b >= s["next"])):
+                while (s["k"] < self.nmax and not s.get("capped") and ctx.now >= s.get("brake_until", 0)
+                       and ((b <= s["next"]) if d > 0 else (b >= s["next"]))):
                     px = min(s["next"], a) if d > 0 else max(s["next"], a)   # проскочили уровень: берём по рынку
                     add = s["n0"] * self.k_mult ** (s["k"] + 1)
                     if sl.notional(ctx.prices) + add > self.exp_cap * ctx.mult * sl.equity(ctx.prices):

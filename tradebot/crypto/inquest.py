@@ -600,6 +600,38 @@ def save(tradedb_dir: Path, out: dict) -> None:
         print(f"inquest.csv write failed: {e}", flush=True)
 
 
+def backfill(state_dir: Path, hist: dict | None, equity: float | None, book: str, now: float,
+             days: float = 2.0, cap: int = 60) -> int:
+    """Разобрать закрытые сделки, у которых нет разбора причин (01.12 обход 22:04: на основном 15 сделок закрыты в 07:00,
+    до включения разбора, и /promises весь день красный «разобрано 0 из 15»). Не больше cap за раз."""
+    import json
+    from . import tradedb
+    d = tradedb.folder(state_dir)
+    since = _iso(int(now - days * 86400))
+    try:
+        with (d / "index.csv").open(newline="", errors="replace") as fh:
+            idx = [r for r in csv.DictReader(fh) if (r.get("close_utc") or "") >= since]
+    except OSError:
+        return 0
+    done = {r.get("id") for r in load(d)}
+    dirs = [Path(state_dir)] + ([Path(state_dir).parent] if book == "арена" else [])
+    n = 0
+    for r in idx:
+        if r.get("id") in done or n >= cap:
+            continue
+        p = tradedb.path_for(state_dir, r["id"], _ts(r.get("close_utc")))
+        try:
+            rec = json.loads(p.read_text())
+        except (OSError, ValueError):
+            continue
+        try:
+            save(d, analyse(rec, hist, dirs, equity, book))
+            n += 1
+        except Exception as e:  # noqa: BLE001 — одна битая запись не должна мешать остальным
+            print(f"inquest backfill {r.get('id')}: {type(e).__name__}: {e}", flush=True)
+    return n
+
+
 def load(tradedb_dir: Path) -> list[dict]:
     try:
         with (Path(tradedb_dir) / "inquest.csv").open(newline="") as fh:

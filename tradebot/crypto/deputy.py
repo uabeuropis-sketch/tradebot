@@ -328,8 +328,13 @@ def votes(eng, brain, bot: str, coin: str, sign: int, learn_rep: dict, risk: dic
     if risk:
         if risk.get("against"):
             out.append(("книга ситуаций", -1, f"{risk.get('situation')}: вход против движения"))
+        elif risk.get("contra"):              # против движения, хотя книга не велит закрывать — голос против, не «за»
+            out.append(("книга ситуаций", -1, f"{risk.get('situation')}: вход против движения "
+                                              f"(книга советует «{risk.get('reaction') or 'держать'}»)"))
+        elif risk.get("situation") and risk.get("dir"):
+            out.append(("книга ситуаций", 1, f"{risk.get('situation')}: вход по движению"))
         elif risk.get("situation"):
-            out.append(("книга ситуаций", 1, f"{risk.get('situation')}: вход не против движения"))
+            out.append(("книга ситуаций", 0, f"{risk.get('situation')}: направления нет"))
         else:
             out.append(("книга ситуаций", 0, "ситуация не определена"))
         w5 = risk.get("worst5_usd")

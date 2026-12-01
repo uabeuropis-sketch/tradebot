@@ -800,11 +800,20 @@ PROMISES += [
 def p_center_pass(c):
     """Д-62: обход Центра каждый час по-настоящему. Доказательство — act-файл Центра в журнале не старше 75 минут
     (каждый обход пишет его: ответы на тревоги и строка вывода). Время — из имени файла (UTC), не из времени скачивания."""
+    # 01.12 22:55 (вызов №55): журнал на сервере — git без рабочей копии (fetch + show), папки outbox/ на диске нет,
+    # и проверка всегда была красной. Имена файлов журнала — в journal_seen.txt (их пишет notes.fetch_new).
     d = _home_file("journal_repo") / "outbox"
+    names = [f.name for f in d.glob("20*-act.md")] if d.is_dir() else []
+    try:
+        names += [Path(x).name for x in (Path(c["sd"]) / "journal_seen.txt").read_text().split()]
+    except (OSError, KeyError, TypeError):
+        pass
     last = 0.0
-    for f in (d.glob("20*-act.md") if d.is_dir() else []):
+    for n in names:
+        if not n.endswith("-act.md"):
+            continue
         try:
-            last = max(last, datetime.strptime(f.name[:15], "%Y-%m-%d-%H%M").replace(tzinfo=timezone.utc).timestamp())
+            last = max(last, datetime.strptime(n[:15], "%Y-%m-%d-%H%M").replace(tzinfo=timezone.utc).timestamp())
         except ValueError:
             continue
     if not last:

@@ -83,7 +83,15 @@ def _bucket_mem(e, bot, coin, side, xs):
     return adv
 
 
+def _with_movement(monkeypatch):
+    """Эти тесты проверяют голос обучения; книга ситуаций на синтетике видит «ширина повернула вниз», и с 01.12 22:06
+    лонг против движения получает от неё голос против (раньше — ложное «за»). Здесь вход по движению, как задумано тестом."""
+    orig = advisor.risk_report
+    monkeypatch.setattr(advisor, "risk_report", lambda *a, **k: {**orig(*a, **k), "contra": False, "dir": a[3]})
+
+
 def test_brain_listens_to_learning_only_on_gated_bots(tmp_path, monkeypatch):
+    _with_movement(monkeypatch)
     monkeypatch.setenv("CODEX_HARD", "off")     # проверяем другой механизм на искусственном рынке; свод — tests/test_codex.py
     monkeypatch.setenv("BRAIN_MAIN_GATES", "off")          # право выключено: справка только пишется
     e = _engine(tmp_path, persist=True)
@@ -105,6 +113,7 @@ def test_brain_listens_to_learning_only_on_gated_bots(tmp_path, monkeypatch):
 
 
 def test_decision_passport_and_trust_learning(tmp_path, monkeypatch):
+    _with_movement(monkeypatch)
     monkeypatch.setenv("CODEX_HARD", "off")     # проверяем другой механизм на искусственном рынке; свод — tests/test_codex.py
     e = _engine(tmp_path, persist=True)
     e.trade_alerts = "off"

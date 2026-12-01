@@ -161,3 +161,22 @@ def test_drill_live_brain(tmp_path):
     from tradebot.crypto import drills
     st, why = drills.d_live_brain(tmp_path)
     assert st == "ok", why
+
+
+def test_situation_vote_against_movement_even_if_book_says_hold():
+    """01.12 обход 22:04: шорт BNB при «ширина рынка повернула вверх» шёл с голосом «вход не против движения»."""
+    risk = {"situation": "ширина рынка повернула вверх против режима", "against": False, "contra": True, "dir": 1,
+            "reaction": "держать", "worst5_usd": None}
+    v = dict((n, (s, w)) for n, s, w in deputy.votes(None, None, "grid", "BNB", -1, {}, risk))
+    assert v["книга ситуаций"][0] == -1 and "против движения" in v["книга ситуаций"][1]
+    risk.update(contra=False)
+    v = dict((n, (s, w)) for n, s, w in deputy.votes(None, None, "grid", "BNB", 1, {}, risk))
+    assert v["книга ситуаций"][0] == 1 and "по движению" in v["книга ситуаций"][1]
+
+
+def test_risk_report_marks_contra_without_book_row(tmp_path):
+    from tradebot.crypto import advisor
+    e = drills._engine(tmp_path, persist=False)
+    e.situ_book = {}
+    r = advisor.risk_report(e, "grid", "BNB", -1, 1.0, 100.0, kind="breadth_up", scen=False)
+    assert r["contra"] is True and r["dir"] == 1 and r["against"] is False

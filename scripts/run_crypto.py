@@ -88,12 +88,15 @@ def inquest_tick(eng, panel, arena=None) -> None:
         for rep in reps:
             chk = inquest.history_check(tradedb.folder(sd), rep["base"], rep["cause"], hist, now=now, dirs=dirs)
             txt = inquest.proposal_text(rep, chk, book)
-            panel.send(txt)
+            panel.alert(txt, whole=True)                   # повтор причины — мозгу и Центру, не в группу
             calls.append(("call", book, "разбор причин: " + txt, now))
             inquest.save_proposal(tradedb.folder(sd), rep, chk, txt, now)
         hour = int(now // 3600)
         if getattr(e, "inquest_hour", None) != hour:
             e.inquest_hour = hour
+            n = inquest.backfill(sd, hist, None, book, now)   # сделки, закрытые до включения разбора или при сбое
+            if n:
+                print(f"inquest backfill {book}: {n}", flush=True)
             inquest.write_day(tradedb.folder(sd), now, " (арена)" if book == "арена" else " (основной)")
     eng.inquest_calls = calls
 
@@ -251,7 +254,18 @@ def notes_loop(panel, state_dir) -> None:
             for name, text in fetch_new(Path.home() / "journal_repo", remote, key if key.exists() else None,
                                         state_dir / "journal_seen.txt"):
                 panel.remember_note(text)
-                if "-act" in name and getattr(panel.eng, "oversight", None):   # быстрое решение Центра (oversight.py)
+                if "-act" in name:                           # быстрое решение Центра (oversight.py)
+                    # 01.12 22:34: после перезапуска журнал читался раньше, чем создан надзор, и act-файл Центра уходил
+                    # обычной заметкой в очередь тревог — !ack и !directive терялись (Т-66). Ждём надзор, не роняем файл.
+                    for _ in range(60):
+                        if getattr(panel.eng, "oversight", None):
+                            break
+                        time.sleep(5)
+                    if not getattr(panel.eng, "oversight", None):
+                        print(f"notes: надзор не готов, act-файл {name} — повтор в следующий раз", flush=True)
+                        seen = state_dir / "journal_seen.txt"   # убрать из прочитанных, чтобы забрать снова
+                        seen.write_text("\n".join(x for x in seen.read_text().split() if x != name) + "\n")
+                        continue
                     from tradebot.crypto.oversight import apply_actions
                     res = apply_actions(panel.eng.oversight, {"основной": panel.eng, "арена": getattr(panel.eng, "arena", None)},
                                         text, time.time())
@@ -656,7 +670,7 @@ def main() -> None:
                     try:
                         r = drills.run(cfg.state_dir)
                         if r["fail"]:
-                            panel.send(drills.text(r))
+                            panel.alert(drills.text(r), whole=True)   # провал учебной тревоги — Центру
                     except Exception as e:  # noqa: BLE001
                         print(f"drills error: {type(e).__name__}: {e}", flush=True)
                 drills.Path(cfg.state_dir / "drills.json").touch(exist_ok=True)   # не запускать второй поток
@@ -691,7 +705,7 @@ def main() -> None:
             tm = eng.thinker.drain(eng, getattr(eng, "fast_loop", None),
                                    {b.name for b in arena.bots} if arena else None)
             if tm:
-                panel.send("\n\n".join(tm))
+                panel.alert("\n\n".join(tm))            # размышления мозга: тревожные абзацы — Центру, остальное — в группу
         except Exception as e:  # noqa: BLE001
             print(f"think drain error: {type(e).__name__}: {e}", flush=True)
         try:                                   # надзор Центра: дёшево раз в 5 минут, вызов Центру только при беде

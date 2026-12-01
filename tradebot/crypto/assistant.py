@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import csv
 import os
+import re
 from collections import deque
 from pathlib import Path
 
@@ -209,6 +210,42 @@ def history_text(state_dir: Path, who: str, n: int = 3) -> str:
     return "Недавняя переписка с этим человеком (старые сверху):\n" + "\n".join(
         f"- {r.get('time_utc', '')[:16]} вопрос: {r.get('text', '')[:300]}\n  ответ бота: {r.get('answer', '')[:600]}"
         for r in rows[-n:])
+
+
+_REF_RE = re.compile(r"(?<![\w.,$])(?:№\s*)?([АAМM]{1,2}-)?(\d{2,6})(?![\w.,%$])", re.I)
+
+
+_UNIT_RE = re.compile(r"\s*(ч\b|час|мин|дн|сут|нед|мес|лет|год|раз|монет|бот|сек|шт)", re.I)
+
+
+def cases_text(state_dir: Path, question: str, n: int = 2) -> str:
+    """Номера сделок в вопросе («сделка 11441», «№75», «А-512») → дела из библиотеки, чтобы ИИ не гадал по 25 последним.
+    Номер без буквы ищем сначала на основном счёте, потом на арене."""
+    from . import charts, library
+    out, seen = [], set()
+    bare_ok = "сделк" in (question or "").lower()       # голое число — только если речь о сделке («24 ч» не номер)
+    for m in _REF_RE.finditer(question or ""):
+        pref, num = m.group(1) or "", m.group(2)
+        if not pref and not m.group(0).startswith("№") and (not bare_ok or _UNIT_RE.match(question, m.end())):
+            continue
+        pref = pref.upper().replace("A", "А").replace("M", "М")
+        keys = [pref + num] if pref else [num, "А-" + num]
+        for k in keys:
+            if k in seen:
+                continue
+            seen.add(k)
+            if library.lookup(state_dir, k):
+                sd = Path(state_dir) / ("arena" if k.startswith("А") else "")
+                pos = charts.trade_fills(sd / "trades.csv", k)       # вся позиция: вход, доборы, выход
+                path = "\n".join(f"  {r.get('time_utc', '')[:16]} {r.get('action')} {r.get('side')} ${r.get('usd')} "
+                                 f"по {r.get('price')}: {r.get('reason', '')[:250]} | мозг: {r.get('brain', '')[:200]}"
+                                 for r in pos[:8])
+                out.append(library.case_text(state_dir, k, 2500)
+                           + (f"\nВся позиция (от входа до выхода):\n{path}" if path else ""))
+                break
+        if len(out) >= n:
+            break
+    return ("Дела сделок, о которых спрашивают:\n" + "\n\n".join(out)) if out else ""
 
 
 def school_text(state_dir: Path, lessons: int = 5, hyps: int = 15) -> str:

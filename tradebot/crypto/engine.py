@@ -122,6 +122,14 @@ class Engine:
             if r[1] == f["bot"] and r[2] == f["coin"]:
                 verdict = r[6] if r[6] == "выход" else f"{r[6]}: {r[7]}"
                 break
+        opening = f["before_qty"] == 0 or (f["before_qty"] > 0) == (f["qty"] > 0)
+        dec = self.brain.last_decision.get((f["bot"], f["coin"])) if opening else None
+        brain_full, brain_short = verdict, verdict
+        if dec:                                  # 01.12: номер решения мозга и его обоснование — в паспорт сделки
+            brain_full, brain_short = dec["full"], dec["short"]
+        elif verdict == "выход":
+            brain_full = brain_short = ("выход разрешён: решение бота по его правилу (стоп, цель, время или защита); "
+                                        "выходы я не блокирую никогда — защита счёта важнее")
         n = self._trade_no()
         tid = ("А-" if hasattr(self, "arena_names") else "") + str(n)
         closing = kind in ("закрыта", "частично закрыта")
@@ -129,7 +137,7 @@ class Engine:
         row = [tid, datetime.fromtimestamp(self.now or 0, timezone.utc).isoformat(timespec="seconds"), f["bot"], f["coin"],
                kind, side, f"{abs(f['qty']) * f['price']:.2f}", f"{f['price']:.8g}",
                f"{(f['before_avg'] if closing else f['after_avg']):.8g}",
-               f"{(f['pnl'] - f['fee']) if closing else 0:.2f}", f"{f['fee']:.4f}", f["reason"], verdict]
+               f"{(f['pnl'] - f['fee']) if closing else 0:.2f}", f"{f['fee']:.4f}", f["reason"], brain_full]
         try:
             path = self.cfg.state_dir / "trades.csv"
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -144,7 +152,7 @@ class Engine:
         les = self._tradedb(f, tid) if kind == "закрыта" else None
         if self.trade_alerts == "off" or (self.trade_alerts == "close" and not closing):
             return
-        text = f"№{tid} " + fill_text(f, self.names.get(f["bot"], f["bot"]), verdict, self.prices.get(f["coin"]))
+        text = f"№{tid} " + fill_text(f, self.names.get(f["bot"], f["bot"]), brain_short, self.prices.get(f["coin"]))
         text = ("🏟 Арена · " + text) if hasattr(self, "arena_names") else text
         if les:                                  # разбор с уроком вместо общего «вывода» (правило 29.11)
             from .postmortem import caption_lines
@@ -152,6 +160,8 @@ class Engine:
             if les.get("brain"):
                 from .desks import caption_line
                 text += caption_line(les["brain"])
+            if les.get("decision_check"):
+                text += "\n   🧠 " + les["decision_check"].split(". точность отчётов")[0]
         if kind == "закрыта" and self._chart_job(f, tid, text, les):
             return                               # уйдёт картинкой с этой подписью (В-2)
         self.events.append(text)
@@ -178,6 +188,17 @@ class Engine:
                 les = dict(les, brain=rec["brain_review"])
             except Exception as e:  # noqa: BLE001
                 print(f"desks error: {type(e).__name__}: {e}", flush=True)
+            try:                                 # мозг сверяет своё решение и слова отделов с итогом (advisor.py)
+                adv = getattr(self.brain, "advisor", None)
+                if adv is None and rec.get("decision_id"):
+                    from .advisor import Advisor
+                    adv = self.brain.advisor = Advisor(self)
+                chk = adv.learn_from(rec) if adv is not None else ""
+                if chk:
+                    rec["decision_check"] = chk
+                    les = dict(les, decision_check=chk)
+            except Exception as e:  # noqa: BLE001
+                print(f"decision check error: {type(e).__name__}: {e}", flush=True)
             p = tradedb.save(self.cfg.state_dir, rec)
             if self.persist:
                 postmortem.save(tradedb.folder(self.cfg.state_dir), rec, les)

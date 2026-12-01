@@ -53,6 +53,11 @@ COPIES = {
                "status TEXT, result_pct REAL, right_ TEXT",
     "history_trades": "close_utc TEXT, bot TEXT, base TEXT, coin TEXT, side TEXT, hold_h REAL, pnl_pct REAL, r REAL, "
                       "regime TEXT, entry_kind TEXT",
+    "dossiers": "source TEXT, time_utc TEXT, bot TEXT, coin TEXT, side TEXT, asked_usd REAL, approved_usd REAL, "
+                "verdict TEXT, why TEXT, learn_verdict TEXT, learn_n INTEGER, learn_src TEXT, learn_win REAL, "
+                "learn_mean_pct REAL, learn_t REAL, situation TEXT, situation_reaction TEXT, situation_against TEXT, "
+                "scen_worst5_pct REAL, scen_worst5_usd REAL, applied TEXT, decision_id TEXT, reasoning TEXT",
+    "growth": "day TEXT, dept TEXT, metric TEXT, value REAL, n INTEGER",
     "risk": "time_utc TEXT, book TEXT, equity REAL, long_usd REAL, short_usd REAL, net_pct REAL, gross_x REAL, "
             "n_long INTEGER, n_short INTEGER, stress_down_pct REAL, stress_up_pct REAL, worst_coin TEXT",
 }
@@ -117,10 +122,20 @@ def _rows(state_dir: Path) -> dict[str, list[tuple]]:
             out["virtual"].append((src, r.get("time_utc"), r.get("bot"), r.get("coin"), r.get("side"),
                                    _num(r.get("price")), r.get("reason"), _num(r.get("atr_pct")), r.get("status"),
                                    _num(r.get("result_pct")), r.get("right")))
+        for r in _csv(d / "dossiers.csv"):             # справки мозгу: отчёты обучения и риска, номер и обоснование
+            out["dossiers"].append((src, r.get("time_utc"), r.get("bot"), r.get("coin"), r.get("side"),
+                                    _num(r.get("asked_usd")), _num(r.get("approved_usd")), r.get("verdict"), r.get("why"),
+                                    r.get("learn_verdict"), _num(r.get("learn_n")), r.get("learn_src"),
+                                    _num(r.get("learn_win")), _num(r.get("learn_mean_pct")), _num(r.get("learn_t")),
+                                    r.get("situation"), r.get("situation_reaction"), r.get("situation_against"),
+                                    _num(r.get("scen_worst5_pct")), _num(r.get("scen_worst5_usd")), r.get("applied"),
+                                    r.get("decision_id"), r.get("reasoning")))
         for r in _csv(d / "decisions.csv"):
             out["decisions"].append((src, r.get("time_utc"), r.get("bot"), r.get("coin"), r.get("side"),
                                      _num(r.get("asked_usd")), _num(r.get("approved_usd")), r.get("verdict"),
                                      r.get("why"), r.get("bot_basis")))
+    for r in _csv(sd / "growth.csv"):                     # табель роста отделов (growth.py)
+        out["growth"].append((r.get("day"), r.get("dept"), r.get("metric"), _num(r.get("value")), _num(r.get("n"))))
     for r in _csv(sd / "stocks" / "trades.csv"):           # акции: строка на исполнение, итог в pnl у закрытий
         q = _num(r.get("qty")) or 0
         px = _num(r.get("price")) or 0

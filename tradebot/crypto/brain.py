@@ -39,6 +39,7 @@ class Brain:
         self.day_reasons = Counter()
         self.last_alert = {}
         self.conflict_logged: dict = {}                        # (бот, монета, сторона) -> когда записали отказ «конфликт»
+        self.last_decision: dict = {}                          # (бот, монета) -> номер решения и обоснование (advisor.explain)
 
     # ---------- лимиты (зависят от текущего плеча) ----------
     def limits(self, eq: float) -> dict:
@@ -69,6 +70,7 @@ class Brain:
             return qty
         approved, verdict, why = self._check_open(bot, coin, open_part, price, bad_px, maker)
         approved, verdict, why = self._learned(bot, coin, approved, verdict, why)
+        approved, verdict, why = self._advised(bot, coin, open_part, price, approved, verdict, why)
         self._log(bot, coin, open_part, price, approved, verdict, why, reason)
         if approved:
             self.opens.setdefault(bot, deque()).append(e.now)
@@ -87,6 +89,42 @@ class Brain:
         f, v = hit[0]
         return q * 0.5, "урезано", f"ученик: при «{f}: {v}» этот бот в убытке, размер ×0.5" + (
             f"; {why}" if verdict == "урезано" else "")
+
+    def _advised(self, bot, coin, q, price, approved, verdict, why):
+        """Справка мозгу (advisor.py, 01.12): отчёт Центра обучения (похожие сделки) и риск-офиса (ситуация, сценарии).
+        Слушают её только копии арены с learn_gate (*_kb, *_brain) и risk_gate (*_brain): только урезать или отказать.
+        Основной портфель справку пишет рядом с решением (dossiers.csv), но не применяет — до решения по Р-11."""
+        e = self.eng
+        bobj = next((b for b in getattr(e, "bots", []) if b.name == bot), None)
+        lg, rg = getattr(bobj, "learn_gate", False), getattr(bobj, "risk_gate", False)
+        if not (lg or rg or e.persist):
+            return approved, verdict, why
+        from .advisor import explain
+        t = datetime.fromtimestamp(e.now or 0, timezone.utc)
+        did = f"{'А' if hasattr(e, 'arena_names') else ''}М-{t:%d%m}-{t:%H%M}-{bot}-{coin}"
+        try:
+            if getattr(self, "advisor", None) is None:
+                from .advisor import Advisor
+                self.advisor = Advisor(e)
+            adv = self.advisor
+            sign = 1 if q > 0 else -1
+            learn = adv.learning(bot, coin, sign)
+            risk, applied = None, False
+            if lg:
+                approved, verdict, why, applied = adv.gate(learn, approved, verdict, why)
+            if rg and approved:
+                risk = adv.risk(bot, coin, sign, approved, price)
+                approved, verdict, why, a2 = adv.risk_gate(risk, approved, verdict, why)
+                applied = applied or a2
+            if approved and risk is None and e.persist:       # прогоны на истории и экзамен — без лишних сценариев
+                risk = adv.risk(bot, coin, sign, approved, price)
+            full, short = explain(did, verdict, why, learn, risk, applied, lg)
+            self.last_decision[(bot, coin)] = {"id": did, "full": full, "short": short}
+            adv.note(did, verdict, learn, risk)
+            adv.record(bot, coin, q, price, approved, verdict, why, learn, applied, risk, did, full)
+        except Exception as ex:  # noqa: BLE001 — справка не должна мешать торговле
+            print(f"advisor error: {type(ex).__name__}: {ex}", flush=True)
+        return approved, verdict, why
 
     def _check_open(self, bot, coin, q, price, bad_px, maker=False):
         e = self.eng
@@ -132,12 +170,24 @@ class Brain:
         if e.day_start_equity and eq / e.day_start_equity - 1 <= -L["day_loss"]:
             return 0.0, "отклонено", f"дневной лимит убытка −{L['day_loss']:.0%} исчерпан"
         sign = 1 if q > 0 else -1
+        if getattr(e, "loss_cap_sleeve", False):
+            # 01.12 (сквозная проверка): на арене у каждого бота свой счёт $10 000, а лимиты считались от всей арены
+            # (~$750 000) — «размер одной сделки» и остальные лимиты не держали никого. Теперь — от счёта бота.
+            own = acc.sleeves[bot]
+            books = [own]
+            L = self.limits(max(own.equity(prices), 0.0))
+            gross_now = own.notional(prices)
+        else:
+            books = list(acc.sleeves.values())
+            gross_now = acc.notional(prices)
         caps = {"размер одной сделки": L["order"],
-                "общий лимит позиций": L["gross"] - acc.notional(prices)}
-        coin_gross = sum(abs(s.pos(coin).qty) for s in acc.sleeves.values()) * price
+                "общий лимит позиций": L["gross"] - gross_now}
+        coin_gross = sum(abs(s.pos(coin).qty) for s in books) * price
         caps["лимит на одну монету"] = L["coin"] - coin_gross
-        net = sum(s.pos(c).qty * prices.get(c, 0) for s in acc.sleeves.values() for c in list(s.positions))
-        caps["перекос в одну сторону"] = L["net"] - sign * net
+        if not getattr(e, "loss_cap_sleeve", False):
+            # перекос — понятие портфеля; на арене однобокие копии (grid_long / grid_short) так задуманы
+            net = sum(s.pos(c).qty * prices.get(c, 0) for s in books for c in list(s.positions))
+            caps["перекос в одну сторону"] = L["net"] - sign * net
         bobj = next((b for b in getattr(e, "bots", []) if b.name == bot), None)
         if bobj is not None and getattr(bobj, "scen_risk", False):
             # сценарный риск-офис (1.12, только арена): худшие 5% путей позиции за сутки — не дороже 1% счёта
@@ -173,7 +223,8 @@ class Brain:
                     caps["связанные монеты: группа в одну сторону"] = room_g
         name, room = min(caps.items(), key=lambda kv: kv[1])
         if room >= usd:
-            return q, "одобрено", "в пределах всех лимитов"
+            return q, "одобрено", (f"в пределах всех лимитов: ${usd:,.0f}, ближе всего к краю «{name}» — "
+                                   f"запас ${room - usd:,.0f}")
         if room < MIN_ORDER_USD:
             return 0.0, "отклонено", f"нет места: {name}"
         return sign * room / price, "урезано", f"{name}: ${usd:,.0f} → ${room:,.0f}"

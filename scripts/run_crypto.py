@@ -93,6 +93,13 @@ def learning(eng, panel, arena=None) -> None:
         panel.send(progress.daily(eng.cfg.state_dir, eng.now))
     except Exception as e:  # noqa: BLE001
         print(f"progress error: {type(e).__name__}: {e}", flush=True)
+    try:                                         # табель роста отделов (01.12): каждый отдел учится — видно ли это
+        from tradebot.crypto import growth
+        ass = growth.record(eng.cfg.state_dir, eng.now)
+        panel.send(growth.text(ass))
+        eng.growth_calls = growth.calls(ass)
+    except Exception as e:  # noqa: BLE001
+        print(f"growth error: {type(e).__name__}: {e}", flush=True)
     if datetime.fromtimestamp(eng.now, timezone.utc).weekday() == 6:
         crit = learn.critic(learn.weekly_pack(dirs))
         if crit:
@@ -539,7 +546,8 @@ def main() -> None:
             with eng.lock:
                 look = eng.lookout.extra(eng, time.time())
             msg = eng.oversight.tick([(eng, "основной"), (arena, "арена")], time.time(),
-                                     extra=oversight.extra_from(eng.watchdog, eng.riskoffice) + look)
+                                     extra=oversight.extra_from(eng.watchdog, eng.riskoffice) + look
+                                     + getattr(eng, "growth_calls", []))
             if msg:
                 panel.send(msg)
         except Exception as e:  # noqa: BLE001

@@ -57,6 +57,12 @@ def _regime(bars: list, t: int) -> int:
     return market_regime([b for b in bars if b.t <= t])
 
 
+def _decision_id(brain: str) -> str:
+    """Номер решения мозга на входе (с 01.12 у каждого решения свой номер, advisor.explain)."""
+    from .advisor import _decision_id as did
+    return did(brain)
+
+
 def folder(state_dir: Path) -> Path:
     return Path(state_dir) / "tradedb"
 
@@ -101,6 +107,7 @@ def build(tid: str, bot: str, base: str, coin: str, fills: list[dict], hist: dic
         "avg_entry": avg, "exit_price": float(last.get("price") or 0),
         "stop": (levels or {}).get("stop"), "target": (levels or {}).get("target"),
         "reason_in": first.get("reason", ""), "brain_in": first.get("brain", ""),
+        "decision_id": _decision_id(first.get("brain", "")),
         "reason_out": last.get("reason", ""), "brain_out": last.get("brain", ""),
         "inside": {"mfe_pct": mfe, "mae_pct": mae, "giveback_pct": giveback},
         "context": {"coin_24h": _chg(bars, t_in, 24), "coin_7d": _chg(bars, t_in, 168),

@@ -27,12 +27,15 @@ def test_every_desk_reports_and_brain_sums(tmp_path):
 
 def test_desks_check_their_forecasts_and_lose_weight(tmp_path):
     p = desks.Pipeline(tmp_path, persist=False)
-    p.process(_rec(1), {"tags": []})                         # отдел «вход» сказал: такие сделки хорошие
-    p.process(_rec(2, pnl=-10, pct=-0.02), {"tags": []})     # следующая такая же — в минус: промах
+    for i in range(6):                                       # 01.12: отдел «вход» прогнозирует по прошлым таким входам
+        p.process(_rec(i), {"tags": []})
+    a = p.accuracy_table()["вход"]
+    assert a["miss"] == 0 and a["hit"] == 0                  # первые 5 — без прогноза, 6-й — первый прогноз «плюс»
+    p.process(_rec(9, pnl=-10, pct=-0.02), {"tags": []})     # следующая такая же — в минус: промах
     a = p.accuracy_table()["вход"]
     assert a["hit"] == 0 and a["miss"] == 1 and a["p"] < 0.5
     p.st["acc"]["вход"] = {"hit": 10, "miss": 50}
-    assert desks.weight(p.st, "вход") == 0.05 and p.accuracy_table()["вход"]["weak"]
+    assert desks.weight(p.st, "вход") == 1.0 and p.accuracy_table()["вход"]["weak"]   # 01.12: голос равный, экзамен виден
 
 
 def test_math_and_knowledge_and_playbook():

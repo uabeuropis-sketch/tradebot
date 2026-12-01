@@ -113,10 +113,10 @@ def sections(state_dir: Path, day: str) -> list[tuple[str, str, str, str]]:
         did = "точность прогнозов на арене (угадано/проверок): " + ", ".join(parts)
         checked = sum(v["n"] for v in a.values())
         if weak:
-            return BAD, did, f"угадывают хуже монетки: {', '.join(weak)} — их голос урезан до минимума, правила пересматриваем"
+            return BAD, did, f"угадывают хуже монетки: {', '.join(weak)} — экзамен не сдан, Центр пересматривает их правила"
         if checked < 50:
             return MID, did, "проверок пока мало — копим, выводы о точности позже"
-        return OK, did, "отделы угадывают лучше монетки — их вес в сводке мозга растёт сам"
+        return OK, did, "отделы угадывают лучше монетки — следим, чтобы точность росла (табель роста)"
 
     def brain():
         rows = _today(_csv(sd / "decisions.csv") + _csv(ar / "decisions.csv"), "time_utc", day)

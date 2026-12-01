@@ -84,6 +84,12 @@ class Bot:
     flip_close: bool = False
     breadth_key = None                     # своя корзина ширины рынка (скорость), None — смотреть только на монету
     loss_cap: float = 0.0                  # предохранитель позиции, доля счёта (engine._loss_cap), 0 — выкл
+    # 01.12 решение Станислава: основной портфель подстраивается под рынок. Когда рынок повернул (ширина рынка),
+    # движок ставит сюда +1/−1, и боты берут сторону рынка вместо медленного 50-дневного режима. 0 — как раньше.
+    mkt_override: int = 0
+
+    def _slow_regime(self, hist, ma_hours: int = 1200) -> int:
+        return self.mkt_override or market_regime(hist, ma_hours)
     scen_risk: bool = False                # слушает сценарный риск-офис (scenarios.py): размер и действия, только арена
     situ_react: bool = False               # применяет реакцию из книги ситуаций (situations.py), только арена
     vol_size: float = 0.0                  # размер от волатильности: дневное колебание позиции ≤ доли счёта (0 — выкл)
@@ -159,7 +165,7 @@ class GridBot(Bot):
                 s["lots"] = []
                 s.pop("nb", None)
         elif self.two_sided:
-            self.st[coin]["want"] = -1 if market_regime(hist) < 0 else 1
+            self.st[coin]["want"] = -1 if self._slow_regime(hist) < 0 else 1
 
     def guard_stop(self, coin, qty):
         lots = self.st.get(coin, {}).get("lots") or []
@@ -239,7 +245,7 @@ class BreakoutBot(Bot):
             s["ll"] = min(b.low for b in hist[-self.n_out:])
             s["ll5"] = min(b.low for b in hist[-self.n_in:])
             s["hh2"] = max(b.high for b in hist[-self.n_out:])
-            s["reg"] = market_regime(hist) if self.two_sided else 1
+            s["reg"] = self._slow_regime(hist) if self.two_sided else 1
             if self.reg_fast:
                 s["reg"] = self._fast_regime(hist, coin)
                 self._flip(coin, ctx, s["reg"], "пробой")
@@ -310,7 +316,9 @@ class LadderBot(Bot):
                 s.clear()
                 s.update(cool_until=cu, regime=reg > 0, dir=reg)
             return
-        if len(hist) >= self.ma_hours:
+        if self.mkt_override:
+            s["regime"], s["dir"] = self.mkt_override > 0, self.mkt_override
+        elif len(hist) >= self.ma_hours:
             ma = sum(b.close for b in hist[-self.ma_hours:]) / self.ma_hours
             s["regime"] = hist[-1].close > ma
             # v1.9: в падении лесенка работает зеркально (шорт, доборы на росте, тейк ниже средней)

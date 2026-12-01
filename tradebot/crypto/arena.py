@@ -771,6 +771,7 @@ class ArenaEngine(Engine):
         self.bot_base = {n: getattr(ARENA_BOTS[n], "base", n) for n in self.arena_names}   # для лимитов мозга
         self.desk_base = {n: DESK_BASE[n] for n in self.arena_names if n in DESK_BASE}     # метка быстрых в базе знаний
         super().__init__(cfg, persist)
+        self.adapt = False                          # 01.12: адаптация основного портфеля на арене не действует (orig_* — «как было»)
         self.account.levels_fn = self._levels       # стоп и цель на картинке сделки в Telegram (В-2)
 
     def _levels(self, bot: str, coin: str) -> dict:

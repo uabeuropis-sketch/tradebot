@@ -8,15 +8,20 @@ from tradebot.crypto import brain, twins
 
 
 def test_twins_run_and_restore_brain(tmp_path):
+    # 01.12: все 10 двойников — на живом отрезке, окно истории — на двух (так тест в 5 раз быстрее: на занятом
+    # однопроцессорном сервере полный прогон тестов перед обновлением не укладывался по времени)
     _market(tmp_path / "m", hours=2600)
     since = datetime.fromtimestamp(1_700_000_400 + 2400 * 3600, timezone.utc).strftime("%Y-%m-%d")
     cap = brain.NET_CAP
-    res = twins.run(tmp_path / "m", since=since, windows=1)
+    res = twins.run(tmp_path / "m", since=since, windows=0)
     assert brain.NET_CAP == cap                                   # прогон не меняет настоящий мозг
-    assert set(res["live"]) == set(twins.VARIANTS) and "ret" in res["live"]["base"]
-    assert res["windows"] and "base" in res["windows"][0]
+    assert set(res["live"]) == set(twins.VARIANTS) and all("ret" in v for v in res["live"].values())
     t = twins.text(res)
     assert "как сейчас" in t and "без запрета «конфликт»" in t
+    two = {k: twins.VARIANTS[k] for k in ("base", "A")}
+    res = twins.run(tmp_path / "m", since=since, windows=1, variants=two)
+    assert brain.NET_CAP == cap
+    assert res["windows"] and {"base", "A"} <= set(res["windows"][0])
 
 
 def test_verdict_needs_live_and_history():

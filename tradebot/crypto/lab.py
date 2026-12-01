@@ -254,7 +254,8 @@ def pick(res: dict) -> dict | None:
     return best
 
 
-def nightly(market_dir: str, arena_dir: Path, bases=BASES, grid=None, now: float | None = None) -> str:
+def nightly(market_dir: str, arena_dir: Path, bases=BASES, grid=None, now: float | None = None,
+            trainer: bool = True) -> str:
     grid = grid or GRID
     today = datetime.fromtimestamp(now or datetime.now(timezone.utc).timestamp(), timezone.utc).strftime("%Y-%m-%d")
     results, cands, tried = [], [], 0
@@ -294,6 +295,8 @@ def nightly(market_dir: str, arena_dir: Path, bases=BASES, grid=None, now: float
                       f"| {v['trades']} |")
         md.append("")
     try:                                          # тренажёр: все сделки базовых ботов на истории с режимом рынка
+        if not trainer:                           # тесты проверяют тренажёр отдельно (test_desks), здесь — экономим время
+            raise RuntimeError("выключен")
         hist = history_trades(market_dir)
         write_history(arena_dir, hist)
         lines.append(f"Тренажёр на истории: {len(hist)} размеченных сделок базовых ботов (режим рынка на входе).")

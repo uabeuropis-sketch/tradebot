@@ -5,20 +5,20 @@
 по точности отделов → строка в <tradedb>/reviews.csv (оттуда в brain.db таблица trade_reviews) и в базу знаний.
 
 Отделы:
-  вход      — по тренду или против, не пошла ли цена сразу против, был ли ход в нашу сторону;
+  вход      — по тренду или против, после рывка или спокойно; прогноз — по прошлым таким входам бота (с 01.12);
   выход     — какую долю лучшего хода забрали (захват), сколько отдали;
   риск      — итог в R (в долях риска до стопа), не ушла ли худшая точка за стоп;
   режим     — как этому боту в таком рынке (волатильность × направление BTC) по всем его прошлым сделкам;
-  издержки  — какую долю хода съела комиссия;
+  издержки  — окупает ли такой тип сделок (по длительности) свою комиссию, по прошлым сделкам (с 01.12);
   кванты    — математика бота: ожидание в R, вероятность что ожидание > 0, доля Келли (¼);
   данные    — полнота данных сделки; неполные сделки идут в базу знаний с меньшим весом.
 
 Самообучение отделов: оценка отдела — это прогноз «следующая такая сделка (в той же корзине отдела) будет в плюсе
 или в минусе». Когда следующая сделка из корзины закрывается, прогноз проверяется: попал / не попал. Точность
-каждого отдела копится (априори 50/50), и голос отдела в сводке мозга весит столько, сколько отдел угадывает.
-Отдел, который после 50 проверок угадывает хуже монетки, получает минимальный вес и уходит гипотезой в реестр
-центра обучения: «правила отдела пересмотреть». Так отделы становятся лучше сами, а Claude на разборах правит
-правила тех, кто ошибается.
+каждого отдела копится (априори 50/50) — это его постоянный экзамен. Голоса в сводке мозга равные (01.12: у каждого
+отдела свой вес и роль). Отдел, который после 50 проверок угадывает хуже монетки или не растёт, попадает в табель
+роста (growth.py) с вызовом Центра: правила отдела пересмотреть. Так Claude на разборах правит правила тех, кто
+ошибается, а не заглушает их.
 
 База знаний (knowledge): по каждому боту × режиму рынка и боту × типу входа — сколько сделок, вероятность прибыли
 (Бета-апостериорная), ожидание в R, вероятность что ожидание > 0, ¼ Келли и статус «работает / вредит / мало данных».
@@ -39,6 +39,7 @@ WEAK_N = 50            # после стольких проверок отдел
 KEEP_R = 300           # сколько последних R храним на бота для математики
 MIN_KNOW = 20          # сделок в корзине знаний, чтобы говорить «работает / вредит»
 HIST_HAIRCUT = 0.5
+DESK_VER = 2           # 01.12: переписаны «вход» и «издержки» — их старая точность обнуляется
 
 
 def _f(x, default=0.0) -> float:
@@ -90,22 +91,38 @@ def risk_r(rec: dict) -> float:
 
 
 # ---------- рапорты отделов: (оценка, корзина для проверки прогноза, пояснение) ----------
+def _mean_forecast(lst: list[float], scale: float, min_n: int = 5) -> float | None:
+    """Прогноз отдела по прошлым сделкам корзины: среднее, сжатое к нулю на малой выборке. None — мало данных."""
+    if len(lst) < min_n:
+        return None
+    m = sum(lst) / len(lst)
+    return _clip(m / scale * len(lst) / (len(lst) + 10))
+
+
 def desk_entry(rec, les, st):
+    """Отдел входа (переписан 01.12: старый ставил оценку по тому, как прошла ЭТА сделка, и потому угадывал
+    следующую не лучше монетки — 49.5% на 1953 проверках). Теперь прогноз — по всем прошлым входам этого бота
+    того же типа (по тренду / против / без тренда × сторона) и той же силы рынка: средний итог в R.
+    Описание этой сделки (сразу против, ход в нашу сторону) остаётся в пояснении."""
     ins, ctx = rec.get("inside") or {}, rec.get("context") or {}
     atr = _f(ctx.get("atr_pct")) or 0.01
     mfe, mae = _f(ins.get("mfe_pct")), _f(ins.get("mae_pct"))
     kind = entry_kind(rec.get("side", "лонг"), ctx.get("regime"))
-    s = 0.4 if "по тренду" in kind else -0.4 if "против" in kind else 0.0
-    note = kind
+    c24 = _f(ctx.get("coin_24h"))
+    move = "после рывка" if abs(c24) >= atr * 24 ** 0.5 else "спокойно"
+    key = f"{rec.get('base')}|{kind}|{move}"
+    note = f"{kind}, {move}"
     if "неудачный_вход" in (les.get("tags") or []):
-        s -= 0.5
         note += ", цена сразу пошла против"
     elif mfe >= atr:
-        s += 0.4
         note += f", ход в нашу сторону {mfe:+.1%}"
     elif mae <= -atr:
-        s -= 0.2
-    return _clip(s), f"{rec.get('base')}|{kind}", note
+        note += f", просадка {mae:+.1%}"
+    past = st.setdefault("entry_r", {}).get(key, [])
+    s = _mean_forecast(past, 0.5)
+    if s is None:
+        return 0.0, key, note + f"; прошлых таких входов {len(past)} — прогноза нет"
+    return s, key, note + f"; такие входы у бота в среднем {sum(past) / len(past):+.2f}R ({len(past)})"
 
 
 def desk_exit(rec, les, st):
@@ -145,14 +162,28 @@ def desk_regime(rec, les, st):
     return _clip(m), key, f"{rg}: у бота в среднем {m:+.2f}R на сделку ({len(rs)} сделок)"
 
 
+def _hold_bucket(h: float) -> str:
+    return "до 2 ч" if h < 2 else "2–12 ч" if h < 12 else "дольше 12 ч"
+
+
 def desk_costs(rec, les, st):
+    """Отдел издержек (переписан 01.12: старый прогнозировал по доле комиссии в ЭТОЙ сделке — 50% угадываний).
+    Теперь: окупает ли такой тип сделок свою комиссию. По прошлым сделкам бота с той же длительностью удержания —
+    средний ход до комиссии против средней комиссии (в % от размера). Прогноз «плюс», если ход в среднем больше
+    комиссии с запасом, «минус» — если комиссия съедает ход."""
     pnl, fees = _f(rec.get("pnl")), _f(rec.get("fees"))
+    h = _f(rec.get("hold_h"))
+    key = f"{rec.get('base')}|{_hold_bucket(h)}"
     gross = abs(pnl + fees)
     share = fees / (gross + fees) if gross + fees > 0 else 0.0
-    h = _f(rec.get("hold_h"))
-    hb = "до 2 ч" if h < 2 else "2–12 ч" if h < 12 else "дольше 12 ч"
-    s = -1.0 if share > 0.5 else -0.4 if share > 0.25 else 0.3
-    return s, f"{rec.get('base')}|{hb}", f"комиссия {share:.0%} от хода, держали {hb}"
+    note = f"комиссия {share:.0%} от хода, держали {_hold_bucket(h)}"
+    past = st.setdefault("cost_pct", {}).get(key, [])
+    if len(past) < 5:
+        return 0.0, key, note + f"; прошлых таких сделок {len(past)} — прогноза нет"
+    net = sum(x[0] for x in past) / len(past)
+    fee = sum(x[1] for x in past) / len(past) or 1e-4
+    s = _clip(net / fee / 2 * len(past) / (len(past) + 10))
+    return s, key, note + (f"; такие сделки чистыми {net:+.2%} при комиссии {fee:.2%} в среднем ({len(past)})")
 
 
 def math_of(rs: list[float]) -> dict:
@@ -206,8 +237,11 @@ def accuracy(st: dict, desk: str) -> dict:
 
 
 def weight(st: dict, desk: str) -> float:
-    a = accuracy(st, desk)
-    return 0.05 if a["weak"] else round(max(0.05, a["p"]), 3)
+    """Вес отдела в сводке мозга. 01.12 (Станислав: «каждый имеет вес и свою роль, субъективно к отделам не
+    относиться»): веса равные и не зависят от точности. Точность — это экзамен отдела: она идёт в табель роста
+    (growth.py), а отдел хуже монетки после WEAK_N проверок — вызов Центра пересмотреть его правила, а не тихое
+    урезание голоса."""
+    return 1.0
 
 
 class Pipeline:
@@ -227,6 +261,12 @@ class Pipeline:
         """Журнал сделки → все отделы → проверка их прошлых прогнозов → сводка мозга. Возвращает сводку."""
         les = les or {}
         st = self.st
+        if st.get("ver", 1) < DESK_VER:
+            # 01.12 отделы «вход» и «издержки» переписаны: старая точность и прогнозы к новым правилам не относятся
+            for d in ("вход", "издержки"):
+                st.setdefault("acc", {})[d] = {"hit": 0, "miss": 0}
+                st.setdefault("pending", {})[d] = {}
+            st["ver"] = DESK_VER
         pnl = _f(rec.get("pnl"))
         reports = {}
         pend = st.setdefault("pending", {})
@@ -241,14 +281,24 @@ class Pipeline:
                 a["hit" if prev == _sign(pnl) else "miss"] += 1
             if bucket and _sign(s):
                 pend[d][bucket] = _sign(s)
-            reports[d] = {"score": round(s, 3), "note": note, "w": weight(st, d)}
+            reports[d] = {"score": round(s, 3), "note": note, "w": weight(st, d), "key": bucket}
         r = risk_r(rec)
         ctx = rec.get("context") or {}
         rg = regime_bucket(ctx.get("atr_pct"), ctx.get("btc_24h"))
         base = rec.get("base") or rec.get("bot")
-        for k, key in (("bot_r", base), ("regime_r", f"{base}|{rg}")):
+        for k, key in (("bot_r", base), ("regime_r", f"{base}|{rg}"),
+                       ("entry_r", (reports["вход"].get("key") or ""))):
+            if not key:
+                continue
             lst = st.setdefault(k, {}).setdefault(key, [])
             lst.append(r)
+            del lst[:-KEEP_R]
+        ck = reports["издержки"].get("key")
+        if ck:
+            pct, fees = _f(rec.get("pnl_pct")), _f(rec.get("fees"))
+            fee_pct = abs(pct) * fees / abs(pnl) if pnl else 0.0
+            lst = st.setdefault("cost_pct", {}).setdefault(ck, [])
+            lst.append([round(pct, 6), round(fee_pct, 6)])
             del lst[:-KEEP_R]
         num = sum(v["w"] * v["score"] for v in reports.values())
         den = sum(v["w"] for v in reports.values() if v["score"]) or 1.0

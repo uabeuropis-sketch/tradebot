@@ -437,6 +437,21 @@ SHADOWS: dict[str, tuple[str, str, dict]] = {
     "grid_corr": ("grid", "сетка, лимит на связанные монеты", {"corr_units": 2.0}),
     "breakout_corr": ("breakout", "пробой, лимит на связанные монеты", {"corr_units": 2.0}),
     "trend_corr": ("trend", "тренд, лимит на связанные монеты", {"corr_units": 2.0}),
+    # 1.12 справка мозгу (advisor.py): перед входом мозг спрашивает Центр обучения о похожих сделках
+    # (сторона × режим рынка × тип входа): «против» — размер ×0.5, «сильно против» — отказ. Контроль — orig_*
+    "ladder_kb": ("ladder", "лесенка, мозг слушает Центр обучения", {"learn_gate": True}),
+    "grid_kb": ("grid", "сетка, мозг слушает Центр обучения", {"learn_gate": True}),
+    "breakout_kb": ("breakout", "пробой, мозг слушает Центр обучения", {"learn_gate": True}),
+    "trend_kb": ("trend", "тренд, мозг слушает Центр обучения", {"learn_gate": True}),
+    # и полный поток, как договорились 1.12: оба отчёта — обучение и риск-офис (сценарии, книга ситуаций) — сразу
+    "ladder_brain": ("ladder", "лесенка, мозг с двумя отчётами", {"learn_gate": True, "risk_gate": True,
+                                                                   "scen_risk": True, "situ_react": True}),
+    "grid_brain": ("grid", "сетка, мозг с двумя отчётами", {"learn_gate": True, "risk_gate": True,
+                                                             "scen_risk": True, "situ_react": True}),
+    "breakout_brain": ("breakout", "пробой, мозг с двумя отчётами", {"learn_gate": True, "risk_gate": True,
+                                                                      "scen_risk": True, "situ_react": True}),
+    "trend_brain": ("trend", "тренд, мозг с двумя отчётами", {"learn_gate": True, "risk_gate": True,
+                                                               "scen_risk": True, "situ_react": True}),
 }
 # 29.11.2026 «больше сделок» (просьба Станислава): быстрые копии на 15- и 5-минутных свечах. Бот тот же, но его
 # «часовая» логика получает 15-минутную (5-минутную) историю вместо часовой. Риск на сделку прежний. В базе знаний

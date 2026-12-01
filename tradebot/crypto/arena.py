@@ -1183,7 +1183,7 @@ for _n, (_b, _l, _kw) in SHADOWS.items():
 RETIRED_DEFAULT = ("fastbo_m5,fastbo_take3,fastbo_trail,fastbo_stall,fastbo_n4,"
                    "fastbo,fastbo_m15,fastbo_btcdown,fastbo_n24,fastbo_nochase,fastbo_beta,fastbo_pilot,"
                    "trend_fast,breakout_fast,breakout_a1,breakout_a5,breakout_a15,dca24,pyramid120,"
-                   "coin_stall,coin_m15")
+                   "coin_stall,coin_m15,fastbo_crowd")
 
 
 def retired() -> set[str]:

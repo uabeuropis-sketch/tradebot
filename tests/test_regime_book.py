@@ -1,0 +1,104 @@
+"""02.12 книга режимов: стратегия соответствует состоянию рынка (regime_book.py)."""
+from pathlib import Path
+
+from tradebot.crypto import drills, regime_book
+from tradebot.crypto.config import CryptoConfig
+from tradebot.crypto.engine import Engine
+
+
+def _main(tmp, monkeypatch):
+    monkeypatch.setenv("MAIN_STRATEGY", "v2")
+    e = Engine(CryptoConfig(state_dir=tmp), persist=False)
+    for c in e.all_coins:
+        e.seed_history(c, drills._bars(1500))
+    e.now = drills.T0 + 1500 * 3600
+    e.prices = {c: e.hist[c][-1].close for c in e.all_coins}
+    for b in e.bots:
+        b.close_all(e._ctx(), "чистый старт")
+    e.desk.t, e.desk.shock_until = e.now - 3600, 0
+    return e
+
+
+def test_families_cover_main_bots(tmp_path, monkeypatch):
+    e = _main(tmp_path, monkeypatch)
+    fams = {b.name: regime_book.family(b) for b in e.bots}
+    assert fams == {"grid": "grid", "trend": "trend", "breakout": "breakout", "ladder": "meanrev"}
+
+
+def test_range_blocks_trend_and_moves_capital(tmp_path, monkeypatch):
+    e = _main(tmp_path, monkeypatch)
+    e.desk.state = 0
+    c = e.all_coins[0]
+    for bot in ("trend", "breakout"):
+        q, _, why = e.brain._check_open(bot, c, 1.0, e.prices[c], False, maker=True)
+        assert q == 0 and "книга режимов" in why
+    e._book_alloc()
+    p = e.prices
+    tot = sum(s.equity(p) for s in e.account.sleeves.values())
+    assert e.account.sleeves["trend"].equity(p) < 1 and e.account.sleeves["breakout"].equity(p) < 1
+    assert abs(e.account.sleeves["ladder"].equity(p) - 0.4 * tot) < 2
+    assert e.to_dict()["book_key"] == "range"
+
+
+def test_trend_regime_ladder_off_and_shock_blocks_mean_reversion(tmp_path, monkeypatch):
+    e = _main(tmp_path, monkeypatch)
+    e.desk.state = 1
+    e.account.sleeves["ladder"].capital += 1000      # остаток с боковика: позиции доводит, новых не открывает
+    c = e.all_coins[0]
+    q, _, why = e.brain._check_open("ladder", c, 1.0, e.prices[c], False, maker=True)
+    assert q == 0 and "доля бота 0" in why
+    e.desk.shock_until = e.now + 3600
+    q, _, why = e.brain._check_open("grid", c, 1.0, e.prices[c], False, maker=True)
+    assert q == 0 and "шок" in why
+
+
+def test_positions_keep_running_capital_only_free(tmp_path, monkeypatch):
+    """Позиции не трогаем: у стратегии с открытой позицией забираем только свободный капитал."""
+    e = _main(tmp_path, monkeypatch)
+    e.desk.state = 1
+    e._book_alloc()
+    p = e.prices
+    c = e.all_coins[0]
+    tr = e.account.sleeves["trend"]
+    tr.pos(c).qty, tr.pos(c).avg = 0.5 * tr.equity(p) / p[c], p[c]
+    e.desk.state = 0
+    e._book_alloc()
+    assert tr.equity(p) >= tr.notional(p) - 1
+
+
+def test_controls_and_off_switch(tmp_path, monkeypatch):
+    e = _main(tmp_path, monkeypatch)
+    e.desk.state = 0
+    assert regime_book.is_control("v1_trend") and regime_book.is_control("orig_breakout")
+    monkeypatch.setenv("REGIME_BOOK", "off")
+    assert regime_book.refuse(e, "trend") == ""
+
+
+def test_drill():
+    import tempfile
+    assert drills.d_regime_book(Path(tempfile.mkdtemp()))[0] == "ok"
+
+
+def test_brain_plan_decides_side_and_coins(tmp_path, monkeypatch):
+    """02.12: главный трейдер — мозг. В росте план даёт тренду только лонги; шорт — «план мозга», а не сигнал бота."""
+    e = _main(tmp_path, monkeypatch)
+    e.desk.state = 1
+    pl = regime_book.make_plan(e)
+    assert pl["bots"]["trend"]["sides"] == [1] and pl["bots"]["ladder"]["on"] is False
+    c = e.all_coins[0]
+    e.account.sleeves["trend"].capital = max(e.account.sleeves["trend"].capital, 1000)
+    assert regime_book.refuse(e, "trend", c, -1.0).startswith("план мозга")
+    e.desk.state = 0
+    pl = regime_book.plan_of(e)
+    assert pl["regime"] == "range" and pl["bots"]["grid"]["sides"] == [-1, 1]
+    assert "План мозга" in regime_book.plan_text(e) and "включены" in regime_book.plan_text(e, short=True)
+    monkeypatch.setenv("BRAIN_PLAN", "off")
+    assert regime_book.refuse(e, "grid", "NOPE", 1.0) == ""
+
+
+def test_plan_skips_coin_in_strong_run(tmp_path, monkeypatch):
+    e = _main(tmp_path, monkeypatch)
+    e.desk.state = 0
+    monkeypatch.setattr(e.brain, "_run_atr", lambda coin: 9.0)
+    pl = regime_book.make_plan(e)
+    assert pl["bots"]["grid"]["coins"] == [] and not pl["bots"]["grid"]["on"]

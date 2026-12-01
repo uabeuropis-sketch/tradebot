@@ -1,0 +1,315 @@
+"""Книга режимов (02.12.2026, просьба Станислава: «стратегия торговли должна соответствовать состоянию рынка;
+мозг оперирует стратегиями, инструментами и ботами по ходу рынка»).
+
+Как у профессионалов. Мультистратегийные фонды и CTA (Bridgewater «книга режимов», Man AHL, Millennium) заранее знают,
+что держать в каждом состоянии рынка: трендовые стратегии зарабатывают в тренде и теряют в боковике (пила), возврат к
+среднему (сетка, лесенка) — наоборот, а в шоке никто не ловит падающий нож. Рыночно-нейтральные книги (пары, керри,
+базис) работают всегда. Живые цифры арены за 29.11–01.12 (рынок в боковике) это подтверждают: все трендовые и
+пробойные копии в минусе, сетки и лесенки в плюсе.
+
+Что делает модуль:
+  1. РЕЖИМ — из отдела режима рынка основного счёта (арена слушает тот же): рост / падение / боковик и поверх — шок
+     (BTC за 4 ч прошёл больше 6 средних часовых диапазонов, флаг на сутки).
+  2. СЕМЬЯ каждого бота по устройству стратегии: сетка, возврат к среднему, тренд, пробой, импульс, нейтральная,
+     скальпинг, контроль.
+  3. КНИГА: режим → какие семьи входят. Бот, чья семья не подходит режиму, НОВЫХ входов и доборов не делает
+     (мозг отклоняет «не тот режим»); выходы и стопы не трогаем никогда.
+  4. ДОЛИ ОСНОВНОГО СЧЁТА по режиму: свободный капитал (без открытых позиций) раз в час переезжает к стратегиям,
+     которые в этом режиме работают. Сразу при смене режима — то же самое.
+  5. ПЛАН МОЗГА (02.12, Станислав: «главный трейдер — мозг, он нажимает на кнопки, боты — исполнители»): раз в
+     PLAN_MIN минут (10) и сразу при смене режима мозг сам составляет план — для каждого бота: включён или нет,
+     какие стороны (лонг/шорт), какие монеты и почему. Бот без плана не входит: его сигнал — предложение, мозг
+     пускает его только если бот, монета и сторона есть в плане. План виден в /book и в статусе.
+Контроли сравнения (v1_*, orig_*, монетка) книге не подчиняются: они мерило, а не стратегия.
+Выключатель: REGIME_BOOK=off (возврат к v2 без книги).
+"""
+from __future__ import annotations
+
+import os
+
+FAMILY_BY_CLASS = {
+    "GridBot": "grid", "LadderBot": "meanrev", "DCABot": "meanrev", "FlushBot": "meanrev",
+    "TrendBot": "trend", "BreakoutBot": "breakout", "FastBreakoutBot": "breakout", "SqueezeBot": "breakout",
+    "PyramidBot": "breakout", "RotationBot": "momentum",
+    "PairsBot": "neutral", "RelValBot": "neutral", "CarryBot": "neutral", "BasisBot": "neutral", "HedgeBot": "neutral",
+    "ScalpBot": "scalp", "CoinFlipBot": "control", "EnsembleBot": "control",
+}
+FAMILY_NAMES = {"grid": "сетка", "meanrev": "возврат к среднему (лесенка, DCA, выкуп пролива)", "trend": "тренд",
+                "breakout": "пробой", "momentum": "импульс/ротация", "neutral": "рыночно-нейтральные (пары, керри, базис)",
+                "scalp": "скальпинг", "control": "контроль"}
+REGIME_NAMES = {"up": "рост", "down": "падение", "range": "боковик", "shock": "шок"}
+
+# режим → семьи, которым можно входить (профессиональная раскладка, см. docstring)
+BOOK: dict[str, set] = {
+    "up": {"trend", "breakout", "momentum", "grid", "meanrev", "neutral", "scalp"},
+    "down": {"trend", "breakout", "grid", "meanrev", "neutral", "scalp"},
+    "range": {"grid", "meanrev", "neutral", "scalp"},
+    "shock": {"trend", "breakout", "neutral"},
+}
+WHY_OFF = {
+    ("range", "trend"): "в боковике тренд ловит пилу: на арене все трендовые копии в минусе",
+    ("range", "breakout"): "в боковике пробои ложные: цена возвращается в диапазон",
+    ("range", "momentum"): "в боковике нет устойчивой силы для ротации",
+    ("down", "momentum"): "ротация только в лонг — в падении не работает",
+    ("shock", "grid"): "в шоке сетка ловит падающий нож",
+    ("shock", "meanrev"): "в шоке не усредняемся и не ловим нож",
+    ("shock", "scalp"): "в шоке спреды широкие и проскальзывание съедает скальпинг",
+}
+# доли основного счёта по режиму (шок не двигает доли: он длится сутки, хватает запрета входов)
+MAIN_W: dict[str, dict] = {
+    "up": {"grid": 0.40, "trend": 0.35, "breakout": 0.25, "ladder": 0.0},
+    "down": {"grid": 0.40, "trend": 0.35, "breakout": 0.25, "ladder": 0.0},
+    "range": {"grid": 0.60, "trend": 0.0, "breakout": 0.0, "ladder": 0.40},
+}
+
+
+def on() -> bool:
+    return os.getenv("REGIME_BOOK", "on").lower() not in ("off", "no", "0")
+
+
+def family(bot) -> str:
+    for cls in type(bot).__mro__:
+        f = FAMILY_BY_CLASS.get(cls.__name__)
+        if f:
+            return f
+    return ""
+
+
+def is_control(name: str, fam: str = "") -> bool:
+    return name.startswith(("v1_", "orig_")) or fam == "control"
+
+
+def desk_of(e):
+    """Отдел режима: на арене — тот же, что у основного счёта (если основной запущен в v2)."""
+    main = getattr(e, "main", None)
+    d = getattr(main, "desk", None) if main is not None and getattr(main, "v2", False) else None
+    if d is None or d.t is None:
+        d = getattr(e, "desk", None)
+    return d
+
+
+def regime(e) -> str:
+    d = desk_of(e)
+    if d is None or d.t is None:
+        return ""
+    if d.shock_until and d.shock_until > (getattr(e, "now", 0) or d.t):
+        return "shock"
+    return {1: "up", -1: "down"}.get(d.state, "range")
+
+
+def main_key(e) -> str:
+    d = desk_of(e)
+    if d is None or d.t is None:
+        return ""
+    return {1: "up", -1: "down"}.get(d.state, "range")
+
+
+def main_weights(key: str) -> dict:
+    w = dict(MAIN_W.get(key) or MAIN_W["up"])
+    for b in w:
+        v = os.getenv(f"BOOK_W_{key.upper()}_{b.upper()}")
+        if v is not None:
+            w[b] = float(v)
+    tot = sum(w.values()) or 1.0
+    return {b: v / tot for b, v in w.items()}
+
+
+PLAN_MIN = int(os.getenv("BRAIN_PLAN_MIN", "10"))
+DIRECTIONAL = {"trend", "breakout", "momentum", "scalp"}
+MEANREV = {"grid", "meanrev"}
+RUN_MAX = float(os.getenv("BRAIN_PLAN_RUN_MAX", "6"))     # монета за сутки прошла ≥ 6 часовых диапазонов — не ловим
+
+
+def _ema(xs, n):
+    k = 2 / (n + 1)
+    v = xs[0]
+    for x in xs[1:]:
+        v = x * k + v * (1 - k)
+    return v
+
+
+def _coin_view(e, coin) -> tuple[int, float | None]:
+    """Собственный тренд монеты (цена к EMA 72 ч) и ход за сутки в часовых диапазонах."""
+    h = (getattr(e, "hist", {}) or {}).get(coin) or []
+    if len(h) < 80:
+        return 0, None
+    cl = [b.close for b in h[-216:]]
+    tr = 1 if cl[-1] > _ema(cl, 72) else -1
+    br = getattr(e, "brain", None)
+    run = br._run_atr(coin) if br is not None else None
+    return tr, run
+
+
+def _shock_side(e) -> int:
+    h = (getattr(e, "hist", {}) or {}).get("BTC") or []
+    if len(h) < 6:
+        return 0
+    return 1 if h[-1].close > h[-5].close else -1
+
+
+def make_plan(e) -> dict:
+    """План мозга: бот → {on, sides, coins, why}. Мозг смотрит на рынок и решает, кто и как сейчас торгует."""
+    key = regime(e)
+    plan = {"t": getattr(e, "now", 0) or 0, "regime": key, "bots": {}}
+    if not key:
+        return plan
+    side_by = {"up": {1}, "down": {-1}, "range": {1, -1}}
+    views = {}
+    for b in getattr(e, "bots", []):
+        fam = family(b)
+        if not fam or is_control(b.name, fam):
+            continue
+        if fam not in BOOK[key]:
+            plan["bots"][b.name] = {"on": False, "sides": [], "coins": [], "fam": fam,
+                                    "why": WHY_OFF.get((key, fam), f"{FAMILY_NAMES[fam]} не для режима «{REGIME_NAMES[key]}»")}
+            continue
+        if getattr(e, "arena_names", None) is None and getattr(e, "v2", False):
+            mk = main_key(e)
+            if mk and main_weights(mk).get(b.name, 1.0) <= 0:
+                plan["bots"][b.name] = {"on": False, "sides": [], "coins": [], "fam": fam,
+                                        "why": f"доля 0 в режиме «{REGIME_NAMES[mk]}»"}
+                continue
+        if fam == "neutral":
+            sides = {1, -1}
+        elif key == "shock":
+            sides = {_shock_side(e)} - {0}
+        else:
+            sides = set(side_by[key])
+        coins = []
+        for c in getattr(b, "coins", []) or []:
+            if fam == "neutral":
+                coins.append(c)
+                continue
+            if c not in views:
+                views[c] = _coin_view(e, c)
+            tr, run = views[c]
+            if fam in DIRECTIONAL and key != "range":
+                if tr and tr not in sides:
+                    continue                              # монета идёт против плана — направленные её не берут
+            if fam in MEANREV and run is not None and abs(run) >= RUN_MAX:
+                continue                                  # сильный ход за сутки — не ловим нож и не шортим ракету
+            coins.append(c)
+        why = {"up": "рынок растёт: только лонги, монеты в собственном росте",
+               "down": "рынок падает: только шорты, монеты в собственном падении",
+               "range": "боковик: работаем от краёв диапазона в обе стороны, без монет в сильном ходе",
+               "shock": "шок: только по ходу резкого движения BTC"}[key]
+        if fam == "neutral":
+            why = "рыночно-нейтральная книга: работает в любом режиме"
+        plan["bots"][b.name] = {"on": bool(coins and sides), "sides": sorted(sides), "coins": coins, "fam": fam,
+                                "why": why if coins else "нет подходящих монет"}
+    return plan
+
+
+def plan_of(e) -> dict:
+    """Действующий план мозга; пересчёт раз в PLAN_MIN минут и сразу при смене режима."""
+    pl = getattr(e, "brain_plan", None)
+    now = getattr(e, "now", 0) or 0
+    if pl is None or pl.get("regime") != regime(e) or now - pl.get("t", 0) >= PLAN_MIN * 60 or now < pl.get("t", 0):
+        old = pl.get("regime") if pl else None
+        pl = make_plan(e)
+        e.brain_plan = pl
+        if old is not None and old != pl["regime"] and pl["regime"] and hasattr(e, "events") \
+                and getattr(e, "arena_names", None) is None:
+            e.events.append("🧠 План мозга обновлён: " + plan_text(e, short=True))
+    return pl
+
+
+def refuse(e, bot_name: str, coin: str | None = None, q: float = 0.0) -> str:
+    """Причина отказа в новом входе/доборе или пустая строка. Выходы сюда не попадают."""
+    if not on():
+        return ""
+    key = regime(e)
+    if not key:
+        return ""
+    bobj = next((b for b in getattr(e, "bots", []) if b.name == bot_name), None)
+    fam = family(bobj) if bobj is not None else ""
+    if not fam or is_control(bot_name, fam):
+        return ""
+    if fam not in BOOK[key]:
+        why = WHY_OFF.get((key, fam), "")
+        return (f"книга режимов: рынок — {REGIME_NAMES[key]}, {FAMILY_NAMES[fam]} сейчас не входит"
+                + (f" ({why})" if why else ""))
+    if getattr(e, "arena_names", None) is None and getattr(e, "v2", False):
+        mk = main_key(e)
+        if mk and main_weights(mk).get(bot_name, 1.0) <= 0:
+            return f"книга режимов: в режиме «{REGIME_NAMES[mk]}» доля бота 0, капитал у подходящих стратегий"
+    if coin is None or not q or os.getenv("BRAIN_PLAN", "on").lower() in ("off", "no", "0"):
+        return ""
+    bp = plan_of(e).get("bots", {}).get(bot_name)
+    if bp is None:
+        return ""
+    side = 1 if q > 0 else -1
+    if side not in bp["sides"]:
+        return (f"план мозга: {bot_name} сейчас только {'/'.join('лонг' if x > 0 else 'шорт' for x in bp['sides']) or '—'}"
+                f" ({bp['why']})")
+    if coin not in bp["coins"]:
+        return f"план мозга: {coin} не в плане {bot_name} ({bp['why']})"
+    return ""
+
+
+def spread(e) -> dict:
+    """Разброс: сколько ботов и капитала в позициях сейчас торгуют не в своём режиме."""
+    key = regime(e)
+    acc, p = e.account, e.prices or {}
+    out = {"regime": key, "bots": 0, "bots_off": 0, "usd": 0.0, "usd_off": 0.0, "off": []}
+    if not key:
+        return out
+    for b in getattr(e, "bots", []):
+        fam = family(b)
+        if not fam or is_control(b.name, fam):
+            continue
+        s = acc.sleeves.get(b.name)
+        n = s.notional(p) if s is not None else 0.0
+        if n < 1:
+            continue
+        out["bots"] += 1
+        out["usd"] += n
+        if fam not in BOOK[key]:
+            out["bots_off"] += 1
+            out["usd_off"] += n
+            out["off"].append((b.name, round(n)))
+    return out
+
+
+def plan_text(e, short: bool = False) -> str:
+    pl = plan_of(e)
+    if not pl.get("regime"):
+        return "мозг ещё не составил план: нет режима рынка."
+    on = [(n, b) for n, b in pl["bots"].items() if b["on"]]
+    off = [(n, b) for n, b in pl["bots"].items() if not b["on"]]
+    sd = lambda b: "/".join("лонг" if x > 0 else "шорт" for x in b["sides"])  # noqa: E731
+    if short:
+        return (f"режим «{REGIME_NAMES[pl['regime']]}», включены: " + (", ".join(f"{n} ({sd(b)})" for n, b in on) or "—")
+                + "; выключены: " + (", ".join(n for n, _ in off) or "—") + ".")
+    lines = [f"🧠 План мозга (главный трейдер), режим «{REGIME_NAMES[pl['regime']]}»:"]
+    for n, b in on[:25]:
+        lines.append(f"  ✅ {n}: {sd(b)}, монет {len(b['coins'])} — {b['why']}")
+    if len(on) > 25:
+        lines.append(f"  … и ещё {len(on) - 25} включённых")
+    if off:
+        lines.append("  ⛔ выключены: " + ", ".join(f"{n} ({b['why']})" for n, b in off[:12])
+                     + (f" и ещё {len(off) - 12}" if len(off) > 12 else ""))
+    lines.append("Бот без плана не входит: его сигнал — предложение, решает мозг. Выходы и стопы работают всегда.")
+    return "\n".join(lines)
+
+
+def text(e) -> str:
+    key = regime(e)
+    if not on():
+        return "📚 Книга режимов выключена (REGIME_BOOK=off)."
+    if not key:
+        return "📚 Книга режимов: отдел режима ещё не посчитал рынок."
+    lines = [f"📚 Книга режимов: рынок — {REGIME_NAMES[key]}.",
+             "Входят: " + ", ".join(FAMILY_NAMES[f] for f in sorted(BOOK[key])) + ".",
+             "Не входят: " + (", ".join(FAMILY_NAMES[f] for f in sorted(set(FAMILY_NAMES) - BOOK[key] - {"control"}))
+                              or "—") + "."]
+    mk = main_key(e)
+    if mk:
+        w = main_weights(mk)
+        lines.append("Доли основного: " + ", ".join(f"{b} {v:.0%}" for b, v in w.items() if v > 0) + ".")
+    s = spread(e)
+    if s["bots"]:
+        lines.append(f"Не в своём режиме сейчас: {s['bots_off']} из {s['bots']} ботов с позициями, "
+                     f"${s['usd_off']:,.0f} из ${s['usd']:,.0f} — только выходят, новых входов нет.")
+    lines.append(plan_text(e))
+    return "\n".join(lines)

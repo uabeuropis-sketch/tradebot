@@ -323,6 +323,7 @@ def _trend(n, base, up_until, t0=T0):
 def test_standby_idle_bot_trades_market_side_and_flips(tmp_path, monkeypatch):
     """01.12 «на обучении работать должен весь депозит»: бот без позиций 6+ ч дежурит по стороне рынка,
     при развороте закрывает против рынка и открывает в новую сторону; контроль «монетка» не дежурит."""
+    monkeypatch.setenv("REGIME_BOOK", "off")       # проверяем другой механизм; книга режимов — test_regime_book
     import tradebot.crypto.arena as ar
     monkeypatch.setattr(ar, "STANDBY_COINS", ["BTC", "ETH"])
     c = CryptoConfig(coins=["BTC", "ETH"], trend_coins=["BTC", "ETH"], state_dir=tmp_path)
@@ -351,6 +352,7 @@ def test_standby_idle_bot_trades_market_side_and_flips(tmp_path, monkeypatch):
 
 
 def test_standby_survives_restart_and_returns_coin(tmp_path, monkeypatch):
+    monkeypatch.setenv("REGIME_BOOK", "off")       # проверяем другой механизм; книга режимов — test_regime_book
     import tradebot.crypto.arena as ar
     monkeypatch.setattr(ar, "STANDBY_COINS", ["BTC"])
     c = CryptoConfig(coins=["BTC", "ETH"], trend_coins=["BTC", "ETH"], state_dir=tmp_path)

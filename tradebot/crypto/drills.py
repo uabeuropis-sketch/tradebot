@@ -860,6 +860,47 @@ def d_v2_lend(tmp):
                                       else "боковик, а доля пробоя стоит без дела")
 
 
+def d_regime_book(tmp):
+    """02.12 книга режимов (Станислав: «стратегия должна соответствовать состоянию рынка»): в боковике тренд и пробой
+    не входят, свободный капитал основного переезжает к сетке и лесенке; в росте возвращается тренду и пробою."""
+    import os
+    from . import regime_book
+    if not regime_book.on():
+        return "off", "REGIME_BOOK=off: книга режимов выключена"
+    from .engine import Engine
+    old = os.environ.get("MAIN_STRATEGY")
+    os.environ["MAIN_STRATEGY"] = "v2"
+    try:
+        e = Engine(CryptoConfig(state_dir=tmp), persist=False)
+    finally:
+        if old is None:
+            os.environ.pop("MAIN_STRATEGY", None)
+        else:
+            os.environ["MAIN_STRATEGY"] = old
+    for c in e.all_coins:
+        e.seed_history(c, _bars(1500))
+    e.now = T0 + 1500 * 3600
+    e.prices = {c: e.hist[c][-1].close for c in e.all_coins}
+    for b in e.bots:
+        b.close_all(e._ctx(), "учебная тревога: чистый старт")
+    e.desk.t, e.desk.state, e.desk.shock_until = e.now - 3600, 0, 0
+    bad = []
+    c = e.all_coins[0]
+    q, _, why = e.brain._check_open("trend", c, 1.0, e.prices[c], False, maker=True)
+    if q or "книга режимов" not in why:
+        bad.append(f"боковик, а тренд входит: {why}")
+    e._book_alloc()
+    p = e.prices
+    if e.account.sleeves["trend"].equity(p) > 1 or e.account.sleeves["ladder"].equity(p) < 1:
+        bad.append("боковик, а капитал тренда не переехал к сетке и лесенке")
+    e.desk.state = 1
+    e._book_alloc()
+    if e.account.sleeves["trend"].equity(p) < 1:
+        bad.append("рост, а тренд без капитала")
+    return ("fail", "; ".join(bad)) if bad else ("ok", "боковик: тренд не входит, капитал у сетки и лесенки; "
+                                                        "рост: доли вернулись")
+
+
 def d_fan(tmp):
     """01.12 Станислав «уклон в живой рынок»: каждый реальный вход разворачивает веер теневых вариантов."""
     from .fan import _on
@@ -925,7 +966,8 @@ SIGNALS = [
     ("почти все монеты растут, а бот шортит", "Мозг (основной)", "не открывать против ширины рынка", d_breadth_gate),
     ("бот основного 3 ч без единого входа", "Надзор", "вызов Центра с причиной отказов", d_main_no_entries),
     ("реальный вход", "Центр обучения (веер)", "вести 11 теневых вариантов на живых ценах", d_fan),
-    ("боковик: пробой не входит, доля стоит", "Движок основного (v2)", "отдать долю пробоя сетке до тренда", d_v2_lend),
+    ("стратегия не подходит режиму рынка", "Мозг + движок основного (книга режимов)",
+     "не пускать входы, капитал — подходящим стратегиям", d_regime_book),
     ("добор против сильного хода монеты", "Мозг (все счета)", "не усредняться", d_add_against),
     ("заявка против направления BTC", "Мозг (все счета)", "не пускать вход и добор против рынка", d_btc_side),
     ("заявка нарушает азбуку (свод законов)", "Мозг (все счета)", "не пускать: против тренда монеты, месть, стоп-день",

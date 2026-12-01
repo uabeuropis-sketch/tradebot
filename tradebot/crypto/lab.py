@@ -200,6 +200,11 @@ def history_trades(folder: str) -> list[dict]:
     os.environ["ARENA_SHADOWS"] = "off"
     try:
         bases = [n for n, b in ARENA_BOTS.items() if getattr(b, "base", n) == n]
+        # 01.12 аудит «сюрпризов»: в тренажёре были только боты арены (dca, fastbo, flush, coin, pyramid) — 7 669 сделок
+        # на истории, и НИ ОДНОЙ у сетки, тренда, пробоя и лесенки, которые торгуют основным счётом. Мозг основного
+        # видел «похожих сделок 0 — мало опыта». Контрольные копии orig_* — те же правила, что у основного (v2 + отдел
+        # режима), их сделки пишутся с базой grid/trend/breakout/ladder.
+        bases += [f"orig_{b}" for b in ("grid", "trend", "breakout", "ladder") if f"orig_{b}" in ARENA_BOTS]
         eng = ArenaEngine(persist=False, bots=bases)
         plain = (Path(folder) / f"{eng.all_coins[0]}.csv").exists()
         data = {c: (load_plain_csv if plain else load_csv_dir)(folder, c) for c in eng.all_coins}
@@ -215,6 +220,9 @@ def history_trades(folder: str) -> list[dict]:
             eng.end_of_slice(1.0)
             eng.events.clear()
             eng.charts.clear()
+        for r in out:   # варианты (адаптив и т.п.) — под своим именем, чтобы не мешались в память боевых правил
+            if r["base"] != r["bot"] and not r["bot"].startswith("orig_"):
+                r["base"] = r["bot"]
         return out
     finally:
         for k, v in saved.items():

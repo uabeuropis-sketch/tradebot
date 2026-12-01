@@ -162,6 +162,25 @@ def test_day_stop_closes_directional_and_resets(tmp_path, monkeypatch):
     assert e.paused == ""
 
 
+def test_day_stop_works_under_manual_pause(tmp_path, monkeypatch):
+    """Аудит 01.12: при /pause дневной стоп не закрывал позиции. Теперь закрывает, ручную паузу не снимает."""
+    monkeypatch.setenv("REGIME_BOOK", "off")
+    e = _v2(tmp_path, monkeypatch)
+    _seed(e)
+    e.end_of_slice(1.0)
+    tr = e.account.sleeves["trend"]
+    e.account.fill("trend", "BTC", 1.0, e.prices["BTC"], False, "тест")
+    e.pause("пауза из Telegram")
+    tr.realized -= 0.04 * e.dstop_eq
+    e.now += 3600
+    e.end_of_slice(1.0)
+    assert tr.pos("BTC").qty == 0 and e.paused == "пауза из Telegram"
+    n = sum("Дневной стоп" in x for x in e.events)
+    e.now += 3600
+    e.end_of_slice(1.0)
+    assert sum("Дневной стоп" in x for x in e.events) == n      # один раз за сутки, без повторов
+
+
 def test_migration_closes_v1_positions(tmp_path, monkeypatch):
     e = _v2(tmp_path, monkeypatch)
     _seed(e)

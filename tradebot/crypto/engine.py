@@ -946,15 +946,21 @@ class Engine:
                 self.paused = ""
                 self.events.append("▶️ Новые сутки: дневной стоп снят, боты снова открывают сделки.")
             return
-        if self.paused or not self.dstop_eq or eq / self.dstop_eq - 1 > -self.day_stop:
+        # 01.12 аудит «сюрпризов»: при ручной паузе (/pause) дневной стоп молчал — `if self.paused: return`, и открытые
+        # позиции могли терять сколько угодно: пауза закрывает только входы. Теперь стоп срабатывает при любой паузе,
+        # кроме уже сработавших стопов (дневной, тормоз, kill), один раз за сутки; ручную паузу не снимает.
+        if (self.paused.startswith(("дневной стоп", "тормоз", "kill")) or getattr(self, "dstop_hit", None) == day
+                or not self.dstop_eq or eq / self.dstop_eq - 1 > -self.day_stop):
             return
+        self.dstop_hit = day
         # 01.12 (Станислав: «без стопа не торгуем»): сетка тоже под дневным стопом. Год истории, 4 окна, строгое
         # исполнение: в среднем +2,0 против +0,5%/мес, худшее окно −3,3 против −6,1%. DAY_STOP_GRID=off — как было.
         grid_too = os.getenv("DAY_STOP_GRID", "on").lower() != "off"
         for b in self.bots:
             if b.name != "grid" or grid_too:
                 b.close_all(self._ctx(), f"дневной стоп −{self.day_stop:.0%}")
-        self.paused = f"дневной стоп: −{self.day_stop:.0%} за сутки"
+        if not self.paused:
+            self.paused = f"дневной стоп: −{self.day_stop:.0%} за сутки"
         self.events.append(f"🛑 Дневной стоп: счёт {eq / self.dstop_eq - 1:.1%} с начала суток (UTC). "
                            + ("Все позиции, включая сетку, закрыты" if grid_too else "Тренд и пробой закрыты")
                            + ", новых входов нет до 00:00 UTC (03:00 Минск)."

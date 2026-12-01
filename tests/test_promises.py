@@ -62,3 +62,25 @@ def test_chat_agreements_of_dec1_have_live_proof(tmp_path):
     os.utime(lab / "twins.json", (t, t))
     assert promises.p_twin_v1(c)[0] == "ok"
     assert promises.p_live_judge(c)[0] == "ok"                                  # 01.12: внедрено (learn + validate)
+
+
+def test_capsules_list_rows_have_own_proof(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    root = tmp_path / "repo"
+    (root / "config").mkdir(parents=True)
+    fake = root / "tradebot" / "crypto" / "promises.py"
+    fake.parent.mkdir(parents=True)
+    fake.write_text("")
+    monkeypatch.setattr(promises, "__file__", str(fake))
+    t = time.mktime((2026, 12, 6, 12, 0, 0, 0, 0, 0)) - time.timezone
+    c = {"sd": tmp_path, "now": t, "eng": None, "arena": SimpleNamespace(arena_names=["pairs", "orig_grid"])}
+    assert promises.p_capsules(c)[0] == "red"                                  # срок прошёл, списка нет
+    (root / "config" / "capsules.csv").write_text(
+        "firm,approach,capsule,status,evidence,updated\n"
+        "AQR,рыночно-нейтральные пары,pairs,внедрено,арена,2026-12-01\n"
+        "Two Sigma,альтернативные данные,,в работе,,2026-12-05\n")
+    assert promises.p_capsules(c)[0] == "ok"
+    (root / "config" / "capsules.csv").write_text(
+        "firm,approach,capsule,status,evidence,updated\nMan AHL,тренд на фьючерсах,,в работе,,2026-12-01\n")
+    st, ev = promises.p_capsules(c)
+    assert st == "red" and "72" in ev

@@ -14,6 +14,8 @@
      • ревизия всех сделок за сутки (audit.py) свежая и без расхождений с независимым пересчётом;
      • учебные тревоги (drills.py): каждый отдел, увидев сигнал, реально сделал своё действие;
      • реестр договорённостей (promises.py): у каждой — живое доказательство на сервере.
+     • очередь тревог (alertq.py): каждое тревожное уведомление закрыто Центром за час.
+     • опись ботов (roster.py): на основном только v2, копии v2 слушают общий отдел режима, старые — тенями v1.
      Если что-то не так в первые 6 часов после обновления сервера — в вызове Центру прямо сказано «после обновления
      такого-то», чтобы сразу проверить, не оно ли виновато, и при нужде откатить.
 Итог — checkup.json (полка «Надзор и дежурство»), провалы — вызовы Центра через надзор (oversight.tick extra).
@@ -26,7 +28,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import audit, drills, library, promises, validate
+from . import alertq, audit, drills, library, promises, roster, validate
 
 LEV_CAP = 4.0
 AFTER_UPDATE_H = 6
@@ -131,6 +133,14 @@ class Checkup:
         checks.append(audit.check_result(self.state_dir, now))    # верно ли считают, а не только «живы ли»
         checks.append(drills.check_result(self.state_dir, now))   # видит — значит действует (учебные тревоги)
         checks.append(validate.check(now))                         # одно изменение правил за раз, проверки вперёд
+        checks.append(alertq.check_result(self.state_dir, now))   # каждая тревога в Telegram закрыта Центром за час
+        try:                                                       # опись: все на новой модели, старые — тенями
+            rr = roster.build(eng, arena, now=now)
+            roster.save(self.state_dir, rr)
+            checks.append(roster.check(rr))
+        except Exception as e:  # noqa: BLE001
+            checks.append({"name": "все боты на правилах новой модели, старые — только тенями", "ok": False, "n": 0,
+                           "detail": f"опись не собралась: {type(e).__name__}: {e}"})
         try:                                                       # реестр договорённостей: доказательство на сервере
             self.promises = promises.run(self.state_dir, eng, arena, now)
             checks.append(promises.check(self.promises))

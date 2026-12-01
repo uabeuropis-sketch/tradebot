@@ -325,6 +325,9 @@ class Brain:
                 caps["зависимость от BTC (бета)"] = room_b
         if crowd_mult < 1:
             caps[crowd_why] = usd * crowd_mult
+        cr = getattr(e, "crane", None)
+        if cr is not None and cr.mult(bot) < 1:   # 01.12 стоп-кран риск-офиса: капсула ниже −5% от пика — вдвое
+            caps["стоп-кран риск-офиса: капсула ниже −5% от пика"] = usd * cr.mult(bot)
         name, room = min(caps.items(), key=lambda kv: kv[1])
         if room >= usd:
             return q, "одобрено", (f"в пределах всех лимитов: ${usd:,.0f}, ближе всего к краю «{name}» — "

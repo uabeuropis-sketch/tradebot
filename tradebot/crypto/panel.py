@@ -406,7 +406,11 @@ def handle(eng: Engine, text: str, state: dict, viewer: bool = False) -> str:
         return library.case_text(eng.cfg.state_dir, parts[1] if len(parts) > 1 else "")
     if cmd == "/risk":
         ro = getattr(eng, "riskoffice", None)
-        return ro.status() if ro else "Риск-офис ещё не запущен."
+        out = ro.status() if ro else "Риск-офис ещё не запущен."
+        for e_ in (eng, getattr(eng, "arena", None)):         # 01.12 стоп-кран риск-офиса (crane.py)
+            if e_ is not None and getattr(e_, "crane", None) is not None:
+                out += "\n\n" + e_.crane.text(e_)
+        return out
     if cmd == "/center":
         ov = getattr(eng, "oversight", None)
         return ov.status() if ov else "Надзор Центра ещё не запущен."

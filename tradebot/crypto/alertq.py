@@ -59,6 +59,33 @@ def anomaly(text: str) -> str:
     return ""
 
 
+# 01.12 регламент Mercury (как в фондах): у инцидента уровень. С1 — деньги под угрозой или защита не сработала:
+# Центр вызывается сразу, письменный разбор (причина, исправление) за 24 ч. С2 — всё остальное: разбор на вечернем
+# совещании, срок 36 ч. Разбор пишется ответом `!ack Т-N причина: … исправление: …`.
+SEV1 = (r"стоп-кран.*закрыт|ТОРМОЗ|тормоз бота|дневн\w* стоп|без стопа|нет свежих цен|сбой|расхожд|не сход|"
+        r"зависан|упал|золот\w* стоп")
+DUE_H = {"С1": 24.0, "С2": 36.0}
+
+
+def severity(text: str, anomaly_text: str = "") -> str:
+    return "С1" if anomaly_text or re.search(SEV1, text, re.I) else "С2"
+
+
+def reviewed(r: dict) -> bool:
+    """Разбор инцидента принят: для С1 в ответе есть причина и исправление, для С2 — любой ответ Центра."""
+    if r.get("status") != "closed":
+        return False
+    if r.get("sev", "С2") != "С1":
+        return True
+    a = (r.get("answer") or "").lower()
+    return "причин" in a and "исправ" in a
+
+
+def incidents_overdue(q: dict, now: float) -> list[dict]:
+    return [r for r in q["rows"] if r.get("sev") and not reviewed(r)
+            and now - _ts(r["time_utc"]) > DUE_H.get(r["sev"], 36.0) * 3600]
+
+
 def classify(text: str) -> tuple[str, str] | None:
     t = text.strip()
     if not t or any(re.search(p, t) for p in SKIP):
@@ -132,10 +159,12 @@ def capture(state_dir: Path | None, text: str, now: float | None = None) -> str:
         tid = f"Т-{q['next']}"
         q["next"] += 1
         an = anomaly(p)
+        sev = severity(p, an)
         q["rows"].append({"id": tid, "time_utc": _iso(now), "kind": c[0], "owner": c[1], "book": _book(p),
                           "text": p[:600], "anomaly": an, "status": "open", "called": False, "key": key,
-                          "answer": "", "answer_utc": ""})
-        tag = f"📥 {tid} → {c[1]}; Центр ответит в течение часа"
+                          "answer": "", "answer_utc": "", "sev": sev})
+        tag = (f"📥 {tid} · {sev} → {c[1]}; Центр ответит в течение часа"
+               + ("; разбор «причина и исправление» за 24 ч" if sev == "С1" else ""))
         if an:
             tag += f"\n⚠️ Противоречит договорённости: {an}. Центр вызван сразу."
         out.append(p + "\n" + tag)
@@ -152,6 +181,9 @@ def extra(state_dir: Path, now: float | None = None) -> list[tuple]:
     for r in q["rows"]:
         if r["status"] == "open" and r["anomaly"] and not r["called"]:
             out.append(("call", r["book"], f"{r['id']} противоречит договорённости: {r['anomaly']}"))
+            r["called"] = changed = True
+        elif r["status"] == "open" and r.get("sev") == "С1" and not r["called"]:
+            out.append(("call", r["book"], f"{r['id']} инцидент С1: {r['text'].splitlines()[0][:200]}"))
             r["called"] = changed = True
     late = overdue(q, now)
     if late:
@@ -212,7 +244,7 @@ def text(state_dir: Path, now: float | None = None, limit: int = 15) -> str:
     lines = [f"📥 Очередь тревог Центра: открыто {len(op)}, без ответа дольше часа {len(late)}"]
     for r in op[-limit:]:
         age = (now - _ts(r["time_utc"])) / 60
-        lines.append(f"• {r['id']} ({r['owner']}, {age:.0f} мин){' ⚠️ ' + r['anomaly'] if r['anomaly'] else ''}: "
+        lines.append(f"• {r['id']}{' ' + r['sev'] if r.get('sev') else ''} ({r['owner']}, {age:.0f} мин){' ⚠️ ' + r['anomaly'] if r['anomaly'] else ''}: "
                      + r["text"].splitlines()[0][:160])
     done = [r for r in q["rows"] if r["status"] == "closed"][-5:]
     if done:
@@ -226,8 +258,10 @@ def check_result(state_dir: Path, now: float) -> dict:
     q = load(state_dir)
     late = overdue(q, now)
     an = [r for r in q["rows"] if r["status"] == "open" and r["anomaly"]]
-    ok = not late and not an
+    inc = incidents_overdue(q, now)
+    ok = not late and not an and not inc
     return {"name": "каждая тревога закрыта Центром за час", "ok": ok, "n": len(q["rows"]),
             "detail": ("очередь тревог пуста или отвечена вовремя" if ok else
                        "; ".join([f"{r['id']} без ответа {((now - _ts(r['time_utc'])) / 3600):.1f} ч" for r in late[:5]]
-                                 + [f"{r['id']}: {r['anomaly']}" for r in an[:3]]))}
+                                 + [f"{r['id']}: {r['anomaly']}" for r in an[:3]]
+                                 + [f"{r['id']} {r['sev']}: нет разбора за {DUE_H[r['sev']]:.0f} ч" for r in inc[:3]]))}

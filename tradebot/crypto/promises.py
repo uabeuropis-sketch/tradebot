@@ -665,3 +665,78 @@ PROMISES += [
     ("Д-52", "продажа опционов на бумаге: только с покрытием, при спокойном рынке, без отчётностей, стоп 3× премии, "
      "пауза при убытке месяца больше премий", "01.12 (ждёт «да»)", "Капсула опционов", p_stock_options),
 ]
+
+
+# ---------------- регламент Mercury по образцу фондов (01.12 вечер, https://claude.ai/artifact/DPQBpJLek8Uvk4UwSTEmTE) ----------
+def _due(c, day: str, what: str, ok: bool, ev: str) -> tuple[str, str]:
+    """До срока — «ждёт» с датой; после срока без доказательства — красная строка."""
+    if ok:
+        return "ok", ev
+    return ("wait", f"{what}: срок {day[8:10]}.{day[5:7]}; {ev}") if _day(c["now"]) <= day else ("red", f"{what}: {ev}")
+
+
+def p_crane(c):
+    from . import crane
+    ma, mm = crane.mode("арена"), crane.mode("основной")
+    if ma == "off" or mm == "off":
+        return "red", f"стоп-кран риск-офиса выключен (арена «{ma}», основной «{mm}»)"
+    live = [n for n, e in (("осн.", c.get("eng")), ("арена", c.get("arena"))) if e is not None and getattr(e, "crane", None)]
+    if c.get("eng") is not None and "осн." not in live:
+        return "red", "на живом движке основного стоп-крана нет (старая версия?)"
+    n = 0
+    for d in (c["sd"], c["sd"] / "arena"):
+        s = _json(d / "crane.json") or {}
+        n += sum(1 for v in (s.get("level") or {}).values() if v)
+    return "ok", (f"стоп-кран: арена «{ma}», основной «{mm}»; на живом движке: {', '.join(live) or 'по настройке'}; "
+                  f"капсул под лимитом сейчас {n}")
+
+
+def p_incidents(c):
+    from . import alertq
+    sd = c["sd"]
+    q = alertq.load(sd)
+    late = alertq.incidents_overdue(q, c["now"])
+    n1 = sum(1 for r in q["rows"] if r.get("sev") == "С1")
+    book = _age_h(sd / "pnl_book.csv", c["now"])
+    if late:
+        return "red", "инциденты без разбора в срок: " + ", ".join(f"{r['id']} {r['sev']}" for r in late[:5])
+    ok = book is not None and book <= 26
+    return _due(c, "2026-12-02", "книга инцидентов С1/С2 и вечерняя книга прибыли по источникам", ok,
+                f"инцидентов С1 в очереди {n1}, все разобраны в срок; книга прибыли "
+                + (f"обновлена {book:.0f} ч назад" if book is not None else "ещё не писалась (первая — в 20:30 Минск)"))
+
+
+def p_committee(c):
+    files = sorted((c["sd"] / "committee").glob("*.md"))
+    last = files[-1].stem if files else ""
+    ok = bool(last) and c["now"] - datetime.fromisoformat(last[:10]).replace(tzinfo=timezone.utc).timestamp() <= 8 * 86400
+    return _due(c, "2026-12-06", "недельный комитет по капиталу (вс 19:00 Минск)", ok,
+                f"последний протокол {last}" if last else "протоколов ещё нет")
+
+
+def p_budget(c):
+    a = _age_h(c["sd"] / "budget.json", c["now"])
+    return _due(c, "2026-12-03", "бюджет волатильности капсулы и лимит ликвидности ≤1% суточного объёма",
+                a is not None and a <= 2, f"budget.json обновлён {a:.1f} ч назад" if a is not None else "budget.json нет")
+
+
+def p_recon(c):
+    r = _json(c["sd"] / "recon.json") or {}
+    a = _age_h(c["sd"] / "recon.json", c["now"])
+    ok = a is not None and a <= 2 and r.get("ok")
+    return _due(c, "2026-12-04", "сверка счёта с независимым пересчётом (как сверка с биржей)", bool(ok),
+                (f"сверка {a:.1f} ч назад: {r.get('detail', '')}" if a is not None else "сверки ещё не было"))
+
+
+PROMISES += [
+    ("Д-53", "стоп-кран риск-офиса: капсула −5% от пика → размер вдвое, −7,5% → закрыть и выключить на 7 дней; "
+     "мозг и бот отменить не могут (основной до 8.12 — только вдвое и тревога)", "01.12 вечер (регламент)",
+     "Риск-офис", p_crane),
+    ("Д-54", "инциденты по уровням С1/С2 со сроком разбора + вечерняя книга прибыли: откуда каждый доллар",
+     "01.12 вечер (срок 02.12)", "Риск-офис / Разборы сделок", p_incidents),
+    ("Д-55", "недельный комитет по капиталу: кому сколько, кого выключить, протокол", "01.12 вечер (первый 06.12)",
+     "Распределитель капитала", p_committee),
+    ("Д-56", "бюджет волатильности на капсулу и лимит ликвидности", "01.12 вечер (срок 03.12)", "Риск-офис", p_budget),
+    ("Д-57", "сверка счёта раз в час независимым пересчётом; до живых денег — сверка с биржей и стопы на бирже",
+     "01.12 вечер (срок 04.12)", "Дежурная часть", p_recon),
+]

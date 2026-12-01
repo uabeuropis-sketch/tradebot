@@ -1,0 +1,92 @@
+"""Вечерняя книга прибыли: откуда пришёл каждый доллар (01.12.2026, регламент Mercury по образцу фондов).
+
+В мультистратегийном фонде каждый вечер риск и бухгалтерия раскладывают итог дня: какая команда (капсула) и из
+какого источника — закрытые сделки, переоценка открытых позиций, комиссии, фандинг. Пока у нас был только
+«баланс бота»: видно, что счёт вырос или упал, но не видно, за счёт чего.
+
+Раз в сутки (вместе с дневным отчётом) по каждому боту считается разница с прошлым снимком:
+  сделки      — закрытые сделки (реализовано);
+  переоценка  — изменение результата открытых позиций;
+  комиссии    — заплачено за сутки (минус);
+  фандинг     — получено/заплачено за удержание.
+Строки пишутся в <state_dir>/pnl_book.csv, снимок — pnl_snap.json, текст — в дневной отчёт.
+Доля капсулы в итоге дня показывает, кто кормит счёт, а кто его ест. Это вход для недельного комитета.
+"""
+from __future__ import annotations
+
+import csv
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+
+HEADER = ["day", "book", "bot", "pnl", "trades", "mark", "fees", "funding", "pct_of_book", "share"]
+
+
+def _snap(eng) -> dict:
+    p = eng.prices
+    return {b: {"realized": s.realized, "unreal": s.unrealized(p), "fees": s.fees, "funding": s.funding,
+                "equity": s.equity(p)} for b, s in eng.account.sleeves.items()}
+
+
+def load_snap(folder: Path | None) -> dict | None:
+    if folder is None:
+        return None
+    try:
+        return json.loads((Path(folder) / "pnl_snap.json").read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def close_day(eng, book: str, prev: dict | None, folder: Path | None, now: float) -> tuple[list[dict], dict]:
+    """Итог суток по прошлому снимку. Возвращает (строки книги, новый снимок)."""
+    cur = _snap(eng)
+    rows = []
+    if prev:
+        tot_eq = sum(v["equity"] for v in (prev.get("bots") or {}).values()) or 1.0
+        for b, c in cur.items():
+            o = (prev.get("bots") or {}).get(b)
+            if o is None:
+                continue
+            tr, mk = c["realized"] - o["realized"], c["unreal"] - o["unreal"]
+            fe, fu = -(c["fees"] - o["fees"]), -(c["funding"] - o["funding"])
+            rows.append({"bot": b, "pnl": tr + mk + fe + fu, "trades": tr, "mark": mk, "fees": fe, "funding": fu})
+        total = sum(r["pnl"] for r in rows)
+        gross = sum(abs(r["pnl"]) for r in rows) or 1.0
+        day = datetime.fromtimestamp(now, timezone.utc).strftime("%Y-%m-%d")
+        for r in rows:
+            r.update(day=day, book=book, pct_of_book=r["pnl"] / tot_eq, share=r["pnl"] / gross)
+        if folder is not None and rows:
+            p = Path(folder) / "pnl_book.csv"
+            new = not p.exists()
+            with p.open("a", newline="") as f:
+                w = csv.DictWriter(f, fieldnames=HEADER)
+                if new:
+                    w.writeheader()
+                for r in rows:
+                    w.writerow({k: (round(r[k], 6) if isinstance(r[k], float) else r[k]) for k in HEADER})
+        _ = total
+    snap = {"t": now, "bots": cur}
+    if folder is not None:
+        Path(folder).mkdir(parents=True, exist_ok=True)
+        (Path(folder) / "pnl_snap.json").write_text(json.dumps(snap))
+    return rows, snap
+
+
+def text(rows: list[dict], names: dict | None = None, top: int = 8) -> str:
+    if not rows:
+        return "📒 Книга прибыли: первый снимок сделан, разбор «откуда каждый доллар» — со следующего отчёта."
+    names = names or {}
+    tot = {k: sum(r[k] for r in rows) for k in ("pnl", "trades", "mark", "fees", "funding")}
+    lines = [f"📒 Книга прибыли за сутки: {tot['pnl']:+,.0f}$ = сделки {tot['trades']:+,.0f} · переоценка "
+             f"{tot['mark']:+,.0f} · комиссии {tot['fees']:+,.0f} · фандинг {tot['funding']:+,.0f}"]
+    srt = sorted(rows, key=lambda r: -r["pnl"])
+    feed = [r for r in srt if r["pnl"] > 0][:top // 2]
+    eat = [r for r in reversed(srt) if r["pnl"] < 0][:top // 2]
+    if feed:
+        lines.append("Кормят счёт: " + ", ".join(f"{names.get(r['bot'], r['bot'])} {r['pnl']:+,.0f}$" for r in feed))
+    if eat:
+        lines.append("Едят счёт: " + ", ".join(f"{names.get(r['bot'], r['bot'])} {r['pnl']:+,.0f}$" for r in eat))
+    if tot["fees"] < 0 and abs(tot["fees"]) > abs(tot["trades"]) * 0.5 and tot["trades"] != 0:
+        lines.append(f"⚠️ Комиссии съели {abs(tot['fees']) / abs(tot['trades']):.0%} от результата сделок — "
+                     f"слишком часто торгуем мелочью.")
+    return "\n".join(lines)

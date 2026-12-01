@@ -110,6 +110,9 @@ class Engine:
         self.mkt = 0                             # направление рынка по ширине (+1/−1), 0 — рынок не повернул
         self.mkt_why = ""
         self.brain = Brain(self)
+        # 01.12 стоп-кран риск-офиса (crane.py): капсула −5% от пика → вдвое, −7,5% → закрыть и выключить (как в фондах)
+        from .crane import Crane
+        self.crane = Crane(self)
         # 01.12 ведущий позиции (pilot.py): план каждой новой сделки и ведение по нему; копии *_pilot действуют, остальные — в тени
         from .pilot import Pilot
         self.pilot = Pilot(cfg.state_dir if persist else None, persist) if os.getenv("PILOT", "on").lower() not in ("off", "no", "0") else None
@@ -867,6 +870,11 @@ class Engine:
             self.peak = max(self.peak, eq)
             dd = eq / self.peak - 1
             self._brake(dd)
+            if getattr(self, "crane", None) is not None:
+                try:
+                    self.events += self.crane.tick(self)
+                except Exception as e:  # noqa: BLE001 — защита не должна ронять цикл
+                    print(f"crane error: {type(e).__name__}: {e}", flush=True)
             if not self.equity_log or self.now - self.equity_log[-1][0] >= 3600:
                 self.equity_log.append((self.now, round(eq, 2)))
                 self._tradedb_after()
@@ -887,12 +895,22 @@ class Engine:
                 self.events.append(self.rebalance())
                 self.last_rebalance = day
             if self.now % 86400 >= self.cfg.report_second_utc and self.last_report_day != day:
+                book_txt = ""
+                try:                              # 01.12 вечерняя книга прибыли: откуда пришёл каждый доллар (pnlbook.py)
+                    from . import pnlbook
+                    fold = self.cfg.state_dir if self.persist else None
+                    prev = getattr(self, "pnl_snap", None) or pnlbook.load_snap(fold)
+                    rows, self.pnl_snap = pnlbook.close_day(self, "арена" if hasattr(self, "arena_names") else "основной",
+                                                            prev, fold, float(self.now))
+                    book_txt = "\n\n" + pnlbook.text(rows, self.names)
+                except Exception as e:  # noqa: BLE001
+                    print(f"pnl book error: {type(e).__name__}: {e}", flush=True)
                 if self.last_report_day is not None:
                     from .assistant import day_trades_text
                     since = datetime.fromtimestamp(self.now - 86400, timezone.utc).isoformat(timespec="seconds")
                     self._card_or_text("📊 Дневной отчёт", "day",
                                        self.report(daily=True) + "\n\n" + day_trades_text(self.cfg.state_dir, since)
-                                       + "\n\n" + self.brain.day_summary() + self._stocks_block())
+                                       + "\n\n" + self.brain.day_summary() + book_txt + self._stocks_block())
                     self.review_due = True
                 self.last_report_day = day
                 self.day_start_equity = eq

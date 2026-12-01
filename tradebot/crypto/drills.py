@@ -522,6 +522,51 @@ def d_crowd(tmp):
         crowd._snap.clear(); crowd._snap.update(saved[0]); crowd._oi_hist.clear(); crowd._oi_hist.update(saved[1])
 
 
+def d_crane(tmp):
+    """Стоп-кран риск-офиса: капсула −8% от своего пика (режим on) — позиции закрыты, капсула выключена, мозг не пускает."""
+    import os
+    old = os.environ.get("CRANE_MAIN")
+    os.environ["CRANE_MAIN"] = "on"
+    try:
+        e = _engine(tmp, persist=False)
+        e.crane.tick(e)
+        coin = e.bots[0].coins[0]
+        px = e.prices[coin]
+        bot = next(b for b in e.bots if b.name == "trend")
+        e.account.fill("trend", coin, 0.1 * e.account.sleeves["trend"].equity(e.prices) / px, px, False, "учебная тревога")
+        sl = e.account.sleeves["trend"]
+        sl.capital -= 0.08 * sl.equity(e.prices)
+        e.crane.tick(e)
+        if sl.pos(coin).qty or "trend" not in e.bot_paused:
+            return "fail", "капсула −8% от пика, а позиции открыты или она не выключена"
+        q, v, _ = e.brain._check_open("trend", coin, 100 / px, px, False)
+        if q:
+            return "fail", "выключенная стоп-краном капсула прошла мозг"
+        _ = bot
+        return "ok", "капсула −8% от пика: позиции закрыты, выключена, мозг не пускает входы"
+    finally:
+        if old is None:
+            os.environ.pop("CRANE_MAIN", None)
+        else:
+            os.environ["CRANE_MAIN"] = old
+
+
+def d_incident(tmp):
+    """Инцидент С1 (защита сработала или не сработала, деньги под угрозой): уровень С1, вызов Центра сразу, срок разбора 24 ч."""
+    from . import alertq
+    now = T0 + 10 ** 6
+    alertq.capture(tmp, "🛡 Риск-офис · стоп-кран: «trend» −8% от пика. Позиции закрыты, капсула выключена.", now)
+    q = alertq.load(tmp)
+    r = q["rows"][-1] if q["rows"] else {}
+    if r.get("sev") != "С1":
+        return "fail", "закрытие капсулы стоп-краном не получило уровень С1"
+    if not any("С1" in c[2] for c in alertq.extra(tmp, now)):
+        return "fail", "инцидент С1 не вызвал Центр сразу"
+    if not alertq.incidents_overdue(alertq.load(tmp), now + 25 * 3600):
+        return "fail", "С1 без разбора 25 ч не попал в просроченные"
+    return "ok", "С1: вызов Центра сразу, без разбора «причина и исправление» за 24 ч — красная строка"
+
+
 def d_golden_stop(tmp):
     """Золотое правило: у позиции без стопа бота (сетка, GRID_STOP=0) мозг всё равно ставит стоп и закрывает её."""
     from . import pilot
@@ -566,6 +611,8 @@ SIGNALS = [
     ("бот повторно теряет в одной обстановке", "Мозг (быстрый цикл)", "испытать ×0.5 на арене сразу, подтвердить или откатить", d_fast_loop),
     ("позиция идёт против плана сделки", "Мозг (ведущий позиции)", "закрыть по плану (копии *_pilot), на основном — в тени", d_pilot),
     ("толпа в лонгах: высокий фандинг и рост открытого интереса", "Мозг (фильтр толпы)", "копии *_crowd: вход за толпой отклонён, размер вдвое", d_crowd),
+    ("капсула −7,5% от своего пика", "Риск-офис (стоп-кран)", "закрыть позиции, выключить капсулу; −5% — размер вдвое", d_crane),
+    ("инцидент С1: деньги под угрозой", "Центр", "вызов сразу, разбор «причина и исправление» за 24 ч", d_incident),
     ("позиция без стопа бота ушла в убыток", "Мозг (золотой стоп)", "закрыть при убытке 2% капитала бота, пауза 24 ч", d_golden_stop),
     ("сделка закрылась", "Мозг (учитель)", "урок, испытание и память похожих — в ту же минуту", d_live_brain),
     ("5-й убыток подряд", "Мозг", "перекрыть входы в ту же секунду", d_streak_guard),

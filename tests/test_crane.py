@@ -1,0 +1,125 @@
+"""Стоп-кран риск-офиса: капсула −5% от пика → размер вдвое, −7,5% → закрыть и выключить (лимиты фондов, 01.12)."""
+import math
+
+import pytest
+
+from tradebot.crypto import crane
+from tradebot.crypto.arena import ArenaEngine
+from tradebot.crypto.config import CryptoConfig
+from tradebot.crypto.engine import Engine
+from tradebot.crypto.market import Bar
+
+T0 = 1_700_000_000 - 1_700_000_000 % 86400
+
+
+@pytest.fixture(autouse=True)
+def _no_extra_coins(monkeypatch):
+    monkeypatch.setenv("ARENA_EXTRA_COINS", "")
+
+
+def bars(n=300):
+    return [Bar(T0 + i * 3600, *(lambda p: (p, p * 1.003, p * 0.997, p))(100 * (1 + 0.02 * math.sin(i / 9))))
+            for i in range(n)]
+
+
+def prep(e):
+    for c in e.all_coins:
+        e.seed_history(c, bars())
+    e.now = T0 + 300 * 3600
+    e.prices = {c: e.hist[c][-1].close for c in e.all_coins}
+    for b in e.bots:
+        b.close_all(e._ctx(), "тест: чистый старт")
+    return e
+
+
+def main_engine(tmp_path):
+    return prep(Engine(CryptoConfig(coins=["SOL", "ETH"], trend_coins=["SOL", "ETH"], state_dir=tmp_path), persist=False))
+
+
+def hit(e, bot, frac):
+    """Убыток капсулы на долю frac от её текущего счёта."""
+    sl = e.account.sleeves[bot]
+    sl.capital -= frac * sl.equity(e.prices)
+
+
+def test_half_at_minus_5(tmp_path):
+    e = main_engine(tmp_path)
+    e.crane.tick(e)                                       # пик = текущий счёт
+    assert e.crane.mult("grid") == 1.0
+    hit(e, "grid", 0.055)
+    ev = e.crane.tick(e)
+    assert e.crane.mult("grid") == 0.5 and any("grid" in x and "вдвое" in x for x in ev)
+    # мозг урезает новую заявку вдвое
+    px = e.prices["SOL"]
+    q, verdict, why = e.brain._check_open("grid", "SOL", 50 / px, px, False)
+    assert verdict == "урезано" and "стоп-кран" in why and q == pytest.approx(25 / px, rel=0.01)
+
+
+def test_main_default_half_only_warns_about_close(tmp_path, monkeypatch):
+    monkeypatch.delenv("CRANE_MAIN", raising=False)
+    e = main_engine(tmp_path)
+    e.crane.tick(e)
+    hit(e, "trend", 0.09)
+    ev = e.crane.tick(e)
+    assert "trend" not in e.bot_paused
+    assert any("пора закрыть" in x for x in ev)
+    assert e.crane.mult("trend") == 0.5
+
+
+def test_main_on_closes_and_human_resumes(tmp_path, monkeypatch):
+    monkeypatch.setenv("CRANE_MAIN", "on")
+    e = main_engine(tmp_path)
+    e.crane.tick(e)
+    hit(e, "trend", 0.08)
+    ev = e.crane.tick(e)
+    assert "стоп-кран" in e.bot_paused.get("trend", "")
+    assert any("/resume_bot trend" in x for x in ev)
+    e.now += 8 * 86400                                    # на основном сам не включается
+    e.crane.tick(e)
+    assert "trend" in e.bot_paused
+    e.resume_bot("trend")
+    e.crane.tick(e)
+    assert e.crane.level["trend"] == 1 and e.crane.mult("trend") == 0.5
+    assert e.crane.peak["trend"] == pytest.approx(e.account.sleeves["trend"].equity(e.prices))
+
+
+def test_recover_to_full(tmp_path):
+    e = main_engine(tmp_path)
+    e.crane.tick(e)
+    hit(e, "grid", 0.06)
+    e.crane.tick(e)
+    e.account.sleeves["grid"].capital += 0.06 * e.account.sleeves["grid"].equity(e.prices)
+    ev = e.crane.tick(e)
+    assert e.crane.mult("grid") == 1.0 and any("полный" in x for x in ev)
+
+
+def test_arena_closes_resumes_itself_and_spares_controls(tmp_path, monkeypatch):
+    monkeypatch.delenv("CRANE_ARENA", raising=False)
+    e = prep(ArenaEngine(CryptoConfig(coins=["SOL", "ETH"], trend_coins=["SOL", "ETH"], state_dir=tmp_path),
+                         persist=False, bots=["fastbo", "orig_grid"]))
+    e.crane.tick(e)
+    hit(e, "fastbo", 0.08)
+    hit(e, "orig_grid", 0.08)
+    e.crane.tick(e)
+    assert "стоп-кран" in e.bot_paused.get("fastbo", "")
+    assert "orig_grid" not in e.bot_paused                # контроль v2 живёт по правилам основного
+    e.now += crane.COOL_D * 86400 + 1
+    ev = e.crane.tick(e)
+    assert "fastbo" not in e.bot_paused and any("снова в работе" in x for x in ev)
+    e.crane.tick(e)
+    assert e.crane.mult("fastbo") == 0.5
+
+
+def test_old_drawdown_not_punished(tmp_path):
+    e = main_engine(tmp_path)
+    hit(e, "grid", 0.2)                                   # просадка до появления стоп-крана
+    assert e.crane.tick(e) == []
+    assert "grid" not in e.bot_paused
+
+
+def test_off(tmp_path, monkeypatch):
+    monkeypatch.setenv("CRANE_MAIN", "off")
+    e = main_engine(tmp_path)
+    e.crane.tick(e)
+    hit(e, "grid", 0.2)
+    assert e.crane.tick(e) == []

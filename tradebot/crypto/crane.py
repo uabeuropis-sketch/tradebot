@@ -1,0 +1,185 @@
+"""Стоп-кран риск-офиса: лимиты просадки капсулы как в мультистратегийных фондах (01.12.2026, регламент Mercury).
+
+Станислав, 01.12: «как это устроено в фондах… кто что должен делать». В Millennium и Citadel у каждой команды
+(капсулы) свой лимит просадки от пика, и снимает её не сам трейдер и не распределитель, а независимый риск:
+  * −5% от пика капсулы  → новые сделки вполовину (капитал капсулы урезан вдвое);
+  * −7,5% от пика        → все позиции капсулы закрыты, капсула выключена (у нас на COOL_D дней).
+У нас раньше тормоза были −20%/−35% (арена) и −30%/−50% (основной) — в разы мягче фондовых.
+
+Кто решает: только риск-офис. Мозг и бот стоп-кран не отменяют; выключенную капсулу на основном включает
+человек (/resume_bot), на арене — сама по сроку, с половинным размером, пока не заработает +2,5%.
+Пик (точка отсчёта) — с момента, когда стоп-кран начал смотреть на капсулу: старые просадки не наказываем
+задним числом. После выключения и включения пик ставится заново от текущего счёта капсулы.
+
+Режимы (config/settings.env): CRANE_ARENA и CRANE_MAIN = on (урезает и закрывает) | half (только урезает
+вдвое, о закрытии — тревога) | watch (только тревога) | off. По умолчанию: арена on; основной half до итога v2
+8.12 (закрытие боевого бота основного по новому лимиту — решение недельного комитета 6.12).
+На арене стоп-кран не трогает контрольные копии v2 и тени v1: они обязаны жить по правилам основного,
+иначе сравнение «как сейчас против варианта» перестанет быть честным.
+Журнал: <state_dir>/crane.csv, состояние crane.json. Мозг урезает размер в Brain._check_open («стоп-кран риск-офиса»).
+"""
+from __future__ import annotations
+
+import csv
+import json
+import os
+from datetime import datetime, timezone
+from pathlib import Path
+
+HALF = 0.05        # −5% от пика капсулы → размер вдвое
+CLOSE = 0.075      # −7,5% → закрыть и выключить
+RECOVER = 0.025    # вернулась выше −2,5% от пика → снова полный размер
+COOL_D = 7         # дней выключения
+MODES = ("on", "half", "watch", "off")
+EXEMPT_ROLES = ("контроль v2", "тень v1")
+
+
+def mode(book: str) -> str:
+    key, default = ("CRANE_ARENA", "on") if book == "арена" else ("CRANE_MAIN", "half")
+    m = os.getenv(key, default).strip().lower()
+    return m if m in MODES else default
+
+
+class Crane:
+    def __init__(self, eng):
+        self.book = "арена" if hasattr(eng, "arena_names") else "основной"
+        self.folder = Path(eng.cfg.state_dir) if getattr(eng, "persist", False) else None
+        self.peak: dict[str, float] = {}
+        self.level: dict[str, int] = {}      # 0 норма, 1 вдвое, 2 выключена
+        self.until: dict[str, float] = {}    # капсула выключена до (сек)
+        self.warned: dict[str, int] = {}     # для режимов half/watch: о каком уровне уже сказали
+        self.need: dict[str, float] = {}     # при каком счёте капсулы вернуть полный размер
+        self.load()
+
+    # ---------- состояние ----------
+    def load(self) -> None:
+        if not self.folder:
+            return
+        try:
+            d = json.loads((self.folder / "crane.json").read_text())
+        except (OSError, ValueError):
+            return
+        self.peak = {k: float(v) for k, v in d.get("peak", {}).items()}
+        self.level = {k: int(v) for k, v in d.get("level", {}).items()}
+        self.until = {k: float(v) for k, v in d.get("until", {}).items()}
+        self.warned = {k: int(v) for k, v in d.get("warned", {}).items()}
+        self.need = {k: float(v) for k, v in d.get("need", {}).items()}
+
+    def save(self) -> None:
+        if not self.folder:
+            return
+        self.folder.mkdir(parents=True, exist_ok=True)
+        (self.folder / "crane.json").write_text(json.dumps(
+            {"peak": self.peak, "level": self.level, "until": self.until, "warned": self.warned,
+             "need": self.need}, ensure_ascii=False))
+
+    def _log(self, now: float, bot: str, dd: float, action: str) -> None:
+        if not self.folder:
+            return
+        p = self.folder / "crane.csv"
+        new = not p.exists()
+        with p.open("a", newline="") as f:
+            w = csv.writer(f)
+            if new:
+                w.writerow(["time_utc", "book", "bot", "dd", "action"])
+            w.writerow([datetime.fromtimestamp(now, timezone.utc).isoformat(timespec="seconds"), self.book, bot,
+                        round(dd, 4), action])
+
+    # ---------- для мозга ----------
+    def mult(self, bot: str) -> float:
+        return 0.5 if self.level.get(bot, 0) >= 1 and mode(self.book) in ("on", "half") else 1.0
+
+    def exempt(self, eng, bot) -> bool:
+        if self.book != "арена":
+            return False
+        from . import roster
+        try:
+            return roster.role(eng, bot, "арена") in EXEMPT_ROLES
+        except Exception:  # noqa: BLE001
+            return False
+
+    # ---------- раз в срез ----------
+    def tick(self, eng) -> list[str]:
+        m = mode(self.book)
+        if m == "off":
+            return []
+        now = float(eng.now or 0)
+        p = eng.prices
+        ev, changed = [], False
+        tag = "🏟 " if self.book == "арена" else ""
+        for bot in eng.bots:
+            b = bot.name
+            sl = eng.account.sleeves.get(b)
+            if sl is None or self.exempt(eng, bot):
+                continue
+            eq = sl.equity(p)
+            if eq <= 0:
+                continue
+            lvl = self.level.get(b, 0)
+            if lvl == 2:
+                paused = b in eng.bot_paused
+                if paused and self.book == "арена" and now >= self.until.get(b, 0) \
+                        and str(eng.bot_paused.get(b, "")).startswith("стоп-кран"):
+                    del eng.bot_paused[b]
+                    paused = False
+                    ev.append(f"{tag}🛡 Риск-офис · стоп-кран: «{b}» отсидела {COOL_D} дней — снова в работе, "
+                              f"размер вдвое, пока не заработает +{RECOVER:.1%}")
+                if paused:
+                    continue
+                # включили (сами по сроку или человек) — пик заново, размер вдвое, пока не заработает +2,5%
+                self.peak[b], self.level[b], self.need[b] = eq, 1, eq * (1 + RECOVER)
+                self._log(now, b, 0.0, "включена, размер вдвое")
+                changed = True
+                continue
+            if b in eng.bot_paused:                       # на паузе по другой причине — пик не трогаем
+                continue
+            if b not in self.peak:
+                self.peak[b] = eq
+                changed = True
+            self.peak[b] = max(self.peak[b], eq)
+            dd = eq / self.peak[b] - 1
+            if dd <= -CLOSE:
+                if m == "on":
+                    bot.close_all(eng._ctx(), f"стоп-кран риск-офиса: −{CLOSE:.1%} от пика капсулы")
+                    eng.bot_paused[b] = f"стоп-кран риск-офиса: {dd:.1%} от пика капсулы"
+                    self.level[b], self.until[b] = 2, now + COOL_D * 86400
+                    again = "сама через 7 дней" if self.book == "арена" else "только человек: /resume_bot " + b
+                    ev.append(f"{tag}🛡 Риск-офис · стоп-кран: «{b}» {dd:.1%} от своего пика (лимит −{CLOSE:.1%}). "
+                              f"Позиции закрыты, капсула выключена. Включение — {again}. Разбор — в книгу инцидентов.")
+                    self._log(now, b, dd, "закрыта и выключена")
+                    changed = True
+                elif self.warned.get(b, 0) < 2:
+                    self.warned[b] = 2
+                    self.level[b] = 1
+                    ev.append(f"{tag}🛡 Риск-офис · стоп-кран: «{b}» {dd:.1%} от пика — по фондовому лимиту −{CLOSE:.1%} "
+                              f"её пора закрыть. Сейчас режим «{m}»: закрытие только советую, решение за комитетом.")
+                    self._log(now, b, dd, f"закрыть (режим {m}: только тревога)")
+                    changed = True
+            elif dd <= -HALF and lvl == 0:
+                self.level[b], self.need[b] = 1, self.peak[b] * (1 - RECOVER)
+                act = "новые сделки вдвое" if m in ("on", "half") else "режим «watch»: только тревога"
+                ev.append(f"{tag}🛡 Риск-офис · стоп-кран: «{b}» {dd:.1%} от своего пика (лимит −{HALF:.0%}) — {act}")
+                self._log(now, b, dd, act)
+                changed = True
+            elif lvl == 1 and eq >= self.need.get(b, self.peak[b] * (1 - RECOVER)):
+                self.level[b] = 0
+                self.warned.pop(b, None)
+                ev.append(f"{tag}✅ Риск-офис · стоп-кран: «{b}» вернулась к пику ({dd:+.1%}) — размер снова полный")
+                self._log(now, b, dd, "полный размер")
+                changed = True
+        if changed:
+            self.save()
+        return ev
+
+    def text(self, eng) -> str:
+        m = mode(self.book)
+        rows = []
+        for bot in eng.bots:
+            b, lvl = bot.name, self.level.get(bot.name, 0)
+            if lvl:
+                sl = eng.account.sleeves.get(b)
+                dd = sl.equity(eng.prices) / self.peak[b] - 1 if sl and self.peak.get(b) else 0.0
+                rows.append(f"  {b}: {'выключена' if lvl == 2 else 'размер вдвое'} ({dd:+.1%} от пика)")
+        head = (f"🛡 Стоп-кран риск-офиса ({self.book}, режим «{m}»): −{HALF:.0%} от пика капсулы → вдвое, "
+                f"−{CLOSE:.1%} → закрыть и выключить на {COOL_D} дней")
+        return head + ("\n" + "\n".join(rows) if rows else "\n  все капсулы в норме")

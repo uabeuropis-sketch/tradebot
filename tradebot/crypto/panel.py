@@ -298,6 +298,15 @@ def parse_ids(raw: str) -> set[str]:
     return {x.strip() for x in (raw or "").replace(";", ",").split(",") if x.strip()}
 
 
+def reply_quote(msg: dict, n: int = 1500) -> str:
+    """Текст или подпись сообщения бота, на которое человек ответил (карточка сделки, отчёт). Пусто — не ответ боту."""
+    rt = msg.get("reply_to_message") or {}
+    if not (rt.get("from") or {}).get("is_bot"):
+        return ""
+    t = " ".join(str(rt.get("text") or rt.get("caption") or "").split())
+    return t if len(t) <= n else t[:n - 1] + "…"
+
+
 def _cmd(text: str) -> tuple[str, str]:
     parts = (text or "").strip().split()
     if not parts or not parts[0].startswith("/"):
@@ -1245,12 +1254,16 @@ class CryptoPanel:
         if not self._ai_allowed(cid):
             return heard + self._escalate(msg, ctx, who, text, f"лимит {AI_DAILY_LIMIT} вопросов ИИ в сутки исчерпан")
         hist = assistant.history_text(self.eng.cfg.state_dir, who)
-        ans = self.ask_fn(text, assistant.context_text(self.eng) + ("\n\n" + hist if hist else ""), who)
+        quoted = reply_quote(msg)                  # «эта сделка» = карточка, на которую ответили (В-4)
+        q = f"{text}\n\n(Это ответ на сообщение бота: «{quoted}»)" if quoted else text
+        cases = assistant.cases_text(self.eng.cfg.state_dir, q)   # «сделка 11441» → её дело (В-5)
+        extra = "".join("\n\n" + x for x in (cases, hist) if x)
+        ans = self.ask_fn(q, assistant.context_text(self.eng) + extra, who)
         if assistant.CURATOR_MARK in ans:          # ИИ не нашёл ответа в данных или нужно решение
             why = ans.split(assistant.CURATOR_MARK, 1)[1].strip(" :.\n") or "нужно уточнить"
-            return heard + self._escalate(msg, ctx, who, text, why)
+            return heard + self._escalate(msg, ctx, who, q, why)
         if ans.startswith(assistant.FAIL_PREFIXES):  # ИИ недоступен — вопрос не теряем
-            return heard + self._escalate(msg, ctx, who, text, "ИИ сейчас недоступен")
+            return heard + self._escalate(msg, ctx, who, q, "ИИ сейчас недоступен")
         return heard + ans
 
     def _escalate(self, msg: dict, ctx: dict, who: str, text: str, why: str) -> str:

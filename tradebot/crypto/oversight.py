@@ -58,6 +58,9 @@ SIDE_N = int(os.getenv("OVERSIGHT_SIDE_N", "6"))
 SIDE_LOSS_SHARE = 0.6
 SIDE_DAYS = 7
 SIDE_BAN_H = float(os.getenv("OVERSIGHT_SIDE_BAN_H", "12"))
+# 01.12 (Станислав): на обучении весь депозит должен работать — простой тоже беда, а не норма
+IDLE_H = {"основной": 12, "арена": 24}                     # бот без позиций и сделок дольше — простой
+USE_MIN = {"основной": 0.30, "арена": 0.70}               # доля депозита в позициях ниже — недогрузка
 
 
 def _on(name: str, default: str) -> bool:
@@ -170,6 +173,7 @@ class Oversight:
         self.mem.setdefault("streak_from", {})     # "книга|бот" → с какого времени считать серию
         self.mem.setdefault("actions", [])         # что мозг сделал сам (и что сделал бы в тени)
         self.mem.setdefault("seen", {})            # "книга|бот|монета|знак" → когда впервые увидели позицию
+        self.mem.setdefault("active", {})          # "книга|бот" → когда бот последний раз был в рынке или торговал
 
     # ---------- главный проход ----------
     def tick(self, books: list[tuple], now: float, every: float = EVERY_S, extra: list[tuple] | None = None) -> str | None:
@@ -213,6 +217,12 @@ class Oversight:
             e0 = epoch.main_since()
             since = {b: max(v, e0) for b, v in since.items()}
             since.update({b: e0 for b in {r.get("bot") for r in rows} if b and b not in since})
+        # 01.12 (вызов №26): закрытия старых позиций во время паузы — хвост прошлой серии. Когда пауза кончилась,
+        # новая серия считается с её конца, иначе бот сразу снова на паузе, а его первые входы — «опоздала защита».
+        for k, v in self.mem["cooldown"].items():
+            if k.startswith(book + "|") and v <= now:
+                b = k.split("|", 1)[1]
+                since[b] = max(since.get(b, 0.0), v)
         streaks = loss_streaks(rows, since)
         long_ones = []
         for bot, (n, s, last) in sorted(streaks.items(), key=lambda kv: -kv[1][0]):
@@ -313,13 +323,53 @@ class Oversight:
         if book == "основной" and prices and day <= DAY_CALL:
             add("call", f"счёт за день {day:+.1%} (наш дневной лимит −3%)")
         cds = {k.split("|", 1)[1]: v for k, v in self.mem["cooldown"].items() if k.startswith(book + "|") and v > now}
+
+        # 6. простой: депозит не работает, боты молчат (01.12, Станислав: на обучении работать должен весь депозит)
+        gross = sum(abs(x["usd"]) for x in pos_out)
+        use = gross / eq if eq > 0 else 0.0
+        idle = self._idle(eng, book, rows, now, cds, names)
+        resting = bool(eng.paused) or (book == "основной" and len(cds) >= max(1, len(eng.account.sleeves)))
+        if not resting and prices:
+            if idle:
+                lvl = "call" if book == "основной" else "watch"
+                add(lvl, f"простой: {len(idle)} ботов без сделок дольше {IDLE_H[book]} ч — "
+                         + ", ".join(f"{nm(b)} {h:.0f} ч" for b, h in idle[:8]) + (" и др." if len(idle) > 8 else ""))
+            if use < USE_MIN[book]:
+                add("watch", f"депозит работает на {use:.0%} (норма на обучении ≥{USE_MIN[book]:.0%}): "
+                             f"в позициях ${gross:,.0f} из ${eq:,.0f}")
         summ = {"equity": round(eq, 2), "day_pct": round(day * 100, 2), "n_long": n_long, "n_short": n_short,
                 "btc_24h_pct": round(b24 * 100, 2) if b24 is not None else None,
                 "paused": eng.paused, "bots_paused": dict(eng.bot_paused),
                 "cooldown": {b: _iso(v) for b, v in cds.items()},
                 "worst_positions": sorted(pos_out, key=lambda x: x["move_pct"])[:8],
-                "streaks": {b: v[0] for b, v in streaks.items() if v[0] >= 2}}
+                "streaks": {b: v[0] for b, v in streaks.items() if v[0] >= 2},
+                "deposit_use_pct": round(use * 100, 1), "idle_bots": {b: round(h, 1) for b, h in idle}}
         return items, summ, acts
+
+    def _idle(self, eng, book, rows, now, cds, names) -> list[tuple[str, float]]:
+        """Боты без позиций и без сделок дольше IDLE_H. Пауза по решению мозга или Центра — не простой."""
+        act = self.mem["active"]
+        last = {}
+        for r in rows:
+            t = _ts(r.get("time_utc") or "")
+            if t:
+                last[r.get("bot", "")] = max(last.get(r.get("bot", ""), 0.0), t)
+        out = []
+        live = {getattr(b, "name", b) for b in getattr(eng, "bots", []) or []}
+        for bot, sl in eng.account.sleeves.items():
+            if (names is not None and bot not in names) or (live and bot not in live):
+                continue                                   # выключенный бот (лесенка в v2) — не простой
+            k = f"{book}|{bot}"
+            busy = any(p.qty for p in sl.positions.values())
+            seen = max(act.get(k, 0.0), last.get(bot, 0.0))
+            if busy or not seen:
+                act[k] = now if busy else (seen or now)
+                continue
+            act[k] = seen
+            h = (now - seen) / 3600
+            if h >= IDLE_H[book] and bot not in cds and bot not in eng.bot_paused:
+                out.append((bot, h))
+        return sorted(out, key=lambda x: -x[1])
 
     def _cooldown(self, eng, book, bot, n, s, now, last_t: float = 0.0, late: int = 0) -> list[str]:
         """Право мозга: пауза новых входов после серии убытков. Арена — сразу; основной — тень, пока заморожен."""
@@ -495,7 +545,9 @@ class Oversight:
         for b, s in r["books"].items():
             out.append(f"{b}: капитал ${s['equity']:,.0f}, за день {s['day_pct']:+.2f}%, лонгов {s['n_long']}, "
                        f"шортов {s['n_short']}" + (f", BTC за сутки {s['btc_24h_pct']:+.1f}%"
-                                                   if s.get("btc_24h_pct") is not None else ""))
+                                                   if s.get("btc_24h_pct") is not None else "")
+                       + (f", депозит в работе {s['deposit_use_pct']:.0f}%" if "deposit_use_pct" in s else "")
+                       + (f", простаивают {len(s['idle_bots'])}" if s.get("idle_bots") else ""))
             if s["cooldown"]:
                 out.append("   пауза мозга после серии убытков: " + ", ".join(s["cooldown"]))
         for it in r["items"][:12]:

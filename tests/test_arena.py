@@ -310,6 +310,71 @@ def test_fastbo_btc_gate_blocks_entries_unless_btc_falls():
     assert not acc2.sleeves[b2.name].pos("SOL").qty           # лонги выключены
 
 
+def _trend(n, base, up_until, t0=T0):
+    """Плавный рост до up_until, потом плавное падение — без проливов и пробоев."""
+    out, p = [], base
+    for i in range(n):
+        p *= 1.002 if i < up_until else 0.998
+        out.append(Bar(t0 + i * 3600, p, p * 1.001, p * 0.999, p))
+    return out
+
+
+def test_standby_idle_bot_trades_market_side_and_flips(tmp_path, monkeypatch):
+    """01.12 «на обучении работать должен весь депозит»: бот без позиций 6+ ч дежурит по стороне рынка,
+    при развороте закрывает против рынка и открывает в новую сторону; контроль «монетка» не дежурит."""
+    import tradebot.crypto.arena as ar
+    monkeypatch.setattr(ar, "STANDBY_COINS", ["BTC", "ETH"])
+    c = CryptoConfig(coins=["BTC", "ETH"], trend_coins=["BTC", "ETH"], state_dir=tmp_path)
+    e = ArenaEngine(c, persist=False, bots=["flush", "coin"])
+    flush = next(b for b in e.bots if b.name == "flush")
+    flush.on_hour = lambda *a, **k: None               # своих сигналов нет — бот простаивает
+    bars = {"BTC": _trend(1700, 60_000, 1500), "ETH": _trend(1700, 3_000, 1500)}
+    run(e, bars, 1400, 1420)
+    sb = e.standby.get("flush", {})
+    assert set(sb) == {"BTC", "ETH"} and all(v["d"] == 1 for v in sb.values())
+    assert "BTC" not in flush.coins and "ETH" not in flush.coins      # правила бота дежурную позицию не трогают
+    assert flush.guard_stop("BTC", 1.0) == pytest.approx(sb["BTC"]["stop"])   # у позиции есть стоп
+    assert not e.standby.get("coin")
+    eq = e.account.sleeves["flush"].equity(e.prices)
+    risk = sum(abs(e.account.sleeves["flush"].pos(k).qty) * v["entry"] * ar.STANDBY_STOP for k, v in sb.items())
+    assert risk <= 0.021 * eq                          # риск ≤ 1% счёта на позицию
+    assert "Дежурство" in e.table()
+    for i in range(1420, 1700):                        # рынок развернулся вниз
+        for k in e.all_coins:
+            e.on_bar(k, bars[k][i], 3600)
+        e.end_of_slice(1)
+    sb = e.standby.get("flush", {})
+    assert sb and all(v["d"] == -1 for v in sb.values())
+    sl = e.account.sleeves["flush"]
+    assert sl.wins + sl.losses >= 2                    # лонги закрыты при развороте (сделки посчитаны)
+
+
+def test_standby_survives_restart_and_returns_coin(tmp_path, monkeypatch):
+    import tradebot.crypto.arena as ar
+    monkeypatch.setattr(ar, "STANDBY_COINS", ["BTC"])
+    c = CryptoConfig(coins=["BTC", "ETH"], trend_coins=["BTC", "ETH"], state_dir=tmp_path)
+    e = ArenaEngine(c, bots=["flush", "coin"])
+    next(b for b in e.bots if b.name == "flush").on_hour = lambda *a, **k: None
+    bars = {"BTC": _trend(1500, 60_000, 1500), "ETH": _trend(1500, 3_000, 1500)}
+    run(e, bars, 1400, 1410)
+    assert "BTC" in e.standby.get("flush", {})
+    e.save()
+    e2 = ArenaEngine(c, bots=["flush", "coin"])
+    assert e2.load()
+    f2 = next(b for b in e2.bots if b.name == "flush")
+    assert "BTC" in e2.standby["flush"] and "BTC" not in f2.coins
+    e2._sb_close(f2, "BTC", e2.prices.get("BTC", 60_000), "тест")
+    assert "BTC" in f2.coins and not e2.account.sleeves["flush"].pos("BTC").qty
+
+
+def test_standby_off_switch(tmp_path, monkeypatch):
+    monkeypatch.setenv("ARENA_STANDBY", "off")
+    c = CryptoConfig(coins=["BTC", "ETH"], trend_coins=["BTC", "ETH"], state_dir=tmp_path)
+    e = ArenaEngine(c, persist=False, bots=["flush", "coin"])
+    next(b for b in e.bots if b.name == "flush").on_hour = lambda *a, **k: None
+    run(e, {"BTC": _trend(1500, 60_000, 1500), "ETH": _trend(1500, 3_000, 1500)}, 1400, 1420)
+    assert not any(e.standby.values())
+
 def test_scalp_trades_on_5min_with_limit_and_stop(tmp_path):
     e = ArenaEngine(cfg(tmp_path), persist=False, bots=["scalp"])
     for c in e.all_coins:

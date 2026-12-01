@@ -131,3 +131,42 @@ def test_main_cooldown_live_by_default_since_freeze_lifted(tmp_path, monkeypatch
                                       for i in range(6)])
     msg = oversight.Oversight(tmp_path).tick([(e, "основной")], 10_000)
     assert "Новые входы на паузе" in msg and e.cooldown.get("grid", 0) > 10_000
+
+
+def test_idle_bot_and_low_deposit_use_are_flagged(tmp_path):
+    """01.12: на обучении работать должен весь депозит — простой бота и недогрузка видны в сводке."""
+    e, t0 = _eng(tmp_path)
+    e.prices.update({c: e.hist[c][-1].close for c in e.hist})
+    ov = oversight.Oversight(tmp_path)
+    ov.tick([(e, "основной")], 10_000)                                  # первый взгляд: отсчёт простоя пошёл
+    ov.tick([(e, "основной")], 10_000 + 13 * 3600)
+    texts = [i["text"] for i in ov.report["items"]]
+    assert any("простой" in x for x in texts) and any("депозит работает" in x for x in texts)
+    assert ov.report["books"]["основной"]["idle_bots"]
+    # пауза по решению Центра — не простой
+    for b in e.account.sleeves:
+        ov.mem["cooldown"][f"основной|{b}"] = 10_000 + 20 * 3600
+    ov.tick([(e, "основной")], 10_000 + 14 * 3600)
+    assert not any("простой" in i["text"] for i in ov.report["items"])
+
+
+def test_losses_during_pause_do_not_start_next_series(tmp_path):
+    """Вызов №26 (01.12): во время паузы бот закрывал старые позиции в минус. Когда пауза кончилась, новая серия
+    считается с её конца: нет мгновенной повторной паузы и ложной тревоги «защита опоздала»."""
+    a = ArenaEngine(CryptoConfig(coins=["SOL", "ETH"], trend_coins=["SOL", "ETH"], state_dir=tmp_path))
+    sd = a.cfg.state_dir
+    sd.mkdir(parents=True, exist_ok=True)
+    bot = a.bots[0].name
+    t0 = oversight._ts("2026-12-01T00:00:00+00:00")
+    rows = [(f"2026-12-01T0{i}:00:00+00:00", bot, "SOL", "закрыта", -5) for i in range(5)]
+    _trades(sd / "trades.csv", rows)
+    ov = oversight.Oversight(tmp_path)
+    ov.tick([(a, "арена")], t0 + 5 * 3600)
+    until = a.cooldown[bot]
+    rows += [(f"2026-12-01T0{i}:30:00+00:00", bot, "ETH", "закрыта", -5) for i in range(5, 10)]  # старые позиции
+    rows += [("2026-12-01T10:10:00+00:00", bot, "SOL", "открыта", 0)]                          # вход после паузы
+    _trades(sd / "trades.csv", rows)
+    later = max(until, t0 + 10 * 3600) + 1200
+    msg = ov.tick([(a, "арена")], later) or ""
+    assert "Новые входы на паузе" not in msg and "опоздала" not in msg
+    assert a.cooldown.get(bot, 0) <= later

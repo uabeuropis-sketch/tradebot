@@ -200,11 +200,18 @@ class Engine:
                 w.writerow(row)
         except OSError as e:
             print(f"trades.csv write failed: {e}", flush=True)
+        if kind == "закрыта":                    # 01.12: серия убытков бота считается сразу, мозг перекрывает входы на 5-м
+            lr = self.__dict__.setdefault("loss_run", {})
+            lr[f["bot"]] = lr.get(f["bot"], 0) + 1 if f["pnl"] - f["fee"] < 0 else 0
         les = self._tradedb(f, tid) if kind == "закрыта" else None
         if self.trade_alerts == "off" or (self.trade_alerts == "close" and not closing):
             return
         text = f"№{tid} " + fill_text(f, self.names.get(f["bot"], f["bot"]), brain_short, self.prices.get(f["coin"]))
-        text = ("🏟 Арена · " + text) if hasattr(self, "arena_names") else text
+        if hasattr(self, "arena_names"):                   # 01.12: роль копии видна в каждом сообщении
+            from .roster import label, role
+            bo = next((x for x in self.bots if x.name == f["bot"]), None)
+            head, _, rest = ("🏟 Арена · " + text).partition("\n")
+            text = head + (f" · {label(role(self, bo, 'арена'))}" if bo is not None else "") + ("\n" + rest if rest else "")
         if les:                                  # разбор с уроком вместо общего «вывода» (правило 29.11)
             from .postmortem import caption_lines
             text = text.split("\n   вывод:")[0] + caption_lines(les)
@@ -585,10 +592,30 @@ class Engine:
                         b.st[c] = {}
 
     # ---------- стратегия v2 (01.12) ----------
+    def _desk_follow(self) -> None:
+        """Арена (01.12, «единая система»): копии ботов v2 слушают ТОТ ЖЕ отдел режима рынка, что основной счёт
+        (arena.main — основной движок, его ставит run_crypto.py). Без основного (прогоны, тесты) — свой отдел режима
+        по тем же правилам."""
+        mine = [b for b in self.bots if b.desk is not None]
+        if not mine:
+            return
+        main = getattr(self, "main", None)
+        src = getattr(main, "desk", None) if main is not None and getattr(main, "v2", False) else None
+        if src is None or src.t is None:
+            fresh = self.desk.t is None
+            self.desk.update(self.hist, self.all_coins)
+            if fresh and self.desk.t is not None:
+                d = self.desk
+                d.state = 1 if d.score >= d.up_th else (-1 if d.score <= -d.up_th else 0)
+            src = self.desk
+        for b in mine:
+            b.desk = src.state
+
     def _v2_hour(self) -> None:
         """Раз в час: отдел режима рынка пересчитывает режим, боты получают его; при первом запуске v2 —
         чистый старт (позиции v1 закрываются, капитал по новым долям)."""
         if not self.v2:
+            self._desk_follow()
             return
         if not self.v2_migrated:
             self._v2_migrate()

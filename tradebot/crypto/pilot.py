@@ -54,6 +54,27 @@ def gold_risk(eng, bot: str) -> float:
 PART_ATR, PART_SHARE, TRAIL_ATR = 2.0, 0.5, 1.5   # +2 диап. → зафиксировать половину, остаток — скользящий стоп
 NO_PART = ("grid", "ladder", "dca")                # у сетки и лесенки лоты: частичное закрытие ломает учёт лотов
 PROMO_N, PROMO_WIN = 30, 0.55                      # правило ведения переходит на основной сам: 30+ проверок на арене
+# 01.12 год истории (scripts/exit_variants.py, 7 668 сделок тренажёра, проверка на последней трети): насколько правило
+# ведения меняет средний итог сделки против выхода бота, п.п. Минус — правило этому боту вредит, мозг его не применяет,
+# пока живые тени арены не покажут обратное. Нет строки — правило не проверено на истории, решают живые тени.
+HISTORY_PRIOR = {
+    "coin": {"стоп в безубыток": 0.45, "тезис отменён": 0.40, "застой": 0.07, "отдаёт прибыль": 0.08, "частичная фиксация": 0.05},
+    "dca": {"стоп в безубыток": -0.03, "тезис отменён": -0.37, "застой": -0.15, "отдаёт прибыль": -0.02, "частичная фиксация": 0.09},
+    "fastbo": {"стоп в безубыток": 0.05, "тезис отменён": -0.09, "застой": -0.01, "отдаёт прибыль": 0.01, "частичная фиксация": 0.07},
+    "flush": {"стоп в безубыток": -0.03, "тезис отменён": -0.17, "застой": 0.0, "отдаёт прибыль": -0.03, "частичная фиксация": 0.03},
+}
+
+
+def sit_names(p: dict) -> str:
+    from .actions import SITUATIONS
+    return ", ".join(SITUATIONS[x][0] for x in p.get("sit", []) if x in SITUATIONS) or "обычная"
+
+
+def prior(base: str, rule: str) -> float | None:
+    r = "частичная фиксация" if rule == "скользящий стоп" else rule
+    return HISTORY_PRIOR.get(base.split("·")[0].split("_")[0], {}).get(r)
+
+
 RULES = ("стоп в безубыток", "тезис отменён", "застой", "отдаёт прибыль", "частичная фиксация", "скользящий стоп")
 LOG_HEAD = ["time_utc", "plan", "bot", "coin", "side", "event", "price", "acted", "value_usd", "note"]
 
@@ -207,9 +228,15 @@ class Pilot:
                 if x.get("n", 0) >= PROMO_N and x.get("value", 0) > 0 and x.get("helped", 0) / x["n"] >= PROMO_WIN}
 
     def _acts(self, eng, p: dict, rule: str) -> bool:
-        if p["act"]:
-            return True
-        return not hasattr(eng, "arena_names") and rule in self.promoted()
+        """Мозг выбирает правило под бота: история против — не применяет (пока тени арены не докажут обратное)."""
+        base = self._base(eng, p["bot"]).split("·")[0]
+        key = f"{base}|{rule}"
+        if key in self.promoted():
+            return True                                   # живые тени арены доказали пользу — главнее истории
+        pr = prior(base, rule)
+        if pr is not None and pr < 0:
+            return False
+        return bool(p["act"])
 
     def _base(self, eng, bot: str) -> str:
         return getattr(eng, "desk_base", {}).get(bot) or getattr(eng, "bot_base", {}).get(bot, bot)
@@ -234,11 +261,12 @@ class Pilot:
 
     FORK_H = (1, 6)
 
-    def _fork(self, eng, p: dict, rule: str, price: float, qty: float, acted: bool) -> None:
+    def _fork(self, eng, p: dict, rule: str, price: float, qty: float, acted: bool, kind: str = "выйти") -> None:
         """Развилка: мозг выбрал «выйти» (или выйти в тени). Тень альтернативы «держать» сверяется с ценой
         через 1 и 6 ч: прав ли был выход. Так учится каждое решение, а не только итог сделки."""
         self.forks.append({"plan": p["id"], "bot": p["bot"], "coin": p["coin"], "side": p["side"], "rule": rule,
-                           "price": price, "qty": qty, "t": eng.now or 0, "acted": acted, "left": list(self.FORK_H)})
+                           "price": price, "qty": qty, "t": eng.now or 0, "acted": acted, "left": list(self.FORK_H),
+                           "kind": kind})
 
     def _resolve_forks(self, eng, coin: str, px: float) -> bool:
         from . import playbook
@@ -251,6 +279,8 @@ class Pilot:
                     continue
                 f["left"].remove(h)
                 v = (f["price"] - px) * f["qty"]            # + = выйти было правильно (цена ушла против позиции)
+                if f.get("kind") == "добрать":
+                    v = -v                                  # + = добор был бы прав (цена ушла в сторону позиции)
                 r = self.stats.setdefault("forks", {}).setdefault(f"{f['rule']}|{h}", {"n": 0, "right": 0, "usd": 0.0})
                 r["n"] += 1
                 r["right"] += v > 0
@@ -259,11 +289,39 @@ class Pilot:
                 if self.persist:
                     playbook.record(self.dir, now, "арена" if hasattr(eng, "arena_names") else "основной",
                                     f"{self._base(eng, f['bot']).split('·')[0]} {'лонг' if f['side'] > 0 else 'шорт'}: "
-                                    f"{f['rule']} (развилка, {h} ч)", "выйти" if f["acted"] else "выйти (тень)",
+                                    f"{f['rule']} (развилка, {h} ч)", f.get("kind", "выйти") + ("" if f["acted"] else " (тень)"),
                                     f["acted"], v, "прав" if v > 0 else "ошибся")
         n0 = len(self.forks)
         self.forks = [f for f in self.forks if f["left"]]
         return changed or len(self.forks) != n0
+
+    def _situations(self, eng, p: dict, pos, bar) -> bool:
+        """Мозг сам видит ситуацию позиции (actions.detect) и на каждую новую заводит развилку на рекомендованное
+        действие: так копится статистика «ситуация × действие → $», по которой мозг потом выбирает сам."""
+        from . import actions
+        try:
+            sits = actions.detect(eng, p, bar, p.get("last_px"))
+        except Exception as ex:  # noqa: BLE001 — распознавание не мешает ведению
+            print(f"situations error: {type(ex).__name__}: {ex}", flush=True)
+            sits = []
+        p["last_px"] = bar.close
+        p["sit"] = sits
+        seen = p.setdefault("sit_seen", {})
+        now, changed = eng.now or 0, False
+        for sit in sits:
+            if now - seen.get(sit, -1e18) < 3600:
+                continue
+            seen[sit] = now
+            changed = True
+            name, _, _, rec, _ = actions.SITUATIONS[sit]
+            self.log(now, p, f"ситуация: {name}", bar.close, False, note=actions.advice(sit))
+            if rec in ("cut_half", "exit_now"):
+                q = pos.qty * (0.5 if rec == "cut_half" else 1.0)
+                self._fork(eng, p, f"{name} → {actions.TOOLS[rec][1]}", bar.close, q, False)
+            elif sit == "accel_for":                # пирамида: добор 50% копится в тени
+                self._fork(eng, p, f"{name} → {actions.TOOLS['add_pyramid'][1]}", bar.close, 0.5 * pos.qty, False,
+                           kind="добрать")
+        return changed
 
     def _golden(self, eng, p: dict, pos, bar) -> bool:
         """Золотой стоп: действует всегда, на основном и арене, у всех ботов. True — позиция закрыта."""
@@ -345,6 +403,8 @@ class Pilot:
             p["best"] = max(p["best"], fav / a)
             now_g = (bar.close - e) * s / a
             age_h = ((eng.now or 0) - p["opened"]) / 3600
+            if self._situations(eng, p, pos, bar):
+                changed = True
             fire = None
             if "безубыток" not in p["fired"] and p["best"] >= BE_ATR:
                 p["fired"]["безубыток"] = {"price": bar.close, "t": eng.now}
@@ -421,6 +481,7 @@ class Pilot:
                                f"Открытая позиция основного счёта: {p['bot']} {'лонг' if s > 0 else 'шорт'} {coin}, "
                                f"вход {e:.6g}, сейчас {bar.close:.6g} ({now_g:+.1f} диапазона, 1 диапазон = {a / e:.2%}), "
                                f"лучший ход +{p['best']:.1f}, в позиции {age_h:.1f} ч.\nПлан: {plan_text(p)}\n"
+                               f"Ситуации сейчас: {sit_names(p)}.\n"
                                f"Сработало: {fire[0]} — {fire[1]}. Держать или закрыть сейчас?",
                                eng.now or 0, {"bot": p["bot"], "coin": coin, "qty": pos.qty})
         if changed:
@@ -439,7 +500,8 @@ class Pilot:
                 playbook.record(self.dir, eng.now or 0, "арена" if hasattr(eng, "arena_names") else "основной",
                                 f"{self._base(eng, p['bot']).split('·')[0]} {'лонг' if p['side'] > 0 else 'шорт'}: {ev}",
                                 "закрыть по плану", False, v)
-            r = self.stats.setdefault("rules", {}).setdefault(ev, {"n": 0, "helped": 0, "value": 0.0})
+            r = self.stats.setdefault("rules", {}).setdefault(
+                f"{self._base(eng, p['bot']).split('·')[0]}|{ev}", {"n": 0, "helped": 0, "value": 0.0})
             r["n"] += 1
             r["helped"] += v > 0
             r["value"] = round(r["value"] + v, 2)

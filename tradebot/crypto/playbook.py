@@ -266,6 +266,9 @@ def text(state_dir=None) -> str:
     lines = [f"📚 Книга трейдера мозга: {c['rules']} правил, закреплено в коде {c['coded']}, подходов {c['strategies']}, "
              f"видов трейдинга {c['styles']} "
              f"(" + ", ".join(f"{a} {n}" for a, n in c["areas"].items()) + ")."]
+    from . import actions
+    lines.append(f"🧰 Книга действий: {len(actions.TOOLS)} инструментов (стопы, доборы, фиксация, выход), "
+                 f"{len(actions.SITUATIONS)} ситуаций с рекомендацией; на каждую новую ситуацию — развилка в тени.")
     if state_dir is not None:
         st = stats(state_dir)
         if st:

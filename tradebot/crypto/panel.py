@@ -50,6 +50,8 @@ HELP = """Команды крипто-ботов:
 /center — надзор Центра: отклонения, вызовы Claude, паузы мозга
 /desks — отделы: их точность, база знаний, карта «режим рынка → боты», отказы мозга
 /coins — база монет арены: какими торговать, как каждая себя ведёт
+/heads — сводка начальников отделов, /checkup — чекап согласованности
+/case 123 — дело сделки или решения мозга со всех полок библиотеки
 /exam — воскресный экзамен ботов на кризисах прошлых лет
 /model — как строится модель: что сделано сегодня в каждом отделе и оценка Центра
 /stocks_resume [бот] — снять акции (или одного бота) с паузы после тормоза
@@ -76,6 +78,8 @@ PARTNER_HELP = """Ты партнёр: всё видишь и можешь сп�
 /center — надзор Центра: отклонения, вызовы Claude, паузы мозга
 /desks — отделы: их точность, база знаний, карта «режим рынка → боты», отказы мозга
 /coins — база монет арены: какими торговать, как каждая себя ведёт
+/heads — сводка начальников отделов, /checkup — чекап согласованности
+/case 123 — дело сделки или решения мозга со всех полок библиотеки
 /exam — воскресный экзамен ботов на кризисах прошлых лет
 /model — как строится модель: что сделано сегодня в каждом отделе и оценка Центра
 /idea текст — идея по стратегии (/idea без текста — шаблон), проверим на истории за сутки
@@ -102,11 +106,13 @@ VIEW_HELP = """У тебя доступ только на просмотр. Ко
 /center — надзор Центра: отклонения, вызовы Claude, паузы мозга
 /desks — отделы: их точность, база знаний, карта «режим рынка → боты», отказы мозга
 /coins — база монет арены: какими торговать, как каждая себя ведёт
+/heads — сводка начальников отделов, /checkup — чекап согласованности
+/case 123 — дело сделки или решения мозга со всех полок библиотеки
 /exam — воскресный экзамен ботов на кризисах прошлых лет
 /model — как строится модель: что сделано сегодня в каждом отделе и оценка Центра
 Дневные и недельные отчёты и тревоги будут приходить сами."""
 
-VIEW_CMDS = {"/start", "/help", "/status", "/positions", "/trades", "/trade", "/report", "/week", "/brain", "/arena", "/stocks", "/health", "/risk", "/center", "/desks", "/coins", "/exam", "/model", "/intro", "/market", "/ta"}
+VIEW_CMDS = {"/start", "/help", "/status", "/positions", "/trades", "/trade", "/report", "/week", "/brain", "/arena", "/stocks", "/health", "/risk", "/center", "/desks", "/coins", "/exam", "/model", "/intro", "/market", "/ta", "/heads", "/checkup", "/case"}
 
 RELEASE = "v1.14"   # при смене версии бот один раз присылает команде вводное письмо
 
@@ -359,6 +365,15 @@ def handle(eng: Engine, text: str, state: dict, viewer: bool = False) -> str:
     if cmd == "/model":
         from . import progress
         return progress.daily(eng.cfg.state_dir, eng.now or None)
+    if cmd == "/heads":
+        from . import heads
+        return heads.text(heads.build(eng.cfg.state_dir, eng, eng.now or None))
+    if cmd == "/checkup":
+        ck = getattr(eng, "checkup", None)
+        return ck.text() if ck else "Чекап ещё не запущен."
+    if cmd == "/case":
+        from . import library
+        return library.case_text(eng.cfg.state_dir, parts[1] if len(parts) > 1 else "")
     if cmd == "/risk":
         ro = getattr(eng, "riskoffice", None)
         return ro.status() if ro else "Риск-офис ещё не запущен."

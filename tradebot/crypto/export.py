@@ -23,7 +23,7 @@ from .. import repo_settings
 
 EXPORT_FILES = ("journal.csv", "decisions.csv", "state.json",
                 "chat.csv", "requests.csv", "feedback.csv", "survey.csv", "trades.csv", "questions.csv", "votes.csv",
-                "features.csv", "virtual.csv", "oversight.json", "oversight.csv", "lookout.csv", "scenarios.json", "situations.csv", "dossiers.csv", "growth.csv", "brain_trust.json", "turn_shadows.csv", "turn_shadows.json", "execution.json", "heads.json", "checkup.json", "library.json", "audit.json", "audit.csv", "drills.json", "promises.json", "alert_queue.json", "roster.json", "debate.csv", "fast_rules.json", "fast_log.csv", "plans.json", "pilot_log.csv", "think.csv", "think.json", "playbook_journal.csv", "chronicle.csv", "brain_reports.csv")   # переписка Telegram, заявки и отзывы партнёра (v1.11); features.csv — база признаков рынка (29.11)
+                "features.csv", "virtual.csv", "oversight.json", "oversight.csv", "lookout.csv", "scenarios.json", "situations.csv", "dossiers.csv", "growth.csv", "brain_trust.json", "turn_shadows.csv", "turn_shadows.json", "execution.json", "heads.json", "checkup.json", "library.json", "audit.json", "audit.csv", "drills.json", "promises.json", "alert_queue.json", "roster.json", "debate.csv", "fast_rules.json", "fast_log.csv", "plans.json", "pilot_log.csv", "think.csv", "think.json", "playbook_journal.csv", "chronicle.csv", "brain_reports.csv", "efficiency.csv", "efficiency.json")   # переписка Telegram, заявки и отзывы партнёра (v1.11); features.csv — база признаков рынка (29.11)
 LOG_LINES = 400
 
 # Telegram-токен, ключи Anthropic/OpenAI/GitHub, PEM-ключи, токен в адресе api.telegram.org/bot...
@@ -216,7 +216,8 @@ def copy_tradedb(state_dir: Path, out_dir: Path) -> list[str]:
     pairs = [("tradedb/main", state_dir / "tradedb"), ("tradedb/arena", state_dir / "arena" / "tradedb"),
              ("learn/main", state_dir / "learn"), ("learn/arena", state_dir / "arena" / "learn"),
              ("council", state_dir / "arena" / "council"), ("lab", state_dir / "arena" / "lab"),
-             ("exam", state_dir / "arena" / "exam")]   # воскресный экзамен ботов (30.11)
+             ("exam", state_dir / "arena" / "exam"),    # воскресный экзамен ботов (30.11)
+             ("journal/main", state_dir / "journal"), ("journal/arena", state_dir / "arena" / "journal")]   # обоснования мозга (01.12)
     for name, src in pairs:
         if not src.is_dir():
             continue

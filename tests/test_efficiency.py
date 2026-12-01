@@ -1,0 +1,72 @@
+from tradebot.crypto import efficiency as ef
+from tradebot.crypto.market import Bar
+
+
+def rec(side="лонг", avg=100.0, ex=101.0, mfe=0.03, mae=-0.005, atr=0.01, pnl=10.0, usd=1000.0, tid="1", base="trend"):
+    return {"id": tid, "bot": base, "base": base, "coin": "ETH", "side": side, "avg_entry": avg, "exit_price": ex,
+            "pnl": pnl, "pnl_pct": pnl / usd, "usd_max": usd, "inside": {"mfe_pct": mfe, "mae_pct": mae},
+            "context": {"atr_pct": atr}, "close_utc": "2026-12-01T00:00:00+00:00"}
+
+
+def test_gave_back_profit():
+    g = ef.grade(rec(ex=100.2, mfe=0.04))
+    assert g["verdict"] == "отдали прибыль"
+    assert abs(g["reach"] - 0.025) < 1e-9          # 4% лучшего − 1.5 диап. скользящего
+    assert g["left_usd"] > 20 and g["fix"] == "ведение"
+
+
+def test_bad_entry():
+    g = ef.grade(rec(ex=98.0, mfe=0.002, mae=-0.02, pnl=-20))
+    assert g["verdict"] == "не надо было входить" and g["fix"] == "вход"
+
+
+def test_good_capture_and_short_side():
+    g = ef.grade(rec(side="шорт", avg=100, ex=97, mfe=0.035, pnl=30))
+    assert g["got"] > 0.029 and g["verdict"] == "взяли хорошо"
+
+
+def test_early_exit_seen_after():
+    r = rec(ex=101.0, mfe=0.012)
+    assert ef.grade(r)["verdict"] != "вышли рано"
+    g = ef.grade(r, {"best": 0.04, "last": 0.03}, "через 24 ч")
+    assert g["verdict"] == "вышли рано" and g["left"] > 0.02
+
+
+def test_stop_saved():
+    g = ef.grade(rec(ex=98.5, mfe=0.008, pnl=-15), {"best": 0.001, "last": -0.03}, "через 24 ч")
+    assert g["verdict"] == "выход спас"
+
+
+def test_book_learns_trail_and_hint(tmp_path):
+    b = ef.Book(tmp_path)
+    for i in range(12):
+        b.add(rec(ex=100.2, mfe=0.04, tid=str(i)), 1000.0 + i)
+    assert b.trail("trend") == 1.0                    # всё время отдаём прибыль → стоп ближе
+    assert "отдали прибыль" in b.hint("trend")
+    assert (tmp_path / "efficiency.csv").exists()
+    assert "trend" in b.text()
+    b2 = ef.Book(tmp_path)                            # переживает перезапуск
+    assert len(b2.last) == 12 and len(b2.pending) == 12
+
+
+def test_book_review_after_6h(tmp_path):
+    b = ef.Book(tmp_path)
+    r = rec(ex=101.0, mfe=0.012)
+    b.add(r, 0.0)
+    t0 = b.pending["1"]["t_out"]
+    hist = {"ETH": [Bar(int(t0 + h * 3600), 101, 101 + h, 100.5, 101 + h) for h in range(1, 7)]}
+    out = b.tick(hist, t0 + 6 * 3600 + 1)
+    assert out and out[0][1]["stage"] == "через 6 ч" and out[0][1]["verdict"] == "вышли рано"
+    assert "1" in b.pending                           # ждёт ещё 24 ч
+    assert ef.review_text(out[0][0], out[0][1], out[0][2]).startswith("🔁")
+
+
+def test_story_and_importance():
+    r = rec(ex=100.2, mfe=0.04, pnl=-25)
+    r["brain_review"] = {"desks": {"вход": {"score": 0.4, "note": "по тренду"}}, "verdict": "средняя"}
+    g = ef.grade(r)
+    s = ef.story(r, g, None, "опыт")
+    for part in ("1) До входа", "2) Внутри сделки", "3) Почему прибыль", "4) Что сказал каждый отдел", "5) Вывод"):
+        assert part in s
+    assert ef.important(r, g).startswith("крупный минус")
+    assert ef.important(rec(pnl=1.0, usd=100, mfe=0.011, ex=101.0), ef.grade(rec(pnl=1.0, usd=100, mfe=0.011, ex=101.0))) == ""

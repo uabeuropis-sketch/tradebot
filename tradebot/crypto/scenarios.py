@@ -311,6 +311,31 @@ def corr(eng, a: str, b: str) -> float:
 CORR_LINK = 0.7
 
 
+def beta(eng, coin: str) -> float | None:
+    """Зависимость монеты от BTC (бета) по часовым свечам за 3 дня: на сколько % монета ходит на 1% BTC."""
+    if coin == "BTC":
+        return 1.0
+    vc, vb = vol_d(eng, coin), vol_d(eng, "BTC")
+    if not vc or not vb:
+        return None
+    return corr(eng, coin, "BTC") * vc / vb
+
+
+def beta_room(eng, positions: dict, coin: str, side: int, cap_usd: float) -> float | None:
+    """01.12 лимит зависимости от BTC: чистая «бета-позиция» книги (Σ доллары × бета монеты) не больше cap_usd по
+    модулю. Возвращает, сколько долларов ещё можно добавить в сторону side; None — бету монеты не посчитать или
+    монета почти не зависит от BTC (такие сделки лимит не ограничивает)."""
+    b = beta(eng, coin)
+    if b is None or b < 0.1:
+        return None
+    net = 0.0
+    for c, (q, px) in positions.items():
+        bc = beta(eng, c)
+        if q and bc:
+            net += q * px * bc
+    return max(0.0, (cap_usd - side * net) / b)
+
+
 def group_room(eng, positions: dict, coin: str, side: int, price: float, unit_usd: float, n_units: float) -> float | None:
     """Лимит риска на группу сильно связанных монет (связь ≥ CORR_LINK) в одну сторону: не больше n_units «обычных
     позиций» unit_usd по риску (доллары × дневная волатильность). Возвращает, сколько долларов ещё можно добавить."""

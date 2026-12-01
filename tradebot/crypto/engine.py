@@ -55,6 +55,15 @@ class Engine:
                                     journal=cfg.state_dir / "journal.csv" if persist else None,
                                     clock=lambda: datetime.fromtimestamp(self.now or 0, timezone.utc))
         self.bots = self._make_bots()
+        # 01.12 Станислав: «дай мозгу все права». На основном счёте мозг теперь не только пишет справку Центра обучения
+        # и риск-офиса (advisor.py), но и действует по ней: урезать вход ×0.5 или отказать. Увеличивать размер и
+        # трогать выходы справка не может; лимиты мозга, стопы ботов и дневной стоп остаются последним рубежом.
+        # Только живой счёт (прогоны на истории, экзамен и двойники — как раньше). Выключить: BRAIN_MAIN_GATES=off.
+        self.brain_gates = (persist and not hasattr(self, "arena_names")
+                            and os.getenv("BRAIN_MAIN_GATES", "on").lower() not in ("off", "no", "0"))
+        if self.brain_gates:
+            for b in self.bots:
+                b.learn_gate = b.risk_gate = True
         self.all_coins = sorted(set(cfg.coins) | set(cfg.trend_coins) | ({c for b in self.bots for c in b.coins} if self.v2 else set()))
         self.hist: dict[str, list[Bar]] = {c: [] for c in self.all_coins}
         self.cur: dict[str, Bar | None] = {c: None for c in self.all_coins}

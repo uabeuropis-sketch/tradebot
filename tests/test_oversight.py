@@ -26,13 +26,13 @@ def test_loss_streaks_counts_from_latest():
 
 
 def test_main_streak_is_a_call_once_and_brain_only_shadows(tmp_path, monkeypatch):
-    monkeypatch.delenv("OVERSIGHT_COOLDOWN_MAIN", raising=False)
+    monkeypatch.setenv("OVERSIGHT_COOLDOWN_MAIN", "off")              # режим «в тени» (до 01.12 — по умолчанию)
     e, t0 = _eng(tmp_path)
     _trades(tmp_path / "trades.csv", [(f"2026-12-01T0{i}:00:00+00:00", "grid", "SOL", "закрыта", -10)
                                       for i in range(6)])
     ov = oversight.Oversight(tmp_path)
     msg = ov.tick([(e, "основной")], 10_000)
-    assert "📞 Вызов Центра №1" in msg and "в тени" in msg            # основной заморожен: мозг только пишет
+    assert "📞 Вызов Центра №1" in msg and "в тени" in msg            # в тени: мозг только пишет
     assert not getattr(e, "cooldown", {})
     rep = json.loads((tmp_path / "oversight.json").read_text())
     assert rep["level"] == "call" and rep["call_no"] == 1
@@ -122,3 +122,12 @@ def test_call_pushed_only_when_new(tmp_path):
     assert json.loads(show("oversight.json"))["call_no"] == 4
     assert "branches: [center-calls]" in show(".github/workflows/center-call.yml")
     assert sentinel.push_call(w, str(remote), None, sd) == "новых вызовов нет"
+
+
+def test_main_cooldown_live_by_default_since_freeze_lifted(tmp_path, monkeypatch):
+    monkeypatch.delenv("OVERSIGHT_COOLDOWN_MAIN", raising=False)
+    e, t0 = _eng(tmp_path)
+    _trades(tmp_path / "trades.csv", [(f"2026-12-01T0{i}:00:00+00:00", "grid", "SOL", "закрыта", -10)
+                                      for i in range(6)])
+    msg = oversight.Oversight(tmp_path).tick([(e, "основной")], 10_000)
+    assert "Новые входы на паузе" in msg and e.cooldown.get("grid", 0) > 10_000

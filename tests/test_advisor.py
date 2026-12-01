@@ -83,18 +83,19 @@ def _bucket_mem(e, bot, coin, side, xs):
     return adv
 
 
-def test_brain_listens_to_learning_only_on_gated_bots(tmp_path):
+def test_brain_listens_to_learning_only_on_gated_bots(tmp_path, monkeypatch):
+    monkeypatch.setenv("BRAIN_MAIN_GATES", "off")          # право выключено: справка только пишется
     e = _engine(tmp_path, persist=True)
     bot = next(b for b in e.bots if b.name == "ladder")
     coin = bot.coins[0]
     px = e.prices[coin]
     _bucket_mem(e, bot, coin, "лонг", [-0.01, -0.02, 0.005] * 8)
     q = 50 / px
-    assert e.brain.review("ladder", coin, q, px, True, "тест") == q            # основной: справка только пишется
+    assert e.brain.review("ladder", coin, q, px, True, "тест") == q            # право выключено: справка только пишется
     dec = e.brain.last_decision[("ladder", coin)]
-    assert dec["id"].startswith("М-") and "обучение: «против»" in dec["full"] and "Р-11" in dec["full"]
+    assert dec["id"].startswith("М-") and "обучение: «против»" in dec["full"] and "BRAIN_MAIN_GATES" in dec["full"]
     assert "\n      📚 обучение:" in dec["short"]
-    bot.learn_gate = True                                                       # копия арены *_kb
+    bot.learn_gate = True                                                       # право включено (основной с 01.12, *_kb)
     got = e.brain.review("ladder", coin, q, px, True, "тест")
     assert abs(got - q / 2) < 1e-12
     assert "учёл" in e.brain.last_decision[("ladder", coin)]["full"]

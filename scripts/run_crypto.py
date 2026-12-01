@@ -17,7 +17,7 @@ from tradebot.crypto.engine import HIST_HOURS, Engine  # noqa: E402
 from tradebot.crypto.lock import acquire, holder  # noqa: E402
 from tradebot.crypto.market import CoinbaseMarket  # noqa: E402
 from tradebot.crypto.panel import CryptoPanel  # noqa: E402
-from tradebot.crypto import riskoffice, watchdog  # noqa: E402
+from tradebot.crypto import oversight, riskoffice, watchdog  # noqa: E402
 from tradebot.crypto.review import ai_review, digest  # noqa: E402
 from datetime import datetime, timezone  # noqa: E402
 
@@ -186,6 +186,13 @@ def notes_loop(panel, state_dir) -> None:
             for name, text in fetch_new(Path.home() / "journal_repo", remote, key if key.exists() else None,
                                         state_dir / "journal_seen.txt"):
                 panel.remember_note(text)
+                if "-act" in name and getattr(panel.eng, "oversight", None):   # быстрое решение Центра (oversight.py)
+                    from tradebot.crypto.oversight import apply_actions
+                    res = apply_actions(panel.eng.oversight, {"основной": panel.eng, "арена": getattr(panel.eng, "arena", None)},
+                                        text, time.time())
+                    body = "\n".join(ln for ln in text.splitlines() if not ln.strip().startswith("!"))
+                    panel.send(body.rstrip() + ("\n\n" + "\n".join(res) if res else ""))
+                    continue
                 if vote_ref(name):
                     panel.post_vote(vote_ref(name), text)
                     continue
@@ -407,6 +414,10 @@ def main() -> None:
                                      | ({"акции": 15 * 60} if eng.stocks else {}))
     eng.watchdog.last = time.time() - 3600 + 600   # первая проверка через 10 минут после запуска
     eng.riskoffice = riskoffice.RiskOffice(cfg.state_dir)
+    # надзор Центра (01.12): раз в 5 минут сводка oversight.json, вызовы Центру и права мозга (docs/OVERSIGHT_RU.md)
+    eng.oversight = oversight.Oversight(cfg.state_dir)
+    eng.oversight.restore([(eng, "основной"), (arena, "арена")], time.time())
+    eng.oversight.last = time.time() - oversight.EVERY_S + 120   # первая сводка через 2 минуты после запуска
     fails = 0
     lab_day = None
     lab_hour = int(os.getenv("LAB_HOUR_UTC", "2"))
@@ -488,6 +499,14 @@ def main() -> None:
                 panel.send(msg)
         except Exception as e:  # noqa: BLE001
             print(f"watchdog error: {type(e).__name__}: {e}", flush=True)
+        try:                                   # надзор Центра: дёшево раз в 5 минут, вызов Центру только при беде
+            msg = eng.oversight.tick([(eng, "основной"), (arena, "арена")], time.time(),
+                                     extra=oversight.extra_from(eng.watchdog, eng.riskoffice))
+            if msg:
+                panel.send(msg)
+        except Exception as e:  # noqa: BLE001
+            watchdog.note_error("надзор")
+            print(f"oversight error: {type(e).__name__}: {e}", flush=True)
         try:
             panel.tick(time.time())            # вечерний вопрос партнёру о выводах дня
         except Exception as e:  # noqa: BLE001

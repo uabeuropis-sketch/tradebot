@@ -98,6 +98,10 @@ class Brain:
         if bot in e.bot_paused:
             self._anomaly(bot, "заявка на открытие, хотя бот на паузе")
             return 0.0, "отклонено", "бот на паузе"
+        cd = getattr(e, "cooldown", None) or {}
+        if cd.get(bot, 0) > (e.now or 0):
+            # право мозга (oversight.py, 01.12): пауза новых входов после серии убытков; не аномалия, бот исправен
+            return 0.0, "отклонено", "пауза после серии убытков"
         if e.stale:
             return 0.0, "отклонено", "нет свежих цен"
         if e.blocked.get(coin, 0) > e.now:

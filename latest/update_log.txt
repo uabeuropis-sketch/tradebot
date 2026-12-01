@@ -1,1 +1,27 @@
 ## 2026-12-01 13:04 UTC 1f65be71: поставлено, служба работает
+## 2026-12-01 14:39 UTC 0eeeb772: тесты не прошли дважды — версия отклонена
+........................................................................ [ 23%]
+...................................................F
+=================================== FAILURES ===================================
+______________ test_build_exports_only_whitelist_without_secrets _______________
+
+tmp_path = PosixPath('/tmp/pytest-of-bot/pytest-61/test_build_exports_only_whitel0')
+
+    def test_build_exports_only_whitelist_without_secrets(tmp_path):
+        st, env = _state(tmp_path)
+        (st / "secret.txt").write_text("не должен уехать")
+        out = tmp_path / "repo"
+        files = build(st, out, env, log_text=f"Traceback ... {TOKEN} ... ***")
+>       assert set(files) == {"latest/journal.csv", "latest/decisions.csv", "latest/state.json",
+                              "latest/summary.md", "latest/service_log.txt", "latest/settings.md"}
+E       AssertionError: assert {'latest/deci...mary.md', ...} == {'latest/deci...t/summary.md'}
+E         
+E         Extra items in the left set:
+E         'latest/update_log.txt'
+E         Use -v to get more diff
+
+tests/test_export_update.py:51: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_export_update.py::test_build_exports_only_whitelist_without_secrets
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+1 failed, 123 passed in 268.39s (0:04:28)

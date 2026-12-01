@@ -191,6 +191,7 @@ def test_fast_guard_halves_against_and_blocks(tmp_path, monkeypatch):
     monkeypatch.setenv("FAST_GUARD_CUT", "on")
     monkeypatch.setenv("MARKET_SIDE_GUARD", "off")     # тест ступени: шорты против рынка заводим вручную
     monkeypatch.setenv("CODEX_HARD", "off")         # свод законов тоже: позицию против рынка заводим вручную
+    monkeypatch.setenv("ADD_AGAINST_GUARD", "off")
     e = _v2(tmp_path, monkeypatch)
     for c in e.all_coins:                              # долго падали, последние 60 часов все растут
         e.seed_history(c, _bars(1400, step=-0.001) + _bars(60, start=_bars(1400, step=-0.001)[-1].close, step=0.01,
@@ -245,3 +246,22 @@ def test_turn_shadows_episode_and_settle(tmp_path, monkeypatch):
     assert ep["status"] == "закрыт" and ep["best0"] == "перевернуть"
     assert ep["res"]["24"]["перевернуть|0"] > ep["res"]["24"]["держать|0"]
     assert (tmp_path / "turn_shadows.csv").exists() and "Тени разворота" in ts.text()
+
+
+def test_sideways_lends_breakout_share_to_grid(tmp_path, monkeypatch):
+    """01.12 решение Станислава: в боковике пробой не входит — его доля торгует в сетке, при тренде возвращается."""
+    e = _v2(tmp_path, monkeypatch)
+    _seed(e)
+    e._v2_hour()
+    p = e.prices
+    g0 = e.account.sleeves["grid"].equity(p)
+    bo0 = e.account.sleeves["breakout"].equity(p)
+    e.desk.state = 0
+    e._v2_lend()
+    assert e.lent == bo0 > 0 and abs(e.account.sleeves["breakout"].equity(p)) < 1e-6
+    assert abs(e.account.sleeves["grid"].equity(p) - (g0 + bo0)) < 1e-6
+    assert e.to_dict()["lent"] == e.lent
+    e.desk.state = 1
+    e._v2_lend()
+    assert e.lent == 0 and abs(e.account.sleeves["breakout"].equity(p) - bo0) < 1e-6
+    assert "вернулась" in e.events[-1]

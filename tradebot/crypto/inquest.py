@@ -738,11 +738,26 @@ def history_check(tradedb_dir: Path, base: str, cause: str, hist: dict | None = 
             "helps": delta > 0 and better > worse}
 
 
+def _side_guard_on() -> bool:
+    from .brain import _on_env
+    return _on_env("MARKET_SIDE_GUARD")
+
+
+# причины, которые закрыты жёстким правилом мозга (не тень): включено ли правило и что оно делает
+HARD_RULES = {
+    "вход_против_рынка": (_side_guard_on, "с 01.12 (#121) мозг не пускает вход и добор против направления BTC"),
+}
+
+
 def proposal_text(rep: dict, chk: dict | None, book: str) -> str:
     alt = TODO.get(rep["cause"], rep["cause"])
     s = (f"🔁 Повтор причины ({book}): {rep['base']} — «{CAUSES[rep['cause']][2]}» {rep['n']} раз за {REPEAT_DAYS} дней, "
          f"{_usd(rep['usd'])}, на этих сделках можно было спасти {_usd(rep['gain'])} (№ {', '.join(map(str, rep['ids']))}). "
          f"Отдел: {CAUSES[rep['cause']][0]}.")
+    hard = HARD_RULES.get(rep["cause"])
+    if hard and hard[0]():
+        # 01.12 Станислав: азбука торговли — жёсткое правило сразу, а не «тень на арене»
+        return s + f" Это азбука, правило уже жёсткое: {hard[1]}. Повтор после включения — ошибка мозга, разбирает Центр."
     if chk is None:
         s += f" Проверка на истории для «{alt}» пока недоступна — Центр разбирает вручную."
     elif chk["helps"]:

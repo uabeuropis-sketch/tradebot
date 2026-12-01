@@ -159,6 +159,36 @@ def d_side_ban(tmp):
                                       else f"сторона проигрывает, мозг пускает: {why}")
 
 
+def d_breadth_gate(tmp):
+    """01.12 вечер: в боковике, когда почти все монеты растут, основной не открывает шорт (и наоборот)."""
+    e = _engine(tmp)
+    if not getattr(e, "v2", False):
+        e.v2 = True
+    e.mkt = 0
+    e.desk.state, e.desk.breadth = 0, 0.9
+    q, _, why = e.brain._check_open("grid", "SOL", -1.0, e.prices["SOL"], False, maker=True)
+    e.desk.breadth = 0.1
+    q2, _, why2 = e.brain._check_open("grid", "SOL", -1.0, e.prices["SOL"], False, maker=True)
+    ok = q == 0 and "монет выше средней" in why and not (q2 == 0 and "монет выше средней" in why2)
+    return ("ok" if ok else "fail"), ("90% монет растут — шорт сетки не пущен, при 10% — пущен" if ok
+                                      else f"ширина рынка не работает: {why} / {why2}")
+
+
+def d_main_no_entries(tmp):
+    """01.12 вечер: бот основного просит входы, а мозг 3 ч не пускает ни одного — вызов Центра, а не тишина."""
+    from . import oversight
+    e = _engine(tmp)
+    import csv
+    with (tmp / "decisions.csv").open("w", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(["time_utc", "bot", "coin", "side", "asked_usd", "approved_usd", "verdict", "why", "bot_basis"])
+        for i in range(5):
+            w.writerow([oversight._iso(e.now - 600 * i), "grid", "SOL", "buy", 10, 0, "отклонено", "учебная причина", ""])
+    its, _, _ = oversight.Oversight(tmp)._check(e, "основной", e.now)
+    ok = any(i["level"] == "call" and "ни одного входа" in i["text"] for i in its)
+    return ("ok" if ok else "fail"), ("5 отказов подряд за 3 ч — вызов Центра" if ok else "бот без входов, надзор молчит")
+
+
 def d_no_chase(tmp):
     """01.12: копия «не догонять» не пускает вход после хода монеты ≥ N часовых диапазонов за сутки в сторону сделки."""
     from .market import Bar
@@ -779,6 +809,55 @@ def d_codex(tmp):
         else:
             os.environ["MARKET_SIDE_GUARD"] = old
     return ("fail", "; ".join(bad)[:300]) if bad else ("ok", "Т-2, П-1, П-2: мозг не пустил все три нарушения")
+def d_add_against(tmp):
+    """01.12 азбука: монета ушла против позиции ≥ ADD_AGAINST_ATR часовых диапазонов за сутки — добор не пускаем."""
+    from .brain import _on_env
+    from .market import Bar
+    if not _on_env("ADD_AGAINST_GUARD"):
+        return "off", "ADD_AGAINST_GUARD=off: запрет усреднения против сильного хода отключён"
+    e = _engine(tmp)
+    c = next(x for x in e.all_coins if x != "BTC")
+    h = e.hist[c]
+    t0, p0 = h[-1].t, h[-1].close
+    e.hist[c] = h + [Bar(t0 + (i + 1) * 3600, p0 * (1 + 0.01 * i), p0 * (1 + 0.01 * i + 0.003),
+                         p0 * (1 + 0.01 * i - 0.003), p0 * (1 + 0.01 * (i + 1))) for i in range(26)]
+    px = e.hist[c][-1].close
+    e.prices[c] = px
+    pos = e.account.sleeves["grid"].pos(c)
+    pos.qty, pos.avg = -1.0, p0
+    try:
+        q, _, why = e.brain._check_open("grid", c, -1.0, px, False, maker=True)
+    finally:
+        pos.qty, pos.avg = 0.0, 0.0
+    ok = q == 0 and "не усредняюсь" in why
+    return ("ok" if ok else "fail"), (f"{c} ушла против шорта — добор не пущен" if ok
+                                      else f"добор против сильного хода пущен: {why}")
+
+
+def d_v2_lend(tmp):
+    """01.12 решение Станислава: боковик на основном — доля пробоя торгует в сетке, а не стоит без дела."""
+    import os
+    if os.getenv("V2_LEND_GRID", "on").lower() in ("off", "no", "0"):
+        return "off", "V2_LEND_GRID=off: доля пробоя в боковике не передаётся сетке"
+    from .engine import Engine
+    old = os.environ.get("MAIN_STRATEGY")
+    os.environ["MAIN_STRATEGY"] = "v2"
+    try:
+        e = Engine(CryptoConfig(state_dir=tmp), persist=False)
+    finally:
+        if old is None:
+            os.environ.pop("MAIN_STRATEGY", None)
+        else:
+            os.environ["MAIN_STRATEGY"] = old
+    for c in e.all_coins:
+        e.seed_history(c, _bars(1500))
+    e.now = T0 + 1500 * 3600
+    e.prices = {c: e.hist[c][-1].close for c in e.all_coins}
+    e.desk.state = 0
+    e._v2_lend()
+    ok = e.lent > 0 and e.account.sleeves["breakout"].equity(e.prices) < 1
+    return ("ok" if ok else "fail"), (f"боковик — доля пробоя ${e.lent:,.0f} у сетки" if ok
+                                      else "боковик, а доля пробоя стоит без дела")
 
 
 SIGNALS = [
@@ -787,6 +866,10 @@ SIGNALS = [
     ("похожие сделки убыточны", "Мозг", "урезать ×0.5 или отказать", d_brain_gate),
     ("серия убытков бота", "Мозг", "пауза новых входов 4 ч", d_cooldown),
     ("сторона бота проигрывает против рынка", "Мозг (арена)", "выключить сторону, пока рынок против", d_side_ban),
+    ("почти все монеты растут, а бот шортит", "Мозг (основной)", "не открывать против ширины рынка", d_breadth_gate),
+    ("бот основного 3 ч без единого входа", "Надзор", "вызов Центра с причиной отказов", d_main_no_entries),
+    ("боковик: пробой не входит, доля стоит", "Движок основного (v2)", "отдать долю пробоя сетке до тренда", d_v2_lend),
+    ("добор против сильного хода монеты", "Мозг (все счета)", "не усредняться", d_add_against),
     ("заявка против направления BTC", "Мозг (все счета)", "не пускать вход и добор против рынка", d_btc_side),
     ("заявка нарушает азбуку (свод законов)", "Мозг (все счета)", "не пускать: против тренда монеты, месть, стоп-день",
      d_codex),

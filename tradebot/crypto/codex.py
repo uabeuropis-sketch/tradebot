@@ -164,11 +164,6 @@ def check(brain, bot: str, coin: str, q: float, price: float) -> tuple[str, str]
     # С-1: трендовый бот — только по тренду (нет истории — мозг не знает тренда и не запрещает)
     if not _off("С-1") and fam in TREND_FAMILY and not adding and cs != sign and len(bars) > max(MA_H, BACK_H):
         return "С-1", f"трендовый бот без тренда: у {coin} нет тренда по 72 ч — трендовому боту входить не во что"
-    # Р-2: не усреднять против сильного хода
-    if not _off("Р-2") and adding:
-        if run is not None and run * sign <= -STRONG_ATR:
-            return "Р-2", (f"не усредняю убыток: {coin} за сутки ушла против позиции на {abs(run):.1f} часовых "
-                           f"диапазона (порог {STRONG_ATR:g})")
     return None
 
 

@@ -117,3 +117,15 @@ def test_no_entry_against_btc_direction(tmp_path, monkeypatch):
     e.hist["SOL"] = _rising(k=1.5)
     q, _, why = e.brain._check_open("trend", "SOL", -1.0, px, False, maker=True)
     assert "против рынка" not in why
+
+
+def test_no_averaging_against_strong_move(tmp_path):
+    """01.12 азбука: добор против хода монеты ≥2 часовых диапазонов за сутки мозг не пускает; новый вход и выход — да."""
+    e = _eng(tmp_path)
+    e.hist["SOL"] = [Bar(T0 - (30 - i) * 3600, 100 + i, 101 + i, 99 + i, 100 + i) for i in range(30)]   # +24 за сутки
+    e.prices = {"SOL": 129.0}
+    e.account.sleeves["grid"].pos("SOL").qty, e.account.sleeves["grid"].pos("SOL").avg = -1.0, 120.0
+    q, _, why = e.brain._check_open("grid", "SOL", -1.0, 129.0, False, maker=True)
+    assert q == 0 and "не усредняюсь" in why
+    q, _, why = e.brain._check_open("trend", "SOL", 1.0, 129.0, False, maker=True)
+    assert "не усредняюсь" not in why                      # у trend позиции нет — это не добор

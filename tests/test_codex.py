@@ -84,10 +84,7 @@ def test_r2_no_averaging_into_strong_adverse_move(tmp_path, monkeypatch):
     e.account.sleeves["ladder"].pos("SOL").qty = 1.0            # лонг уже есть
     e.account.sleeves["ladder"].pos("SOL").avg = px * 1.1
     q, _, why = e.brain._check_open("ladder", "SOL", 1.0, px, False, maker=True)
-    assert q == 0 and ("закон Т-2" in why or "закон Р-2" in why)
-    monkeypatch.setenv("CODEX_OFF", "Т-2")
-    q, _, why = e.brain._check_open("ladder", "SOL", 1.0, px, False, maker=True)
-    assert q == 0 and "закон Р-2" in why
+    assert q == 0 and ("не усредняюсь" in why or "закон Т-2" in why)   # Р-2 — ADD_AGAINST_GUARD (#125)
 
 
 def test_exits_never_blocked_and_switch(tmp_path, monkeypatch):

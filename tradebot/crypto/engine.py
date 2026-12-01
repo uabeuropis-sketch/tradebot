@@ -84,6 +84,7 @@ class Engine:
         self.bot_daily: list[tuple[int, dict]] = []             # ежедневный баланс ботов
         self.last_report_day = None
         self.last_rebalance = None
+        self.lent = 0.0                          # v2: доля пробоя, отданная сетке на время боковика
         self.last_week_report = None
         self.day_start_equity = cfg.paper_capital
         self.week_start = None
@@ -764,6 +765,7 @@ class Engine:
         for b in self.bots:
             if b.desk is not None:
                 b.desk = self.desk.state
+        self._v2_lend()
         if self.shadows is not None:
             rec = self.shadows.recommend_h() if self.fast_guard_base else None
             if os.getenv("FAST_GUARD_AUTO", "on").lower() in ("off", "no", "0"):
@@ -782,6 +784,36 @@ class Engine:
                     self.events.append(msg)
             except Exception as e:  # noqa: BLE001 — тени не должны мешать торговле
                 print(f"turn shadows error: {type(e).__name__}: {e}", flush=True)
+
+    def _v2_lend(self) -> None:
+        """01.12 решение Станислава (карточка «Отдать сетке»): в боковике пробой по правилам v2 не входит, и его доля
+        стоит без дела. Пока отдел режима видит боковик, свободный капитал пробоя (без открытых позиций) торгует
+        сетка; при росте или падении доля возвращается пробою. Только основной счёт; V2_LEND_GRID=off выключает."""
+        if (getattr(self, "arena_names", None) is not None
+                or os.getenv("V2_LEND_GRID", "on").lower() in ("off", "no", "0")):
+            return
+        acc, p = self.account, self.prices
+        g, bo = acc.sleeves.get("grid"), acc.sleeves.get("breakout")
+        if g is None or bo is None or not p:
+            return
+        if self.desk.state == 0 and not self.lent:
+            if any(bo.pos(c).qty for c in list(bo.positions)):
+                return                                    # позиции пробоя доводит он сам; одолжим, когда закроет
+            amt = bo.equity(p)
+            if amt < 1:
+                return
+            bo.capital -= amt
+            g.capital += amt
+            self.lent = amt
+            self.events.append(f"🔁 Боковик: пробой не входит, его доля ${amt:,.0f} отдана сетке, пока нет тренда "
+                               "(решение Станислава 01.12).")
+        elif self.desk.state != 0 and self.lent:
+            amt = self.lent
+            g.capital -= amt
+            bo.capital += amt
+            self.lent = 0.0
+            self.events.append(f"🔁 Режим рынка: {'рост' if self.desk.state > 0 else 'падение'} — доля пробоя "
+                               f"${amt:,.0f} вернулась от сетки к пробою.")
 
     def _fast_guard(self) -> None:
         if not self.fast_guard_h:
@@ -1096,8 +1128,11 @@ class Engine:
             active = {b: s for b, s in self.account.sleeves.items()}
             total = sum(s.equity(p) for s in active.values())
             moves = []
+            w = dict(self.target_w)
+            if self.lent and "grid" in w and "breakout" in w:   # боковик: доля пробоя у сетки (_v2_lend)
+                w["grid"], w["breakout"] = w["grid"] + w["breakout"], 0.0
             for b, s in active.items():
-                delta = total * self.target_w[b] - s.equity(p)
+                delta = total * w.get(b, 0.0) - s.equity(p)
                 s.capital += delta
                 if abs(delta) >= 1:
                     moves.append(f"{self.names[b]} {delta:+,.0f}")
@@ -1267,7 +1302,7 @@ class Engine:
                 "day_start_equity": self.day_start_equity, "week_start": self.week_start,
                 "strategy": self.strategy, "desk": self.desk.to_dict(), "v2_migrated": self.v2_migrated,
                 "dstop": [self.dstop_day, self.dstop_eq],
-                "fast": [self.fast_n, self.fast_side, self.mkt, self.mkt_why, self.fast_cut]}
+                "fast": [self.fast_n, self.fast_side, self.mkt, self.mkt_why, self.fast_cut], "lent": self.lent}
 
     def save(self):
         d = self.cfg.state_dir
@@ -1300,6 +1335,7 @@ class Engine:
         self.bot_daily = [tuple(x) for x in d.get("bot_daily", [])]
         self.last_report_day = d.get("last_report_day")
         self.last_rebalance = d.get("last_rebalance")
+        self.lent = float(d.get("lent") or 0.0)
         self.day_start_equity = d.get("day_start_equity", self.cfg.paper_capital)
         ws = d.get("week_start")
         self.week_start = tuple(ws) if ws else None

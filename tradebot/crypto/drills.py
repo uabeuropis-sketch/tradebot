@@ -788,6 +788,32 @@ def d_add_against(tmp):
                                       else f"добор против сильного хода пущен: {why}")
 
 
+def d_v2_lend(tmp):
+    """01.12 решение Станислава: боковик на основном — доля пробоя торгует в сетке, а не стоит без дела."""
+    import os
+    if os.getenv("V2_LEND_GRID", "on").lower() in ("off", "no", "0"):
+        return "off", "V2_LEND_GRID=off: доля пробоя в боковике не передаётся сетке"
+    from .engine import Engine
+    old = os.environ.get("MAIN_STRATEGY")
+    os.environ["MAIN_STRATEGY"] = "v2"
+    try:
+        e = Engine(CryptoConfig(state_dir=tmp), persist=False)
+    finally:
+        if old is None:
+            os.environ.pop("MAIN_STRATEGY", None)
+        else:
+            os.environ["MAIN_STRATEGY"] = old
+    for c in e.all_coins:
+        e.seed_history(c, _bars(1500))
+    e.now = T0 + 1500 * 3600
+    e.prices = {c: e.hist[c][-1].close for c in e.all_coins}
+    e.desk.state = 0
+    e._v2_lend()
+    ok = e.lent > 0 and e.account.sleeves["breakout"].equity(e.prices) < 1
+    return ("ok" if ok else "fail"), (f"боковик — доля пробоя ${e.lent:,.0f} у сетки" if ok
+                                      else "боковик, а доля пробоя стоит без дела")
+
+
 SIGNALS = [
     ("вход по сигналу не состоялся", "Тренд", "повторить вход, пока сигнал жив", d_trend_retry),
     ("позицию урезали снаружи", "Сетка", "сверить лоты, не продавать лишнее", d_grid_lots),
@@ -796,6 +822,7 @@ SIGNALS = [
     ("сторона бота проигрывает против рынка", "Мозг (арена)", "выключить сторону, пока рынок против", d_side_ban),
     ("почти все монеты растут, а бот шортит", "Мозг (основной)", "не открывать против ширины рынка", d_breadth_gate),
     ("бот основного 3 ч без единого входа", "Надзор", "вызов Центра с причиной отказов", d_main_no_entries),
+    ("боковик: пробой не входит, доля стоит", "Движок основного (v2)", "отдать долю пробоя сетке до тренда", d_v2_lend),
     ("добор против сильного хода монеты", "Мозг (все счета)", "не усредняться", d_add_against),
     ("заявка против направления BTC", "Мозг (все счета)", "не пускать вход и добор против рынка", d_btc_side),
     ("монета уже ушла в сторону входа", "Мозг (арена, копии *_nochase)", "не догонять", d_no_chase),

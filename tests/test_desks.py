@@ -51,6 +51,26 @@ def test_math_and_knowledge_and_playbook():
     assert "▶ тихо, BTC боком" in desks.playbook_text(pb, "тихо, BTC боком")
 
 
+def test_knowledge_does_not_praise_blind_tail():
+    """Аудит 01.12: 30 побед подряд без единого убытка — ещё не «работает»; история против — тоже не «работает»."""
+    wins = [{"base": "ladder", "r": "0.3", "regime": "средне, BTC боком", "entry_kind": "шорт", "quality": "1"}
+            for _ in range(30)]
+    e = next(x for x in desks.knowledge(wins) if x["dim"] == "режим")
+    assert e["status"] == "неясно: убытков ещё не было" and e["paper"]["losses"] == 0
+    mixed = wins + [dict(wins[0], r="-0.5")]
+    hist = [{"base": "ladder", "r": "-0.3", "regime": "средне, BTC боком", "entry_kind": "шорт"} for _ in range(150)]
+    e = next(x for x in desks.knowledge(mixed, hist) if x["dim"] == "режим")
+    assert e["status"] == "неясно: история против" and e["paper"]["worst_r"] == -0.5
+    assert "ladder" in desks.playbook(desks.knowledge(mixed, hist))["средне, BTC боком"]["неясно"]
+
+
+def test_virtual_book_saved_right_away(tmp_path):
+    """Аудит 01.12: отказы мозга сохраняются сразу, иначе перезапуск сервера стирал их до первого закрытия."""
+    vb = virtual.VirtualBook(tmp_path)
+    assert vb.add(1_764_000_000, "grid", "SOL", 1, 100.0, "нет места: перекос в одну сторону", 0.01)
+    assert len(virtual.load(tmp_path)) == 1
+
+
 def test_virtual_trades_from_rejections(tmp_path):
     vb = virtual.VirtualBook(tmp_path)
     t0 = 1_764_000_000

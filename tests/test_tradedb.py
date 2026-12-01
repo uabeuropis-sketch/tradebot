@@ -106,3 +106,11 @@ def test_broken_bot_does_not_stop_others(tmp_path):
     assert len(calls) == 3 * len(others)                      # остальные боты получили все свечи
     assert bad.name in e.bot_paused and e.account.sleeves[bad.name].positions["SOL"].qty == 0
     assert any("три ошибки кода" in x for x in e.events)
+
+
+def test_legacy_position_without_open_row_gets_pct():
+    """Аудит 01.12: позиция открыта до начала журнала — процент считаем по размеру на закрытии."""
+    fills = [{"time_utc": "2026-12-01T03:22:00+00:00", "action": "закрыта", "side": "шорт", "usd": "1052.85",
+              "price": "3.72e-06", "avg_entry": "3.53e-06", "result_usd": "-55.21", "fee": "0.5"}]
+    rec = tradedb.build("62", "trend", "trend", "PEPE", fills, {}, 1_796_000_000)
+    assert rec["pnl_pct"] == round(-55.21 / 1052.85, 5) and rec["usd_max"] == 1052.85

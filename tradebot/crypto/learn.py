@@ -77,24 +77,33 @@ def _tstat(xs: list[float]) -> float:
         return 0.0
     m = sum(xs) / n
     sd = math.sqrt(sum((x - m) ** 2 for x in xs) / (n - 1))
-    return m / (sd / math.sqrt(n)) if sd > 0 else (0.0 if m == 0 else math.copysign(99.0, m))
+    return m / (sd / math.sqrt(n)) if sd > 0 else 0.0     # одинаковые итоги — это не доказательство (01.12)
 
 
 def stats(rows: list[dict]) -> list[dict]:
+    """Разрез итогов по обстановке. t считаем по дневным средним, а не по сделкам (аудит 01.12): сделки одного дня
+    почти одинаковы (лесенка закрывает пачку по +0.78%), и t по сделкам выходил в тысячи — ложная уверенность."""
     cell = defaultdict(list)
     for r in rows:
         x = _f(r.get("pnl_pct"))
         if x is None:
             continue
+        day = str(r.get("close_utc") or "")[:10]
         bot = r.get("bot", "")
-        cell[(bot, "все", "все")].append(x)
+        cell[(bot, "все", "все")].append((day, x))
         for feat, val in buckets(r):
-            cell[(bot, feat, val)].append(x)
+            cell[(bot, feat, val)].append((day, x))
     out = []
-    for (bot, feat, val), xs in sorted(cell.items()):
+    for (bot, feat, val), dx in sorted(cell.items()):
+        xs = [x for _, x in dx]
+        days = defaultdict(list)
+        for d, x in dx:
+            days[d].append(x)
+        daily = [sum(v) / len(v) for v in days.values()]
         out.append({"bot": bot, "feature": feat, "value": val, "n": len(xs),
                     "win": round(sum(1 for x in xs if x > 0) / len(xs), 3),
-                    "avg_pct": round(sum(xs) / len(xs), 5), "t": round(_tstat(xs), 2)})
+                    "avg_pct": round(sum(xs) / len(xs), 5), "t": round(_tstat(daily), 2), "days": len(daily),
+                    "worst_pct": round(min(xs), 5)})
     return out
 
 

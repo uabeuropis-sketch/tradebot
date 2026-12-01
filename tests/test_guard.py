@@ -43,3 +43,31 @@ def test_brain_blocks_add_against_market_breadth(tmp_path):
     assert q == 0 and "добор против рынка" in why
     q, verdict, why = e.brain._check_open("grid", "SOL", 1.0, 100.0, False, maker=True)   # уменьшает — не мешаем
     assert "добор против рынка" not in why
+
+
+def test_side_ban_after_proven_losses_against_market(tmp_path):
+    """01.12 (тень dca24: 9 шортов подряд в убыток на растущем рынке): мозг выключает проигрывающую сторону бота,
+    пока рынок против неё; вторая сторона и выходы работают."""
+    from types import SimpleNamespace
+
+    from tradebot.crypto.oversight import Oversight
+    now = T0
+    rows = [{"bot": "dca24", "coin": "ARB", "action": "закрыта", "side": "шорт",
+             "time_utc": __import__("datetime").datetime.fromtimestamp(now - 3600 * (i + 1),
+                                                                      __import__("datetime").timezone.utc).isoformat(),
+             "result_usd": str(-10 if i < 6 else 5)} for i in range(8)]
+    eng = SimpleNamespace(market_turn=lambda upto=0: (1, "BTC и 70% монет растут"), names={})
+    ov = Oversight(tmp_path)
+    msg = ov._side_ban(eng, "арена", rows, now)
+    assert msg and "шорты" in msg[0] and eng.side_ban["dca24"][0] == -1
+    assert not ov._side_ban(eng, "арена", rows, now + 300)          # повтор — без нового сообщения
+    eng2 = SimpleNamespace(market_turn=lambda upto=0: (-1, "падают"), names={})
+    assert not ov._side_ban(eng2, "арена", rows, now)                 # рынок за шорты — не выключаем
+
+    e = _eng(tmp_path)
+    e.side_ban = {"grid": (-1, T0 + 3600, "тест")}
+    e.market_turn = lambda upto=0: (1, "BTC и 80% монет растут")
+    q, verdict, why = e.brain._check_open("grid", "SOL", -1.0, 100.0, False, maker=True)
+    assert q == 0 and "выключена мозгом" in why
+    q, verdict, why = e.brain._check_open("grid", "SOL", 1.0, 100.0, False, maker=True)
+    assert "выключена мозгом" not in why

@@ -15,6 +15,7 @@ from .config import CryptoConfig
 from .market import Bar
 from .brain import Brain
 from .paper import PaperAccount
+from .regime_desk import RegimeDesk
 from .strategies import BreakoutBot, Ctx, GridBot, LadderBot, TrendBot
 
 HIST_HOURS = 1400
@@ -28,13 +29,21 @@ class Engine:
         self.persist = persist
         self.lock = threading.RLock()
         self.now = 0
+        # 01.12 стратегия v2 (docs/STRATEGY_V2_RU.md): MAIN_STRATEGY=v2 в config/settings.env. v1 — как было до 01.12.
+        self.strategy = os.getenv("MAIN_STRATEGY", "v1").lower()
+        self.v2 = self.strategy == "v2" and not hasattr(self, "arena_names")
+        self.desk = RegimeDesk()
+        self.day_stop = float(os.getenv("DAY_STOP", "0.03")) if self.v2 else 0.0
+        self.dstop_day = None                    # UTC-сутки, с начала которых считаем дневной стоп
+        self.dstop_eq = None
+        self.v2_migrated = False
         self.target_w = self._target_weights()
         caps = {b: cfg.paper_capital * self.target_w[b] for b in self.target_w}
         self.account = PaperAccount(caps, cfg.maker_fee, cfg.taker_fee, cfg.slippage,
                                     journal=cfg.state_dir / "journal.csv" if persist else None,
                                     clock=lambda: datetime.fromtimestamp(self.now or 0, timezone.utc))
         self.bots = self._make_bots()
-        self.all_coins = sorted(set(cfg.coins) | set(cfg.trend_coins))
+        self.all_coins = sorted(set(cfg.coins) | set(cfg.trend_coins) | ({c for b in self.bots for c in b.coins} if self.v2 else set()))
         self.hist: dict[str, list[Bar]] = {c: [] for c in self.all_coins}
         self.cur: dict[str, Bar | None] = {c: None for c in self.all_coins}
         self.prices: dict[str, float] = {}
@@ -59,7 +68,8 @@ class Engine:
         self.week_start = None
         self.bar_now: dict[str, Bar] = {}        # текущая минутная/часовая свеча по монете (для проверки цен мозгом)
         # 01.12 решение Станислава: основной портфель подстраивается под рынок (MAIN_ADAPT=off — как было до 01.12)
-        self.adapt = os.getenv("MAIN_ADAPT", "on").lower() not in ("off", "no", "0")
+        # в v2 быстрый поворот заменён отделом режима рынка (на годе истории поворот за 2 часа хуже в 6 окнах из 6)
+        self.adapt = os.getenv("MAIN_ADAPT", "off" if self.v2 else "on").lower() not in ("off", "no", "0")
         self.mkt = 0                             # направление рынка по ширине (+1/−1), 0 — рынок не повернул
         self.mkt_why = ""
         self.brain = Brain(self)
@@ -254,13 +264,26 @@ class Engine:
         return True
 
     # ---------- состав (арена подменяет эти два метода) ----------
+    V2_WEIGHTS = {"grid": 0.50, "trend": 0.30, "breakout": 0.20, "ladder": 0.0}
+
     def _target_weights(self) -> dict:
+        if self.v2:
+            w = {b: float(os.getenv(f"V2_W_{b.upper()}", v)) for b, v in self.V2_WEIGHTS.items()}
+            tot = sum(w.values()) or 1.0
+            return {b: v / tot for b, v in w.items()}       # лесенка — 0: её полка остаётся только для учёта
         w = self.cfg.weights
         return {b: w[b] / sum(w.values()) for b in ("ladder", "grid", "breakout", "trend")}
 
     def _make_bots(self) -> list:
         cfg = self.cfg
         ts = cfg.two_sided
+        if self.v2:
+            bots = [GridBot(cfg.grid_coins, stop=float(os.getenv("GRID_STOP", "0"))),
+                    TrendBot(cfg.trend_coins, be_atr=float(os.getenv("TREND_BE_ATR", "0"))),
+                    BreakoutBot(cfg.coins)]
+            for b in bots:
+                b.desk = 0                                   # слушают отдел режима рынка
+            return bots
         return [LadderBot(cfg.coins, two_sided=ts),
                 GridBot(cfg.coins, two_sided=ts and os.getenv("CRYPTO_GRID_SHORT", "on") != "off",
                         stop=float(os.getenv("GRID_STOP", "0"))),
@@ -516,6 +539,66 @@ class Engine:
                     if isinstance(getattr(b, "st", None), dict):
                         b.st[c] = {}
 
+    # ---------- стратегия v2 (01.12) ----------
+    def _v2_hour(self) -> None:
+        """Раз в час: отдел режима рынка пересчитывает режим, боты получают его; при первом запуске v2 —
+        чистый старт (позиции v1 закрываются, капитал по новым долям)."""
+        if not self.v2:
+            return
+        if not self.v2_migrated:
+            self._v2_migrate()
+        fresh = self.desk.t is None
+        changed = self.desk.update(self.hist, self.all_coins)
+        if fresh and self.desk.t is not None:
+            # первый расчёт: не ждём суток подтверждения, берём режим по текущему счёту голосов
+            d = self.desk
+            d.state = 1 if d.score >= d.up_th else (-1 if d.score <= -d.up_th else 0)
+            d.since, d.cand, d.cand_n = self.now, d.state, 0
+            self.events.append("🧭 Отдел режима рынка запущен. " + d.text())
+        elif changed:
+            self.events.append("🧭 Смена режима рынка. " + self.desk.text())
+        for b in self.bots:
+            if b.desk is not None:
+                b.desk = self.desk.state
+
+    def _v2_migrate(self) -> None:
+        self.v2_migrated = True
+        if not self.prices:
+            return
+        closed = 0
+        names = {b.name for b in self.bots}
+        for bname, sl in self.account.sleeves.items():
+            for c, p in list(sl.positions.items()):
+                if p.qty and c in self.prices:
+                    self.account.close(bname, c, self.prices[c], "переход на стратегию v2: чистый старт")
+                    closed += 1
+        for b in self.bots:
+            b.st = {c: {} for c in b.coins}
+        msg = self.rebalance()
+        self.events.append(f"🆕 Стратегия v2 включена (docs/STRATEGY_V2_RU.md): сетка 50% на {len(self.cfg.grid_coins)} "
+                           f"монетах, тренд 30%, пробой 20%, лесенка выключена. Сторону всем даёт отдел режима рынка. "
+                           f"Закрыто позиций старой стратегии: {closed}. {msg}")
+        _ = names
+
+    def _day_stop(self, eq: float) -> None:
+        """v2: дневной стоп. Убыток счёта за UTC-сутки дошёл до DAY_STOP (3%) — тренд и пробой закрываются,
+        новых входов нет до конца суток (сетка доводит свои лоты: её выходы работают). Новые сутки — снова в работе."""
+        day = self.now // 86400
+        if self.dstop_day != day:
+            self.dstop_day, self.dstop_eq = day, eq
+            if self.paused.startswith("дневной стоп"):
+                self.paused = ""
+                self.events.append("▶️ Новые сутки: дневной стоп снят, боты снова открывают сделки.")
+            return
+        if self.paused or not self.dstop_eq or eq / self.dstop_eq - 1 > -self.day_stop:
+            return
+        for b in self.bots:
+            if b.name != "grid":
+                b.close_all(self._ctx(), f"дневной стоп −{self.day_stop:.0%}")
+        self.paused = f"дневной стоп: −{self.day_stop:.0%} за сутки"
+        self.events.append(f"🛑 Дневной стоп: счёт {eq / self.dstop_eq - 1:.1%} с начала суток (UTC). Тренд и пробой "
+                           f"закрыты, новых входов нет до 00:00 UTC (03:00 Минск). Сетка доводит свои лоты.")
+
     def _situ_actions(self) -> None:
         """Боты с situ_react раз в час смотрят, какая сейчас ситуация на рынке, и к позициям ПРОТИВ движения
         применяют отработанную по книге реакцию: «урезать» — половина, «закрыть» и «развернуть» — закрыть
@@ -556,6 +639,10 @@ class Engine:
         with self.lock:
             if self.now % 3600 == 0:
                 try:
+                    self._v2_hour()
+                except Exception as e:  # noqa: BLE001
+                    print(f"v2 hour error: {type(e).__name__}: {e}", flush=True)
+                try:
                     self._main_adapt()
                 except Exception as e:  # noqa: BLE001
                     print(f"main adapt error: {type(e).__name__}: {e}", flush=True)
@@ -576,6 +663,9 @@ class Engine:
             p = self.prices
             self.account.charge_funding(p, self.cfg.funding_annual, hours)
             eq = self.account.equity(p)
+            if self.day_stop:
+                self._day_stop(eq)
+                eq = self.account.equity(p)
             self.peak = max(self.peak, eq)
             dd = eq / self.peak - 1
             self._brake(dd)
@@ -820,7 +910,9 @@ class Engine:
                 "bot_days": {b.name: b.day for b in self.bots if hasattr(b, "day")},
                 "equity_log": self.equity_log, "bot_daily": self.bot_daily,
                 "last_report_day": self.last_report_day, "last_rebalance": self.last_rebalance,
-                "day_start_equity": self.day_start_equity, "week_start": self.week_start}
+                "day_start_equity": self.day_start_equity, "week_start": self.week_start,
+                "strategy": self.strategy, "desk": self.desk.to_dict(), "v2_migrated": self.v2_migrated,
+                "dstop": [self.dstop_day, self.dstop_eq]}
 
     def save(self):
         d = self.cfg.state_dir
@@ -853,4 +945,7 @@ class Engine:
         self.day_start_equity = d.get("day_start_equity", self.cfg.paper_capital)
         ws = d.get("week_start")
         self.week_start = tuple(ws) if ws else None
+        self.desk.load(d.get("desk"))
+        self.v2_migrated = bool(d.get("v2_migrated")) and d.get("strategy") == "v2"
+        self.dstop_day, self.dstop_eq = (d.get("dstop") or [None, None])[:2]
         return True

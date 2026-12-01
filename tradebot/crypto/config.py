@@ -29,6 +29,9 @@ STATE_DIR = Path(os.getenv("CRYPTO_STATE_DIR", Path(__file__).resolve().parents[
 class CryptoConfig:
     # Монеты: базовый символ, цены берём с Coinbase (<BASE>-USD)
     coins: list[str] = field(default_factory=lambda: _list("CRYPTO_COINS", "SOL,DOGE,PEPE,ETH,BNB"))
+    # v2 (01.12): сетка работает на 10 монетах (на годе истории устойчивее, чем на 5, и спокойнее, чем на 34)
+    grid_coins: list[str] = field(default_factory=lambda: _list("CRYPTO_GRID_COINS",
+                                                                 "SOL,DOGE,PEPE,ETH,BNB,XRP,ADA,LINK,AVAX,SUI"))
     trend_coins: list[str] = field(default_factory=lambda: _list("CRYPTO_TREND_COINS", "SOL,DOGE,PEPE,ETH,BNB,BTC"))
     paper_capital: float = field(default_factory=lambda: _f("CRYPTO_PAPER_CAPITAL", 10_000))
     # Доли капитала по ботам (равный риск, см. документ «Финальная стратегия»)

@@ -1,0 +1,183 @@
+"""Стратегия v2 (01.12.2026): отдел режима рынка, состав ботов, дневной стоп, переход со старой стратегии."""
+from tradebot.crypto.config import CryptoConfig
+from tradebot.crypto.engine import Engine
+from tradebot.crypto.market import Bar
+from tradebot.crypto.regime_desk import RegimeDesk
+from tradebot.crypto.strategies import BreakoutBot, GridBot, TrendBot
+
+T0 = 1_700_006_400 - 1_700_006_400 % 86400
+
+
+def _bars(n, start=100.0, step=0.0, t0=T0):
+    out, px = [], start
+    for i in range(n):
+        o = px
+        px *= 1 + step
+        out.append(Bar(t0 + i * 3600, o, max(o, px) * 1.001, min(o, px) * 0.999, px))
+    return out
+
+
+def _hist(coins, n, step):
+    return {c: _bars(n, step=step) for c in coins}
+
+
+def test_desk_up_down_and_confirm():
+    coins = ["BTC", "ETH", "SOL"]
+    d = RegimeDesk(confirm=3)
+    h = _hist(coins, 1500, 0.001)                      # всё растёт
+    for k in range(1300, 1500):
+        assert d.update({c: v[:k] for c, v in h.items()}, coins) in (True, False)
+    assert d.state == 1 and d.score >= 2
+    # резкий разворот вниз: режим меняется не сразу, а после подтверждения
+    down = {c: v + _bars(400, start=v[-1].close, step=-0.004, t0=v[-1].t + 3600) for c, v in h.items()}
+    states = []
+    for k in range(1500, 1900):
+        d.update({c: v[:k] for c, v in down.items()}, coins)
+        states.append(d.state)
+    assert states[0] == 1 and states[-1] == -1
+    assert "падение" in d.text()
+
+
+def test_desk_needs_history():
+    d = RegimeDesk()
+    assert d.update({"BTC": _bars(100)}, ["BTC"]) is False and d.state == 0
+
+
+def test_desk_roundtrip():
+    d = RegimeDesk()
+    d.state, d.changes = -1, [(1, -1, -3, 0.2)]
+    e = RegimeDesk()
+    e.load(d.to_dict())
+    assert e.state == -1 and e.changes == [(1, -1, -3, 0.2)]
+
+
+def _v2(tmp_path, monkeypatch):
+    monkeypatch.setenv("MAIN_STRATEGY", "v2")
+    return Engine(CryptoConfig(state_dir=tmp_path), persist=False)
+
+
+def test_v2_composition(tmp_path, monkeypatch):
+    e = _v2(tmp_path, monkeypatch)
+    assert e.v2 and not e.adapt
+    names = [b.name for b in e.bots]
+    assert names == ["grid", "trend", "breakout"]
+    assert abs(e.target_w["grid"] - 0.5) < 1e-9 and e.target_w["ladder"] == 0
+    assert all(b.desk == 0 for b in e.bots)
+    assert set(e.cfg.grid_coins) <= set(e.all_coins) and "BTC" in e.all_coins
+    assert e.account.sleeves["ladder"].capital == 0
+
+
+def test_v1_default_unchanged(tmp_path, monkeypatch):
+    monkeypatch.delenv("MAIN_STRATEGY", raising=False)
+    e = Engine(CryptoConfig(state_dir=tmp_path), persist=False)
+    assert not e.v2 and [b.name for b in e.bots] == ["ladder", "grid", "breakout", "trend"]
+
+
+def test_grid_side_from_desk():
+    g = GridBot(["SOL"])
+    g.desk = -1
+    g.on_hour("SOL", _bars(1400, step=0.001), None)
+    assert g.st["SOL"]["want"] == -1                   # режим рынка главнее собственного роста монеты
+    g.desk = 0
+    g.on_hour("SOL", _bars(1400, step=0.001), None)
+    assert g.st["SOL"]["want"] == 1                    # боковик: по своей монете
+
+
+class _Acc:
+    def __init__(self, qty=0.0):
+        from tradebot.crypto.paper import Sleeve
+        self.sleeves = {"breakout": Sleeve(1000), "trend": Sleeve(1000)}
+        self.sleeves["breakout"].pos("SOL").qty = qty
+        self.closed = []
+        self.fills = []
+        self.last_filled = 0
+
+    def close(self, bot, coin, px, reason, maker=False):
+        self.closed.append((bot, coin, reason))
+        self.sleeves[bot].pos(coin).qty = 0
+
+    def fill(self, bot, coin, qty, px, maker, reason, edge=None):
+        self.fills.append((bot, coin, qty))
+        self.last_filled = qty
+        return px
+
+
+def _ctx(acc, can=True):
+    from tradebot.crypto.strategies import Ctx
+    return Ctx(acc, {"SOL": 100.0}, 1.0, can, T0)
+
+
+def test_breakout_closes_against_desk_and_no_entries_in_range():
+    b = BreakoutBot(["SOL"])
+    acc = _Acc(qty=-1.0)
+    b.desk = 1
+    b.on_hour("SOL", _bars(200), _ctx(acc))
+    assert acc.closed and "против режима" in acc.closed[0][2]
+    b.desk = 0
+    acc = _Acc()
+    b.on_hour("SOL", _bars(200), _ctx(acc))
+    assert b.st["SOL"]["reg"] is None
+    b.on_bar("SOL", Bar(T0, 100, 1000, 1, 100), _ctx(acc))       # пробой вверх и вниз — входа нет
+    assert not acc.fills
+
+
+def test_trend_no_entry_against_desk():
+    t = TrendBot(["SOL"])
+    t.desk = -1
+    acc = _Acc()
+    hist = _bars(1000, step=0.002, t0=T0)              # растущий рынок → сигнал тренда лонг
+    while (hist[-1].t + 3600) % 14400:
+        hist = hist[:-1]
+    t.on_hour("SOL", hist, _ctx(acc))
+    assert t.st["SOL"].get("sig") == 1 and not acc.fills and "lim" not in t.st["SOL"]
+    t2 = TrendBot(["SOL"])
+    t2.desk = 1
+    t2.on_hour("SOL", hist, _ctx(acc))
+    assert acc.fills or "lim" in t2.st["SOL"]
+
+
+def _seed(e, step=0.0, n=1500):
+    for c in e.all_coins:
+        e.seed_history(c, _bars(n, step=step))
+    e.now = T0 + n * 3600
+
+
+def test_day_stop_closes_directional_and_resets(tmp_path, monkeypatch):
+    e = _v2(tmp_path, monkeypatch)
+    _seed(e)
+    e.end_of_slice(1.0)                                # старт суток, запуск отдела режима
+    assert e.dstop_eq
+    tr = e.account.sleeves["trend"]
+    e.account.fill("trend", "BTC", 1.0, e.prices["BTC"], False, "тест")
+    tr.realized -= 0.04 * e.dstop_eq                   # убыток 4% счёта за сутки
+    e.now += 3600
+    e.end_of_slice(1.0)
+    assert e.paused.startswith("дневной стоп") and tr.pos("BTC").qty == 0
+    e.now += 86400
+    e.end_of_slice(1.0)
+    assert e.paused == ""
+
+
+def test_migration_closes_v1_positions(tmp_path, monkeypatch):
+    e = _v2(tmp_path, monkeypatch)
+    _seed(e)
+    e.account.sleeves["ladder"].pos("SOL").qty = -2.0
+    e.account.sleeves["ladder"].pos("SOL").avg = e.prices["SOL"]
+    e.account.sleeves["grid"].pos("ETH").qty = 1.0
+    e.account.sleeves["grid"].pos("ETH").avg = e.prices["ETH"]
+    e._v2_hour()
+    assert e.v2_migrated and not any(p.qty for s in e.account.sleeves.values() for p in s.positions.values())
+    assert abs(e.account.sleeves["ladder"].equity(e.prices)) < 1e-6
+    assert any("Стратегия v2 включена" in x for x in e.events)
+    assert e.desk.t is not None
+
+
+def test_state_roundtrip_v2(tmp_path, monkeypatch):
+    e = _v2(tmp_path, monkeypatch)
+    _seed(e)
+    e._v2_hour()
+    e.desk.state = -1
+    e.cfg.state_dir.mkdir(parents=True, exist_ok=True)
+    (e.cfg.state_dir / "state.json").write_text(__import__("json").dumps(e.to_dict()))
+    e2 = _v2(tmp_path, monkeypatch)
+    assert e2.load() and e2.desk.state == -1 and e2.v2_migrated

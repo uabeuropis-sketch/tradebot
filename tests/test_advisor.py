@@ -93,6 +93,7 @@ def _with_movement(monkeypatch):
 def test_brain_listens_to_learning_only_on_gated_bots(tmp_path, monkeypatch):
     _with_movement(monkeypatch)
     monkeypatch.setenv("CODEX_HARD", "off")     # проверяем другой механизм на искусственном рынке; свод — tests/test_codex.py
+    monkeypatch.setenv("TEXTBOOK_VOICE", "off")  # голоса учебника — tests/test_textbook.py; здесь точный размер от обучения
     monkeypatch.setenv("BRAIN_MAIN_GATES", "off")          # право выключено: справка только пишется
     e = _engine(tmp_path, persist=True)
     bot = next(b for b in e.bots if b.name == "ladder")

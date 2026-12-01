@@ -191,7 +191,8 @@ class Brain:
         if eq <= 0:
             return 0.0, "отклонено", "счёт ≤ 0"
         L = self.limits(eq)
-        if getattr(e, "adapt", False) and e.peak and eq / e.peak - 1 <= -getattr(e, "ADAPT_DD_HALF", 0.04):
+        if ((getattr(e, "adapt", False) or getattr(e, "half_dd_on", False)) and e.peak
+                and eq / e.peak - 1 <= -getattr(e, "ADAPT_DD_HALF", 0.04)):
             L["order"] *= 0.5                      # 01.12: счёт ниже −4% от пика — новые сделки вполовину
         if e.day_start_equity and eq / e.day_start_equity - 1 <= -L["day_loss"]:
             return 0.0, "отклонено", f"дневной лимит убытка −{L['day_loss']:.0%} исчерпан"

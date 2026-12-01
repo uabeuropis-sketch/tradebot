@@ -1,0 +1,37 @@
+"""Реестр договорённостей: красная строка, если на сервере нет доказательства."""
+import time
+
+from tradebot.crypto import checkup, promises
+
+
+def test_server_lag_is_red_with_error_text(tmp_path, monkeypatch):
+    home = __import__("pathlib").Path.home()
+    (home / ".tradebot_deployed").write_text("aaaaaaaa11")
+    (home / ".tradebot_update_log").write_text(
+        "## 2026-12-01 14:00 UTC bbbbbbbb: тесты не прошли дважды — версия отклонена\n"
+        "FAILED tests/test_export_update.py::test_build - AssertionError\n")
+    c = {"sd": tmp_path, "now": time.mktime((2026, 12, 1, 15, 0, 0, 0, 0, 0)) - time.timezone, "eng": None}
+    st, ev = promises.p_server_updates(c)
+    assert st == "red" and "bbbbbbbb" in ev and "FAILED" in ev
+    (home / ".tradebot_deployed").write_text("bbbbbbbb")
+    assert promises.p_server_updates(c)[0] == "ok"
+
+
+def test_registry_every_row_has_proof_and_red_goes_to_checkup(tmp_path):
+    assert len({p[0] for p in promises.PROMISES}) == len(promises.PROMISES)
+    assert promises.PROMISES[0][0] == "Д-1" and "сервер" in promises.PROMISES[0][1]
+    res = promises.run(tmp_path)                                  # пустой сервер: почти всё красное
+    assert res["red"] > 5 and (tmp_path / "promises.json").exists()
+    assert "🔴" in promises.text(res, only_bad=True)
+    ck = checkup.Checkup(tmp_path)
+    ck.result = {"checks": [promises.check(res)], "deploy": None}
+    assert any("договорённости" in c[2] for c in ck.calls())
+
+
+def test_v2_dropped_morning_agreements_are_visible(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    eng = SimpleNamespace(v2=True, adapt=False, bots=[SimpleNamespace(name="trend", trail_atr=0, guard_be=0)])
+    c = {"sd": tmp_path, "now": time.time(), "eng": eng}
+    assert promises.p_trail_main(c)[0] == "wait" and promises.p_half_dd(c)[0] == "red"
+    eng.half_dd_on = True
+    assert promises.p_half_dd(c)[0] == "ok"

@@ -113,6 +113,7 @@ def test_no_entry_against_btc_direction(tmp_path, monkeypatch):
     q, _, why = e.brain._check_open("trend", "SOL", -1.0, 100.0, False, maker=True)
     assert "против рынка" not in why                  # монета не связана с BTC (как золото PAXG)
     monkeypatch.setenv("MARKET_SIDE_GUARD", "off")
+    monkeypatch.setenv("CODEX_HARD", "off")         # свод законов тоже: позицию против рынка заводим вручную
     e.hist["SOL"] = _rising(k=1.5)
     q, _, why = e.brain._check_open("trend", "SOL", -1.0, px, False, maker=True)
     assert "против рынка" not in why

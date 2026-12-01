@@ -50,6 +50,20 @@ def _engine(tmp: Path, persist=False, step=0.0, n=1500):
     return e
 
 
+class _no_codex:
+    """Учебная тревога проверяет другой механизм на ровном рынке: свод законов (у него своя тревога d_codex)
+    на время учебного входа выключен, чтобы трендовый бот вообще мог войти."""
+    def __enter__(self):
+        self.old = os.environ.get("CODEX_HARD")
+        os.environ["CODEX_HARD"] = "off"
+
+    def __exit__(self, *a):
+        if self.old is None:
+            os.environ.pop("CODEX_HARD", None)
+        else:
+            os.environ["CODEX_HARD"] = self.old
+
+
 # ---------------- тревоги: каждая возвращает (статус, что увидели) ----------------
 def d_trend_retry(tmp):
     from .paper import PaperAccount
@@ -254,7 +268,8 @@ def d_inquest(tmp):
     e = _engine(tmp, persist=True)
     coin = e.all_coins[0]
     px = e.prices[coin]
-    e.account.fill("trend", coin, 1.0, px, False, "учебная тревога: вход")
+    with _no_codex():
+        e.account.fill("trend", coin, 1.0, px, False, "учебная тревога: вход")
     e.account.fill("trend", coin, -1.0, px * 0.99, False, "учебная тревога: стоп")
     rows = inquest.load(tradedb.folder(tmp))
     if not rows or not rows[-1].get("dept"):
@@ -456,7 +471,8 @@ def d_pilot(tmp):
     bot.pilot = True
     coin = bot.coins[0]
     px = e.prices[coin]
-    e.account.fill(bot.name, coin, 100 / px, px, True, "учебная тревога")
+    with _no_codex():
+        e.account.fill(bot.name, coin, 100 / px, px, True, "учебная тревога")
     p = e.pilot.plans.get(Pilot.key(bot.name, coin))
     if not p:
         return "fail", "новая позиция открыта без плана сделки"
@@ -696,7 +712,8 @@ def d_efficiency(tmp):
     e = _engine(tmp, persist=True)
     c = e.all_coins[0]
     px = e.prices[c]
-    e.account.fill("trend", c, 500 / px, px, True, "учебная тревога: вход")
+    with _no_codex():
+        e.account.fill("trend", c, 500 / px, px, True, "учебная тревога: вход")
     t = int(e.now)
     for i, m in enumerate([1.01, 1.03, 1.05, 1.04, 1.02, 1.0]):
         e.hist[c].append(Bar(t + (i + 1) * 3600, px * m, px * m * 1.005, px * m * 0.995, px * m))
@@ -733,6 +750,37 @@ def d_btc_side(tmp):
                                       else f"BTC растёт, мозг пускает шорт: {why}")
 
 
+def d_codex(tmp):
+    """01.12 свод законов (codex.py): азбука жёстко — шорт против роста монеты (Т-2), месть после убытка (П-1),
+    стоп-день бота −2% (П-2) мозг не пускает; выходы не трогает."""
+    from . import codex
+    if codex._off("Т-2"):
+        return "off", "CODEX_HARD=off: свод законов отключён"
+    os.environ["MARKET_SIDE_GUARD"], old = "off", os.environ.get("MARKET_SIDE_GUARD")
+    try:
+        e = _engine(tmp, step=0.003)
+        c = next(x for x in e.all_coins if x != "BTC")
+        bad = []
+        q, _, why = e.brain._check_open("grid", c, -1.0, e.prices[c], False, maker=True)
+        if not ("закон Т-2" in why or "закон Р-2" in why) and "закон" not in why:
+            bad.append(f"шорт растущей {c}: {why}")
+        e.codex_cool = {("grid", c, 1): e.now + 600}
+        q, _, why = e.brain._check_open("grid", c, 1.0, e.prices[c], False, maker=True)
+        if "закон П-1" not in why:
+            bad.append(f"месть: {why}")
+        e.codex_cool = {}
+        e.codex_day = {"grid": (codex._day(e.now), -0.05 * e.account.sleeves["grid"].equity(e.prices))}
+        q, _, why = e.brain._check_open("grid", c, 1.0, e.prices[c], False, maker=True)
+        if "закон П-2" not in why:
+            bad.append(f"стоп-день: {why}")
+    finally:
+        if old is None:
+            os.environ.pop("MARKET_SIDE_GUARD", None)
+        else:
+            os.environ["MARKET_SIDE_GUARD"] = old
+    return ("fail", "; ".join(bad)[:300]) if bad else ("ok", "Т-2, П-1, П-2: мозг не пустил все три нарушения")
+
+
 SIGNALS = [
     ("вход по сигналу не состоялся", "Тренд", "повторить вход, пока сигнал жив", d_trend_retry),
     ("позицию урезали снаружи", "Сетка", "сверить лоты, не продавать лишнее", d_grid_lots),
@@ -740,6 +788,8 @@ SIGNALS = [
     ("серия убытков бота", "Мозг", "пауза новых входов 4 ч", d_cooldown),
     ("сторона бота проигрывает против рынка", "Мозг (арена)", "выключить сторону, пока рынок против", d_side_ban),
     ("заявка против направления BTC", "Мозг (все счета)", "не пускать вход и добор против рынка", d_btc_side),
+    ("заявка нарушает азбуку (свод законов)", "Мозг (все счета)", "не пускать: против тренда монеты, месть, стоп-день",
+     d_codex),
     ("монета уже ушла в сторону входа", "Мозг (арена, копии *_nochase)", "не догонять", d_no_chase),
     ("−3% за сутки", "Риск-офис / движок", "закрыть тренд и пробой, пауза до 00:00 UTC", d_day_stop),
     ("режим рынка против позиции", "Отдел режима рынка → пробой", "закрыть позицию против режима", d_breakout_desk),

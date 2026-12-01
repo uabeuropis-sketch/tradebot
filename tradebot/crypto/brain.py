@@ -255,6 +255,10 @@ class Brain:
             # на растущем рынке вход и добор против направления BTC не пускаем никому, а не только при ширине 60%.
             # Исключения: рыночно-нейтральные книги (пары, страховка) и монеты, почти не зависящие от BTC.
             return 0.0, "отклонено", f"против рынка: {bwhy}, а заявка — {'лонг' if q > 0 else 'шорт'}"
+        from . import codex                     # 01.12 свод законов: азбука трейдинга — жёстко, без теней
+        law = codex.check(self, bot, coin, q, price)
+        if law:
+            return 0.0, "отклонено", f"закон {law[0]}: {law[1]}"
         bobj0 = next((b for b in getattr(e, "bots", []) if b.name == bot), None)
         nc = getattr(bobj0, "no_chase_atr", 0)
         if nc and acc.sleeves[bot].pos(coin).qty * q >= 0:

@@ -32,6 +32,7 @@ MIN_GAIN = 0.003       # +0.3% в месяц на проверке — мень�
 DD_SLACK = 0.05        # просадка варианта может быть хуже базы не больше чем на 5 п.п.
 TRAIN = 2 / 3
 HAIRCUT = 0.5          # запас на неопределённость: бумага и история против реального рынка — делим пользу пополам
+DSR_MIN = 0.9          # дефлированный Шарп кандидата на проверке (Бейли — Лопес де Прадо): поправка на число испробованных вариантов
 WARMUP_H = 1400
 BASES = ("pyramid", "fastbo", "flush", "coin")
 GRID = [{"trail_r": 0.75}, {"trail_r": 1.5}, {"trail_r": 2.5}, {"stall_h": 6.0, "stall_min_r": 0.5},
@@ -92,6 +93,7 @@ def _run_base(folder: str, base: str, grid: list[dict]) -> dict:
     bots = [base] + list(names)
     eq0 = {b: eng.capital_each for b in bots}
     eq_split, eq_third, peak, dd = {}, {}, dict(eq0), {b: 0.0 for b in bots}
+    daily = {b: [] for b in bots}                    # капитал раз в сутки на проверочном куске — для дефлированного Шарпа
     btc = {t: idx["BTC"][t].close for t in (run_t[0], third, split, run_t[-1])} if "BTC" in idx else {}
     for t in run_t:
         for c in eng.all_coins:
@@ -105,6 +107,9 @@ def _run_base(folder: str, base: str, grid: list[dict]) -> dict:
             dd[b] = min(dd[b], eq / peak[b] - 1)
         if t == split:
             eq_split = {b: eng.account.sleeves[b].equity(eng.prices) for b in bots}
+        if t >= split and (t - split) % 86400 == 0:
+            for b in bots:
+                daily[b].append(eng.account.sleeves[b].equity(eng.prices))
         if t == third:
             eq_third = {b: eng.account.sleeves[b].equity(eng.prices) for b in bots}
     d_train = (split - run_t[0]) / 86400
@@ -118,11 +123,22 @@ def _run_base(folder: str, base: str, grid: list[dict]) -> dict:
                   "trades": s.wins + s.losses, "fees": round(s.fees, 2),
                   "parts_m": [round(_monthly(a, z, d), 4) for a, z, d in (
                       (eq0[b], eq_third[b], (third - run_t[0]) / 86400), (eq_third[b], eq_split[b], (split - third) / 86400),
-                      (eq_split[b], end, d_test))]}
+                      (eq_split[b], end, d_test))],
+                  "dsr": _dsr(daily[b], len(grid))}
     marks = (run_t[0], third, split, run_t[-1])
     parts_btc = [round(btc[z] / btc[a] - 1, 3) for a, z in zip(marks, marks[1:])] if btc else []
     return {"base": base, "days_train": round(d_train), "days_test": round(d_test), "bots": out, "base_name": base,
             "parts_btc": parts_btc}
+
+
+def _dsr(eq: list[float], n_trials: int) -> float | None:
+    """Дефлированный Шарп (Бейли и Лопес де Прадо) по дневным доходностям проверочного куска: вероятность, что
+    результат — не удача лучшего из n_trials перебранных вариантов. Метод квантов против подгонки (01.12)."""
+    from ..quant import deflated_sharpe
+    r = [b / a - 1 for a, b in zip(eq, eq[1:]) if a > 0]
+    if len(r) < 20:
+        return None
+    return round(float(deflated_sharpe(r, max(n_trials, 1))), 3)
 
 
 HIST_HEADER = ["source", "close_utc", "bot", "base", "coin", "side", "hold_h", "pnl_pct", "r", "regime", "entry_kind"]
@@ -228,12 +244,13 @@ def pick(res: dict) -> dict | None:
             continue
         g_tr, g_te = v["train_m"] - b["train_m"], v["test_m"] - b["test_m"]
         every = all(x >= y for x, y in zip(v.get("parts_m", []), b.get("parts_m", [])))   # во всех трёх кусках рынка
+        dsr = v.get("dsr")
         if (g_tr > 0 and g_te * HAIRCUT >= MIN_GAIN and v["test_m"] * HAIRCUT > 0 and every
-                and v["dd"] >= b["dd"] - DD_SLACK and v["trades"] >= 30):
+                and v["dd"] >= b["dd"] - DD_SLACK and v["trades"] >= 30 and (dsr is None or dsr >= DSR_MIN)):
             if best is None or g_te > best["test_gain"]:
                 best = {"base": res["base"], "params": v["params"], "train_gain": round(g_tr, 4),
                         "test_gain": round(g_te, 4), "test_m": v["test_m"], "base_test_m": b["test_m"],
-                        "dd": v["dd"], "base_dd": b["dd"], "trades": v["trades"]}
+                        "dd": v["dd"], "base_dd": b["dd"], "trades": v["trades"], "dsr": dsr}
     return best
 
 

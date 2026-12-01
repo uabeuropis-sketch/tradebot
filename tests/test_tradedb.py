@@ -1,5 +1,6 @@
 """База закрытых сделок для разборов и моделей (29.11.2026)."""
 import csv
+from datetime import datetime, timezone
 import json
 
 from tradebot.crypto import tradedb
@@ -114,3 +115,24 @@ def test_legacy_position_without_open_row_gets_pct():
               "price": "3.72e-06", "avg_entry": "3.53e-06", "result_usd": "-55.21", "fee": "0.5"}]
     rec = tradedb.build("62", "trend", "trend", "PEPE", fills, {}, 1_796_000_000)
     assert rec["pnl_pct"] == round(-55.21 / 1052.85, 5) and rec["usd_max"] == 1052.85
+
+
+def test_ladder_excursion_uses_running_average():
+    """1.12 (А-8667): шорт-лесенка ARB, цена всё время шла против позиции, 6 доборов, выход по времени в минус.
+    Раньше «лучший ход» мерили от итоговой средней — выходило «была в плюсе +7%», которого не было."""
+    from tradebot.crypto import tradedb
+    from tradebot.crypto.market import Bar
+    t0 = 1_796_054_340                                     # 30.11 14:19 UTC
+    iso = lambda t: datetime.fromtimestamp(t, timezone.utc).isoformat()
+    fills = [{"time_utc": iso(t0), "action": "открыта", "side": "шорт", "usd": 98.3, "price": 0.10664, "avg_entry": 0.10664},
+             {"time_utc": iso(t0 + 3 * 3600), "action": "добор", "side": "шорт", "usd": 147, "price": 0.1082, "avg_entry": 0.1076},
+             {"time_utc": iso(t0 + 12 * 3600), "action": "добор", "side": "шорт", "usd": 1120, "price": 0.1166, "avg_entry": 0.11388},
+             {"time_utc": iso(t0 + 24 * 3600), "action": "закрыта", "side": "шорт", "usd": 3232, "price": 0.116378,
+              "avg_entry": 0.113884, "result_usd": -70.87, "fee": 1.62}]
+    h0 = t0 - t0 % 3600
+    px = [0.1067 + i * 0.0005 for i in range(25)]          # цена ровно растёт против шорта
+    bars = [Bar(h0 + i * 3600, p, p * 1.002, p * 0.998, p) for i, p in enumerate(px)]
+    rec = tradedb.build("8667", "dca24", "dca", "ARB", fills, {"ARB": bars}, t0 + 24 * 3600)
+    ins = rec["inside"]
+    assert ins["mfe_pct"] < 0.01                        # в плюсе почти не была (раньше было бы ≈ +6%)
+    assert ins["mae_pct"] < -0.04 and ins["giveback_pct"] < 0.05

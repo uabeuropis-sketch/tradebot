@@ -189,6 +189,7 @@ def test_state_roundtrip_v2(tmp_path, monkeypatch):
 def test_fast_guard_halves_against_and_blocks(tmp_path, monkeypatch):
     monkeypatch.setenv("FAST_GUARD_H", "2")
     monkeypatch.setenv("FAST_GUARD_CUT", "on")
+    monkeypatch.setenv("MARKET_SIDE_GUARD", "off")     # тест ступени: шорты против рынка заводим вручную
     e = _v2(tmp_path, monkeypatch)
     for c in e.all_coins:                              # долго падали, последние 60 часов все растут
         e.seed_history(c, _bars(1400, step=-0.001) + _bars(60, start=_bars(1400, step=-0.001)[-1].close, step=0.01,
@@ -219,6 +220,7 @@ def test_turn_shadows_episode_and_settle(tmp_path, monkeypatch):
     from tradebot.crypto.turnshadow import TurnShadows, _branch
     assert _branch(-1.0, [100, 101, 102], 0, "закрыть", 2) < 0
     assert _branch(-1.0, [100, 101, 102], 0, "перевернуть", 2) > _branch(-1.0, [100, 101, 102], 0, "держать", 2)
+    monkeypatch.setenv("MARKET_SIDE_GUARD", "off")     # тест теней: шорт против рынка заводим вручную
     e = _v2(tmp_path, monkeypatch)
     down = _bars(1400, step=-0.001)
     for c in e.all_coins:                              # падали, потом все резко растут

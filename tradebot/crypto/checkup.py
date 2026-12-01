@@ -10,7 +10,8 @@
      • валовое плечо основного счёта не выше потолка 4x;
      • в основном портфеле нет встречных позиций разных ботов по одной монете (платим комиссии за ноль);
      • библиотека данных цела: файлы читаются, метки на месте, номера не задваиваются;
-     • надзор Центра и риск-офис живы (их отчёты свежие).
+     • надзор Центра и риск-офис живы (их отчёты свежие);
+     • ревизия всех сделок за сутки (audit.py) свежая и без расхождений с независимым пересчётом.
      Если что-то не так в первые 6 часов после обновления сервера — в вызове Центру прямо сказано «после обновления
      такого-то», чтобы сразу проверить, не оно ли виновато, и при нужде откатить.
 Итог — checkup.json (полка «Надзор и дежурство»), провалы — вызовы Центра через надзор (oversight.tick extra).
@@ -23,7 +24,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import library
+from . import audit, library
 
 LEV_CAP = 4.0
 AFTER_UPDATE_H = 6
@@ -125,6 +126,7 @@ class Checkup:
         checks += [check_leverage(self.state_dir), counter, check_alive(self.state_dir, now)]
         lib, _ = check_library(self.state_dir, now)
         checks.append(lib)
+        checks.append(audit.check_result(self.state_dir, now))    # верно ли считают, а не только «живы ли»
         dep = deploy_info(now)
         self.result = {"time_utc": datetime.fromtimestamp(now, timezone.utc).isoformat(timespec="seconds"),
                        "deploy": {"commit": dep[0], "hours_ago": round(dep[1], 1)} if dep else None,

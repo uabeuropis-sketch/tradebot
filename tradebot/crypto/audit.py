@@ -1,0 +1,284 @@
+"""Ежедневная ревизия ВСЕХ сделок независимым пересчётом (01.12.2026, Станислав: «не выборочная ревизия, а все
+сделки… каждый день анализировать работу всей модели, почему минусовые сделки; каждый урок должен быстро
+применяться»).
+
+Зачем. 01.12 разбор считал «лучший момент» сделки от итоговой средней цены, и лесенки получали ложные уроки
+(«была в плюсе, не перенесли безубыток»), хотя цена ни разу не шла в нашу сторону от средней на тот момент.
+Чекап это не видел: файлы свежие, метки на месте. Тесты тоже — их писали той же формулой. Поэтому здесь:
+
+  1. НЕЗАВИСИМЫЙ ПЕРЕСЧЁТ. Другой код, только сырые данные: строки сделки из trades.csv (fills в записи tradedb)
+     и часовые свечи. Сами ведём позицию и среднюю цену по каждому исполнению, сами считаем итог, лучший и худший
+     момент ПО ПУТИ — от средней цены на тот час, а не от итоговой.
+  2. ПРОВЕРКИ НА ЗДРАВЫЙ СМЫСЛ по каждой сделке:
+       • итог в долларах сходится с пересчётом;
+       • средняя цена в паспорте сходится с пересчётом;
+       • «лучший момент» в базе не выше настоящего (иначе — ложный урок);
+       • урок «была в плюсе / упустили безубыток» только если сделка правда была в плюсе;
+       • цена выхода внутри свечи своего часа;
+       • худший момент не лучше лучшего.
+  3. РАЗБОР ВСЕХ СДЕЛОК ДНЯ: основной и арена, причины минусов по видам (бот + причина выхода), доля «по правилам»
+     и «ошибка процесса», какие уроки повторяются и что с ними делаем.
+Итог — tradedb/audit.json и audit.csv (полка «Сделки»), блок в вечернем совещании, расхождения — вызов Центра
+через чекап (жёсткая проверка «сделки пересчитаны независимо»).
+"""
+from __future__ import annotations
+
+import csv
+import json
+import time
+from collections import Counter, defaultdict
+from datetime import datetime, timezone
+from pathlib import Path
+
+from .errcost import kind as err_kind
+
+TOL_USD = 0.5           # допуск итога: $0.5 или 0,05% оборота сделки (округления в trades.csv)
+TOL_AVG = 0.002         # средняя цена: 0,2%
+TOL_MFE = 0.01          # «лучший момент» в базе выше настоящего больше чем на 1% — ложный (внутри часа порядок неизвестен)
+TOL_BAR = 0.005         # цена выхода может выйти за свечу на 0,5% (проскальзывание, минутные свечи)
+OPENING = ("открыта", "добор")
+
+
+def _f(x, d=0.0) -> float:
+    try:
+        return float(x)
+    except (TypeError, ValueError):
+        return d
+
+
+def _t(s) -> float:
+    try:
+        return datetime.fromisoformat(str(s)).timestamp()
+    except ValueError:
+        return 0.0
+
+
+def recompute(rec: dict) -> dict:
+    """Пересчёт сделки только по сырым исполнениям и свечам. Не использует поля, посчитанные tradedb.build."""
+    fills = sorted(rec.get("fills") or [], key=lambda f: _t(f.get("time_utc")))
+    side = (fills[0].get("side") if fills else rec.get("side")) or "лонг"
+    sgn = 1 if side == "лонг" else -1
+    qty = avg = 0.0
+    gross = fees = 0.0
+    steps = []                                  # (время, средняя после исполнения, позиция после)
+    avg_bad = []
+    for f in fills:
+        px, usd = _f(f.get("price")), _f(f.get("usd"))
+        fees += _f(f.get("fee"))
+        if px <= 0:
+            continue
+        q = usd / px
+        if f.get("action") in OPENING:
+            avg = (avg * qty + px * q) / (qty + q) if qty + q else px
+            qty += q
+        else:
+            if not qty:                          # позиция открыта до начала журнала: средняя — из строки выхода
+                avg, qty = _f(f.get("avg_entry")) or px, q
+            claimed = _f(f.get("avg_entry"))
+            if claimed and avg and abs(claimed / avg - 1) > TOL_AVG:
+                avg_bad.append(f"{f.get('id')}: в паспорте {claimed:.6g}, пересчёт {avg:.6g}")
+            c = min(q, qty)
+            gross += sgn * c * (px - avg)
+            qty -= c
+        steps.append((_t(f.get("time_utc")), avg, qty))
+    bars = (rec.get("bars_1h") or {}).get("before") or []
+    t_in = steps[0][0] if steps else 0
+    t_out = steps[-1][0] if steps else 0
+    best = worst = None
+    exit_out = None
+    for b in bars:
+        bt, _o, hi, lo, c_ = b[:5]
+        if bt + 3600 <= t_in or bt > t_out:
+            continue
+        # средняя и позиция на этот час: только исполнения, которые были до конца часа
+        held = [(a, q) for (t, a, q) in steps if t < bt + 3600]
+        if not held:
+            continue
+        a, q = held[-1]
+        if q <= 1e-12 and bt + 3600 <= t_out:
+            continue
+        ext_f, ext_a = (hi if sgn > 0 else lo), (lo if sgn > 0 else hi)
+        before = [(a0, q0) for (t, a0, q0) in steps if t < bt]
+        if len(before) == len(held):                     # в этот час исполнений не было: вся свеча от одной средней
+            fav = sgn * (ext_f / a - 1)
+        else:
+            # в часе были входы/доборы, порядок внутри часа неизвестен. Пик часа относим к средней ДО исполнений
+            # (добор обычно на откате), а после исполнений берём только закрытие часа — так «лучший момент»
+            # не завышается от добора, который случился уже после пика.
+            fav = sgn * (c_ / a - 1)
+            if before and before[-1][1] > 1e-12:
+                fav = max(fav, sgn * (ext_f / before[-1][0] - 1))
+        adv = sgn * (ext_a / a - 1)
+        best = fav if best is None else max(best, fav)
+        worst = adv if worst is None else min(worst, adv)
+        if bt <= t_out < bt + 3600 and fills and b is not bars[-1]:
+            # последняя свеча записи — текущий час, снятый до конца часа (неполная); по ней не судим
+            px = _f(fills[-1].get("price"))
+            if px and not (lo * (1 - TOL_BAR) <= px <= hi * (1 + TOL_BAR)):
+                exit_out = f"выход {px:.6g} вне свечи {lo:.6g}–{hi:.6g}"
+    return {"gross": gross, "fees": fees, "net": gross - fees, "best": best, "worst": worst,
+            "avg_bad": avg_bad, "exit_out": exit_out,
+            "turnover": sum(_f(f.get("usd")) for f in fills)}
+
+
+def check(rec: dict, lesson: dict | None = None) -> dict:
+    """Сделка против здравого смысла и независимого пересчёта. problems — список расхождений."""
+    r = recompute(rec)
+    probs = []
+    fills = rec.get("fills") or []
+    claimed = sum(_f(f.get("result_usd")) for f in fills if f.get("action") not in OPENING)
+    exit_fees = sum(_f(f.get("fee")) for f in fills if f.get("action") not in OPENING)
+    mine = r["gross"] - exit_fees                # как пишет trades.csv: ход цены минус комиссия выхода
+    tol = max(TOL_USD, 0.0005 * r["turnover"])         # округления usd/цены в trades.csv
+    if fills and abs(claimed - mine) > tol:
+        probs.append(f"итог: в базе {claimed:+.2f}$, пересчёт {mine:+.2f}$")
+    entry_fees = sum(_f(f.get("fee")) for f in fills if f.get("action") in OPENING)
+    rp = _f(rec.get("pnl"))
+    if fills and abs(rp - (claimed - entry_fees)) > tol and abs(rp - claimed) > tol:
+        probs.append(f"итог в разборе {rp:+.2f}$ ≠ сумма по сделке {claimed - entry_fees:+.2f}$")
+    probs += [f"средняя цена: {x}" for x in r["avg_bad"][:3]]
+    ins = rec.get("inside") or {}
+    mfe = ins.get("mfe_pct")
+    if mfe is not None and r["best"] is not None and _f(mfe) > r["best"] + TOL_MFE:
+        probs.append(f"лучший момент: в базе {_f(mfe):+.2%}, по пути от средней {r['best']:+.2%} — ложный")
+    if r["best"] is not None and r["worst"] is not None and r["worst"] > r["best"] + 1e-9:
+        probs.append("худший момент лучше лучшего")
+    if r["exit_out"]:
+        probs.append(r["exit_out"])
+    if lesson:
+        tags = lesson.get("tags") or ""
+        if ("упустили_безубыток" in tags or "отдали_прибыль" in tags) and (r["best"] is None or r["best"] <= 0.001):
+            probs.append(f"ложный урок «{tags}»: сделка ни разу не была в плюсе от средней на тот момент")
+        if "хороший_выход" in tags and r["net"] < 0:
+            probs.append("урок «хороший выход», а с учётом всех комиссий сделка в минусе")
+    return {"id": rec.get("id"), "bot": rec.get("bot"), "coin": rec.get("coin"), "close_utc": rec.get("close_utc"),
+            "net": round(r["net"], 2), "best": r["best"], "worst": r["worst"], "problems": probs,
+            "kind": err_kind(rec.get("bot", ""), rec.get("reason_out", "")),
+            "process": (lesson or {}).get("process", ""), "tags": (lesson or {}).get("tags", "")}
+
+
+def _lessons(tdir: Path) -> dict:
+    p = tdir / "lessons.csv"
+    out = {}
+    try:
+        with p.open(newline="", errors="replace") as fh:
+            for row in csv.DictReader(fh):
+                if row.get("stage", "сразу") == "сразу":
+                    out[row.get("id")] = row
+    except OSError:
+        pass
+    return out
+
+
+def records(tdir: Path, since: float) -> list[dict]:
+    out = []
+    for m in sorted({datetime.fromtimestamp(x, timezone.utc).strftime("%Y-%m")
+                     for x in (since, time.time())}):
+        for p in sorted((tdir / m).glob("*.json")) if (tdir / m).exists() else []:
+            try:
+                rec = json.loads(p.read_text())
+            except (OSError, ValueError):
+                continue
+            if _t(rec.get("close_utc")) >= since:
+                out.append(rec)
+    return out
+
+
+def run(state_dir: Path, now: float | None = None, hours: int = 24) -> dict:
+    """Ревизия всех сделок за hours по основному счёту и арене. Пишет tradedb/audit.json и audit.csv."""
+    now = now or time.time()
+    since = now - hours * 3600
+    sd = Path(state_dir)
+    books = {}
+    rows = []
+    for book, d in (("основной", sd), ("арена", sd / "arena")):
+        tdir = d / "tradedb"
+        les = _lessons(tdir)
+        res = [check(r, les.get(str(r.get("id")))) for r in records(tdir, since)]
+        rows += [dict(x, book=book) for x in res]
+        n = len(res)
+        bad = [x for x in res if x["problems"]]
+        losers = [x for x in res if x["net"] < 0]
+        kinds = Counter(x["kind"] for x in losers)
+        loss_by_kind = defaultdict(float)
+        for x in losers:
+            loss_by_kind[x["kind"]] += x["net"]
+        books[book] = {
+            "trades": n, "losers": len(losers), "net": round(sum(x["net"] for x in res), 2),
+            "mismatch": len(bad), "examples": [{"id": x["id"], "problems": x["problems"][:3]} for x in bad[:10]],
+            "loss_kinds": [{"kind": k, "n": kinds[k], "usd": round(loss_by_kind[k], 2)}
+                           for k in sorted(loss_by_kind, key=lambda k: loss_by_kind[k])[:8]],
+            "process_bad": sum(1 for x in losers if x["process"] == "плохо"),
+            "was_green_lost": sum(1 for x in losers if (x["best"] or 0) >= 0.02),
+        }
+    out = {"time_utc": datetime.fromtimestamp(now, timezone.utc).isoformat(timespec="seconds"),
+           "hours": hours, "books": books}
+    for book, d in (("основной", sd), ("арена", sd / "arena")):
+        try:
+            tdir = d / "tradedb"
+            tdir.mkdir(parents=True, exist_ok=True)
+            (tdir / "audit.json").write_text(json.dumps(dict(out, book=book), ensure_ascii=False, indent=1))
+        except OSError as e:
+            print(f"audit write failed: {e}", flush=True)
+    try:
+        (sd / "audit.json").write_text(json.dumps(out, ensure_ascii=False, indent=1))
+        with (sd / "audit.csv").open("w", newline="") as fh:
+            w = csv.writer(fh)
+            w.writerow(["book", "id", "bot", "coin", "close_utc", "net", "best", "worst", "kind", "process", "tags",
+                        "problems"])
+            for x in rows:
+                w.writerow([x["book"], x["id"], x["bot"], x["coin"], x["close_utc"], x["net"],
+                            "" if x["best"] is None else round(x["best"], 5),
+                            "" if x["worst"] is None else round(x["worst"], 5), x["kind"], x["process"], x["tags"],
+                            " | ".join(x["problems"])])
+    except OSError as e:
+        print(f"audit write failed: {e}", flush=True)
+    return out
+
+
+def text(res: dict) -> str:
+    """Блок для вечернего совещания: все сделки за сутки, расхождения, причины минусов."""
+    lines = ["🔎 Ревизия всех сделок за сутки (независимый пересчёт из сырых свечей)"]
+    for book, b in (res.get("books") or {}).items():
+        lines.append(f"{book}: сделок {b['trades']}, в минус {b['losers']}, итог {b['net']:+,.0f}$; "
+                     f"расхождений с пересчётом {b['mismatch']}"
+                     + (f"; минусов, которые были в плюсе ≥2%: {b['was_green_lost']}" if b["was_green_lost"] else "")
+                     + (f"; ошибка процесса в {b['process_bad']} из {b['losers']} минусов" if b["losers"] else ""))
+        for k in b["loss_kinds"][:5]:
+            lines.append(f"   минус: {k['kind']} — {k['n']} шт., {k['usd']:+,.0f}$")
+        for x in b["examples"][:3]:
+            lines.append(f"   ❗ {x['id']}: " + "; ".join(x["problems"]))
+    return "\n".join(lines)
+
+
+def check_result(state_dir: Path, now: float) -> dict:
+    """Для ежечасного чекапа: последняя ревизия свежая (≤ 30 ч) и без расхождений."""
+    p = Path(state_dir) / "audit.json"
+    try:
+        res = json.loads(p.read_text())
+        age = (now - p.stat().st_mtime) / 3600
+    except (OSError, ValueError):
+        return {"name": "сделки пересчитаны независимо", "ok": True, "n": 0, "detail": "ревизии ещё не было"}
+    bad = [(bk, b) for bk, b in res.get("books", {}).items() if b.get("mismatch")]
+    n = sum(b.get("trades", 0) for b in res.get("books", {}).values())
+    det = f"сделок {n}, ревизия {age:.0f} ч назад"
+    if bad:
+        det += "; расхождения: " + "; ".join(
+            f"{bk} {b['mismatch']} (" + ", ".join(f"{e['id']}: {e['problems'][0]}" for e in b["examples"][:2]) + ")"
+            for bk, b in bad)
+    return {"name": "сделки пересчитаны независимо", "ok": not bad and age <= 30, "n": n,
+            "detail": det if age <= 30 else det + " — устарела"}
+
+
+def due(state_dir: Path, now: float, hour_utc: int = 1) -> bool:
+    """Раз в сутки после hour_utc (до вечернего совещания 22:00 NY = 03:00 UTC)."""
+    t = datetime.fromtimestamp(now, timezone.utc)
+    if t.hour < hour_utc:
+        return False
+    p = Path(state_dir) / "audit.json"
+    try:
+        last = datetime.fromtimestamp(p.stat().st_mtime, timezone.utc)
+        return last.date() < t.date() or (last.date() == t.date() and last.hour < hour_utc)
+    except OSError:
+        return True
+

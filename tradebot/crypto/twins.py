@@ -37,7 +37,7 @@ VARIANTS: dict[str, tuple[str, dict]] = {
     # Z отличается от base только adapt — при MAIN_STRATEGY=v2 это не v1. Контрольная точка 8.12, при нехватке сделок 15.12.
     "V1": ("стратегия v1 как до 01.12 (лесенка, без отдела режима и дневного стопа, тормоз 30/50%)",
            {"env": {"MAIN_STRATEGY": "v1", "MAIN_ADAPT": "off", "BRAKE_HALF_DD": "0.30", "BRAKE_STOP_DD": "0.50",
-                    "CRYPTO_NO_CONFLICT": "on"}}),
+                    "CRYPTO_NO_CONFLICT": "on", "MAIN_GUARD_BE_TREND": "0"}}),
     "A": ("без запрета «конфликт»", {"no_conflict": False}),
     "V": ("лимит перекоса 1.0 (как до Р-2)", {"net_cap": 1.0}),
     "G": ("предохранитель: позиция теряет не больше 1% счёта", {"loss_cap": 0.01}),
@@ -100,8 +100,8 @@ def replay(folder, start_ts: int, variant: dict, warm_h: int = WARM_H, end_ts: i
                 b.situ_react = bool(variant["situ_react"])
             if "grid_step" in variant and b.name == "grid":
                 b.step = float(variant["grid_step"])
-            for attr in ("trail_atr", "vol_size", "corr_units"):
-                if attr in variant:
+            for attr in ("trail_atr", "vol_size", "corr_units", "guard_be"):
+                if attr in variant and b.name in variant.get("only", [b.name]):
                     setattr(b, attr, float(variant[attr]))
         if "situ_react" in variant:                   # книга только из свечей ДО старта прогона — без подглядывания
             from . import situations

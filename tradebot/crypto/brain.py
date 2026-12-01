@@ -126,6 +126,19 @@ class Brain:
             print(f"advisor error: {type(ex).__name__}: {ex}", flush=True)
         return approved, verdict, why
 
+    def _breadth(self) -> tuple[int, str]:
+        """Ширина рынка (Engine.market_turn), не чаще раза в час на движок."""
+        e = self.eng
+        h = int(e.now or 0) // 3600
+        c = getattr(self, "_breadth_cache", None)
+        if not c or c[0] != h:
+            try:
+                c = (h, *e.market_turn())
+            except Exception:  # noqa: BLE001 — нет данных: мозг ничего не запрещает, работают правила бота
+                c = (h, 0, "")
+            self._breadth_cache = c
+        return c[1], c[2]
+
     def _check_open(self, bot, coin, q, price, bad_px, maker=False):
         e = self.eng
         acc = e.account
@@ -158,6 +171,13 @@ class Brain:
         if mkt and (q > 0) != (mkt > 0):
             # 01.12 решение Станислава: рынок повернул — против рынка не входим
             return 0.0, "отклонено", f"против рынка: {e.mkt_why}"
+        bobj0 = next((b for b in getattr(e, "bots", []) if b.name == bot), None)
+        if getattr(bobj0, "no_add_against", False) and acc.sleeves[bot].pos(coin).qty * q > 0:
+            # 1.12 надзор (сделка А-8667: 6 доборов шорта ARB на росте всего рынка): добор — это рост риска,
+            # и когда BTC и 60%+ монет идут против позиции, мозг добор не пускает. Стоп и выходы бота не трогаем.
+            side, why = self._breadth()
+            if side and side * q < 0:
+                return 0.0, "отклонено", f"добор против рынка не пускаю: {why}"
         if e.cfg.no_conflict and not mkt:          # разворот по рынку «конфликт» не блокирует (Р-8, 01.12)
             others = sum(sl.pos(coin).qty for b, sl in acc.sleeves.items() if b != bot)
             if others * (1 if q > 0 else -1) < 0:

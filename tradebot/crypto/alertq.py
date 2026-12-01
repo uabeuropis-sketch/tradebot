@@ -163,7 +163,7 @@ def capture(state_dir: Path | None, text: str, now: float | None = None) -> str:
         q["rows"].append({"id": tid, "time_utc": _iso(now), "kind": c[0], "owner": c[1], "book": _book(p),
                           "text": p[:600], "anomaly": an, "status": "open", "called": False, "key": key,
                           "answer": "", "answer_utc": "", "sev": sev})
-        tag = (f"📥 {tid} · {sev} → {c[1]}; Центр ответит в течение часа"
+        tag = (f"📥 {tid} → {c[1]} · {sev}; Центр ответит в течение часа"
                + ("; разбор «причина и исправление» за 24 ч" if sev == "С1" else ""))
         if an:
             tag += f"\n⚠️ Противоречит договорённости: {an}. Центр вызван сразу."

@@ -86,3 +86,13 @@ def test_group_menu(tmp_path):
     p.set_menu()
     scopes = [kw["scope"]["chat_id"] for m, kw in sent if m == "setMyCommands"]
     assert int(G) in scopes
+
+
+def test_reply_to_trade_card_passes_card_to_ai(tmp_path):
+    """В-4: «основание для входа в эту сделку» ответом на карточку — ИИ видит подпись карточки."""
+    e, p, sent = setup(tmp_path)
+    card = {"from": {"is_bot": True}, "caption": "✅ №А-512 · Пробой · SOL лонг\n   вход: пробой 20-часового максимума"}
+    ans = p.reply(g(2, "Распиши основание для входа в эту сделку?", reply_to_message=card))
+    assert "№А-512" in ans and "пробой 20-часового максимума" in ans
+    human = {"from": {"id": 1, "is_bot": False}, "text": "секрет"}
+    assert "секрет" not in (p.reply(g(1, "бот, а это?", "Стас", reply_to_message=human)) or "")

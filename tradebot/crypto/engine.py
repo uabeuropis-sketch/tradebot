@@ -297,6 +297,7 @@ class Engine:
                 if coin in bot.coins:
                     self._safe(bot, "on_bar", coin, bar)
             self._loss_cap(coin, bar)
+            self._trail(coin, bar)
             hb = self.cur[coin]
             hstart = bar.t - bar.t % 3600
             if hb is not None and hb.t != hstart:   # пропущены минуты на стыке часов: закрываем прошлый час
@@ -336,6 +337,39 @@ class Engine:
             if isinstance(getattr(bot, "st", None), dict):
                 bot.st[coin] = {}
 
+    def _trail(self, coin: str, bar: Bar) -> None:
+        """Подтягивающийся стоп (1.12, арена): когда позиция ушла в плюс хотя бы на 1 часовой диапазон (ATR 14 ч),
+        стоп идёт за лучшей ценой на расстоянии trail_atr диапазонов и только подтягивается, назад не отходит."""
+        tr = self.__dict__.setdefault("_trail_best", {})
+        for bot in self.bots:
+            n = getattr(bot, "trail_atr", 0.0)
+            if not n or coin not in bot.coins:
+                continue
+            sl = self.account.sleeves.get(bot.name)
+            p = sl.pos(coin) if sl else None
+            k = (bot.name, coin)
+            if not p or not p.qty:
+                tr.pop(k, None)
+                continue
+            h = self.hist.get(coin) or []
+            if len(h) < 14:
+                continue
+            atr = sum(b.high - b.low for b in h[-14:]) / 14
+            s = 1 if p.qty > 0 else -1
+            prev = tr.get(k)
+            if prev is None or prev[0] != s or prev[2] != p.avg:
+                prev = (s, p.avg, p.avg)                    # (сторона, лучшая цена, цена входа) — новая позиция
+            best = max(prev[1], bar.high) if s > 0 else min(prev[1], bar.low)
+            tr[k] = (s, best, p.avg)
+            if (best - p.avg) * s < atr:
+                continue                                    # ещё не в плюсе на 1 диапазон — работает стоп самого бота
+            level = best - s * n * atr
+            if (bar.close - level) * s <= 0:
+                self.account.close(bot.name, coin, bar.close, f"подтягивающийся стоп {n:g} диапазона от лучшей цены")
+                tr.pop(k, None)
+                if isinstance(getattr(bot, "st", None), dict):
+                    bot.st[coin] = {}
+
     def _close_hour(self, coin: str, hb: Bar) -> None:
         h = self.hist[coin]
         if h and h[-1].t >= hb.t:                 # этот час уже есть (догрузка истории при старте взяла незакрытый час)
@@ -360,8 +394,91 @@ class Engine:
                 self._safe(bot, "on_hour", coin, self.hist[coin])
 
     # ---------- мозг: вызывать после свечей всех монет за отрезок ----------
+    def _scen_actions(self) -> None:
+        """Боты с scen_risk раз в час спрашивают сценарный риск-офис по каждой своей позиции и слушаются его:
+        «закрыть» и «развернуть» — позиция закрывается (новую сторону бот откроет сам, если его правила скажут),
+        «урезать» — половина позиции, не чаще раза в сутки на позицию."""
+        bots = [b for b in self.bots if getattr(b, "scen_risk", False)]
+        if not bots:
+            return
+        from . import scenarios
+        sc = scenarios.get(self)
+        if sc is None:
+            return
+        cut = self.__dict__.setdefault("_scen_cut", {})
+        for b in bots:
+            sl = self.account.sleeves.get(b.name)
+            if sl is None:
+                continue
+            base = sl.equity(self.prices) if self.loss_cap_sleeve else self.account.equity(self.prices)
+            for c, p in list(sl.positions.items()):
+                px = self.prices.get(c)
+                if not p.qty or not px:
+                    continue
+                try:
+                    stop = b.guard_stop(c, p.qty)
+                except Exception:  # noqa: BLE001
+                    stop = None
+                a = scenarios.actions(sc, c, p.qty, px, base, stop)
+                if not a or a["совет"] == "держать":
+                    continue
+                why = (f"сценарии: «{a['совет']}» (закрыть лучше в {a['закрыть']['better']:.0%} путей, "
+                       f"худшие 5% держать {a['держать']['worst']:+.1%} счёта)")
+                if a["совет"] in ("закрыть", "развернуть"):
+                    self.account.close(b.name, c, px, why)
+                    if isinstance(getattr(b, "st", None), dict):
+                        b.st[c] = {}
+                elif self.now - cut.get((b.name, c), -1e18) >= 86400:
+                    cut[(b.name, c)] = self.now
+                    self.account.fill(b.name, c, -p.qty / 2, px, False, why)
+
+    def _situ_actions(self) -> None:
+        """Боты с situ_react раз в час смотрят, какая сейчас ситуация на рынке, и к позициям ПРОТИВ движения
+        применяют отработанную по книге реакцию: «урезать» — половина, «закрыть» и «развернуть» — закрыть
+        (новую сторону бот откроет по своим правилам). Одна реакция на позицию за ситуацию в сутки."""
+        bots = [b for b in self.bots if getattr(b, "situ_react", False)]
+        if not bots:
+            return
+        from . import situations
+        if self.persist and self.now - getattr(self, "_situ_loaded", -1e18) >= 6 * 3600:
+            self.situ_book = situations.load(self.cfg.state_dir)
+            self._situ_loaded = self.now
+        book = getattr(self, "situ_book", None) or {}
+        kind = situations.current(self.hist)
+        row = book.get(kind or "")
+        if not row or not row.get("best") or not row["dir"] or row["best"] == "держать":
+            return
+        d, react = row["dir"], row["best"]
+        done = self.__dict__.setdefault("_situ_done", {})
+        why = f"книга ситуаций: {row['title']} → «{react}» (случаев {row['n']})"
+        for b in bots:
+            sl = self.account.sleeves.get(b.name)
+            for c, p in list(sl.positions.items()) if sl else []:
+                px = self.prices.get(c)
+                if not p.qty or not px or (p.qty > 0) == (d > 0):
+                    continue
+                k = (b.name, c, kind)
+                if self.now - done.get(k, -1e18) < 86400:
+                    continue
+                done[k] = self.now
+                if react == "урезать":
+                    self.account.fill(b.name, c, -p.qty / 2, px, False, why)
+                else:
+                    self.account.close(b.name, c, px, why)
+                    if isinstance(getattr(b, "st", None), dict):
+                        b.st[c] = {}
+
     def end_of_slice(self, hours: float) -> None:
         with self.lock:
+            if self.now % 3600 == 0:
+                try:
+                    self._situ_actions()
+                except Exception as e:  # noqa: BLE001
+                    print(f"situ actions error: {type(e).__name__}: {e}", flush=True)
+                try:
+                    self._scen_actions()
+                except Exception as e:  # noqa: BLE001 — сценарии не должны мешать торговле
+                    print(f"scen actions error: {type(e).__name__}: {e}", flush=True)
             if self.persist:                      # стопы, которые сторож отработал, пока бот не отвечал
                 from . import sentinel
                 try:

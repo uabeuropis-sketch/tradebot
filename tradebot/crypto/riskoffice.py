@@ -118,6 +118,8 @@ class RiskOffice:
         self.open: set[str] = set()
         self.last = 0.0
         self.snaps: list[dict] = []
+        self.scen: dict = {}                           # книга → сценарии (scenarios.book_report)
+        self.situation = ""                            # подсказка книги ситуаций (situations.advice)
 
     def tick(self, books: list[tuple], now: float, every: float = 3600) -> str | None:
         """books: [(движок, "основной"), (арена, "арена")]. Раз в час: журнал, тревога при новом предупреждении."""
@@ -125,17 +127,79 @@ class RiskOffice:
             return None
         self.last = now
         self.snaps = [snapshot(e, name) for e, name in books if e is not None]
+        self._scenarios(books)
         self._log(now)
         self._train(now)
         cur = {re.sub(r"[\d.,%+−-]+", "N", x) for s in self.snaps for x in warnings(s)}   # без чисел: та же беда не новая
+        cur |= {re.sub(r"[\d.,%+−-]+", "N", x) for x in self.scen_warnings()}
         new = cur - self.open
         self.open = cur
         if not new:
             return None
-        return text(self.snaps)
+        return text(self.snaps) + self.scen_text()
+
+    def _scenarios(self, books) -> None:
+        """Второе направление риск-офиса (1.12): сценарии на сутки по каждой книге, файл scenarios.json."""
+        from . import scenarios
+        out = {}
+        for e, name in books:
+            if e is None:
+                continue
+            try:
+                with e.lock:
+                    rep = scenarios.book_report(e, name)
+            except Exception as ex:  # noqa: BLE001 — сценарии не должны ломать риск-офис
+                print(f"scenarios {name} error: {type(ex).__name__}: {ex}", flush=True)
+                rep = None
+            if rep:
+                out[name] = rep
+        self.scen = out
+        for e, name in books:                          # книга ситуаций: какая ситуация сейчас, живые случаи — в книгу
+            if e is None or name != "основной":
+                continue
+            try:
+                from . import situations
+                with e.lock:
+                    kind = situations.note_live(self.state_dir, e.hist, e.now or 0)
+                book = situations.load(self.state_dir)
+                self.situation = situations.advice(book, kind)
+                out.setdefault(name, {})["situation"] = {"kind": kind, "text": self.situation}
+            except Exception as ex:  # noqa: BLE001
+                print(f"situations error: {type(ex).__name__}: {ex}", flush=True)
+        try:
+            import json
+            (self.state_dir / "scenarios.json").write_text(json.dumps(out, ensure_ascii=False, default=float))
+        except OSError:
+            pass
+
+    def scen_warnings(self) -> list[str]:
+        out = []
+        for name, rep in self.scen.items():
+            p = rep.get("portfolio") or {}
+            if not p.get("n"):
+                continue
+            if p.get("one_bet"):
+                out.append(f"{name}: все позиции — одна ставка на BTC (сценарии, связь {p['corr_btc']:+.2f})")
+            if p.get("worst", 0) < -0.05:
+                out.append(f"{name}: худшие 5% сценариев на сутки {p['worst']:+.1%} счёта — дороже 5%")
+        return out
+
+    def scen_text(self) -> str:
+        from . import scenarios
+        if not self.scen:
+            return ""
+        parts = [scenarios.text(self.scen["основной"])] if "основной" in self.scen else []
+        for name, rep in self.scen.items():
+            if name != "основной":
+                p = rep.get("portfolio") or {}
+                if p.get("n"):
+                    parts.append(f"🎲 {name}: худшие 5% путей за сутки {p['worst']:+.2%}, потерять больше 2% — {p['p_loss2']:.0%}")
+        if self.situation:
+            parts.append(self.situation)
+        return "\n" + "\n".join(parts) if parts else ""
 
     def status(self) -> str:
-        base = text(self.snaps) if self.snaps else "🛡 Риск-офис: первый снимок будет в течение часа."
+        base = (text(self.snaps) + self.scen_text()) if self.snaps else "🛡 Риск-офис: первый снимок будет в течение часа."
         tr = track_record(self.state_dir)
         if tr:
             base += "\nПроверка своих тревог задним числом: " + "; ".join(

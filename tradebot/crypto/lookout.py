@@ -135,7 +135,15 @@ class Lookout:
         if kinds - set(self.sent):
             self._log(now, [x for x in sig if x[0] not in self.sent])
         self.sent = {k: now for k in kinds}
-        return [("call", "основной", f"дозор: {t}") for _, t in sig]
+        out = [("call", "основной", f"дозор: {t}") for _, t in sig]
+        ro = getattr(eng, "riskoffice", None)
+        if out and ro is not None and getattr(ro, "scen", None):   # к вызову Центра — расчёт сценариев (1.12)
+            try:
+                from . import scenarios
+                out.append(("call", "основной", scenarios.text(ro.scen.get("основной"))))
+            except Exception:  # noqa: BLE001
+                pass
+        return out
 
     # ---------- раз в 5 минут ----------
     def tick(self, eng, now: float) -> str | None:

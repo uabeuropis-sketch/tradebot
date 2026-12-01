@@ -231,7 +231,11 @@ class Engine:
             if les.get("brain"):
                 from .desks import caption_line
                 text += caption_line(les["brain"])
-            if les.get("decision_check"):
+            g = les.get("efficiency")
+            if g:                                # 01.12: не «одобрено, сделка в плюс», а сколько взяли из достижимого
+                text += (f"\n   🎯 взяли {g['got']:+.2%} из реально достижимых {g['reach']:+.2%} (лучшее {g['mfe']:+.2%}), "
+                         f"недобрали ≈{g['left_usd']:,.2f}$ → «{g['verdict']}»")
+            elif les.get("decision_check"):
                 text += "\n   🧠 " + les["decision_check"].split(". точность отчётов")[0]
         if kind == "закрыта" and self._chart_job(f, tid, text, les):
             return                               # уйдёт картинкой с этой подписью (В-2)
@@ -292,6 +296,10 @@ class Engine:
             except Exception as e:  # noqa: BLE001
                 print(f"decision check error: {type(e).__name__}: {e}", flush=True)
             p = tradedb.save(self.cfg.state_dir, rec)
+            try:                                 # 01.12: эффективность — взяли / реально достижимое, обоснование мозга
+                les = dict(les, efficiency=self._efficiency(rec, f))
+            except Exception as e:  # noqa: BLE001
+                print(f"efficiency error: {type(e).__name__}: {e}", flush=True)
             th = getattr(self, "thinker", None)
             if th is not None and not hasattr(self, "arena_names") and (rec.get("pnl") or 0) < 0:
                 try:                             # мозг думает над каждой убыточной сделкой основного (think.py)
@@ -325,9 +333,67 @@ class Engine:
             print(f"tradedb error: {type(e).__name__}: {e}", flush=True)
             return None
 
+    def effbook_get(self):
+        if getattr(self, "effbook", None) is None:
+            from .efficiency import Book
+            self.effbook = Book(self.cfg.state_dir if self.persist else None, self.persist)
+        return self.effbook
+
+    def _efficiency(self, rec: dict, f: dict) -> dict:
+        """Оценка сделки при закрытии (efficiency.py) и обоснование мозга. Основной счёт — отдельным сообщением."""
+        from . import efficiency
+        arena = hasattr(self, "arena_names")
+        g = self.effbook_get().add(rec, float(self.now or 0), "арена" if arena else "основной")
+        plan = (self.pilot.plans.get(f"{f['bot']}|{f['coin']}") if getattr(self, "pilot", None) is not None else None)
+        book = self.effbook_get()
+        txt = efficiency.story(rec, g, plan, book.hint(g["base"], g["side"]))
+        rec["efficiency"] = g
+        why = efficiency.important(rec, g, book, float(os.getenv("EFF_CHAT_USD", "20")))
+        if self.persist and (not arena or why):          # журнал: каждая сделка основного, на арене — важные
+            from . import playbook
+            efficiency.journal(self.cfg.state_dir, self.now or 0, txt)
+            playbook.note(self.cfg.state_dir, self.now or 0, "Мозг (обоснование сделки)", f"№{rec.get('id')}",
+                          f"«{g['verdict']}», недобрали {g['left_usd']:.2f}$")
+        if not arena and self.persist and why:            # в чат — крупные, крупные минусы, много недобрали, повторы
+            self.events.append(f"({why})\n" + txt)
+            th = getattr(self, "thinker", None)
+            if th is not None and float(rec.get("pnl") or 0) >= 0:   # убыточные Claude разбирает и так (ниже)
+                th.ask("сделка: обоснование", f"eff0:{rec.get('id')}",
+                       "Закрытая сделка основного счёта. Оцени как управляющий фонда: что мозг сделал верно, где "
+                       "недобрал и почему, что делать иначе в такой же сделке.\n" + txt[:3500],
+                       self.now or 0, {"bot": rec.get("bot"), "coin": rec.get("coin"), "qty": 0})
+        return g
+
+    def _efficiency_after(self) -> None:
+        """Раз в час: пересмотр закрытых сделок через 6 и 24 ч — куда пошёл рынок, сколько недобрали, вывод в обучение."""
+        from . import efficiency
+        arena = hasattr(self, "arena_names")
+        for rec, g, prev in self.effbook_get().tick(self.hist, float(self.now or 0)):
+            if arena or not self.persist:
+                continue                         # арена: пересмотр только в efficiency.csv и журнал опыта
+            txt = efficiency.review_text(rec, g, prev)
+            efficiency.journal(self.cfg.state_dir, self.now or 0, txt)
+            if g["left_usd"] >= float(os.getenv("EFF_CHAT_USD", "20")) or abs(float(rec.get("pnl") or 0)) >= float(
+                    os.getenv("EFF_CHAT_USD", "20")):
+                self.events.append(txt)
+            th = getattr(self, "thinker", None)
+            if th is not None and g["stage"] == efficiency.STAGES[-1][1] and (
+                    g["left_atr"] >= 2 or g["verdict"] in ("не надо было входить", "отдали прибыль")):
+                th.ask("эффективность сделки", f"eff:{rec.get('id')}",
+                       f"Сделка основного счёта №{rec.get('id')}: бот {rec.get('bot')} ({rec.get('base')}), {rec.get('side')} "
+                       f"{rec.get('coin')}, вход {rec.get('avg_entry')}, выход {rec.get('exit_price')}, итог {rec.get('pnl')}$.\n"
+                       f"Оценка эффективности: {json.dumps(g, ensure_ascii=False)}.\n"
+                       f"Опыт бота: {self.effbook_get().hint(g['base']) or 'мало сделок'}.\n"
+                       "Почему недобрали и что мозгу делать иначе в такой же сделке (вход, ведение, выход)?",
+                       self.now or 0, {"bot": rec.get("bot"), "coin": rec.get("coin"), "qty": 0})
+
     def _tradedb_after(self) -> None:
         """Раз в час: дописать свечи за 24 ч после выхода тем сделкам, у которых они прошли."""
         from . import tradedb
+        try:
+            self._efficiency_after()
+        except Exception as e:  # noqa: BLE001
+            print(f"efficiency after error: {type(e).__name__}: {e}", flush=True)
         if not self.persist:
             return
         try:

@@ -290,7 +290,7 @@ class Engine:
         cfg = self.cfg
         ts = cfg.two_sided
         if self.v2:
-            bots = [GridBot(cfg.grid_coins, stop=float(os.getenv("GRID_STOP", "0"))),
+            bots = [GridBot(cfg.grid_coins, step=float(os.getenv("GRID_STEP", "0.02")), stop=float(os.getenv("GRID_STOP", "0"))),
                     TrendBot(cfg.trend_coins, be_atr=float(os.getenv("TREND_BE_ATR", "0"))),
                     BreakoutBot(cfg.coins)]
             for b in bots:

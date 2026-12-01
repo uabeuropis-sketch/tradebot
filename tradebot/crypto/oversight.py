@@ -275,9 +275,10 @@ class Oversight:
         if eng.stale and book == "основной":
             add("call", "нет свежих цен, новые входы остановлены")
         eq = eng.account.equity(prices) if prices else 0.0
-        day = eq / eng.day_start_equity - 1 if eng.day_start_equity else 0.0
+        # у арены число ботов меняется (совет добавляет копии), её «начало дня» не сравнимо — день только у основного
+        day = eq / eng.day_start_equity - 1 if eng.day_start_equity and book == "основной" else 0.0
         if book == "основной" and prices and day <= DAY_CALL:
-            add("call", f"счёт за день {day:+.1%} (бот сам встанет на паузу на −3%)")
+            add("call", f"счёт за день {day:+.1%} (наш дневной лимит −3%)")
         cds = {k.split("|", 1)[1]: v for k, v in self.mem["cooldown"].items() if k.startswith(book + "|") and v > now}
         summ = {"equity": round(eq, 2), "day_pct": round(day * 100, 2), "n_long": n_long, "n_short": n_short,
                 "btc_24h_pct": round(b24 * 100, 2) if b24 is not None else None,

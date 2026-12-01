@@ -260,3 +260,55 @@ def push_heartbeat(work: Path, remote: str, key: Path | None, state_dir: Path, n
         return "пульс: коммит не создан"
     r = _git(work, "push", "-q", "--force", "origin", f"{sha}:refs/heads/{HEARTBEAT_BRANCH}", env=env)
     return "пульс отправлен" if r.returncode == 0 else "пульс: push не удался"
+
+
+CALLS_BRANCH = "center-calls"
+CALL_WORKFLOW = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "center-call.yml"
+
+
+def push_call(work: Path, remote: str, key: Path | None, state_dir: Path) -> str:
+    """Новый вызов Центра → коммит в ветку center-calls. Расписание GitHub срабатывает редко (раз в несколько
+    часов), а пуш запускает center-call.yml сразу: он пишет вызов в линию связи, и это будит Claude за минуты.
+    Пушим только когда номер вызова вырос, поэтому GitHub Actions запускается лишь при новом вызове."""
+    import subprocess
+
+    from .export import _git, git_env
+    try:
+        ov = json.loads((Path(state_dir) / "oversight.json").read_text())
+    except (OSError, ValueError):
+        return "вызовов нет"
+    no = int(ov.get("call_no") or 0)
+    work.mkdir(parents=True, exist_ok=True)
+    memo = work.parent / (work.name + ".last")
+    try:
+        last = int(memo.read_text().strip() or 0)
+    except (OSError, ValueError):
+        last = -1
+    if last == -1:                    # первый запуск: старые вызовы не звоним
+        memo.write_text(str(no))
+        return "линия связи: начало отсчёта"
+    if no <= last:
+        return "новых вызовов нет"
+    env = git_env(key)
+    if not (work / ".git").exists():
+        _git(work, "init", "-q", "-b", CALLS_BRANCH)
+        _git(work, "remote", "add", "origin", remote)
+    _git(work, "remote", "set-url", "origin", remote)
+    wf = work / ".github" / "workflows"
+    wf.mkdir(parents=True, exist_ok=True)
+    (wf / "center-call.yml").write_text(CALL_WORKFLOW.read_text())
+    (work / "oversight.json").write_text(json.dumps(ov, ensure_ascii=False, indent=1))
+    _git(work, "add", "-A")
+    tree = _git(work, "write-tree").stdout.strip()
+    ident = dict(GIT_AUTHOR_NAME="tradebot-server", GIT_AUTHOR_EMAIL="tradebot@localhost",
+                 GIT_COMMITTER_NAME="tradebot-server", GIT_COMMITTER_EMAIL="tradebot@localhost")
+    c = subprocess.run(["git", "-C", str(work), "commit-tree", tree, "-m", f"вызов Центра №{no}"], capture_output=True,
+                       text=True, timeout=60, env=dict(env, **ident))
+    sha = c.stdout.strip()
+    if not sha:
+        return "вызов: коммит не создан"
+    r = _git(work, "push", "-q", "--force", "origin", f"{sha}:refs/heads/{CALLS_BRANCH}", env=env)
+    if r.returncode != 0:
+        return "вызов: push не удался"
+    memo.write_text(str(no))
+    return f"вызов №{no} отправлен в линию связи"

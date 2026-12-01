@@ -102,3 +102,23 @@ def test_heartbeat_carries_oversight(tmp_path, monkeypatch):
     assert sentinel.push_heartbeat(tmp_path / "w", str(remote), None, sd, 1100) == "пульс отправлен"
     body = subprocess.run(["git", "-C", str(remote), "show", "heartbeat:oversight.json"], capture_output=True, text=True)
     assert json.loads(body.stdout)["call_no"] == 3
+
+
+def test_call_pushed_only_when_new(tmp_path):
+    import subprocess
+    from tradebot.crypto import sentinel
+    remote = tmp_path / "remote.git"
+    subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True)
+    sd = tmp_path / "state"
+    sd.mkdir()
+    w = tmp_path / "calls"
+    (sd / "oversight.json").write_text(json.dumps({"level": "call", "call_no": 3, "calls": []}))
+    assert sentinel.push_call(w, str(remote), None, sd) == "линия связи: начало отсчёта"   # старые не звоним
+    assert sentinel.push_call(w, str(remote), None, sd) == "новых вызовов нет"
+    (sd / "oversight.json").write_text(json.dumps({"level": "call", "call_no": 4, "calls": [{"no": 4}]}))
+    assert sentinel.push_call(w, str(remote), None, sd) == "вызов №4 отправлен в линию связи"
+    show = lambda f: subprocess.run(["git", "-C", str(remote), "show", f"center-calls:{f}"],   # noqa: E731
+                                    capture_output=True, text=True).stdout
+    assert json.loads(show("oversight.json"))["call_no"] == 4
+    assert "branches: [center-calls]" in show(".github/workflows/center-call.yml")
+    assert sentinel.push_call(w, str(remote), None, sd) == "новых вызовов нет"

@@ -60,9 +60,9 @@ def test_v2_composition(tmp_path, monkeypatch):
     e = _v2(tmp_path, monkeypatch)
     assert e.v2 and not e.adapt
     names = [b.name for b in e.bots]
-    assert names == ["grid", "trend", "breakout"]
+    assert names == ["grid", "trend", "breakout", "ladder"]      # 02.12 лесенка для боковика (книга режимов)
     assert abs(e.target_w["grid"] - 0.5) < 1e-9 and e.target_w["ladder"] == 0
-    assert all(b.desk == 0 for b in e.bots)
+    assert all(b.desk == 0 for b in e.bots if b.name != "ladder")   # лесенка режим не слушает: её включает книга режимов
     assert set(e.cfg.grid_coins) <= set(e.all_coins) and "BTC" in e.all_coins
     assert e.account.sleeves["ladder"].capital == 0
 
@@ -143,6 +143,7 @@ def _seed(e, step=0.0, n=1500):
 
 
 def test_day_stop_closes_directional_and_resets(tmp_path, monkeypatch):
+    monkeypatch.setenv("REGIME_BOOK", "off")       # проверяем другой механизм; книга режимов — test_regime_book
     e = _v2(tmp_path, monkeypatch)
     _seed(e)
     e.end_of_slice(1.0)                                # старт суток, запуск отдела режима
@@ -187,6 +188,7 @@ def test_state_roundtrip_v2(tmp_path, monkeypatch):
 
 
 def test_fast_guard_halves_against_and_blocks(tmp_path, monkeypatch):
+    monkeypatch.setenv("REGIME_BOOK", "off")       # проверяем другой механизм; книга режимов — test_regime_book
     monkeypatch.setenv("FAST_GUARD_H", "2")
     monkeypatch.setenv("FAST_GUARD_CUT", "on")
     monkeypatch.setenv("MARKET_SIDE_GUARD", "off")     # тест ступени: шорты против рынка заводим вручную

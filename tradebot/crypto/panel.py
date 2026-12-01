@@ -51,6 +51,7 @@ HELP = """Команды крипто-ботов:
 /center — надзор Центра: отклонения, вызовы Claude, паузы мозга
 /desks — отделы: их точность, база знаний, карта «режим рынка → боты», отказы мозга
 /platform — многостратегийная платформа: режим рынка, включённые капсулы и их доли
+/book — книга режимов: какие стратегии входят в этом режиме, доли основного, разброс
 /coins — база монет арены: какими торговать, как каждая себя ведёт
 /heads — сводка начальников отделов, /checkup — чекап согласованности, /promises — договорённости и доказательства, /alerts — очередь тревог Центра и автопилот, /scout — отдел разведки, /roster — кто на каких правилах
 /deputy — мозг-заместитель: карта решений, быстрый цикл обучения, спор отделов, поток ошибок
@@ -82,6 +83,7 @@ PARTNER_HELP = """Ты партнёр: всё видишь и можешь сп�
 /center — надзор Центра: отклонения, вызовы Claude, паузы мозга
 /desks — отделы: их точность, база знаний, карта «режим рынка → боты», отказы мозга
 /platform — многостратегийная платформа: режим рынка, включённые капсулы и их доли
+/book — книга режимов: какие стратегии входят в этом режиме, доли основного, разброс
 /coins — база монет арены: какими торговать, как каждая себя ведёт
 /heads — сводка начальников отделов, /checkup — чекап согласованности, /promises — договорённости и доказательства, /alerts — очередь тревог Центра и автопилот, /scout — отдел разведки, /roster — кто на каких правилах
 /deputy — мозг-заместитель: карта решений, быстрый цикл обучения, спор отделов, поток ошибок
@@ -113,6 +115,7 @@ VIEW_HELP = """У тебя доступ только на просмотр. Ко
 /center — надзор Центра: отклонения, вызовы Claude, паузы мозга
 /desks — отделы: их точность, база знаний, карта «режим рынка → боты», отказы мозга
 /platform — многостратегийная платформа: режим рынка, включённые капсулы и их доли
+/book — книга режимов: какие стратегии входят в этом режиме, доли основного, разброс
 /coins — база монет арены: какими торговать, как каждая себя ведёт
 /heads — сводка начальников отделов, /checkup — чекап согласованности, /promises — договорённости и доказательства, /alerts — очередь тревог Центра и автопилот, /scout — отдел разведки, /roster — кто на каких правилах
 /deputy — мозг-заместитель: карта решений, быстрый цикл обучения, спор отделов, поток ошибок
@@ -122,7 +125,7 @@ VIEW_HELP = """У тебя доступ только на просмотр. Ко
 /model — как строится модель: что сделано сегодня в каждом отделе и оценка Центра
 Дневные и недельные отчёты и тревоги будут приходить сами."""
 
-VIEW_CMDS = {"/start", "/help", "/status", "/positions", "/trades", "/trade", "/report", "/week", "/brain", "/arena", "/stocks", "/health", "/risk", "/center", "/desks", "/coins", "/exam", "/model", "/intro", "/market", "/ta", "/heads", "/checkup", "/case", "/promises", "/alerts", "/roster", "/deputy", "/inquest", "/platform", "/scout"}
+VIEW_CMDS = {"/start", "/help", "/status", "/positions", "/trades", "/trade", "/report", "/week", "/brain", "/arena", "/stocks", "/health", "/risk", "/center", "/desks", "/coins", "/exam", "/model", "/intro", "/market", "/ta", "/heads", "/checkup", "/case", "/promises", "/alerts", "/roster", "/deputy", "/inquest", "/platform", "/scout", "/book"}
 
 RELEASE = "v1.14"   # при смене версии бот один раз присылает команде вводное письмо
 
@@ -341,6 +344,12 @@ def handle(eng: Engine, text: str, state: dict, viewer: bool = False) -> str:
     if cmd == "/status":
         parts = eng.report(daily=False).split("\n\n")
         out = [parts[0]] + [x for x in parts[1:] if x.startswith("⏸ Паузы")]
+        try:                                     # 02.12: план мозга (главный трейдер) — первым делом в статусе
+            from . import regime_book
+            if regime_book.on():
+                out.append("🧠 План мозга: " + regime_book.plan_text(eng, short=True) + " Подробно: /book")
+        except Exception:  # noqa: BLE001
+            pass
         try:                                     # 01.12: директивы Центра мозгу — видны в /status
             from . import directives
             now = eng.now or time.time()
@@ -382,6 +391,16 @@ def handle(eng: Engine, text: str, state: dict, viewer: bool = False) -> str:
             return st.resume(parts[1] if len(parts) > 1 else "")
     if cmd == "/desks":
         return desks_text(eng)
+    if cmd == "/book":
+        from . import regime_book
+        ar = getattr(eng, "arena", None)
+        t = regime_book.text(eng)
+        if ar is not None:
+            s = regime_book.spread(ar)
+            if s["bots"]:
+                t += (f"\nАрена: не в своём режиме {s['bots_off']} из {s['bots']} ботов с позициями, "
+                      f"${s['usd_off']:,.0f} из ${s['usd']:,.0f} — только выходят.")
+        return t
     if cmd == "/platform":
         ar = getattr(eng, "arena", None)
         pf = getattr(ar, "pods", None) if ar is not None else None

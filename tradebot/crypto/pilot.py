@@ -102,7 +102,11 @@ def golden_stop(eng, bot: str, qty: float, avg: float) -> float | None:
     eq = sl.equity(eng.prices)
     if eq <= 0:
         return None
-    return avg - (1 if qty > 0 else -1) * gold_risk(eng, bot) * eq / abs(qty)
+    # 01.12 23:34 (обход Центра, «здравый смысл трейдера»): бюджет считался на КАЖДУЮ позицию — у сетки основного
+    # 4 лонга по $108 получили стоп ~−63% от цены и вместе 2.8% счёта риска, больше лимита бота 2%. Теперь бюджет
+    # бота делится на его открытые позиции: все стопы вместе — не больше GOLD_RISK капитала бота.
+    n = sum(1 for p in sl.positions.values() if abs(getattr(p, "qty", 0) or 0) > 1e-12)
+    return avg - (1 if qty > 0 else -1) * gold_risk(eng, bot) * eq / max(n, 1) / abs(qty)
 
 
 def protective_stop(eng, b, coin: str, qty: float, avg: float) -> tuple[float | None, str]:

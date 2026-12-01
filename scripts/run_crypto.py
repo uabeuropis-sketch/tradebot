@@ -277,7 +277,11 @@ def notes_loop(panel, state_dir) -> None:
                         panel.send_to_team(body.rstrip() + "\n\n" + "\n".join(r for r in res if not r.startswith("✅ Т-")))
                     continue
                 if name.endswith("-report.md"):                 # Д-62: личный отчёт Центра после обхода — в группу как есть
-                    panel.send_to_team(text.strip())
+                    ok = panel.send_to_team(text.strip())
+                    # 01.12 23:33 Станислав: «как твои проверки это пропускают?» — проверка смотрела, что файл отчёта
+                    # написан, а не что он дошёл. Теперь доказательство — номер сообщения в группе (promises Д-62).
+                    from tradebot.crypto import promises
+                    promises.mark_report(state_dir, name, ok, getattr(panel, "last_message_id", None), time.time())
                     continue
                 if vote_ref(name):
                     panel.post_vote(vote_ref(name), text)

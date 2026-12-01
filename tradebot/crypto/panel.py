@@ -534,8 +534,10 @@ class CryptoPanel:
         r.raise_for_status()
         return r.json()
 
-    def send_to(self, chat_id: str, text: str, reply_to: int | str | None = None) -> bool:
-        """True, если Телеграм принял все части сообщения."""
+    def send_to(self, chat_id: str, text: str, reply_to: int | str | None = None, retry: bool = False) -> bool:
+        """True, если Телеграм принял все части сообщения.
+        retry=True — важное сообщение (отчёт Центра): на 429 «подождите N с» ждём и повторяем, до 3 раз.
+        01.12 23:18: отчёты Центра в группу терялись — в это время арена слала сотни сделок и Телеграм отвечал 429."""
         if not self.enabled:
             print(text, flush=True)
             return True
@@ -544,12 +546,27 @@ class CryptoPanel:
             extra = {}
             if reply_to and i == 0:              # ответом на исходное сообщение (если оно удалено — просто сообщением)
                 extra["reply_parameters"] = {"message_id": int(reply_to), "allow_sending_without_reply": True}
-            try:
-                self._call("sendMessage", chat_id=chat_id, text=text[i:i + 3900], **extra)
-            except requests.RequestException as e:   # токен в лог не пишем
-                code = getattr(getattr(e, "response", None), "status_code", "?")
-                print(f"telegram send failed: {type(e).__name__} {code} (чат {chat_id})", flush=True)
-                ok = False
+            for attempt in range(4 if retry else 1):
+                try:
+                    r = self._call("sendMessage", chat_id=chat_id, text=text[i:i + 3900], **extra)
+                    self.last_message_id = (r.get("result") or {}).get("message_id") if isinstance(r, dict) else None
+                    if retry:
+                        print(f"telegram: отчёт доставлен, message_id "
+                              f"{(r.get('result') or {}).get('message_id')} (чат {chat_id})", flush=True)
+                    break
+                except requests.RequestException as e:   # токен в лог не пишем
+                    resp = getattr(e, "response", None)
+                    code = getattr(resp, "status_code", "?")
+                    if retry and code == 429 and attempt < 3:
+                        try:
+                            wait = int((resp.json().get("parameters") or {}).get("retry_after", 5))
+                        except ValueError:
+                            wait = 5
+                        time.sleep(min(max(wait, 1), 60) + 1)
+                        continue
+                    print(f"telegram send failed: {type(e).__name__} {code} (чат {chat_id})", flush=True)
+                    ok = False
+                    break
         return ok
 
     def send(self, text: str) -> None:
@@ -568,14 +585,20 @@ class CryptoPanel:
         for cid in [*team, *sorted(self.viewers)]:
             self.send_to(cid, text)
 
-    def send_to_team(self, text: str) -> None:
-        """Отчёт о работе механизма в группу без очереди тревог (действия Центра — не новая тревога)."""
+    def send_to_team(self, text: str) -> bool:
+        """Отчёт о работе механизма в группу без очереди тревог (действия Центра — не новая тревога).
+        True — группа (или владелец) приняла сообщение; номер — в self.last_message_id."""
         if not self.enabled:
             print(text, flush=True)
-            return
+            return False
         team = [self.group_id] if self.group_id else [self.chat_id, *sorted(self.partners)]
-        for cid in [*team, *sorted(self.viewers)]:
-            self.send_to(cid, text)
+        ok, mid = True, None
+        for n, cid in enumerate([*team, *sorted(self.viewers)]):
+            sent = self.send_to(cid, text, retry=True)
+            if n == 0:
+                ok, mid = sent, getattr(self, "last_message_id", None)
+        self.last_message_id = mid
+        return ok
 
     def alert(self, text: str, whole: bool = False) -> None:
         """Тревоги — мозгу и Центру, не в группу (Станислав, 01.12: «в группе мы смотрим за работой механизма и

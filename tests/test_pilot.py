@@ -178,3 +178,21 @@ def test_files_exist_right_after_start_without_positions(tmp_path):
     assert (tmp_path / "plans.json").exists() and (tmp_path / "chronicle.csv").exists()
     c = {"sd": tmp_path, "now": __import__("time").time()}
     assert promises.p_pilot(c)[0] == "ok" and promises.p_golden(c)[0] == "ok"
+
+
+def test_golden_budget_split_across_bot_positions(tmp_path):
+    """01.12 23:34: 4 лота сетки получали каждый по 2% капитала бота (вместе 8%, стоп ~−63% от цены).
+    Теперь все золотые стопы бота вместе — не больше 2% его капитала."""
+    e, bot, coin, px = _grid(tmp_path)
+    coins = [c for c in bot.coins if c in e.prices][:4]
+    eq = e.account.sleeves["grid"].equity(e.prices)
+    for c in coins:
+        e.account.fill("grid", c, 0.05 * eq / e.prices[c], e.prices[c], True, "тест: лот сетки")
+    sl = e.account.sleeves["grid"]
+    eq = sl.equity(e.prices)
+    risk = 0.0
+    for c in coins:
+        p = sl.pos(c)
+        g = pilot.golden_stop(e, "grid", p.qty, p.avg)
+        risk += abs(p.avg - g) * abs(p.qty)
+    assert len(coins) >= 2 and abs(risk - pilot.GOLD_RISK * eq) < 1e-6 * eq

@@ -1,5 +1,5 @@
 {
- "time_utc": "2026-12-01T17:20:55+00:00",
+ "time_utc": "2026-12-01T18:13:32+00:00",
  "rows": [
   {
    "book": "основной",
@@ -1713,6 +1713,25 @@
    "review": true
   },
   {
+   "book": "арена",
+   "bot": "c_pyramid_tr0p75",
+   "name": "Тень · совет · pyramid {'trail_r': 0.75}",
+   "base": "pyramid",
+   "role": "кандидат совета",
+   "owner": "Отдел развития",
+   "paused": false,
+   "influence": "база знаний и совет",
+   "desk": false,
+   "brain": true,
+   "advice": false,
+   "cooldown": true,
+   "day_stop": false,
+   "protect": [
+    "trail_r"
+   ],
+   "review": true
+  },
+  {
    "book": "акции",
    "bot": "sideavg_2x",
    "name": "Усреднение 2x",
@@ -1854,6 +1873,7 @@
   "арена|тень v1": 23,
   "арена|кандидат v2": 36,
   "арена|контроль v2": 3,
+  "арена|кандидат совета": 1,
   "акции|боевой (бумага)": 4,
   "акции|эксперимент": 3
  },

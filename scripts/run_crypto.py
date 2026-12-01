@@ -465,6 +465,12 @@ def main() -> None:
     eng.oversight = oversight.Oversight(cfg.state_dir)
     eng.oversight.restore([(eng, "основной"), (arena, "арена")], time.time())
     eng.oversight.last = time.time() - oversight.EVERY_S + 120   # первая сводка через 2 минуты после запуска
+    # мозг-заместитель (01.12, docs/DEPUTY_RU.md): быстрый цикл обучения на арене раз в час — урок → испытание → откат
+    from tradebot.crypto.deputy import FastLoop
+    eng.fast_loop = FastLoop(cfg.state_dir / "arena")
+    if arena:
+        arena.fast_rules = eng.fast_loop.lookup()
+        eng.fast_loop.st["last"] = time.time() - 3600 + 1200       # первый проход через 20 минут после запуска
     # дозор (01.12, разбор 30.11): быстрые признаки «застряли против рынка» → пункты «вызов» в надзор Центра
     from tradebot.crypto.lookout import Lookout
     eng.lookout = Lookout(cfg.state_dir)
@@ -579,6 +585,14 @@ def main() -> None:
         except Exception as e:  # noqa: BLE001
             watchdog.note_error("чекап")
             print(f"checkup error: {type(e).__name__}: {e}", flush=True)
+        try:                                   # мозг-заместитель: быстрый цикл обучения на арене (раз в час, сам)
+            if arena:
+                fl = eng.fast_loop.tick(arena, time.time())      # читает только базу сделок; правила ставит одним присвоением
+                if fl:
+                    panel.send("\n".join(fl))
+        except Exception as e:  # noqa: BLE001
+            watchdog.note_error("быстрый цикл")
+            print(f"fast loop error: {type(e).__name__}: {e}", flush=True)
         try:                                   # надзор Центра: дёшево раз в 5 минут, вызов Центру только при беде
             with eng.lock:
                 look = eng.lookout.extra(eng, time.time())

@@ -227,6 +227,47 @@ def d_trend_be(tmp):
 
 
 # сигнал → владелец → действие → тревога. Новый сигнал без тревоги не пройдёт tests/test_drills.py
+def _fast_rows(n_days: int, t0: float, bad: float = -0.01) -> list[dict]:
+    from datetime import datetime, timezone
+    rows = []
+    for d in range(n_days):
+        for i in range(6):
+            t = datetime.fromtimestamp(t0 + d * 86400 + i * 3600, timezone.utc).isoformat()
+            base = {"bot": "fastbo", "side": "лонг", "regime": "1", "btc_24h": "0.0", "close_utc": t}
+            rows.append({**base, "atr_pct": "0.008", "pnl_pct": f"{bad - 0.001 * (i % 3) - 0.0005 * (d % 4)}", "pnl": f"{bad * 1000:.2f}"})
+            rows.append({**base, "atr_pct": "0.003", "pnl_pct": "0.01", "pnl": "10"})
+    return rows
+
+
+def d_fast_loop(tmp):
+    """Урок → испытание на арене сразу → вердикт по сделкам после рождения → мозг урезает по правилу."""
+    from . import deputy
+    if not deputy._on("FAST_LOOP"):
+        return "off", "FAST_LOOP=off: быстрый цикл обучения выключен, уроки ждут совета раз в сутки"
+    t0 = 1_760_000_000
+    fl = deputy.FastLoop(tmp)
+    rows = _fast_rows(8, t0)
+    now = t0 + 8 * 86400
+    fl.step(rows, now)
+    k = "fastbo|волатильность|средняя"
+    if k not in fl.st["trial"]:
+        return "fail", "убыточная ячейка не стала испытанием за час"
+    later = _fast_rows(4, now + 60)
+    fl.step(rows + later, now + 5 * 86400)
+    if k not in fl.st["kept"]:
+        return "fail", "после 20+ убыточных сделок вне выборки правило не подтверждено"
+    e = _engine(tmp)
+    bot = next(b for b in e.bots if b.name in ("trend", "breakout", "grid"))
+    coin = bot.coins[0]
+    from .council import entry_buckets
+    cell = entry_buckets(e, coin, 1.0)[0]
+    e.fast_rules = {bot.name: {cell}}
+    q, v, _ = e.brain._learned(bot.name, coin, 1.0, "одобрено", "")
+    ok = abs(q - 0.5) < 1e-9 and v == "урезано"
+    return ("ok" if ok else "fail"), ("урок за час стал правилом арены, подтверждён, мозг урезает вход ×0.5" if ok
+                                      else "правило быстрого цикла есть, а мозг вход не урезал")
+
+
 SIGNALS = [
     ("вход по сигналу не состоялся", "Тренд", "повторить вход, пока сигнал жив", d_trend_retry),
     ("позицию урезали снаружи", "Сетка", "сверить лоты, не продавать лишнее", d_grid_lots),
@@ -239,6 +280,7 @@ SIGNALS = [
     ("рынок повернул (быстрая ступень)", "Мозг", "не пускать входы против рынка", d_against_market),
     ("ложный урок в разборе", "Разборы сделок (ревизия)", "поймать и вызвать Центр", d_audit),
     ("сделка в плюсе отдаёт прибыль", "Мозг / тренд", "стоп в безубыток", d_trend_be),
+    ("бот повторно теряет в одной обстановке", "Мозг (быстрый цикл)", "испытать ×0.5 на арене за час, подтвердить или откатить", d_fast_loop),
 ]
 
 

@@ -33,6 +33,11 @@ def daily_review(eng, panel, arena=None) -> None:
             panel.send(block(eng.cfg.state_dir, since))
         except Exception as e:  # noqa: BLE001
             print(f"errcost error: {type(e).__name__}: {e}", flush=True)
+    try:                                          # реестр договорённостей: что обещали и есть ли доказательство на сервере
+        from tradebot.crypto import promises
+        panel.send(promises.text(promises.run(eng.cfg.state_dir, eng, arena, eng.now)))
+    except Exception as e:  # noqa: BLE001
+        print(f"promises error: {type(e).__name__}: {e}", flush=True)
     try:                                          # ревизия ВСЕХ сделок за сутки независимым пересчётом (аудит 01.12)
         from tradebot.crypto import audit
         panel.send(audit.text(audit.run(eng.cfg.state_dir, eng.now)))

@@ -95,6 +95,14 @@ class Engine:
         # диапазонов не отдаёт позицию в минус — стоп в безубыток (вход + комиссии). Год истории, 4 окна: v2 с N=2
         # не хуже ни в одном окне (+1.7/+0.7/+2.3/+3.2%/мес против +1.7/+0.3/+2.3/+2.7%). 0 — выкл. Арену не трогает.
         if not hasattr(self, "arena_names"):
+            # 01.12 утро, решение Станислава (подстройка под рынок): подтягивающийся стоп у всех ботов основного и
+            # половинный размер ниже −4% от пика. v2 выключила их вместе с MAIN_ADAPT — реестр договорённостей
+            # (promises.py) это показал. Теперь отдельные настройки, работают и в v2.
+            tr = float(os.getenv("MAIN_TRAIL_ATR", "0") or 0)
+            for b in self.bots:
+                if tr and not getattr(b, "trail_atr", 0):
+                    b.trail_atr = tr
+            self.half_dd_on = os.getenv("MAIN_HALF_DD", "off").lower() not in ("off", "no", "0")
             g = float(os.getenv("MAIN_GUARD_BE_TREND", "0") or 0)
             for b in self.bots:
                 if b.name == "trend" and g and not getattr(b, "guard_be", 0):

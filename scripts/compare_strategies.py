@@ -36,6 +36,10 @@ VARIANTS = {
     "v2s1": ("v2, шаг сетки 1%", {"MAIN_STRATEGY": "v2", "GRID_STEP": "0.01"}),
     "v2s15": ("v2, шаг сетки 1,5%", {"MAIN_STRATEGY": "v2", "GRID_STEP": "0.015"}),
     "v2f12": ("v2 + быстрая ступень 12 ч", {"MAIN_STRATEGY": "v2", "FAST_GUARD_H": "12"}),
+    "v2t3": ("v2 + подтягивающийся стоп 3 ATR (утро 01.12)", {"MAIN_STRATEGY": "v2", "MAIN_TRAIL_ATR": "3"}),
+    "v2h": ("v2 + половина размера ниже −4% от пика", {"MAIN_STRATEGY": "v2", "MAIN_HALF_DD": "on"}),
+    "v2th": ("v2 + стоп 3 ATR + половина ниже −4%", {"MAIN_STRATEGY": "v2", "MAIN_TRAIL_ATR": "3", "MAIN_HALF_DD": "on"}),
+    "v2be": ("v2 + безубыток тренда 2", {"MAIN_STRATEGY": "v2", "MAIN_GUARD_BE_TREND": "2"}),
 }
 
 
@@ -52,7 +56,7 @@ def windows(end: int) -> dict:
 
 def _job(a):
     folder, var, w, s, e = a
-    for k in ("MAIN_STRATEGY", "MAIN_ADAPT", "ADAPT_CONFIRM_H", "GRID_STOP", "DESK_CONFIRM_H", "FAST_GUARD_H", "FAST_GUARD_CUT", "GRID_RANGE", "GRID_STEP"):
+    for k in ("MAIN_STRATEGY", "MAIN_ADAPT", "ADAPT_CONFIRM_H", "GRID_STOP", "DESK_CONFIRM_H", "FAST_GUARD_H", "FAST_GUARD_CUT", "GRID_RANGE", "GRID_STEP", "MAIN_TRAIL_ATR", "MAIN_HALF_DD", "MAIN_GUARD_BE_TREND"):
         os.environ.pop(k, None)
     os.environ.update(VARIANTS[var][1])
     os.environ.setdefault("BRAIN_NET_CAP", "0.25")

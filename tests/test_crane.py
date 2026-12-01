@@ -93,21 +93,27 @@ def test_recover_to_full(tmp_path):
     assert e.crane.mult("grid") == 1.0 and any("полный" in x for x in ev)
 
 
-def test_arena_closes_resumes_itself_and_spares_controls(tmp_path, monkeypatch):
+def test_arena_quarter_then_second_strike_and_spares_controls(tmp_path, monkeypatch):
     monkeypatch.delenv("CRANE_ARENA", raising=False)
     e = prep(ArenaEngine(CryptoConfig(coins=["SOL", "ETH"], trend_coins=["SOL", "ETH"], state_dir=tmp_path),
                          persist=False, bots=["fastbo", "orig_grid"]))
     e.crane.tick(e)
     hit(e, "fastbo", 0.08)
     hit(e, "orig_grid", 0.08)
+    ev = e.crane.tick(e)
+    assert "fastbo" not in e.bot_paused and e.crane.mult("fastbo") == 0.25 and any("четверть" in x for x in ev)
+    assert e.crane.level.get("orig_grid", 0) == 0          # контроль v2 живёт по правилам основного
+    e.account.sleeves["fastbo"].capital += 0.03 * e.account.sleeves["fastbo"].equity(e.prices)
+    e.crane.tick(e)
+    assert e.crane.mult("fastbo") == 0.5
+    e.crane.level["fastbo"] = 3                            # второй удар на четверти — выключение на 7 дней
+    e.crane.peak["fastbo"] = e.account.sleeves["fastbo"].equity(e.prices)
+    hit(e, "fastbo", 0.08)
     e.crane.tick(e)
     assert "стоп-кран" in e.bot_paused.get("fastbo", "")
-    assert "orig_grid" not in e.bot_paused                # контроль v2 живёт по правилам основного
     e.now += crane.COOL_D * 86400 + 1
     ev = e.crane.tick(e)
     assert "fastbo" not in e.bot_paused and any("снова в работе" in x for x in ev)
-    e.crane.tick(e)
-    assert e.crane.mult("fastbo") == 0.5
 
 
 def test_old_drawdown_not_punished(tmp_path):

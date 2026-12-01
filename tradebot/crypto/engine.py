@@ -82,6 +82,14 @@ class Engine:
         # 01.12 решение Станислава: основной портфель подстраивается под рынок (MAIN_ADAPT=off — как было до 01.12)
         # в v2 быстрый поворот заменён отделом режима рынка (на годе истории поворот за 2 часа хуже в 6 окнах из 6)
         self.adapt = os.getenv("MAIN_ADAPT", "off" if self.v2 else "on").lower() not in ("off", "no", "0")
+        # 1.12 надзор за прибылью (сделки, ушедшие из плюса в минус): основной тренд после хода в плюс на N часовых
+        # диапазонов не отдаёт позицию в минус — стоп в безубыток (вход + комиссии). Год истории, 4 окна: v2 с N=2
+        # не хуже ни в одном окне (+1.7/+0.7/+2.3/+3.2%/мес против +1.7/+0.3/+2.3/+2.7%). 0 — выкл. Арену не трогает.
+        if not hasattr(self, "arena_names"):
+            g = float(os.getenv("MAIN_GUARD_BE_TREND", "0") or 0)
+            for b in self.bots:
+                if b.name == "trend" and g and not getattr(b, "guard_be", 0):
+                    b.guard_be = g
         self.mkt = 0                             # направление рынка по ширине (+1/−1), 0 — рынок не повернул
         self.mkt_why = ""
         self.brain = Brain(self)
@@ -403,7 +411,8 @@ class Engine:
         tr = self.__dict__.setdefault("_trail_best", {})
         for bot in self.bots:
             n = getattr(bot, "trail_atr", 0.0)
-            if not n or coin not in bot.coins:
+            g = getattr(bot, "guard_be", 0.0)
+            if not (n or g) or coin not in bot.coins:
                 continue
             sl = self.account.sleeves.get(bot.name)
             p = sl.pos(coin) if sl else None
@@ -421,11 +430,18 @@ class Engine:
                 prev = (s, p.avg, p.avg)                    # (сторона, лучшая цена, цена входа) — новая позиция
             best = max(prev[1], bar.high) if s > 0 else min(prev[1], bar.low)
             tr[k] = (s, best, p.avg)
-            if (best - p.avg) * s < atr:
-                continue                                    # ещё не в плюсе на 1 диапазон — работает стоп самого бота
-            level = best - s * n * atr
+            gain = (best - p.avg) * s
+            levels = []
+            if n and gain >= atr:                           # подтягивающийся стоп: после хода в плюс на 1 диапазон
+                levels.append((best - s * n * atr, f"подтягивающийся стоп {n:g} диапазона от лучшей цены"))
+            if g and gain >= g * atr:                       # 1.12 надзор: был в плюсе — в минус не отдаём
+                levels.append((p.avg * (1 + s * 0.002),
+                               f"надзор: позиция была в плюсе {gain / p.avg:+.1%}, стоп в безубыток (вход + комиссии)"))
+            if not levels:
+                continue                                    # ещё не в плюсе — работает стоп самого бота
+            level, why = max(levels, key=lambda x: x[0] * s)    # ближний к цене (защищает больше)
             if (bar.close - level) * s <= 0:
-                self.account.close(bot.name, coin, bar.close, f"подтягивающийся стоп {n:g} диапазона от лучшей цены")
+                self.account.close(bot.name, coin, bar.close, why)
                 tr.pop(k, None)
                 if isinstance(getattr(bot, "st", None), dict):
                     bot.st[coin] = {}

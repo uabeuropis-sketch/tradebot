@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 
 from .market import Bar
@@ -161,7 +162,7 @@ class GridBot(Bot):
             self.st[coin]["want"] = self.side
         elif self.desk is not None:
             # v2: сторона по режиму рынка; в боковике — по медленному режиму своей монеты (портфель почти нейтрален)
-            self.st[coin]["want"] = self.desk or (-1 if market_regime(hist) < 0 else 1)
+            self.st[coin]["want"] = self.desk or self._range_side(hist)
         elif self.reg_fast:
             reg = self._fast_regime(hist, coin)
             s = self.st[coin]
@@ -172,6 +173,16 @@ class GridBot(Bot):
                 s.pop("nb", None)
         elif self.two_sided:
             self.st[coin]["want"] = -1 if self._slow_regime(hist) < 0 else 1
+
+    def _range_side(self, hist) -> int:
+        """Сторона сетки в боковике. slow — медленный режим монеты (50 дней), fast — цена к EMA 3 дня (GRID_RANGE)."""
+        if os.getenv("GRID_RANGE", "slow") == "fast" and len(hist) >= 80:
+            cl = [b.close for b in hist[-216:]]
+            k, e = 2 / 73, cl[0]
+            for x in cl[1:]:
+                e += k * (x - e)
+            return 1 if cl[-1] > e else -1
+        return -1 if market_regime(hist) < 0 else 1
 
     def guard_stop(self, coin, qty):
         lots = self.st.get(coin, {}).get("lots") or []

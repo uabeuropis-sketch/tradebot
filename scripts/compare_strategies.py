@@ -32,6 +32,7 @@ VARIANTS = {
     "v2b2": ("v2 + быстрая ступень 2 ч, только без новых входов", {"MAIN_STRATEGY": "v2", "FAST_GUARD_H": "2", "FAST_GUARD_CUT": "off"}),
     "v2b6": ("v2 + быстрая ступень 6 ч, только без новых входов", {"MAIN_STRATEGY": "v2", "FAST_GUARD_H": "6", "FAST_GUARD_CUT": "off"}),
     "v2b12": ("v2 + быстрая ступень 12 ч, только без новых входов", {"MAIN_STRATEGY": "v2", "FAST_GUARD_H": "12", "FAST_GUARD_CUT": "off"}),
+    "v2gf": ("v2, сетка в боковике по EMA 3 дня монеты", {"MAIN_STRATEGY": "v2", "GRID_RANGE": "fast"}),
     "v2f12": ("v2 + быстрая ступень 12 ч", {"MAIN_STRATEGY": "v2", "FAST_GUARD_H": "12"}),
 }
 
@@ -49,7 +50,7 @@ def windows(end: int) -> dict:
 
 def _job(a):
     folder, var, w, s, e = a
-    for k in ("MAIN_STRATEGY", "MAIN_ADAPT", "ADAPT_CONFIRM_H", "GRID_STOP", "DESK_CONFIRM_H", "FAST_GUARD_H", "FAST_GUARD_CUT"):
+    for k in ("MAIN_STRATEGY", "MAIN_ADAPT", "ADAPT_CONFIRM_H", "GRID_STOP", "DESK_CONFIRM_H", "FAST_GUARD_H", "FAST_GUARD_CUT", "GRID_RANGE"):
         os.environ.pop(k, None)
     os.environ.update(VARIANTS[var][1])
     os.environ.setdefault("BRAIN_NET_CAP", "0.25")

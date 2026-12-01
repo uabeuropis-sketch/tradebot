@@ -3,6 +3,23 @@ import os
 # Тесты не должны зависеть от настроек сервера из config/settings.env (их проверяет test_repo_settings.py)
 os.environ["REPO_SETTINGS"] = "off"
 
+# 01.12: на сервере тесты новой версии запускает самообновление, а оно уже применило config/settings.env к своему
+# окружению (MAIN_STRATEGY=v2 и др.) — тесты наследовали боевые настройки и падали (лесенки в v2 нет). Тесты
+# всегда идут на значениях по умолчанию из кода: убираем из окружения всё, что задаёт config/settings.env.
+def _repo_keys() -> list:
+    from pathlib import Path
+    f = Path(__file__).resolve().parents[1] / "config" / "settings.env"
+    try:
+        return [k for k in (ln.split("#", 1)[0].split("=", 1)[0].strip() for ln in f.read_text().splitlines()
+                            if "=" in ln.split("#", 1)[0]) if k and k != "REPO_SETTINGS"]
+    except OSError:
+        return []
+
+
+_REPO_KEYS = _repo_keys()
+for _k in _REPO_KEYS:
+    os.environ.pop(_k, None)
+
 # Тесты не должны видеть Id чатов и ключи сервера (из окружения или .env через load_dotenv):
 # пустая строка, а не удаление, — load_dotenv не перезаписывает уже заданные переменные.
 for _k in ("TELEGRAM_ALLOWED_CHAT_ID", "TELEGRAM_PARTNER_CHAT_IDS", "TELEGRAM_VIEWER_CHAT_IDS",
@@ -15,7 +32,10 @@ import pytest
 
 @pytest.fixture(autouse=True)
 def _no_partner_jokes(monkeypatch):
-    """Шутки для партнёра проверяются отдельным тестом, в остальных ответы сравниваются точно."""
+    """Шутки для партнёра проверяются отдельным тестом, в остальных ответы сравниваются точно.
+    И ещё раз убираем боевые настройки: load_dotenv при импорте мог вернуть их из .env сервера."""
+    for k in _REPO_KEYS:
+        monkeypatch.delenv(k, raising=False)
     import tradebot.crypto.panel as panel
     monkeypatch.setattr(panel, "PARTNER_JOKES", False)
     monkeypatch.setattr(panel, "QUESTION_TAGS", False)

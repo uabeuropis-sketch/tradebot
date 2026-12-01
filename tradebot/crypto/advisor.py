@@ -98,7 +98,7 @@ class Memory:
                 pct = _f(r.get("pnl_pct"))
                 if pct is None or not r.get("base"):
                     continue
-                if main and (r.get("close_utc") or "") < e0:
+                if main and (r.get("close_utc") or "") <= e0:   # закрытия в саму минуту перехода — позиции v1
                     continue
                 reg = _f(r.get("regime"))
                 side, rg, kind = bucket(r.get("side", "лонг"), int(reg) if reg is not None else None,

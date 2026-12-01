@@ -1,0 +1,207 @@
+"""Штатное расписание модели и ежедневная перекличка (01.12.2026, Станислав: «отделы — не аллегория, а настоящая
+организация: в каждый отдел — лучших специалистов, у каждого задание, план, отчётность, полная нагрузка»).
+
+Для каждого отдела записано:
+  • кого «наняли» — какой профессионал этот отдел изображает;
+  • лучшие методы его профессии — каждый с отметкой, где он в коде («работает») или «вакансия» (метод ещё не внедрён);
+  • ежедневные обязанности — с доказательством: файл, который отдел обязан обновить, и как давно (часов);
+  • отчёт (куда) и показатели (табель роста growth.py).
+Перекличка раз в сутки (вечерний разбор обучения) проверяет обязанности по файлам: кто отработал, кто простаивает.
+Простой → вызов Центра через надзор, доля выполненных обязанностей — строка табеля роста («Штат»).
+Полные должностные инструкции — docs/DEPARTMENTS_RU.md.
+
+Здесь же — отдел исполнения (новый, 01.12): сколько стоит исполнение — эффективная комиссия от оборота и доля
+комиссии в ходе цены. Лучшие трейдеры исполнения меряют это каждый день: на частых сделках комиссия решает всё.
+"""
+from __future__ import annotations
+
+import csv
+import json
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+# (отдел, кто «нанят», методы [(метод, где в коде или "вакансия")], обязанности [(что, файл, книга, часов[, с какого дня])], отчёт)
+# книга: "осн" — state/crypto, "арена" — state/crypto/arena, "оба" — хватит любого
+ROSTER = [
+    ("Мозг", "главный трейдер-контролёр (head of trading desk)",
+     [("предторговая проверка лимитов каждой заявки", "brain._check_open"),
+      ("справка: похожие сделки + сценарии + книга ситуаций", "advisor.Advisor"),
+      ("номер решения и обоснование по пунктам", "advisor.explain"),
+      ("сверка решения с итогом сделки, точность каждого отчёта", "advisor.check"),
+      ("виртуальные сделки по отказам — проверка отказов", "virtual.VirtualBook"),
+      ("надзор за ботами: аномалии и автопауза", "brain._anomaly")],
+     [("решения по заявкам", "decisions.csv", "оба", 6), ("справки мозгу", "dossiers.csv", "оба", 6)],
+     "Telegram (каждая сделка), /brain, dossiers.csv, вечерний разбор"),
+    ("Отдел режима рынка", "макро-стратег (market strategist)",
+     [("4 независимых голоса: EMA 3 и 10 дней, 50-дневный режим, ширина рынка", "regime_desk"),
+      ("подтверждение смены режима 24 часа (защита от пилы)", "regime_desk.CONFIRM"),
+      ("флаг шока: BTC за 4 ч больше 6 средних диапазонов", "regime_desk"),
+      ("единое определение режима для всех отделов", "вакансия")],
+     [("режим в состоянии портфеля", "state.json", "осн", 2)],
+     "/status, summary.md"),
+    ("Риск-офис", "главный риск-менеджер (CRO)",
+     [("экспозиция, перекос, плечо по всему портфелю", "riskoffice"),
+      ("стресс-тест BTC ±10%", "riskoffice"),
+      ("ожидаемые потери в худших 5% (ES) по 2000 сценариям", "scenarios"),
+      ("книга ситуаций с отработанной реакцией", "situations"),
+      ("размер от волатильности, лимит связанных монет", "scenarios.vol_d / group_room"),
+      ("цена ошибки: % счёта каждой убыточной сделки", "errcost"),
+      ("обратная проверка ES: пробои сценариев по факту", "advisor.check → brain_trust.json"),
+      ("дневной стоп −3% и тормоз 15/30% (стратегия v2)", "engine / brain")],
+     [("снимок риска раз в час", "risk.csv", "осн", 2), ("сценарии на сутки", "scenarios.json", "осн", 2),
+      ("живые ситуации", "situations.csv", "осн", 2)],
+     "/risk, тревоги в Telegram, вызовы Центра"),
+    ("Центр обучения", "руководитель исследований (head of quant research)",
+     [("база всех сделок с контекстом и свечами до/после", "tradedb"),
+      ("ученик: разрез итогов по обстановке, t по дням", "learn.stats"),
+      ("поправка на множественные проверки (Бенджамини—Хохберг)", "learn.find_rules"),
+      ("правила проверяются вне выборки после рождения", "learn.evaluate"),
+      ("реестр гипотез и журнал обучения", "school"),
+      ("похожие сделки для мозга", "advisor.learning_report"),
+      ("дефлированный Шарп для отбора стратегий", "quant.deflated_sharpe"),
+      ("база знаний бот × режим и карта «режим → боты»", "desks.knowledge / playbook")],
+     [("ученик за сутки", "learn/stats.csv", "оба", 30), ("единая база мозга", "brain.db", "осн", 30)],
+     "вечерний разбор обучения, /model, brain.db"),
+    ("Отделы-аналитики", "команда аналитиков сделок (trade analysts)",
+     [("6 разборов каждой сделки: вход, выход, риск, режим, издержки, кванты", "desks.DESK_FN"),
+      ("прогноз по прошлым сделкам своей корзины со сжатием к нулю", "desks._mean_forecast"),
+      ("проверка каждого прогноза следующей сделкой", "desks.Pipeline.process")],
+     [("рапорты отделов", "tradedb/reviews.csv", "оба", 24)],
+     "/desks, подпись к каждой закрытой сделке"),
+    ("Разборы сделок", "наставник трейдеров (performance coach)",
+     [("разбор каждой сделки с уроком сразу и через 24 ч", "postmortem"),
+      ("поиск повторяющихся ошибок", "postmortem.stats"),
+      ("урок недели по одной реальной сделке", "lesson")],
+     [("уроки по сделкам", "tradedb/lessons.csv", "оба", 24)],
+     "Telegram (урок к сделке), вечерний разбор"),
+    ("Отдел развития", "исследователь стратегий (strategy R&D)",
+     [("ночной прогон вариантов на году истории", "lab"),
+      ("обучение 2/3 + проверка 1/3 (walk-forward)", "lab"),
+      ("тренажёр: все сделки базовых ботов на истории", "lab.history_trades"),
+      ("тени и двойники на арене против контроля orig_*", "arena.SHADOWS / twins")],
+     [("кандидаты за ночь", "lab/candidates.json", "арена", 30)],
+     "кандидаты совету, вечерний разбор"),
+    ("Экзаменационная комиссия", "внешний аудитор (model validation)",
+     [("воскресный экзамен на кризисах 2020–2025", "exam"),
+      ("динамика «стали ли крепче» неделя к неделе", "exam.history"),
+      ("табель роста всех отделов с нормами", "growth")],
+     [("экзамен недели", "exam/latest.json", "арена", 8 * 24, "2026-12-07"), ("табель роста", "growth.csv", "осн", 30)],
+     "/exam, табель роста"),
+    ("Дежурная часть", "операционный дежурный (ops / SRE)",
+     [("дежурный по данным и сбоям", "watchdog"), ("сторож раз в минуту, стоп-дублёр", "sentinel"),
+      ("дозор раз в 5 минут: застряли против рынка", "lookout"), ("надзор Центра и вызовы Claude", "oversight")],
+     [("надзор раз в 5 минут", "oversight.json", "осн", 1)],
+     "/health, /center, вызовы Центра"),
+    ("Отдел исполнения", "трейдер исполнения (execution trader)",
+     [("эффективная комиссия от оборота за 7 дней", "staff.execution"),
+      ("доля комиссии в ходе цены закрытых сделок", "staff.execution"),
+      ("лимитные заявки по умолчанию, рыночные при сильном движении", "strategies (v1.8)"),
+      ("проскальзывание по факту против цены заявки", "вакансия"),
+      ("доля исполнения лимитных заявок", "вакансия")],
+     [("отчёт исполнения", "execution.json", "осн", 30)],
+     "табель роста, вечерний разбор"),
+]
+
+
+def _dir(state_dir: Path, book: str) -> list[Path]:
+    sd = Path(state_dir)
+    return {"осн": [sd], "арена": [sd / "arena"], "оба": [sd, sd / "arena"]}[book]
+
+
+def roll_call(state_dir: Path, now: float | None = None) -> list[dict]:
+    """Перекличка: по каждому отделу — какие обязанности выполнены (файл обновлён вовремя), какие нет."""
+    now = now or time.time()
+    out = []
+    for dept, who, methods, duties, report in ROSTER:
+        done, missed = [], []
+        day = datetime.fromtimestamp(now, timezone.utc).strftime("%Y-%m-%d")
+        for what, rel, book, hours, *start in duties:
+            if start and day < start[0]:
+                continue                                  # обязанность ещё не началась (первый экзамен 06.12)
+            ages = []
+            for d in _dir(state_dir, book):
+                try:
+                    ages.append((now - (d / rel).stat().st_mtime) / 3600)
+                except OSError:
+                    continue
+            (done if ages and min(ages) <= hours else missed).append(
+                what + (f" (последний раз {min(ages):.0f} ч назад)" if ages else " (файла нет)"))
+        vac = [m for m, where in methods if where == "вакансия"]
+        out.append({"dept": dept, "who": who, "done": done, "missed": missed, "methods": len(methods),
+                    "vacancies": vac, "report": report})
+    return out
+
+
+def roll_text(rc: list[dict]) -> str:
+    n = sum(len(r["done"]) + len(r["missed"]) for r in rc)
+    ok = sum(len(r["done"]) for r in rc)
+    lines = [f"🏢 Перекличка отделов: обязанностей выполнено {ok} из {n}"]
+    for r in rc:
+        mark = "✅" if not r["missed"] else "⚠️"
+        s = f"{mark} {r['dept']} ({r['who']}): методов {r['methods']}"
+        if r["vacancies"]:
+            s += f", вакансий {len(r['vacancies'])}"
+        if r["missed"]:
+            s += "; не сделано: " + "; ".join(r["missed"])
+        lines.append(s)
+    return "\n".join(lines)
+
+
+def share_done(rc: list[dict]) -> tuple[float, int] | None:
+    n = sum(len(r["done"]) + len(r["missed"]) for r in rc)
+    return (sum(len(r["done"]) for r in rc) / n, n) if n else None
+
+
+def calls(rc: list[dict]) -> list[tuple]:
+    """Отдел не выполнил обязанность — вызов Центра (надзор держит его, пока перекличка не обновится)."""
+    return [("call", "модель", f"перекличка: {r['dept']} не выполнил — {'; '.join(r['missed'])}")
+            for r in rc if r["missed"]]
+
+
+# ---------- отдел исполнения ----------
+def _rows(p: Path) -> list[dict]:
+    try:
+        with Path(p).open(newline="") as fh:
+            return list(csv.DictReader(fh))
+    except OSError:
+        return []
+
+
+def execution(state_dir: Path, now: float | None = None, days: int = 7) -> dict:
+    """Цена исполнения за days дней по обоим счетам: эффективная комиссия от оборота и доля комиссии в ходе цены."""
+    now = now or time.time()
+    since = (datetime.fromtimestamp(now, timezone.utc) - timedelta(days=days)).isoformat(timespec="seconds")
+    out = {}
+    for name, d in (("основной", Path(state_dir)), ("арена", Path(state_dir) / "arena")):
+        rows = [r for r in _rows(d / "trades.csv") if (r.get("time_utc") or "") >= since]
+        turn = sum(abs(float(r.get("usd") or 0)) for r in rows)
+        fees = sum(float(r.get("fee") or 0) for r in rows)
+        closed = [r for r in rows if r.get("action") in ("закрыта", "частично закрыта")]
+        net = sum(float(r.get("result_usd") or 0) for r in closed)
+        cfees = sum(float(r.get("fee") or 0) for r in closed)
+        gross = abs(net + cfees)
+        out[name] = {"fills": len(rows), "turnover": round(turn, 2), "fees": round(fees, 2),
+                     "fee_rate": round(fees / turn, 6) if turn else None,
+                     "fee_share": round(cfees / (gross + cfees), 4) if gross + cfees else None}
+    return out
+
+
+def save_execution(state_dir: Path, now: float | None = None) -> dict:
+    ex = execution(state_dir, now)
+    try:
+        (Path(state_dir) / "execution.json").write_text(json.dumps(ex, ensure_ascii=False, indent=1))
+    except OSError as e:
+        print(f"execution.json write failed: {e}", flush=True)
+    return ex
+
+
+def execution_text(ex: dict) -> str:
+    parts = []
+    for name, v in ex.items():
+        if not v["fills"]:
+            continue
+        parts.append(f"{name}: исполнений {v['fills']}, оборот ${v['turnover']:,.0f}, комиссии ${v['fees']:,.2f}"
+                     + (f" ({v['fee_rate']:.3%} оборота)" if v["fee_rate"] is not None else "")
+                     + (f", комиссия съела {v['fee_share']:.0%} хода закрытых сделок" if v["fee_share"] is not None else ""))
+    return "⚙️ Отдел исполнения за 7 дней: " + ("; ".join(parts) if parts else "исполнений не было")

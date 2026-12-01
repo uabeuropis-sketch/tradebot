@@ -107,14 +107,33 @@ def stats(rows: list[dict]) -> list[dict]:
     return out
 
 
+FDR_Q = 0.2           # доля ложных правил, которую терпим среди найденных (Бенджамини—Хохберг)
+
+
+def _p_low(t: float) -> float:
+    """Односторонняя вероятность получить такое t случайно (нормальное приближение)."""
+    import math
+    return 0.5 * (1 + math.erf(t / math.sqrt(2)))
+
+
 def find_rules(st: list[dict], today: str) -> list[dict]:
     """Ячейка должна ОТЛИЧАТЬ плохие входы от хороших: если в неё попадает больше 80% сделок бота,
-    это уже «бот плохой целиком» — за это отвечает тормоз бота, а не правило."""
+    это уже «бот плохой целиком» — за это отвечает тормоз бота, а не правило.
+    01.12 (метод квантов): ячеек сотни, и при переборе часть из них «плохая» случайно. Поэтому кроме t ≤ T_CUT
+    правило проходит поправку Бенджамини—Хохберга по всем проверенным ячейкам: среди найденных правил ложных
+    в среднем не больше FDR_Q. (Аудит 01.12: 13 правил «урезать» не имели ни одной сделки вне выборки.)"""
     total = {s["bot"]: s["n"] for s in st if s["feature"] == "все"}
+    cand = [s for s in st if s["feature"] != "все" and s["n"] >= MIN_N and s["n"] <= 0.8 * total.get(s["bot"], s["n"])]
+    m = len(cand)
+    ranked = sorted(cand, key=lambda s: _p_low(s["t"]))
+    k = 0
+    for i, s in enumerate(ranked, 1):
+        if _p_low(s["t"]) <= FDR_Q * i / m:
+            k = i
+    keep = {id(s) for s in ranked[:k]}
     return [{"bot": s["bot"], "feature": s["feature"], "value": s["value"], "mult": CUT_MULT,
              "born": today, "n": s["n"], "avg_pct": s["avg_pct"], "t": s["t"]}
-            for s in st if s["feature"] != "все" and s["n"] >= MIN_N and s["t"] <= T_CUT
-            and s["n"] <= 0.8 * total.get(s["bot"], s["n"])]
+            for s in cand if s["t"] <= T_CUT and id(s) in keep]
 
 
 def merge_rules(old: list[dict], new: list[dict]) -> list[dict]:

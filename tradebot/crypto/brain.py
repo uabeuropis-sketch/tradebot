@@ -98,6 +98,10 @@ class Brain:
         if bot in e.bot_paused:
             self._anomaly(bot, "заявка на открытие, хотя бот на паузе")
             return 0.0, "отклонено", "бот на паузе"
+        cd = getattr(e, "cooldown", None) or {}
+        if cd.get(bot, 0) > (e.now or 0):
+            # право мозга (oversight.py, 01.12): пауза новых входов после серии убытков; не аномалия, бот исправен
+            return 0.0, "отклонено", "пауза после серии убытков"
         if e.stale:
             return 0.0, "отклонено", "нет свежих цен"
         if e.blocked.get(coin, 0) > e.now:
@@ -203,7 +207,8 @@ class Brain:
                        lambda: _atr_pct(list(e.hist.get(coin, []))[-30:], int(e.now or 0)))
             except Exception as ex:  # noqa: BLE001
                 print(f"virtual add failed: {ex}", flush=True)
-        if verdict == "отклонено" and (why.startswith("конфликт") or why.startswith("нет места")):
+        if verdict == "отклонено" and (why.startswith("конфликт") or why.startswith("нет места")
+                                       or why.startswith("пауза после серии")):
             # одинаковые отказы (сетка повторяет заявку каждую минуту, пока места нет) пишем раз в час
             # на бота × монету × сторону × причину; счётчик дня — все. 1.12: «нет места ×1044» было одной
             # и той же заявкой, повторённой каждую минуту, и пугало зря.

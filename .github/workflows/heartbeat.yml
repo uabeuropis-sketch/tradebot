@@ -11,6 +11,7 @@ on:
 permissions:
   contents: read
   issues: write
+  pull-requests: write
 concurrency:
   group: heartbeat
   cancel-in-progress: false
@@ -53,3 +54,37 @@ jobs:
             gh issue close -R "$REPO" "$open" --comment "✅ Пульс вернулся ($(echo "$body" | jq -r .time_utc)). Сервер снова отвечает."
             tg "✅ Внешний сторож: сервер снова отвечает."
           fi
+      - name: calls to the Center (oversight)
+        # Надзор Центра (01.12.2026, docs/OVERSIGHT_RU.md): сервер раз в 5 минут кладёт сводку oversight.json в ветку
+        # heartbeat. Новый «вызов Центра» → комментарий в линию связи (открытый черновик PR из ветки center-line).
+        # Claude подписан на этот PR: комментарий будит его за минуты, без ожидания ежечасного обхода.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -u
+          ov=$(gh api "repos/$REPO/contents/oversight.json?ref=heartbeat" --jq .content 2>/dev/null | base64 -d 2>/dev/null || true)
+          [ -z "$ov" ] && { echo "сводки надзора ещё нет"; exit 0; }
+          owner=${REPO%%/*}
+          pr=$(gh api "repos/$REPO/pulls?state=open&head=$owner:center-line" --jq '.[0].number // empty')
+          [ -z "$pr" ] && { echo "линии связи (PR из center-line) нет"; exit 0; }
+          last=$(gh api "repos/$REPO/issues/$pr/comments?per_page=100&page=1" --jq '[.[] | .body | capture("call-no: (?<n>[0-9]+)").n | tonumber] | max // 0')
+          # комментариев может быть больше 100 — смотрим и последнюю страницу
+          pages=$(gh api -i "repos/$REPO/issues/$pr/comments?per_page=100" 2>/dev/null | grep -io 'page=[0-9]*>; rel="last"' | grep -o '[0-9]*' | head -1 || true)
+          if [ -n "$pages" ]; then
+            l2=$(gh api "repos/$REPO/issues/$pr/comments?per_page=100&page=$pages" --jq '[.[] | .body | capture("call-no: (?<n>[0-9]+)").n | tonumber] | max // 0')
+            [ "$l2" -gt "$last" ] && last=$l2
+          fi
+          no=$(echo "$ov" | jq -r '.call_no // 0')
+          echo "вызовов на сервере: $no, в линии связи: $last"
+          [ "$no" -le "$last" ] && exit 0
+          now=$(date +%s)
+          new=$(echo "$ov" | jq -r --argjson last "$last" --argjson now "$now" \
+            '[.calls[] | select(.no > $last) | select(($now - (.time_utc | sub("\\+00:00$"; "Z") | fromdateiso8601)) < 7200)
+              | "📞 Вызов №\(.no) (\(.time_utc[11:16]) UTC): \(.text)"] | join("\n")')
+          lvl=$(echo "$ov" | jq -r .level)
+          body="${new:-(старые вызовы, пропущены)}
+
+          Сейчас: $lvl, открытых пунктов $(echo "$ov" | jq '.items | length'). Сводка: ветка heartbeat, файл oversight.json.
+          <!-- call-no: $no -->"
+          gh api "repos/$REPO/issues/$pr/comments" -f body="$body" --silent

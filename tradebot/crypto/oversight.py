@@ -1,0 +1,520 @@
+"""Надзор Центра принятия решений (просьба Станислава 01.12.2026).
+
+Зачем. Центр (Claude) не может сидеть в процессе ботов, а раз в день — слишком редко: рынок каждый день разный.
+Этот модуль — «диспетчер» на сервере: раз в 5 минут он дёшево (без ИИ) смотрит на оба счёта, основной и арену,
+и раскладывает увиденное на три уровня:
+  * норма — ничего не делаем, Центр не будим;
+  * «наблюдать» (watch) — отклонение, которое Центр посмотрит на ближайшем ежечасном обходе;
+  * «вызов» (call) — Центр нужен сейчас: в группу уходит «📞 Вызов Центра №N», а GitHub
+    (.github/workflows/heartbeat.yml) пишет комментарий в линию связи, и это будит Claude за 5–15 минут.
+
+Что ловим:
+  1. серия убыточных сделок подряд у бота;
+  2. позиция застряла: долго открыта и цена ушла против неё;
+  3. все боты в одну сторону, а BTC за сутки идёт против этой стороны;
+  4. мозг упирается в лимиты (много отказов «нет места» за час), дневной лимит убытка;
+  5. пауза портфеля, автопауза мозга, сбой кода бота, нет свежих цен;
+  6. проблемы дежурного (/health) и предупреждения риск-офиса (/risk).
+
+Права мозга (сам, без ожидания Центра), docs/OVERSIGHT_RU.md:
+  * арена: после COOLDOWN_STREAK убытков подряд новые входы бота на паузе COOLDOWN_H часов. Позиции и стопы
+    работают как обычно, выходы не трогаем. Пропущенные входы мозг записывает виртуальными сделками —
+    так через пару недель будет видно, помогает ли эта пауза (её право остаётся только если помогает);
+  * основной портфель заморожен до 28.12 (Р-5): там то же правило работает «в тени» — только пишет, что сделал бы.
+    Включение — решение Станислава (OVERSIGHT_COOLDOWN_MAIN=on).
+Всё остальное — вызов Центру. Центр сам правит арену, обучение и защиту; основной портфель — предложением Р-N.
+
+Файлы: <state_dir>/oversight.json (текущая сводка, её же сторож кладёт в ветку heartbeat раз в 5 минут),
+oversight_state.json (память: открытые вызовы, паузы, время открытия позиций), oversight.csv (журнал смен).
+"""
+from __future__ import annotations
+
+import csv
+import json
+import os
+import re
+from collections import deque
+from datetime import datetime, timezone
+from pathlib import Path
+
+EVERY_S = 300
+# пороги: (наблюдать, вызов); None — не бывает
+STREAK = {"основной": (2, 3), "арена": (4, None)}
+STUCK_H = {"основной": 12, "арена": 24}                 # позиция открыта дольше…
+STUCK_MOVE = {"основной": 0.02, "арена": 0.04}          # …и цена ушла против неё больше этой доли
+STUCK_CALL_H = 24                                        # основной: застряла на сутки — вызов
+ONE_SIDE_SHARE, ONE_SIDE_MIN, ONE_SIDE_BTC = 0.8, 4, 0.02
+LIMIT_HITS = 5                                           # разных заявок (бот×монета×сторона), упёршихся в лимит за час
+LIMIT_WORDS = ("нет места", "перекос", "лимит на одну монету", "общий лимит", "размер одной сделки")
+DAY_CALL = -0.02                                         # основной: −2% за день — вызов (бот сам встаёт на −3%)
+CALL_REPEAT_H = 12                                       # та же беда в течение 12 ч — без нового звонка
+COOLDOWN_STREAK = int(os.getenv("OVERSIGHT_COOLDOWN_STREAK", "5"))
+COOLDOWN_H = float(os.getenv("OVERSIGHT_COOLDOWN_H", "4"))
+
+
+def _on(name: str, default: str) -> bool:
+    return os.getenv(name, default).lower() not in ("off", "no", "0", "false")
+
+
+def _ts(s: str) -> float:
+    try:
+        return datetime.fromisoformat(s).timestamp()
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _iso(t: float) -> str:
+    return datetime.fromtimestamp(t, timezone.utc).isoformat(timespec="seconds")
+
+
+def _tail(path: Path, n: int = 4000) -> list[dict]:
+    try:
+        with path.open(newline="") as fh:
+            return list(deque(csv.DictReader(fh), maxlen=n))
+    except OSError:
+        return []
+
+
+def _key(text: str) -> str:
+    """Ключ без чисел: та же беда с новыми цифрами — не новая беда."""
+    return re.sub(r"[\d.,%+−$-]+", "N", text)
+
+
+# ---------- проверки (чистые функции, тестируются по отдельности) ----------
+def loss_streaks(rows: list[dict], since: dict | None = None) -> dict[str, tuple[int, float, str]]:
+    """Серия убытков подряд у каждого бота по закрытым сделкам: бот → (сколько, сумма $, время последней).
+    since: бот → время, раньше которого сделки не считаем (после паузы мозга серия начинается заново)."""
+    since = since or {}
+    by_bot: dict[str, list[dict]] = {}
+    for r in rows:
+        if r.get("action") == "закрыта":
+            by_bot.setdefault(r["bot"], []).append(r)
+    out = {}
+    for bot, rs in by_bot.items():
+        n, s, last = 0, 0.0, ""
+        for r in reversed(rs):
+            if _ts(r["time_utc"]) <= since.get(bot, 0):
+                break
+            try:
+                res = float(r["result_usd"] or 0)
+            except ValueError:
+                break
+            if res >= 0:
+                break
+            n += 1
+            s += res
+            last = last or r["time_utc"]
+        if n:
+            out[bot] = (n, round(s, 2), last)
+    return out
+
+
+def open_times(rows: list[dict]) -> dict[tuple[str, str], float]:
+    """Когда открыта текущая позиция бота по монете (последняя строка «открыта» в trades.csv)."""
+    out = {}
+    for r in rows:
+        if r.get("action") == "открыта":
+            out[(r["bot"], r["coin"])] = _ts(r["time_utc"])
+    return out
+
+
+def btc_24h(eng) -> float | None:
+    h = eng.hist.get("BTC") or []
+    px = eng.prices.get("BTC") or (h[-1].close if h else None)
+    if len(h) < 25 or not px:
+        return None
+    base = h[-25].close
+    return px / base - 1 if base else None
+
+
+class Oversight:
+    def __init__(self, state_dir: Path, send=None):
+        self.state_dir = Path(state_dir)
+        self.send = send or (lambda text: None)
+        self.last = 0.0
+        self.report: dict = {}
+        f = self.state_dir / "oversight_state.json"
+        try:
+            self.mem = json.loads(f.read_text())
+        except (OSError, ValueError):
+            self.mem = {}
+        self.mem.setdefault("open", {})            # ключ → {"level", "text", "since", "call"}
+        self.mem.setdefault("call_no", 0)
+        self.mem.setdefault("calls", [])
+        self.mem.setdefault("cooldown", {})        # "книга|бот" → до какого времени (эпоха)
+        self.mem.setdefault("streak_from", {})     # "книга|бот" → с какого времени считать серию
+        self.mem.setdefault("actions", [])         # что мозг сделал сам (и что сделал бы в тени)
+        self.mem.setdefault("seen", {})            # "книга|бот|монета|знак" → когда впервые увидели позицию
+
+    # ---------- главный проход ----------
+    def tick(self, books: list[tuple], now: float, every: float = EVERY_S, extra: list[tuple] | None = None) -> str | None:
+        """books: [(движок, "основной"), (арена, "арена")]. extra: [(уровень, книга, текст)] от дежурного/риск-офиса.
+        Возвращает текст для Telegram (новые вызовы и действия мозга) или None."""
+        if now - self.last < every:
+            return None
+        self.last = now
+        items: list[dict] = []
+        books_out = {}
+        acts: list[str] = []
+        for eng, book in books:
+            if eng is None:
+                continue
+            with eng.lock:
+                its, summ, a = self._check(eng, book, now)
+            items += its
+            books_out[book] = summ
+            acts += a
+        for level, book, text in extra or []:
+            items.append({"level": level, "book": book, "text": text})
+        msg = self._update(items, books_out, now, acts)
+        return msg
+
+    def _check(self, eng, book: str, now: float) -> tuple[list[dict], dict, list[str]]:
+        sd = Path(eng.cfg.state_dir)
+        rows = _tail(sd / "trades.csv")
+        names = getattr(eng, "arena_names", None)
+        nm = lambda b: getattr(eng, "names", {}).get(b, b)   # noqa: E731
+        items: list[dict] = []
+        acts: list[str] = []
+        w_lvl, c_lvl = STREAK[book]
+
+        def add(level, text):
+            items.append({"level": level, "book": book, "text": f"{book}: {text}"})
+
+        # 1. серии убытков
+        since = {k.split("|", 1)[1]: v for k, v in self.mem["streak_from"].items() if k.startswith(book + "|")}
+        streaks = loss_streaks(rows, since)
+        long_ones = []
+        for bot, (n, s, last) in sorted(streaks.items(), key=lambda kv: -kv[1][0]):
+            if names is not None and bot not in names and bot not in eng.account.sleeves:
+                continue
+            if c_lvl and n >= c_lvl:
+                add("call", f"«{nm(bot)}» {n} убыточных сделок подряд (убыток ${-s:,.0f})")
+            elif n >= w_lvl:
+                long_ones.append(f"{nm(bot)} ×{n}")
+            if n >= COOLDOWN_STREAK:
+                acts += self._cooldown(eng, book, bot, n, s, now, _ts(last))
+        if long_ones:
+            add("watch", f"серии убытков подряд: {', '.join(long_ones[:8])}" + (" и др." if len(long_ones) > 8 else ""))
+
+        # 2. застрявшие позиции, 3. перекос против рынка
+        opened = open_times(rows)
+        prices = eng.prices
+        pos_out, stuck = [], []
+        n_long = n_short = 0
+        upnl_long = upnl_short = 0.0
+        seen_now = {}
+        for bot, sl in eng.account.sleeves.items():
+            for c, p in sl.positions.items():
+                if not p.qty or c not in prices or not p.avg:
+                    continue
+                sign = 1 if p.qty > 0 else -1
+                k = f"{book}|{bot}|{c}|{sign}"
+                t_open = opened.get((bot, c)) or self.mem["seen"].get(k) or now
+                seen_now[k] = self.mem["seen"].get(k, t_open)
+                age_h = max(0.0, (now - t_open) / 3600)
+                move = sign * (prices[c] / p.avg - 1)
+                upnl = p.qty * (prices[c] - p.avg)
+                if sign > 0:
+                    n_long += 1
+                    upnl_long += upnl
+                else:
+                    n_short += 1
+                    upnl_short += upnl
+                pos_out.append({"bot": bot, "coin": c, "side": "лонг" if sign > 0 else "шорт",
+                                "usd": round(abs(p.qty) * prices[c]), "move_pct": round(move * 100, 2),
+                                "age_h": round(age_h, 1), "upnl": round(upnl, 2)})
+                if age_h >= STUCK_H[book] and move <= -STUCK_MOVE[book]:
+                    stuck.append((age_h, move, bot, c, sign))
+        self.mem["seen"] = {k: v for k, v in self.mem["seen"].items() if not k.startswith(book + "|")} | seen_now
+        for age_h, move, bot, c, sign in sorted(stuck, key=lambda x: x[1])[:6 if book == "основной" else 1]:
+            side = "лонг" if sign > 0 else "шорт"
+            if book == "основной":
+                add("call" if age_h >= STUCK_CALL_H else "watch",
+                    f"«{nm(bot)}» {c} {side} застрял: {age_h:.0f} ч, цена против позиции {move:+.1%}")
+        if book != "основной" and stuck:
+            worst = min(stuck, key=lambda x: x[1])
+            add("watch", f"{len(stuck)} позиций застряли (≥{STUCK_H[book]} ч, против ≥{STUCK_MOVE[book]:.0%}), "
+                         f"хуже всех {nm(worst[2])} {worst[3]} {worst[1]:+.1%} за {worst[0]:.0f} ч")
+        b24 = btc_24h(eng)
+        tot = n_long + n_short
+        if tot >= ONE_SIDE_MIN and b24 is not None:
+            for side, n, sgn, up in (("лонг", n_long, 1, upnl_long), ("шорт", n_short, -1, upnl_short)):
+                if n / tot >= ONE_SIDE_SHARE and sgn * b24 <= -ONE_SIDE_BTC and up < 0:
+                    add("call" if book == "основной" else "watch",
+                        f"{n} из {tot} позиций — {side}, а BTC за сутки {b24:+.1%}: идём против рынка, "
+                        f"по ним ${up:+,.0f}")
+
+        # 4. мозг упирается в лимиты
+        hits: dict[str, int] = {}
+        uniq = set()           # одна и та же заявка, повторённая каждую минуту, считается один раз
+        for r in getattr(eng.brain, "recent", []):
+            if r[6] in ("урезано", "отклонено") and _ts(r[0]) >= (eng.now or now) - 3600:
+                why = r[7]
+                if why.startswith("дневной лимит"):
+                    hits["дневной лимит"] = hits.get("дневной лимит", 0) + 1
+                for wd in LIMIT_WORDS:
+                    if wd in why and (r[1], r[2], r[3], wd) not in uniq:
+                        uniq.add((r[1], r[2], r[3], wd))
+                        hits[wd] = hits.get(wd, 0) + 1
+                        break
+        if hits.get("дневной лимит"):
+            add("call" if book == "основной" else "watch", "мозг не пускает новые входы: исчерпан дневной лимит убытка")
+        lim = {k: v for k, v in hits.items() if k != "дневной лимит" and v >= LIMIT_HITS}
+        if lim:
+            add("watch", "мозг упирается в лимиты за час: " + ", ".join(f"{k} ×{v}" for k, v in lim.items()))
+
+        # 5. паузы, сбои, свежесть цен, день
+        if eng.paused:
+            add("call" if book == "основной" else "watch", f"портфель на паузе: {eng.paused}")
+        for bot, why in eng.bot_paused.items():
+            if why.startswith("автопауза мозга") or why.startswith("сбой кода"):
+                add("call" if book == "основной" else "watch", f"«{nm(bot)}» на паузе: {why}")
+            elif book == "основной":
+                add("watch", f"«{nm(bot)}» на паузе: {why}")
+        if eng.stale and book == "основной":
+            add("call", "нет свежих цен, новые входы остановлены")
+        eq = eng.account.equity(prices) if prices else 0.0
+        day = eq / eng.day_start_equity - 1 if eng.day_start_equity else 0.0
+        if book == "основной" and prices and day <= DAY_CALL:
+            add("call", f"счёт за день {day:+.1%} (бот сам встанет на паузу на −3%)")
+        cds = {k.split("|", 1)[1]: v for k, v in self.mem["cooldown"].items() if k.startswith(book + "|") and v > now}
+        summ = {"equity": round(eq, 2), "day_pct": round(day * 100, 2), "n_long": n_long, "n_short": n_short,
+                "btc_24h_pct": round(b24 * 100, 2) if b24 is not None else None,
+                "paused": eng.paused, "bots_paused": dict(eng.bot_paused),
+                "cooldown": {b: _iso(v) for b, v in cds.items()},
+                "worst_positions": sorted(pos_out, key=lambda x: x["move_pct"])[:8],
+                "streaks": {b: v[0] for b, v in streaks.items() if v[0] >= 2}}
+        return items, summ, acts
+
+    def _cooldown(self, eng, book, bot, n, s, now, last_t: float = 0.0) -> list[str]:
+        """Право мозга: пауза новых входов после серии убытков. Арена — сразу; основной — тень, пока заморожен."""
+        k = f"{book}|{bot}"
+        shadow = self.mem.setdefault("shadow", {})
+        if self.mem["cooldown"].get(k, 0) > now or shadow.get(k, 0) > now:
+            return []
+        live = book != "основной" or _on("OVERSIGHT_COOLDOWN_MAIN", "off")
+        until = now + COOLDOWN_H * 3600
+        nm = getattr(eng, "names", {}).get(bot, bot)
+        if not live:
+            shadow[k] = until                         # в тени: не повторять запись, серия и вызов остаются
+        if live:
+            self.mem["streak_from"][k] = last_t or now   # следующая серия считается с нуля (после этой сделки)
+            self.mem["cooldown"][k] = until
+            cd = getattr(eng, "cooldown", None)
+            if cd is None:
+                eng.cooldown = cd = {}
+            cd[bot] = until
+            text = (f"🧠⏸ Мозг ({book}): «{nm}» {n} убытков подряд (убыток ${-s:,.0f}). Новые входы на паузе "
+                    f"{COOLDOWN_H:g} ч, открытые позиции и стопы работают. Пропущенные входы пишу виртуальными — "
+                    f"проверим, помогает ли пауза.")
+        else:
+            text = (f"🧠👻 Мозг ({book}, в тени): «{nm}» {n} убытков подряд — поставил бы новые входы на паузу "
+                    f"{COOLDOWN_H:g} ч. Основной портфель заморожен, только записываю.")
+        self.mem["actions"] = (self.mem["actions"] + [{"time_utc": _iso(now), "book": book, "bot": bot,
+                                                       "streak": n, "loss_usd": s, "live": live,
+                                                       "until": _iso(until)}])[-200:]
+        return [text]
+
+    def restore(self, books: list[tuple], now: float) -> None:
+        """После перезапуска вернуть движкам действующие паузы мозга."""
+        for eng, book in books:
+            if eng is None:
+                continue
+            eng.cooldown = {k.split("|", 1)[1]: v for k, v in self.mem["cooldown"].items()
+                            if k.startswith(book + "|") and v > now}
+
+    # ---------- память, вызовы, файлы ----------
+    def _update(self, items: list[dict], books: dict, now: float, acts: list[str]) -> str | None:
+        cur = {}
+        for it in items:
+            k = _key(it["text"])
+            if k not in cur or it["level"] == "call":
+                cur[k] = it
+        prev = self.mem["open"]
+        called = self.mem.setdefault("called", {})     # ключ → [номер, когда звонили]
+        new_calls = []
+        for k, it in cur.items():
+            old = prev.get(k)
+            recent = called.get(k)
+            if it["level"] == "call" and (not old or old.get("level") != "call") and recent \
+                    and now - recent[1] < CALL_REPEAT_H * 3600:
+                it["call"] = recent[0]                 # та же беда вернулась быстро: тот же номер, без нового звонка
+            elif it["level"] == "call" and (not old or old.get("level") != "call"):
+                self.mem["call_no"] += 1
+                no = self.mem["call_no"]
+                new_calls.append((no, it["text"]))
+                self.mem["calls"] = (self.mem["calls"] + [{"no": no, "time_utc": _iso(now), "text": it["text"]}])[-200:]
+                it["call"] = no
+                called[k] = [no, now]
+            elif old and old.get("call") and it["level"] == "call":
+                it["call"] = old["call"]
+            it["since"] = old["since"] if old else _iso(now)
+        gone = [prev[k] for k in prev if k not in cur]
+        self.mem["open"] = cur
+        self.mem["cooldown"] = {k: v for k, v in self.mem["cooldown"].items() if v > now}
+        self.mem["called"] = {k: v for k, v in called.items() if now - v[1] < 7 * 86400}
+        self.mem["shadow"] = {k: v for k, v in self.mem.get("shadow", {}).items() if v > now}
+        self._log(now, [(it, "новое") for k, it in cur.items() if k not in prev] + [(it, "ушло") for it in gone])
+        level = "call" if any(i["level"] == "call" for i in cur.values()) else "watch" if cur else "ok"
+        self.report = {"time_utc": _iso(now), "epoch": int(now), "level": level,
+                       "items": sorted(cur.values(), key=lambda i: i["level"] != "call"),
+                       "call_no": self.mem["call_no"], "calls": self.mem["calls"][-20:],
+                       "brain_actions": self.mem["actions"][-20:], "books": books}
+        self._save()
+        parts = list(acts)
+        if new_calls:
+            parts.append("\n".join(f"📞 Вызов Центра №{no}: {t}" for no, t in new_calls)
+                         + "\nЦентр (Claude) получит его в течение 5–15 минут и ответит здесь, что делаем.")
+        closed = [g for g in gone if g.get("call") and now - called.get(_key(g["text"]), [0, 0])[1] >= 3600]
+        if closed:
+            parts.append("\n".join(f"✅ Вызов №{g['call']} снят: {g['text']}" for g in closed))
+        return "\n\n".join(parts) or None
+
+    def _save(self) -> None:
+        try:
+            self.state_dir.mkdir(parents=True, exist_ok=True)
+            for name, data in (("oversight_state.json", self.mem), ("oversight.json", self.report)):
+                tmp = self.state_dir / (name + ".tmp")
+                tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1))
+                tmp.replace(self.state_dir / name)
+        except OSError as e:
+            print(f"oversight save failed: {e}", flush=True)
+
+    def _log(self, now: float, rows: list) -> None:
+        if not rows:
+            return
+        try:
+            p = self.state_dir / "oversight.csv"
+            new = not p.exists()
+            with p.open("a", newline="") as fh:
+                w = csv.writer(fh)
+                if new:
+                    w.writerow(["time_utc", "change", "level", "book", "text", "call"])
+                for it, ch in rows:
+                    w.writerow([_iso(now), ch, it["level"], it["book"], it["text"], it.get("call", "")])
+        except OSError as e:
+            print(f"oversight.csv write failed: {e}", flush=True)
+
+    def status(self) -> str:
+        r = self.report
+        if not r:
+            return "📡 Надзор Центра: первая сводка через 5 минут после запуска."
+        icon = {"ok": "✅ норма", "watch": "👀 есть что посмотреть", "call": "📞 вызов Центра"}[r["level"]]
+        out = [f"📡 Надзор Центра ({r['time_utc'][11:16]} UTC): {icon}"]
+        for b, s in r["books"].items():
+            out.append(f"{b}: капитал ${s['equity']:,.0f}, за день {s['day_pct']:+.2f}%, лонгов {s['n_long']}, "
+                       f"шортов {s['n_short']}" + (f", BTC за сутки {s['btc_24h_pct']:+.1f}%"
+                                                   if s.get("btc_24h_pct") is not None else ""))
+            if s["cooldown"]:
+                out.append("   пауза мозга после серии убытков: " + ", ".join(s["cooldown"]))
+        for it in r["items"][:12]:
+            out.append(("📞 " if it["level"] == "call" else "👀 ") + it["text"]
+                       + (f" (вызов №{it['call']})" if it.get("call") else ""))
+        if not r["items"]:
+            out.append("Отклонений нет. Центр смотрит сводку раз в час, вызовы — сразу.")
+        return "\n".join(out)
+
+
+def extra_from(watchdog_obj, risk_obj) -> list[tuple]:
+    """Открытые проблемы дежурного и предупреждения риск-офиса — как пункты «наблюдать»."""
+    out = []
+    for x in getattr(watchdog_obj, "open", {}).values() if watchdog_obj else []:
+        out.append(("watch", "сервер", f"дежурный: {x}"))
+    if risk_obj is not None:
+        from .riskoffice import warnings
+        for s in getattr(risk_obj, "snaps", []):
+            for w in warnings(s):
+                out.append(("watch", s["book"], f"риск-офис: {w}"))
+    return out
+
+
+# ---------- быстрые решения Центра (просьба Станислава 01.12: «на бумаге применяй сам, не жди меня») ----------
+# Claude кладёт в ветку journal файл outbox/ГГГГ-ММ-ДД-ЧЧММ-act.md: сверху объяснение по-русски, ниже строки-команды.
+# Белый список — только операционные действия, правила ботов не меняются (их меняет код через main):
+#   !cooldown <книга> <бот> <часы>   — пауза новых входов бота (позиции и стопы работают)
+#   !uncooldown <книга> <бот>        — снять такую паузу
+#   !pause <книга> <бот>             — бот на паузу (как /pause_bot)
+#   !resume <книга> <бот>            — снять паузу бота
+#   !close <книга> <бот> <монета>    — закрыть одну позицию по рынку
+# книга: «арена» или «основной». В основном портфеле (Р-5, заморозка) действие помечается «вмешательство Центра»,
+# чтобы итог заморозки 28.12 считался и с ним, и без него. На живых деньгах команды не исполняются.
+ACT_RE = re.compile(r"^!(cooldown|uncooldown|pause|resume|close)\s+(\S+)\s+(\S+)(?:\s+(\S+))?\s*$", re.I)
+BOOKS = {"арена": "арена", "arena": "арена", "основной": "основной", "main": "основной"}
+MAX_COOLDOWN_H = 72
+
+
+def parse_actions(text: str) -> list[tuple]:
+    out = []
+    for line in text.splitlines():
+        m = ACT_RE.match(line.strip())
+        if m:
+            out.append((m.group(1).lower(), BOOKS.get(m.group(2).lower()), m.group(3), m.group(4)))
+    return out
+
+
+def apply_actions(ov: Oversight, engines: dict, text: str, now: float) -> list[str]:
+    """engines: {"основной": движок, "арена": движок}. Возвращает отчёт по каждой команде."""
+    out = []
+    why = next((ln.strip() for ln in text.splitlines() if ln.strip() and not ln.strip().startswith("!")), "")[:200]
+    for cmd, book, bot, arg in parse_actions(text):
+        eng = engines.get(book) if book else None
+        if eng is None:
+            out.append(f"❌ {cmd} {bot}: нет такого счёта (арена/основной)")
+            continue
+        if getattr(eng.cfg, "live", False):
+            out.append(f"❌ {cmd} {bot}: живые деньги — только по «да» Станислава")
+            continue
+        if bot not in eng.account.sleeves:
+            out.append(f"❌ {cmd}: бота «{bot}» нет в счёте «{book}»")
+            continue
+        with eng.lock:
+            res = _do(ov, eng, book, cmd, bot, arg, now, why)
+        out.append(res)
+        if not res.startswith("❌"):
+            ov.mem["actions"] = (ov.mem["actions"] + [{
+                "time_utc": _iso(now), "book": book, "bot": bot, "by": "Центр", "cmd": cmd, "arg": arg or "",
+                "live": True, "freeze_intervention": book == "основной", "why": why}])[-200:]
+    if out:
+        ov._save()
+    return out
+
+
+def _do(ov, eng, book, cmd, bot, arg, now, why) -> str:
+    nm = getattr(eng, "names", {}).get(bot, bot)
+    k = f"{book}|{bot}"
+    if cmd == "cooldown":
+        try:
+            h = min(MAX_COOLDOWN_H, max(0.25, float(arg or COOLDOWN_H)))
+        except ValueError:
+            return f"❌ cooldown {bot}: часы «{arg}» не число"
+        until = now + h * 3600
+        ov.mem["cooldown"][k] = until
+        if getattr(eng, "cooldown", None) is None:
+            eng.cooldown = {}
+        eng.cooldown[bot] = until
+        return f"⏸ {book}: «{nm}» без новых входов {h:g} ч (позиции и стопы работают)"
+    if cmd == "uncooldown":
+        ov.mem["cooldown"].pop(k, None)
+        (getattr(eng, "cooldown", None) or {}).pop(bot, None)
+        return f"▶️ {book}: «{nm}» снова может входить"
+    if cmd == "pause":
+        eng.bot_paused[bot] = f"Центр: {why or 'пауза'}"[:120]
+        return f"⏸ {book}: «{nm}» на паузе (решение Центра)"
+    if cmd == "resume":
+        if bot not in eng.bot_paused:
+            return f"ℹ️ {book}: «{nm}» и так работает"
+        del eng.bot_paused[bot]
+        return f"▶️ {book}: «{nm}» снова работает"
+    if cmd == "close":
+        coin = (arg or "").upper()
+        p = eng.account.sleeves[bot].positions.get(coin)
+        px = eng.prices.get(coin)
+        if not p or not p.qty or not px:
+            return f"ℹ️ {book}: у «{nm}» нет позиции по {coin or '?'}"
+        eng.account.close(bot, coin, px, f"Центр: {why or 'закрыть застрявшую позицию'}"[:160])
+        b = next((x for x in eng.bots if x.name == bot), None)
+        if b is not None and isinstance(getattr(b, "st", None), dict):
+            b.st[coin] = {kk: v for kk, v in b.st.get(coin, {}).items() if kk in ("cool_until", "day", "losses")}
+        return f"✂️ {book}: «{nm}» {coin} закрыт по {px:.6g} (решение Центра)"
+    return f"❌ неизвестная команда {cmd}"

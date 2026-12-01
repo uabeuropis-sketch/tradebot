@@ -243,6 +243,12 @@ def push_heartbeat(work: Path, remote: str, key: Path | None, state_dir: Path, n
     (work / "heartbeat.json").write_text(json.dumps({
         "time_utc": datetime.fromtimestamp(now, timezone.utc).isoformat(timespec="seconds"), "epoch": int(now),
         "bots_age_s": ages, "service_active": service_alive()}, ensure_ascii=False, indent=1) + "\n")
+    ov = Path(state_dir) / "oversight.json"          # сводка надзора Центра (oversight.py): её читает Claude
+    try:
+        if ov.exists():
+            (work / "oversight.json").write_text(ov.read_text())
+    except OSError:
+        pass
     _git(work, "add", "-A")
     # каждый раз новый корневой коммит: история ветки не копится
     tree = _git(work, "write-tree").stdout.strip()

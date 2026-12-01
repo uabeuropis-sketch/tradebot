@@ -23,7 +23,7 @@ NAME_RE = re.compile(r"^outbox/(\d{4}-\d{2}-\d{2})-(\d{4})-?([a-z]*)[^/]*\.md$")
 ICONS = {"brief": "🌅 Утренний брифинг", "review": "🔎 Разбор ботов", "decision": "🧭 Решение", "update": "🛠 Изменения ботов",
          "evening": "🌙 Итог дня и план", "weekly": "🗓 Итог недели", "alert": "⚠️ Важно", "note": "🧠 Заметка",
          "answer": "💬 Вывод по вопросу", "vote": "🗳 Нужно решение",
-         "chart": "📊 Сделка на графике"}
+         "chart": "📊 Сделка на графике", "act": "🧭 Центр вмешался"}
 ANSWER_RE = re.compile(r"-answer-q(\d+)")
 VOTE_RE = re.compile(r"-vote-r(\d+)")
 CHART_RE = re.compile(r"-chart-(a?)(\d+)")

@@ -92,6 +92,35 @@ def _key(text: str) -> str:
 
 
 # ---------- проверки (чистые функции, тестируются по отдельности) ----------
+STARVE_H = float(os.getenv("OVERSIGHT_STARVE_H", "3"))
+STARVE_MIN = 3
+
+
+def starved(path: Path, now: float, hours: float) -> dict:
+    """Боты основного, у которых за последние hours часов ≥STARVE_MIN заявок на вход и ни одной одобренной:
+    {бот: (число отказов, самая частая причина)}."""
+    from collections import Counter
+    asked, ok, why = Counter(), Counter(), {}
+    try:
+        with Path(path).open(newline="") as fh:
+            for r in csv.DictReader(fh):
+                t = _ts(r.get("time_utc") or "")
+                if not t or t < now - hours * 3600 or t > now:
+                    continue
+                v, bot = r.get("verdict", ""), r.get("bot", "")
+                if v == "выход":
+                    continue
+                asked[bot] += 1
+                if v in ("одобрено", "урезано"):
+                    ok[bot] += 1
+                else:
+                    why.setdefault(bot, Counter())[(r.get("why") or "")[:80]] += 1
+    except OSError:
+        return {}
+    return {b: (n, why[b].most_common(1)[0][0]) for b, n in asked.items()
+            if n >= STARVE_MIN and not ok[b] and b in why}
+
+
 def loss_streaks(rows: list[dict], since: dict | None = None) -> dict[str, tuple[int, float, str]]:
     """Серия убытков подряд у каждого бота по закрытым сделкам: бот → (сколько, сумма $, время последней).
     since: бот → время, раньше которого сделки не считаем (после паузы мозга серия начинается заново)."""
@@ -337,6 +366,13 @@ class Oversight:
             if use < USE_MIN[book]:
                 add("watch", f"депозит работает на {use:.0%} (норма на обучении ≥{USE_MIN[book]:.0%}): "
                              f"в позициях ${gross:,.0f} из ${eq:,.0f}")
+        # 7. все заявки бота отклоняются (01.12 вечер: основной 13 ч без входов — пауза мозга от убытков v1 считалась
+        # «отдыхом», а не простоем, и тревоги не было). Причина любая — пауза, данные, ошибка: если бот просит войти,
+        # а мозг 3 ч подряд не пускает ни одной заявки, это инцидент для Центра, а не норма.
+        if book == "основной":
+            for bot, (n_ask, why) in starved(Path(eng.cfg.state_dir) / "decisions.csv", now, STARVE_H).items():
+                add("call", f"простой: «{nm(bot)}» {STARVE_H:g} ч не получил ни одного входа — отклонено {n_ask} "
+                            f"заявок, чаще всего «{why}». Проверить, верна ли причина.")
         summ = {"equity": round(eq, 2), "day_pct": round(day * 100, 2), "n_long": n_long, "n_short": n_short,
                 "btc_24h_pct": round(b24 * 100, 2) if b24 is not None else None,
                 "paused": eng.paused, "bots_paused": dict(eng.bot_paused),

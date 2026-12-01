@@ -213,6 +213,17 @@ class Brain:
         if mkt and (q > 0) != (mkt > 0):
             # 01.12 решение Станислава: рынок повернул — против рынка не входим
             return 0.0, "отклонено", f"против рынка: {e.mkt_why}"
+        desk = getattr(e, "desk", None)
+        gate = float(os.getenv("BREADTH_GATE", "0.7"))
+        if getattr(e, "v2", False) and desk is not None and desk.state == 0 and 0.5 < gate < 1:
+            # 01.12 вечер, Станислав: «чтобы я больше не видел сделок против рынка». В боковике отдел режима не даёт
+            # стороны, и нейтральная сетка шортила слабые монеты, когда почти все монеты росли (BNB 20:33, ширина 100%).
+            # Как фильтр ширины рынка у О'Нила/Минервини и фильтр тренда CTA: когда ≥70% монет выше средней за 10 дней,
+            # новых шортов и доборов в шорт нет; ≤30% — нет лонгов. В росте и падении сторону и так задаёт отдел режима.
+            br = getattr(desk, "breadth", 0.5)
+            if (q < 0 and br >= gate) or (q > 0 and br <= 1 - gate):
+                return 0.0, "отклонено", (f"против рынка: {br:.0%} монет выше средней за 10 дней — "
+                                          f"{'шорт' if q < 0 else 'лонг'} не открываю")
         bobj0 = next((b for b in getattr(e, "bots", []) if b.name == bot), None)
         nc = getattr(bobj0, "no_chase_atr", 0)
         if nc and acc.sleeves[bot].pos(coin).qty * q >= 0:

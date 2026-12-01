@@ -458,6 +458,10 @@ class Engine:
                     BreakoutBot(cfg.coins)]
             for b in bots:
                 b.desk = 0                                   # слушают отдел режима рынка
+            if os.getenv("MAIN_LADDER", "on").lower() not in ("off", "no", "0"):
+                # 02.12 книга режимов (просьба Станислава): возврат к среднему для боковика — лесенка шаг 1,5%
+                # (лучшая на живой арене: ladder_tight). Капитал получает только в боковике (regime_book.MAIN_W).
+                bots.append(LadderBot(cfg.coins, step=float(os.getenv("MAIN_LADDER_STEP", "0.015")), two_sided=True))
             return bots
         return [LadderBot(cfg.coins, two_sided=ts),
                 GridBot(cfg.coins, two_sided=ts and os.getenv("CRYPTO_GRID_SHORT", "on") != "off",
@@ -773,7 +777,7 @@ class Engine:
         for b in self.bots:
             if b.desk is not None:
                 b.desk = self.desk.state
-        self._v2_lend()
+        self._book_alloc()
         if self.shadows is not None:
             rec = self.shadows.recommend_h() if self.fast_guard_base else None
             if os.getenv("FAST_GUARD_AUTO", "on").lower() in ("off", "no", "0"):
@@ -792,6 +796,51 @@ class Engine:
                     self.events.append(msg)
             except Exception as e:  # noqa: BLE001 — тени не должны мешать торговле
                 print(f"turn shadows error: {type(e).__name__}: {e}", flush=True)
+
+    def _book_alloc(self) -> None:
+        """02.12 книга режимов (regime_book.py, просьба Станислава): раз в час и сразу при смене режима свободный
+        капитал (без открытых позиций) переезжает к стратегиям, которые в этом режиме работают. Позиции не трогаем:
+        стратегия с уменьшенной долей просто не открывает новых и доводит старые. Только основной счёт."""
+        from . import regime_book
+        if getattr(self, "arena_names", None) is not None:
+            return
+        if not regime_book.on():
+            return self._v2_lend()
+        key = regime_book.main_key(self)
+        acc, p = self.account, self.prices
+        if not key or not p:
+            return
+        if self.lent:                               # прежний механизм «доля пробоя у сетки» заменён книгой
+            self.lent = 0.0
+        w = regime_book.main_weights(key)
+        sl = {b: s for b, s in acc.sleeves.items() if b in w}
+        total = sum(s.equity(p) for s in sl.values())
+        if total <= 0:
+            return
+        give, take = {}, {}
+        for b, s in sl.items():
+            d = total * w[b] - s.equity(p)
+            if d < -1:
+                free = max(0.0, s.equity(p) - s.notional(p))
+                if free >= 1:
+                    give[b] = min(-d, free)
+            elif d > 1:
+                take[b] = d
+        pool, need = sum(give.values()), sum(take.values())
+        mv = min(pool, need)
+        changed = key != getattr(self, "book_key", "")
+        self.book_key = key
+        if mv < max(1.0, 0.005 * total):
+            return
+        for b, g in give.items():
+            sl[b].capital -= g * mv / pool
+        for b, t in take.items():
+            sl[b].capital += t * mv / need
+        if changed or mv >= 0.02 * total:
+            from .regime_book import REGIME_NAMES
+            self.events.append(f"📚 Книга режимов: рынок — {REGIME_NAMES[key]}. ${mv:,.0f} свободного капитала "
+                               "переехало к подходящим стратегиям: " + ", ".join(
+                                   f"{self.names.get(b, b)} {w[b]:.0%}" for b in w if w[b] > 0) + ".")
 
     def _v2_lend(self) -> None:
         """01.12 решение Станислава (карточка «Отдать сетке»): в боковике пробой по правилам v2 не входит, и его доля
@@ -1152,6 +1201,10 @@ class Engine:
             total = sum(s.equity(p) for s in active.values())
             moves = []
             w = dict(self.target_w)
+            from . import regime_book
+            if (self.v2 and getattr(self, "arena_names", None) is None and regime_book.on()
+                    and regime_book.main_key(self)):
+                w = regime_book.main_weights(regime_book.main_key(self))   # 02.12: доли по книге режимов
             if self.lent and "grid" in w and "breakout" in w:   # боковик: доля пробоя у сетки (_v2_lend)
                 w["grid"], w["breakout"] = w["grid"] + w["breakout"], 0.0
             for b, s in active.items():
@@ -1325,7 +1378,8 @@ class Engine:
                 "day_start_equity": self.day_start_equity, "week_start": self.week_start,
                 "strategy": self.strategy, "desk": self.desk.to_dict(), "v2_migrated": self.v2_migrated,
                 "dstop": [self.dstop_day, self.dstop_eq],
-                "fast": [self.fast_n, self.fast_side, self.mkt, self.mkt_why, self.fast_cut], "lent": self.lent}
+                "fast": [self.fast_n, self.fast_side, self.mkt, self.mkt_why, self.fast_cut], "lent": self.lent,
+                "book_key": getattr(self, "book_key", "")}
 
     def save(self):
         d = self.cfg.state_dir
@@ -1361,6 +1415,7 @@ class Engine:
         self.last_report_day = d.get("last_report_day")
         self.last_rebalance = d.get("last_rebalance")
         self.lent = float(d.get("lent") or 0.0)
+        self.book_key = d.get("book_key") or ""
         self.day_start_equity = d.get("day_start_equity", self.cfg.paper_capital)
         ws = d.get("week_start")
         self.week_start = tuple(ws) if ws else None

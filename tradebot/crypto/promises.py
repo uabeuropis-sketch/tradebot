@@ -819,7 +819,30 @@ def p_center_pass(c):
     if not last:
         return "red", "обходов Центра в журнале не видно (outbox/*-act.md)"
     m = (c["now"] - last) / 60
-    return ("ok" if m <= 75 else "red"), f"последний обход Центра {m:.0f} мин назад (норма ≤ 75 мин: полный в :04, короткий в :34)"
+    if m > 75:
+        return "red", f"последний обход Центра {m:.0f} мин назад (норма ≤ 75 мин: полный в :04, короткий в :34)"
+    # 01.12 23:33: доказательство — не файл отчёта, а доставка в группу с номером сообщения
+    rep = _json(Path(c["sd"]) / "center_report.json") if c.get("sd") else None
+    if not rep:
+        return "red", f"обход {m:.0f} мин назад, но доставленного отчёта в группу нет ни одного"
+    rm = (c["now"] - float(rep.get("t") or 0)) / 60
+    if not rep.get("ok") or rm > 75:
+        why = "не доставлен Телеграмом" if not rep.get("ok") else f"последний доставлен {rm:.0f} мин назад"
+        return "red", f"обход {m:.0f} мин назад; отчёт в группу {why} ({rep.get('name', '')})"
+    return "ok", f"обход {m:.0f} мин назад; отчёт в группе №{rep.get('message_id')} {rm:.0f} мин назад"
+
+
+def mark_report(state_dir: Path, name: str, ok: bool, message_id, now: float) -> None:
+    """Отчёт Центра отправлен в группу: доставлен ли и под каким номером (доказательство Д-62)."""
+    try:
+        f = Path(state_dir) / "center_report.json"
+        old = _json(f) or {}
+        rec = {"name": name, "ok": bool(ok), "message_id": message_id, "t": now}
+        if not ok and old.get("ok"):        # недоставленный не затирает последний доставленный — храним оба
+            rec["last_ok"] = {k: old.get(k) for k in ("name", "message_id", "t")}
+        f.write_text(json.dumps(rec, ensure_ascii=False))
+    except OSError as e:
+        print(f"center_report write failed: {e}", flush=True)
 
 
 PROMISES += [

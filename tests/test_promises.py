@@ -35,3 +35,30 @@ def test_v2_dropped_morning_agreements_are_visible(tmp_path, monkeypatch):
     assert promises.p_trail_main(c)[0] == "wait" and promises.p_half_dd(c)[0] == "red"
     eng.half_dd_on = True
     assert promises.p_half_dd(c)[0] == "ok"
+
+
+def test_chat_agreements_of_dec1_have_live_proof(tmp_path):
+    """01.12: всё обсуждённое в чате — к внедрению; каждая договорённость дня — строка с доказательством."""
+    import json
+    from types import SimpleNamespace
+    ids = {p[0] for p in promises.PROMISES}
+    assert {"Д-33", "Д-34", "Д-35", "Д-36"} <= ids
+    t = time.mktime((2026, 12, 4, 12, 0, 0, 0, 0, 0)) - time.timezone
+    eng = SimpleNamespace(v2=True, bots=[])
+    arena = SimpleNamespace(bots=[SimpleNamespace(name="grid_noadd", no_add_against=True)])
+    c = {"sd": tmp_path, "now": t, "eng": eng, "arena": arena}
+    assert promises.p_v2_term(c)[0] == "ok"
+    assert promises.p_v2_term({**c, "now": t + 12 * 86400})[0] == "red"        # 16.12 — итог не подведён
+    assert promises.p_arena_noadd(c)[0] == "ok"
+    assert promises.p_arena_noadd({**c, "arena": SimpleNamespace(bots=[])})[0] == "red"
+    assert promises.p_twin_v1(c)[0] == "red"                                    # 04.12, а двойников нет
+    lab = tmp_path / "arena" / "lab"
+    lab.mkdir(parents=True)
+    (lab / "twins.json").write_text(json.dumps({"live": {"base": {}}}))
+    import os
+    os.utime(lab / "twins.json", (t, t))
+    assert promises.p_twin_v1(c)[0] == "red"                                    # прогон есть, двойника v1 нет
+    (lab / "twins.json").write_text(json.dumps({"live": {"base": {}, "V1": {}}}))
+    os.utime(lab / "twins.json", (t, t))
+    assert promises.p_twin_v1(c)[0] == "ok"
+    assert promises.p_live_judge(c)[0] == "red"                                 # 04.12, свежие недели не весят

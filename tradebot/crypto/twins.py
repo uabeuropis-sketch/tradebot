@@ -41,6 +41,7 @@ VARIANTS: dict[str, tuple[str, dict]] = {
     "T": ("подтягивающийся стоп 3 диапазона", {"trail_atr": 3.0}),
     "W": ("размер от волатильности 0.5% счёта", {"vol_size": 0.005}),
     "C": ("лимит на связанные монеты 2 позиции", {"corr_units": 2.0}),
+    "P": ("шаг сетки 1,5% вместо 2% (01.12: на 6 окнах +0,45%/мес, в последнем −1,2%)", {"grid_step": 0.015}),
 }
 
 
@@ -90,6 +91,8 @@ def replay(folder, start_ts: int, variant: dict, warm_h: int = WARM_H, end_ts: i
                 b.scen_risk = bool(variant["scen_risk"])
             if "situ_react" in variant:
                 b.situ_react = bool(variant["situ_react"])
+            if "grid_step" in variant and b.name == "grid":
+                b.step = float(variant["grid_step"])
             for attr in ("trail_atr", "vol_size", "corr_units"):
                 if attr in variant:
                     setattr(b, attr, float(variant[attr]))

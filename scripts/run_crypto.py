@@ -556,6 +556,17 @@ def main() -> None:
         except Exception as e:  # noqa: BLE001
             print(f"watchdog error: {type(e).__name__}: {e}", flush=True)
         try:                                   # чекап раз в час; сводка начальников — каждый час в файл, утром в Telegram
+            from tradebot.crypto import drills
+            if drills.due(cfg.state_dir, time.time()):     # учебные тревоги раз в сутки (2:00 UTC), отдельным потоком
+                def _drills():
+                    try:
+                        r = drills.run(cfg.state_dir)
+                        if r["fail"]:
+                            panel.send(drills.text(r))
+                    except Exception as e:  # noqa: BLE001
+                        print(f"drills error: {type(e).__name__}: {e}", flush=True)
+                drills.Path(cfg.state_dir / "drills.json").touch(exist_ok=True)   # не запускать второй поток
+                threading.Thread(target=_drills, daemon=True).start()
             ck = eng.checkup.tick(eng, arena, time.time())
             if ck is not None:
                 from tradebot.crypto import library     # бэкап раз в сутки, отдельным потоком — торговлю не держит

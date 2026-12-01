@@ -1,0 +1,300 @@
+"""Учебные тревоги (01.12.2026). Правило устройства: «видит — значит действует».
+
+Станислав, 01.12: «почему самый умный мозг у нас урезан в правах… как не допустить таких ошибок в будущем, не только
+с мозгом, но и с остальными отделами?» Ответ — три правила:
+  1. У каждого сигнала любого отдела есть ВЛАДЕЛЕЦ действия и ПРАВО на него (реестр SIGNALS ниже). Сигнал без
+     владельца или без действия — ошибка проверки, а не «так задумано».
+  2. Учебная тревога на каждый сигнал: маленький искусственный рынок, где сигнал точно случается, и проверка, что
+     нужный отдел реально сделал нужное действие. Код тот же, что торгует, и настройки те же, что на сервере
+     (тревоги не меняют окружение), — поэтому выключенное право видно сразу: «выключено», а не «молчит».
+     Каждую ночь на сервере (drills.json, полка «Надзор и дежурство») и в ежечасном чекапе: провал — вызов Центра.
+  3. Новое правило или отдел вливается только вместе со своей тревогой: тест tests/test_drills.py падает, если в
+     реестре сигнал без тревоги, а самообновление сервера не ставит версию с упавшими тестами.
+Статусы: ok — сработало; off — право выключено настройкой осознанно (с причиной); fail — должно было, но не сделало.
+"""
+from __future__ import annotations
+
+import json
+import os
+import tempfile
+import time
+import traceback
+from datetime import datetime, timezone
+from pathlib import Path
+
+from .config import CryptoConfig
+from .market import Bar
+
+T0 = 1_700_006_400 - 1_700_006_400 % 86400
+
+
+def _bars(n, start=100.0, step=0.0, t0=T0):
+    out, px = [], start
+    for i in range(n):
+        o = px
+        px *= 1 + step
+        out.append(Bar(t0 + i * 3600, o, max(o, px) * 1.001, min(o, px) * 0.999, px))
+    return out
+
+
+def _engine(tmp: Path, persist=False, step=0.0, n=1500):
+    from .engine import Engine
+    e = Engine(CryptoConfig(state_dir=tmp), persist=persist)
+    for c in e.all_coins:
+        e.seed_history(c, _bars(n, step=step))
+    e.now = T0 + n * 3600
+    e.prices = {c: e.hist[c][-1].close for c in e.all_coins}
+    e.day_start_equity = e.account.equity(e.prices)
+    for b in e.bots:
+        b.close_all(e._ctx(), "учебная тревога: чистый старт")
+    return e
+
+
+# ---------------- тревоги: каждая возвращает (статус, что увидели) ----------------
+def d_trend_retry(tmp):
+    from .paper import PaperAccount
+    from .strategies import Ctx, TrendBot
+    bot, acc = TrendBot(["X"], fast=2, slow=3, atr_n=3), PaperAccount({"trend": 1000.0}, 0.0002, 0.0005, 0.0005)
+    hist, t, p = [], 0, 100.0
+    for r in [0.002] * 80 + [-0.03] * 8:
+        o, p = p, p * (1 + r)
+        hist.append(Bar(t, o, max(o, p) * 1.001, min(o, p) * 0.999, p))
+        t += 3600
+        if t % 14400 == 0:
+            bot.on_hour("X", hist, Ctx(acc, {"X": p}, 1.0, False, t))      # входы закрыты: мозг отказал
+        if bot.st["X"].get("sig") == -1:
+            break
+    for _ in range(4):
+        hist.append(Bar(t, p, p * 1.0005, p * 0.9995, p))
+        t += 3600
+        if t % 14400 == 0:
+            bot.on_hour("X", hist, Ctx(acc, {"X": p}, 1.0, True, t))
+    ok = acc.sleeves["trend"].pos("X").qty < 0 or "lim" in bot.st["X"]
+    return ("ok" if ok else "fail"), "после отказа тренд " + ("повторил вход" if ok else "молчит до разворота")
+
+
+def d_grid_lots(tmp):
+    from .paper import PaperAccount
+    from .strategies import Ctx, GridBot
+    acc = PaperAccount({"grid": 1000.0}, 0.0002, 0.0005, 0.0005)
+    bot = GridBot(["X"], levels=4)
+    ctx = Ctx(acc, {"X": 100.0}, 1.0, True, 0)
+    bot.on_bar("X", Bar(0, 100.0, 100.0, 95.0, 95.5), ctx)
+    pos = acc.sleeves["grid"].pos("X").qty
+    acc.fill("grid", "X", -pos / 2, 95.5, False, "снаружи урезали")
+    bot.on_bar("X", Bar(60, 95.5, 104.0, 95.4, 103.5), ctx)
+    q = acc.sleeves["grid"].pos("X").qty
+    return ("ok" if q >= -1e-12 else "fail"), ("лоты сверены с позицией" if q >= -1e-12
+                                               else f"сетка открыла встречный шорт {q:.4f} без стопа")
+
+
+def d_brain_gate(tmp):
+    e = _engine(tmp, persist=True)
+    if not getattr(e, "brain_gates", False):
+        return "off", "BRAIN_MAIN_GATES=off: мозг только записывает справку"
+    from . import advisor
+    from .advisor import Advisor, Memory
+    bot = next(b for b in e.bots if b.name in ("trend", "breakout", "grid"))
+    coin = bot.coins[0]
+    adv = e.brain.advisor = Advisor(e)
+    reg, atr, btc = adv.context(coin)
+    s, rg, kind = advisor.bucket("лонг", reg, atr, btc)
+    m = Memory()
+    for x in [-0.01, -0.02, 0.005] * 8:
+        m.add(bot.name, s, rg, kind, x, "бумага")
+    adv.mem, m.loaded = m, e.now
+    px = e.prices[coin]
+    q = 50 / px
+    got = e.brain.review(bot.name, coin, q, px, True, "учебная тревога")
+    ok = got < q - 1e-12
+    return ("ok" if ok else "fail"), ("похожие сделки убыточны — мозг урезал/отказал" if ok
+                                      else "мозг видел убыточные похожие сделки и пропустил вход целиком")
+
+
+def d_cooldown(tmp):
+    from . import oversight
+    if not oversight._on("OVERSIGHT_COOLDOWN_MAIN", "on"):
+        return "off", "OVERSIGHT_COOLDOWN_MAIN=off: на основном пауза только «в тени»"
+    e = _engine(tmp)
+    import csv
+    with (tmp / "trades.csv").open("w", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(["id", "time_utc", "bot", "coin", "action", "side", "usd", "price", "avg_entry", "result_usd",
+                    "fee", "reason", "brain"])
+        for i in range(6):
+            w.writerow([i, f"2026-12-01T0{i}:00:00+00:00", "grid", "SOL", "закрыта", "лонг", 100, 1, 1, -10, 0, "", ""])
+    oversight.Oversight(tmp).tick([(e, "основной")], 10_000)
+    ok = getattr(e, "cooldown", {}).get("grid", 0) > 10_000
+    return ("ok" if ok else "fail"), ("6 убытков подряд — мозг поставил паузу" if ok else "серия убытков, мозг молчит")
+
+
+def d_day_stop(tmp):
+    e = _engine(tmp)
+    if not e.v2:
+        return "off", "стратегия v1: дневного стопа v2 нет"
+    e.end_of_slice(1.0)
+    tr = e.account.sleeves["trend"]
+    e.account.fill("trend", "BTC", 1.0, e.prices["BTC"], False, "учебная тревога")
+    tr.realized -= 0.04 * (e.dstop_eq or e.account.equity(e.prices))
+    e.now += 3600
+    e.end_of_slice(1.0)
+    ok = e.paused.startswith("дневной стоп") and tr.pos("BTC").qty == 0
+    return ("ok" if ok else "fail"), ("−4% за сутки — тренд закрыт, входы на паузе" if ok else
+                                      f"−4% за сутки, а пауза «{e.paused}», позиция {tr.pos('BTC').qty}")
+
+
+def d_breakout_desk(tmp):
+    from .paper import PaperAccount
+    from .strategies import BreakoutBot, Ctx
+    acc = PaperAccount({"breakout": 1000.0}, 0.0002, 0.0005, 0.0005)
+    bot = BreakoutBot(["X"])
+    bot.desk = -1
+    acc.fill("breakout", "X", 1.0, 100.0, False, "лонг до разворота")
+    bot.on_hour("X", _bars(130), Ctx(acc, {"X": 100.0}, 1.0, True, 0))
+    ok = acc.sleeves["breakout"].pos("X").qty == 0
+    return ("ok" if ok else "fail"), ("режим — падение, лонг пробоя закрыт" if ok else "лонг против режима остался")
+
+
+def d_stale(tmp):
+    e = _engine(tmp)
+    e.stale = True
+    coin = e.all_coins[0]
+    px = e.prices[coin]
+    got = e.brain.review("breakout", coin, 50 / px, px, False, "учебная тревога")
+    return ("ok" if got == 0 else "fail"), ("цен нет — мозг не пускает входы" if got == 0
+                                            else "цены не идут, а вход одобрен")
+
+
+def d_brake(tmp):
+    e = _engine(tmp)
+    e.account.fill("trend", "BTC", 0.01, e.prices["BTC"], False, "учебная тревога")
+    e.brake_level = 0
+    e._brake(-(e.cfg.brake_stop_dd + 0.01))
+    ok = e.brake_level == 2 and not any(p.qty for s in e.account.sleeves.values() for p in s.positions.values())
+    return ("ok" if ok else "fail"), ("просадка за тормозом — всё закрыто, пауза" if ok else "тормоз не сработал")
+
+
+def d_audit(tmp):
+    from . import audit, tradedb
+    H = 3600
+    t0 = T0
+    bars = [Bar(t0 + i * H, o, hi, lo, c) for i, (o, hi, lo, c) in enumerate(
+        [(100, 100.2, 99, 99), (99, 99, 94.5, 95), (95, 95.5, 89.5, 90), (90, 94, 89.8, 93.5), (93.5, 93.6, 84, 85)])]
+
+    def row(i, h, a, p, usd, avg, res=0.0):
+        return {"id": str(i), "time_utc": datetime.fromtimestamp(t0 + h * H + 600, timezone.utc).isoformat(),
+                "action": a, "side": "лонг", "usd": f"{usd:.2f}", "price": str(p), "avg_entry": str(avg),
+                "result_usd": f"{res:.2f}", "fee": "0", "reason": "", "brain": ""}
+    q = [1.0, 100 / 95, 100 / 90]
+    a3 = 300 / sum(q)
+    fills = [row(1, 0, "открыта", 100, 100, 100), row(2, 1, "добор", 95, 100, 200 / (q[0] + q[1])),
+             row(3, 2, "добор", 90, 100, a3), row(4, 4, "закрыта", 85, sum(q) * 85, a3, sum(q) * (85 - a3))]
+    rec = tradedb.build("4", "ladder", "ladder", "X", fills, {"X": bars}, t0 + 5 * H)
+    rec["inside"]["mfe_pct"] = 0.03                          # ложный «лучший момент» от итоговой средней
+    r = audit.check(rec, {"tags": "упустили_безубыток"})
+    ok = any("ложный" in p for p in r["problems"])
+    return ("ok" if ok else "fail"), ("ложный урок пойман ревизией" if ok else "ревизия не видит ложный урок")
+
+
+def d_against_market(tmp):
+    e = _engine(tmp)
+    if not (getattr(e, "v2", False) or getattr(e, "adapt", False)):
+        return "off", "ни v2, ни адаптации: поворот рынка не учитывается"
+    e.mkt, e.mkt_why = 1, "учебная тревога: рынок повернул вверх"
+    coin = e.all_coins[0]
+    px = e.prices[coin]
+    got = e.brain.review("breakout", coin, -50 / px, px, False, "учебная тревога")
+    return ("ok" if got == 0 else "fail"), ("рынок повернул — шорт против рынка не пущен" if got == 0
+                                            else "рынок повернул вверх, а шорт одобрен")
+
+
+def d_trend_be(tmp):
+    """Надзор за прибылью (ветка арены, PR #86): тренд после хода в плюс не отдаёт позицию в минус."""
+    e = _engine(tmp)
+    bot = next((b for b in e.bots if b.name == "trend"), None)
+    g = getattr(bot, "guard_be", 0.0) if bot else 0.0
+    if not g:
+        return "off", "безубыток тренда на основном выключен (MAIN_GUARD_BE_TREND=0, ждёт «да» Станислава)"
+    coin = bot.coins[0]
+    px = e.prices[coin]
+    e.account.fill("trend", coin, 1.0, px, False, "учебная тревога: вход")
+    atr = sum(b.high - b.low for b in e.hist[coin][-14:]) / 14
+    up = px + (g + 1) * atr
+    e._trail(coin, Bar(e.now, px, up, px, up))                           # ушли в плюс
+    e._trail(coin, Bar(e.now + 60, up, up, px * 0.995, px * 0.997))     # и назад ниже входа
+    ok = e.account.sleeves["trend"].pos(coin).qty == 0
+    return ("ok" if ok else "fail"), ("был в плюсе — закрыт в безубыток" if ok else "плюсовая позиция ушла в минус")
+
+
+# сигнал → владелец → действие → тревога. Новый сигнал без тревоги не пройдёт tests/test_drills.py
+SIGNALS = [
+    ("вход по сигналу не состоялся", "Тренд", "повторить вход, пока сигнал жив", d_trend_retry),
+    ("позицию урезали снаружи", "Сетка", "сверить лоты, не продавать лишнее", d_grid_lots),
+    ("похожие сделки убыточны", "Мозг", "урезать ×0.5 или отказать", d_brain_gate),
+    ("серия убытков бота", "Мозг", "пауза новых входов 4 ч", d_cooldown),
+    ("−3% за сутки", "Риск-офис / движок", "закрыть тренд и пробой, пауза до 00:00 UTC", d_day_stop),
+    ("режим рынка против позиции", "Отдел режима рынка → пробой", "закрыть позицию против режима", d_breakout_desk),
+    ("цены не приходят", "Дежурная часть → мозг", "не пускать входы", d_stale),
+    ("просадка за тормозом", "Риск-офис / движок", "закрыть всё и пауза", d_brake),
+    ("рынок повернул (быстрая ступень)", "Мозг", "не пускать входы против рынка", d_against_market),
+    ("ложный урок в разборе", "Разборы сделок (ревизия)", "поймать и вызвать Центр", d_audit),
+    ("сделка в плюсе отдаёт прибыль", "Мозг / тренд", "стоп в безубыток", d_trend_be),
+]
+
+
+def run(state_dir: Path | None = None, now: float | None = None) -> dict:
+    now = now or time.time()
+    out = []
+    for signal, owner, action, fn in SIGNALS:
+        t = time.time()
+        with tempfile.TemporaryDirectory(prefix="drill_") as d:
+            try:
+                st, det = fn(Path(d))
+            except Exception as ex:  # noqa: BLE001 — упавшая тревога = провал, остальные идут дальше
+                st, det = "fail", f"тревога упала: {type(ex).__name__}: {ex}"
+                print(traceback.format_exc(), flush=True)
+        out.append({"signal": signal, "owner": owner, "action": action, "drill": fn.__name__, "status": st,
+                    "detail": det, "sec": round(time.time() - t, 2)})
+    res = {"time_utc": datetime.fromtimestamp(now, timezone.utc).isoformat(timespec="seconds"), "drills": out,
+           "ok": sum(1 for x in out if x["status"] == "ok"), "off": sum(1 for x in out if x["status"] == "off"),
+           "fail": sum(1 for x in out if x["status"] == "fail")}
+    if state_dir is not None:
+        try:
+            (Path(state_dir) / "drills.json").write_text(json.dumps(res, ensure_ascii=False, indent=1))
+        except OSError as e:
+            print(f"drills write failed: {e}", flush=True)
+    return res
+
+
+def text(res: dict) -> str:
+    lines = [f"🚨 Учебные тревоги: сработало {res['ok']}, выключено осознанно {res['off']}, провал {res['fail']}"]
+    for x in res["drills"]:
+        mark = {"ok": "✅", "off": "⚪️", "fail": "❌"}[x["status"]]
+        lines.append(f"{mark} {x['signal']} → {x['owner']}: {x['detail']}")
+    return "\n".join(lines)
+
+
+def check_result(state_dir: Path, now: float) -> dict:
+    """Для чекапа: тревоги прогнаны за последние 30 ч и без провалов."""
+    p = Path(state_dir) / "drills.json"
+    try:
+        res = json.loads(p.read_text())
+        age = (now - p.stat().st_mtime) / 3600
+    except (OSError, ValueError):
+        return {"name": "учебные тревоги: видит — значит действует", "ok": True, "n": 0,
+                "detail": "тревоги ещё не прогонялись"}
+    bad = [x for x in res.get("drills", []) if x.get("status") == "fail"]
+    det = (f"сработало {res.get('ok', 0)}, выключено {res.get('off', 0)}, {age:.0f} ч назад"
+           + ("; провал: " + "; ".join(f"{x['signal']} ({x['owner']}): {x['detail']}" for x in bad[:4]) if bad else ""))
+    return {"name": "учебные тревоги: видит — значит действует", "ok": not bad and age <= 30, "n": len(res.get("drills", [])),
+            "detail": det if age <= 30 else det + " — устарели"}
+
+
+def due(state_dir: Path, now: float, hour_utc: int = 2) -> bool:
+    t = datetime.fromtimestamp(now, timezone.utc)
+    p = Path(state_dir) / "drills.json"
+    try:
+        last = datetime.fromtimestamp(p.stat().st_mtime, timezone.utc)
+    except OSError:
+        return True                                   # первый прогон — сразу после установки
+    return t.hour >= hour_utc and last.date() < t.date()

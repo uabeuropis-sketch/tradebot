@@ -779,6 +779,11 @@ def apply_actions(ov: Oversight, engines: dict, text: str, now: float) -> list[s
             ov.mem["actions"] = (ov.mem["actions"] + [{
                 "time_utc": _iso(now), "book": book, "bot": bot, "by": "Центр", "cmd": cmd, "arg": arg or "",
                 "live": True, "freeze_intervention": book == "основной", "why": why}])[-200:]
+    try:                                     # директивы мозгу (directives.py): !directive / !undirective
+        from . import directives
+        out += directives.apply_text(engines, text, now)
+    except Exception as ex:  # noqa: BLE001
+        out.append(f"❌ директивы: {type(ex).__name__}: {ex}")
     if out:
         ov._save()
     return out

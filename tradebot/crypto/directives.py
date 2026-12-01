@@ -1,0 +1,175 @@
+"""Быстрый канал Центр → мозг: директивы (Станислав 01.12: «твои мысли, идеи и опыт должны отрабатываться на модели
+быстрее»). Раньше вывод Центра из ежечасного обхода доходил до мозга только через PR → тесты → установку (10–30 мин и
+больше) или одной из пяти операционных команд. Теперь Центр кладёт директиву строкой в outbox/…-act.md ветки journal;
+сервер забирает её за ≤5 мин (JOURNAL_EVERY_MIN) и мозг читает действующие директивы ПЕРЕД КАЖДЫМ решением.
+
+Строка: !directive <книга> <бот|*> <монета|*> <вид> <часы> <причина>
+  книга — основной / арена; бот и монета — имя или * (все);
+  вид   — no_long (не входить в лонг), no_short (не входить в шорт), half (размер вдвое), no_add (не доливать в позицию),
+          trail=<1.0…2.5> (скользящий стоп ведущего, диапазонов), note (учесть в рассуждении, без действия);
+  часы  — срок, не больше 72; причина — обязательна, её мозг пишет в каждом решении, где директива сработала.
+Отмена: !undirective <книга> Ц-N. Директивы только снижают риск (как и пять операционных команд), правила ботов не
+меняют; на живых деньгах не исполняются. Мозг подтверждает приём в группе («принял Ц-N…») и считает применения;
+список — в /status и /deputy.
+"""
+from __future__ import annotations
+
+import json
+import re
+from datetime import datetime, timezone
+from pathlib import Path
+
+KINDS = {"no_long": "не входить в лонг", "no_short": "не входить в шорт", "half": "размер вдвое",
+         "no_add": "не доливать в позицию", "trail": "скользящий стоп", "note": "учесть"}
+MAX_H = 72
+DIR_RE = re.compile(r"^!directive\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+([\d.]+)\s+(.+)$", re.I)
+UNDIR_RE = re.compile(r"^!undirective\s+(\S+)\s+(Ц-\d+)\s*$", re.I)
+
+
+def _iso(t: float) -> str:
+    return datetime.fromtimestamp(t or 0, timezone.utc).strftime("%d.%m %H:%M UTC")
+
+
+def parse(text: str) -> tuple[list[tuple], list[tuple]]:
+    adds, dels = [], []
+    for ln in (text or "").splitlines():
+        m = DIR_RE.match(ln.strip())
+        if m:
+            adds.append(m.groups())
+            continue
+        m = UNDIR_RE.match(ln.strip())
+        if m:
+            dels.append(m.groups())
+    return adds, dels
+
+
+class Book:
+    def __init__(self, state_dir: Path | None):
+        self.path = Path(state_dir) / "directives.json" if state_dir else None
+        self.items: list[dict] = []
+        self.n = 0
+        if self.path:
+            try:
+                d = json.loads(self.path.read_text())
+                self.items, self.n = d.get("items", []), d.get("n", 0)
+            except (OSError, ValueError):
+                pass
+
+    def save(self) -> None:
+        if not self.path:
+            return
+        try:
+            tmp = self.path.with_suffix(".tmp")
+            tmp.write_text(json.dumps({"items": self.items[-200:], "n": self.n}, ensure_ascii=False))
+            tmp.replace(self.path)
+        except OSError as e:
+            print(f"directives.json write failed: {e}", flush=True)
+
+    def add(self, book: str, bot: str, coin: str, kind: str, hours: str, why: str, now: float) -> str:
+        k, _, val = kind.lower().partition("=")
+        if k not in KINDS:
+            return f"❌ директива: вид «{kind}» не из списка ({', '.join(KINDS)})"
+        if k == "trail":
+            try:
+                v = float(val)
+            except ValueError:
+                return "❌ директива trail: нужна ширина, например trail=1.0"
+            if not 1.0 <= v <= 2.5:
+                return "❌ директива trail: ширина от 1.0 до 2.5 диапазона"
+        try:
+            h = min(MAX_H, max(0.25, float(hours)))
+        except ValueError:
+            return f"❌ директива: срок «{hours}» не число часов"
+        if len(why.strip()) < 10:
+            return "❌ директива без причины не принимается: мозг должен знать, зачем"
+        self.n += 1
+        d = {"id": f"Ц-{self.n}", "book": book, "bot": bot, "coin": coin.upper() if coin != "*" else "*", "kind": k,
+             "val": val, "t": now, "until": now + h * 3600, "why": why.strip()[:200], "used": 0, "off": False}
+        self.items.append(d)
+        self.save()
+        return (f"🧭 Мозг принял директиву {d['id']} ({book}, {bot if bot != '*' else 'все боты'}, "
+                f"{d['coin'] if d['coin'] != '*' else 'все монеты'}): {self.label(d)} до {_iso(d['until'])}. "
+                f"Причина: {d['why']}. Читаю её перед каждым решением.")
+
+    def cancel(self, did: str) -> str:
+        for d in self.items:
+            if d["id"] == did and not d["off"]:
+                d["off"] = True
+                self.save()
+                return f"🧭 Директива {did} снята (применялась {d['used']} раз)."
+        return f"ℹ️ Директивы {did} нет среди действующих."
+
+    @staticmethod
+    def label(d: dict) -> str:
+        return KINDS[d["kind"]] + (f" {d['val']} диап." if d["kind"] == "trail" else "")
+
+    def active(self, now: float, bot: str | None = None, coin: str | None = None) -> list[dict]:
+        return [d for d in self.items if not d["off"] and d["until"] > now
+                and (bot is None or d["bot"] in ("*", bot)) and (coin is None or d["coin"] in ("*", coin))]
+
+    def apply(self, now: float, bot: str, coin: str, q: float, adding: bool) -> tuple[float, list[str], str]:
+        """Перед решением о входе: (новый размер, строки для рассуждения, причина отказа или '')."""
+        notes, refuse = [], ""
+        for d in self.active(now, bot, coin):
+            k = d["kind"]
+            hit = ((k == "no_long" and q > 0) or (k == "no_short" and q < 0) or k == "half"
+                   or (k == "no_add" and adding) or k == "note")
+            if not hit:
+                continue
+            d["used"] += 1
+            notes.append(f"{d['id']} «{self.label(d)}» — {d['why']}")
+            if k in ("no_long", "no_short", "no_add") and not refuse:
+                refuse = f"директива Центра {d['id']}: {self.label(d)} — {d['why']}"
+            elif k == "half":
+                q *= 0.5
+        if notes:
+            self.save()
+        return (0.0 if refuse else q), notes, refuse
+
+    def trail(self, now: float, bot: str, coin: str) -> float | None:
+        for d in reversed(self.active(now, bot, coin)):
+            if d["kind"] == "trail":
+                return float(d["val"])
+        return None
+
+    def text(self, now: float, label: str = "") -> str:
+        act = self.active(now)
+        if not act:
+            return f"🧭 Директивы Центра{label}: действующих нет."
+        return f"🧭 Директивы Центра{label} ({len(act)}):\n" + "\n".join(
+            f"   {d['id']} {d['bot']}/{d['coin']}: {self.label(d)} до {_iso(d['until'])}, применена {d['used']} раз — {d['why']}"
+            for d in act)
+
+
+def get(eng) -> Book:
+    b = getattr(eng, "directives", None)
+    if b is None:
+        b = eng.directives = Book(eng.cfg.state_dir if getattr(eng, "persist", False) else None)
+    return b
+
+
+def apply_text(engines: dict, text: str, now: float) -> list[str]:
+    """Строки !directive / !undirective из act-файла Центра → книги директив движков."""
+    from .oversight import BOOKS
+    adds, dels = parse(text)
+    out = []
+    for book, bot, coin, kind, hours, why in adds:
+        bk = BOOKS.get(book.lower())
+        eng = engines.get(bk) if bk else None
+        if eng is None:
+            out.append(f"❌ директива: нет такого счёта «{book}» (арена/основной)")
+            continue
+        if getattr(eng.cfg, "live", False):
+            out.append("❌ директива: живые деньги — только по «да» Станислава")
+            continue
+        if bot != "*" and bot not in eng.account.sleeves:
+            out.append(f"❌ директива: бота «{bot}» нет в счёте «{bk}»")
+            continue
+        with eng.lock:
+            out.append(get(eng).add(bk, bot, coin, kind, hours, why, now))
+    for book, did in dels:
+        eng = engines.get(BOOKS.get(book.lower(), ""))
+        if eng is not None:
+            with eng.lock:
+                out.append(get(eng).cancel(did))
+    return out

@@ -70,3 +70,12 @@ def test_story_and_importance():
         assert part in s
     assert ef.important(r, g).startswith("крупный минус")
     assert ef.important(rec(pnl=1.0, usd=100, mfe=0.011, ex=101.0), ef.grade(rec(pnl=1.0, usd=100, mfe=0.011, ex=101.0))) == ""
+
+
+def test_thinker_budget_priority(tmp_path):
+    from tradebot.crypto.think import Thinker
+    t = Thinker(tmp_path, persist=False, call=lambda s, u: ("{}", 0.0))
+    t.st.update(day="1970-01-01", spent=3.0)                       # 75% бюджета уже потрачено
+    assert not t.ask("сделка: обоснование", "k1", "c", 0.0)       # разбор ждёт
+    t.st.update(spent=3.0)
+    assert t.ask("убыточная сделка", "k2", "c", 0.0)              # срочное — пока есть деньги

@@ -340,7 +340,17 @@ def handle(eng: Engine, text: str, state: dict, viewer: bool = False) -> str:
         return VIEW_HELP if viewer else HELP
     if cmd == "/status":
         parts = eng.report(daily=False).split("\n\n")
-        return "\n\n".join([parts[0]] + [x for x in parts[1:] if x.startswith("⏸ Паузы")])
+        out = [parts[0]] + [x for x in parts[1:] if x.startswith("⏸ Паузы")]
+        try:                                     # 01.12: директивы Центра мозгу — видны в /status
+            from . import directives
+            now = eng.now or time.time()
+            out.append(directives.get(eng).text(now, " · основной"))
+            ar = getattr(eng, "arena", None)
+            if ar is not None:
+                out.append(directives.get(ar).text(now, " · арена"))
+        except Exception:  # noqa: BLE001
+            pass
+        return "\n\n".join(out)
     if cmd == "/positions":
         return eng.positions_text()
     if cmd == "/trades":

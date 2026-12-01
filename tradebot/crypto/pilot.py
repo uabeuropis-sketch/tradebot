@@ -160,6 +160,7 @@ def plan_text(p: dict) -> str:
              f"   почему: {p['reason'] or 'сигнал бота'}",
              "   критик: " + ("; ".join(p["critic"]) if p["critic"] else "возражений нет"),
              *([f"   опыт: {p['hint']}"] if p.get("hint") else []),
+             *([p["decision"]] if p.get("decision") else []),
              "   цель: взять максимум реально достижимого — каждый шаг ведения сверяю с этим, итог оценю при закрытии",
              "   смотрим: ход в диапазонах, ширину рынка, режим, время в позиции",
              f"   если {e + s * BE_ATR * a:.6g} (+{BE_ATR:g} диап.) — стоп в безубыток {p['be']:.6g}",
@@ -376,11 +377,13 @@ class Pilot:
         return True
 
     # вызывает мозг, когда одобрил вход в новую позицию
-    def open(self, eng, did, bot, coin, sign, price, reason, objections) -> dict:
+    def open(self, eng, did, bot, coin, sign, price, reason, objections, decision: str | None = None) -> dict:
         bobj = next((b for b in getattr(eng, "bots", []) if b.name == bot), None)
         main_act = not hasattr(eng, "arena_names") and _on("PILOT_MAIN", "off")
         act = bool(getattr(bobj, "pilot", False)) or main_act
         p = make_plan(eng, did, bot, coin, sign, price, reason, objections, act)
+        if decision:
+            p["decision"] = decision
         try:                                   # опыт эффективности этого бота — в план, мозг видит его до входа
             b = self._effbook(eng)
             h = b.hint(self._base(eng, bot).split("·")[0], "лонг" if sign > 0 else "шорт") if b is not None else ""
@@ -402,9 +405,16 @@ class Pilot:
             b = eng.effbook_get()
         return b
 
-    def trail_for(self, eng, bot: str) -> float:
+    def trail_for(self, eng, bot: str, coin: str | None = None) -> float:
         """Ширина скользящего стопа: мозг учится на «вышли рано» / «отдали прибыль» этого бота."""
         base = self._base(eng, bot).split("·")[0]
+        try:                                   # директива Центра «trail=…» главнее выученной ширины
+            from . import directives
+            v = directives.get(eng).trail(eng.now or 0, bot, coin or "*") if hasattr(eng, "cfg") else None
+            if v:
+                return v
+        except Exception:  # noqa: BLE001
+            pass
         for e in (eng, getattr(self, "peer_eng", None)):
             b = self._effbook(e) if e is not None else None
             if b is not None and b.stats(b.rows(base))["n"] >= 10:
@@ -473,7 +483,7 @@ class Pilot:
                 if part:
                     pk = max(p.get("peak", e), bar.high) if s > 0 else min(p.get("peak", e), bar.low)
                     p["peak"] = pk
-                    tw = self.trail_for(eng, p["bot"])
+                    tw = self.trail_for(eng, p["bot"], coin)
                     trail = pk - s * tw * a
                     if fire is None and (bar.close - trail) * s <= 0:
                         fire = ("скользящий стоп", f"остаток: −{tw:g} диап. от пика {pk:.6g}")

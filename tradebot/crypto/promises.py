@@ -411,6 +411,34 @@ def p_capsules(c):
     return ("red", ev + "; " + "; ".join(bad)) if bad else ("ok", ev)
 
 
+def p_ext_audit(c):
+    """01.12 (Станислав): внешний аудит модели в выходные 5–6.12. К пятнице 4.12 всё влито и на сервере, прогнано
+    несколько раз (учебные тревоги, ревизия сделок, опись ботов чистые), к вечеру 4.12 — пакет для аудитора
+    docs/EXTERNAL_AUDIT_RU.md (копия в папке проекта architecture/): устройство, отделы и ответственность, стратегии
+    и параметры, риск, результаты с цифрами, слабые места, 10–15 вопросов. Без ключей, адреса сервера и личных данных."""
+    from .drills import check_result as drills_ok
+    sd, now = c["sd"], c["now"]
+    parts = []
+    d = drills_ok(sd, now) if (sd / "drills.json").exists() and (sd / "drills.json").stat().st_size else None
+    parts.append(("учебные тревоги", bool(d and d["ok"])))
+    rr = _json(sd / "roster.json")
+    parts.append(("опись ботов", bool(rr) and not rr.get("problems")))
+    try:
+        from .audit import check_result as audit_ok
+        a = audit_ok(sd, now)
+        parts.append(("ревизия сделок", bool(a["ok"])))
+    except Exception:  # noqa: BLE001
+        parts.append(("ревизия сделок", False))
+    pack = Path(__file__).resolve().parents[2] / "docs" / "EXTERNAL_AUDIT_RU.md"
+    parts.append(("пакет для аудитора", pack.exists()))
+    ev = ", ".join(f"{'✅' if ok else '—'} {k}" for k, ok in parts)
+    day = _day(now)
+    if day < "2026-12-04":
+        return "wait", "готовность к внешнему аудиту 5–6.12 (срок 4.12): " + ev
+    bad = [k for k, ok in parts if not ok]
+    return ("red", "к внешнему аудиту не готово: " + ", ".join(bad)) if bad else ("ok", "к внешнему аудиту готово: " + ev)
+
+
 # (номер, договорённость, когда и чья, владелец, доказательство)
 PROMISES = [
     ("Д-1", "сервер сам ставит каждую новую версию main; «влито» — только когда сервер показал версию",
@@ -455,6 +483,8 @@ PROMISES = [
     ("Д-39", "многостратегийная платформа по образцу фондов: полный список недостающих инструментов, стратегий и "
              "подходов (фирма → подход → капсула → статус), каждый подход — соревнующаяся капсула, мозг по режиму, "
              "распределитель капитала, лестница повышения", "01.12 (список — сегодня)", "Сверка с фондами", p_capsules),
+    ("Д-42", "внешний аудит 5–6.12: к пятнице 4.12 всё влито и прогнано (тревоги, ревизия, опись чистые), вечером 4.12 — "
+             "пакет для аудитора без ключей и личных данных", "01.12 (срок 4.12)", "Центр", p_ext_audit),
 ]
 
 

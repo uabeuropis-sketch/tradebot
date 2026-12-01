@@ -83,3 +83,36 @@ def test_no_chase_blocks_entry_after_big_run(tmp_path):
     assert q == 0 and "не догоняю" in why
     q, _, why = e.brain._check_open("trend", "SOL", -1.0, 129.0, False, maker=True)
     assert "не догоняю" not in why                                      # шорт после роста — не «догоняем»
+
+
+def _rising(n=100, k=1.0, seed=3):
+    import random
+    rnd, px, out = random.Random(seed), 100.0, []
+    for i in range(n):
+        r = 0.002 + rnd.gauss(0, 0.005)
+        px *= 1 + k * r
+        out.append(Bar(T0 - (n - i) * 3600, px, px * 1.002, px * 0.998, px))
+    return out
+
+
+def test_no_entry_against_btc_direction(tmp_path, monkeypatch):
+    """01.12 решение Станислава: «чтобы я больше не видел сделок против рынка». BTC растёт — шорт не пускаем
+    никому (кроме рыночно-нейтральных книг и монет без связи с BTC); лонг и выходы работают."""
+    e = _eng(tmp_path)
+    e.hist["BTC"] = _rising()
+    e.hist["SOL"] = _rising(k=1.5)                   # SOL ходит вслед за BTC, бета ~1.5
+    e.prices = {"SOL": e.hist["SOL"][-1].close, "BTC": e.hist["BTC"][-1].close}
+    px = e.prices["SOL"]
+    q, _, why = e.brain._check_open("trend", "SOL", -1.0, px, False, maker=True)
+    assert q == 0 and "против рынка" in why and "BTC растёт" in why
+    q, _, why = e.brain._check_open("trend", "SOL", 1.0, px, False, maker=True)
+    assert "против рынка" not in why
+    q, _, why = e.brain._check_open("pairs_rev", "SOL", -1.0, px, False, maker=True)
+    assert "против рынка" not in why                  # рыночно-нейтральная книга
+    e.hist["SOL"] = [Bar(b.t, 100, 100.1, 99.9, 100 + (i % 2) * 0.05) for i, b in enumerate(e.hist["BTC"])]
+    q, _, why = e.brain._check_open("trend", "SOL", -1.0, 100.0, False, maker=True)
+    assert "против рынка" not in why                  # монета не связана с BTC (как золото PAXG)
+    monkeypatch.setenv("MARKET_SIDE_GUARD", "off")
+    e.hist["SOL"] = _rising(k=1.5)
+    q, _, why = e.brain._check_open("trend", "SOL", -1.0, px, False, maker=True)
+    assert "против рынка" not in why

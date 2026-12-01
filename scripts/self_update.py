@@ -74,6 +74,23 @@ def run_tests():
         return None
 
 
+SLOW = HOME / ".tradebot_slow_tests"
+
+
+def slow_count(commit: str) -> int:
+    """Сколько раз подряд тесты этой версии не уложились по времени."""
+    try:
+        prev, n = SLOW.read_text().split()
+        n = int(n) + 1 if prev == commit else 1
+    except (OSError, ValueError):
+        n = 1
+    try:
+        SLOW.write_text(f"{commit} {n}\n")
+    except OSError:
+        pass
+    return n
+
+
 def note(commit: str, what: str, tail: str) -> None:
     """Журнал попыток обновления (последние 20) — в ветку отчётов как latest/update_log.txt."""
     stamp = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())
@@ -171,6 +188,10 @@ def main() -> int:
             note(new, "тесты упали с первого раза и прошли со второго — ставлю, хвост первой попытки ниже", first)
     if tests is None:                         # не уложились по времени: сервер занят, версия не виновата
         note(new, f"тесты не уложились в {TEST_TIMEOUT // 60} мин, попробую через 10 минут", "")
+        n = slow_count(new)
+        if n == 2:                            # 01.12: Mercury 2.0 молча не ставился часами — со 2-го раза зовём людей
+            tell(env, f"⚠️ Обновление {new[:8]} не ставится: тесты дважды не уложились в {TEST_TIMEOUT // 60} мин. "
+                      f"Боты работают на старой версии {(deployed or '?')[:8]}. Центр разбирает.")
         return 1
     if tests.returncode != 0:
         with BAD.open("a") as f:

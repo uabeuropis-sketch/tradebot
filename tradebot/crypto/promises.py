@@ -367,6 +367,50 @@ def p_roster(c):
     return ("ok" if r["ok"] else "red"), r["detail"] + f" (ботов в описи: {len(rep['rows'])})"
 
 
+def p_capsules(c):
+    """01.12 (Станислав): многостратегийная платформа по образцу фондов. Полный список недостающих инструментов,
+    стратегий и подходов — config/capsules.csv (фирма → подход → наша капсула → статус → доказательство).
+    Каждый подход — отдельная соревнующаяся капсула на арене; мозг по режиму, распределитель капитала, лестница
+    повышения. Строка «в работе» без движения дольше 72 ч — красная; «внедрено» — капсула должна быть на арене."""
+    import csv
+    path = Path(__file__).resolve().parents[2] / "config" / "capsules.csv"
+    if not path.exists():
+        if _day(c["now"]) < "2026-12-02":
+            return "wait", "список капсул пишет ветка «Сверить модель с лучшими фондами», срок — 01.12"
+        return "red", "списка недостающих подходов (config/capsules.csv) нет, срок был 01.12"
+    with path.open(newline="", encoding="utf-8") as fh:
+        rows = list(csv.DictReader(fh))
+    a = c.get("arena")
+    live = set(getattr(a, "arena_names", []) or []) if a is not None else None
+    if live is None:
+        st = _json(c["sd"] / "arena" / "state.json") or {}
+        live = set((st.get("account") or {}).keys())
+    stale, missing, done = [], [], 0
+    for r in rows:
+        stt = (r.get("status") or "").strip().lower()
+        upd = (r.get("updated") or "").strip()
+        if stt == "внедрено":
+            caps = [x.strip() for x in (r.get("capsule") or "").split(";") if x.strip()]
+            if caps and live and not any(x in live for x in caps):
+                missing.append(r.get("approach", "?"))
+            else:
+                done += 1
+        elif stt == "в работе":
+            try:
+                t = datetime.fromisoformat(upd).replace(tzinfo=timezone.utc).timestamp()
+            except ValueError:
+                t = 0
+            if c["now"] - t > 72 * 3600:
+                stale.append(r.get("approach", "?"))
+    ev = f"подходов в списке {len(rows)}, внедрено капсул {done}"
+    bad = []
+    if stale:
+        bad.append("«в работе» без движения > 72 ч: " + ", ".join(stale[:5]))
+    if missing:
+        bad.append("помечено «внедрено», а на арене нет: " + ", ".join(missing[:5]))
+    return ("red", ev + "; " + "; ".join(bad)) if bad else ("ok", ev)
+
+
 # (номер, договорённость, когда и чья, владелец, доказательство)
 PROMISES = [
     ("Д-1", "сервер сам ставит каждую новую версию main; «влито» — только когда сервер показал версию",
@@ -408,6 +452,9 @@ PROMISES = [
      "01.12", "Центр", p_alert_queue),
     ("Д-38", "единая система: все боты по новой модели, копии v2 слушают общий отдел режима, старые версии — тенями v1",
      "01.12", "Центр", p_roster),
+    ("Д-39", "многостратегийная платформа по образцу фондов: полный список недостающих инструментов, стратегий и "
+             "подходов (фирма → подход → капсула → статус), каждый подход — соревнующаяся капсула, мозг по режиму, "
+             "распределитель капитала, лестница повышения", "01.12 (список — сегодня)", "Сверка с фондами", p_capsules),
 ]
 
 

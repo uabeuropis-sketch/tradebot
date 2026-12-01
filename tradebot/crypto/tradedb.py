@@ -72,6 +72,30 @@ def path_for(state_dir: Path, tid: str, close_ts: int) -> Path:
     return folder(state_dir) / month / f"{tid}.json"
 
 
+def _excursions(bars: list, fills: list[dict], sgn: int, avg_final: float) -> tuple[float, float]:
+    """Лучший и худший нереализованный результат позиции, % от средней цены НА ТОТ МОМЕНТ.
+    1.12 (сделка А-8667): раньше всё мерили от итоговой средней. У лесенки первые свечи до доборов (цена у старта)
+    выглядели «плюсом +7%» против средней после 6 доборов, хотя позиция ни минуты не была в плюсе. Отсюда ложные
+    уроки «отдали прибыль / не перенесли в безубыток» у всех сделок с доборами."""
+    marks = []                                   # (время, средняя после этого исполнения)
+    for f in fills:
+        t = _ts(f.get("time_utc"))
+        a = float(f.get("avg_entry") or 0) or float(f.get("price") or 0)
+        if t and a and f.get("action") in ("открыта", "добор", None, ""):
+            marks.append((t, a))
+    marks.sort()
+    best = worst = None
+    for b in bars:
+        a = next((x for t, x in reversed(marks) if t <= b.t), None)
+        if a is None:                            # свеча, на которой вошли: средняя = цена первого входа
+            a = marks[0][1] if marks else avg_final
+        up, down = sgn * (b.high / a - 1), sgn * (b.low / a - 1)
+        hi, lo = max(up, down), min(up, down)
+        best = hi if best is None else max(best, hi)
+        worst = lo if worst is None else min(worst, lo)
+    return round(best or 0.0, 5), round(worst or 0.0, 5)
+
+
 def build(tid: str, bot: str, base: str, coin: str, fills: list[dict], hist: dict, now: int,
           levels: dict | None = None) -> dict:
     """Запись о закрытой сделке. fills — строки trades.csv позиции (от «открыта» до «закрыта»)."""
@@ -86,11 +110,9 @@ def build(tid: str, bot: str, base: str, coin: str, fills: list[dict], hist: dic
     inside = [b for b in bars if t_in - 3600 < b.t <= t_out]
     mfe = mae = giveback = None
     if inside and avg:
-        best = max(b.high for b in inside) if sgn > 0 else min(b.low for b in inside)
-        worst = min(b.low for b in inside) if sgn > 0 else max(b.high for b in inside)
-        mfe = round(sgn * (best / avg - 1), 5)
-        mae = round(sgn * (worst / avg - 1), 5)
-        giveback = round(sgn * (best - float(last.get("price") or avg)) / avg, 5)
+        mfe, mae = _excursions(inside, fills, sgn, avg)
+        exit_px = float(last.get("price") or avg)
+        giveback = round(mfe - sgn * (exit_px / avg - 1), 5)
     pnl = sum(float(f.get("result_usd") or 0) for f in fills if f.get("action") not in ("открыта", "добор"))
     fees = sum(float(f.get("fee") or 0) for f in fills)
     usd_max = max((float(f.get("usd") or 0) for f in fills if f.get("action") in ("открыта", "добор")), default=0)

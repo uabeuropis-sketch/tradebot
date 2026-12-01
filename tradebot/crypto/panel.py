@@ -1256,7 +1256,9 @@ class CryptoPanel:
         hist = assistant.history_text(self.eng.cfg.state_dir, who)
         quoted = reply_quote(msg)                  # «эта сделка» = карточка, на которую ответили (В-4)
         q = f"{text}\n\n(Это ответ на сообщение бота: «{quoted}»)" if quoted else text
-        ans = self.ask_fn(q, assistant.context_text(self.eng) + ("\n\n" + hist if hist else ""), who)
+        cases = assistant.cases_text(self.eng.cfg.state_dir, q)   # «сделка 11441» → её дело (В-5)
+        extra = "".join("\n\n" + x for x in (cases, hist) if x)
+        ans = self.ask_fn(q, assistant.context_text(self.eng) + extra, who)
         if assistant.CURATOR_MARK in ans:          # ИИ не нашёл ответа в данных или нужно решение
             why = ans.split(assistant.CURATOR_MARK, 1)[1].strip(" :.\n") or "нужно уточнить"
             return heard + self._escalate(msg, ctx, who, q, why)

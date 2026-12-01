@@ -272,6 +272,24 @@ def d_alloc_broken(tmp):
     return "ok", f"просадка {b['dd']:.0%} — вес 0, ступень «выключить»; рабочей стратегии {w.get('good', 0):.0%}"
 
 
+def d_pod_stop(tmp):
+    """Капсула платформы потеряла 7,5% от своего пика — мозг платформы выключает её на 7 дней (как у мульти-менеджеров)."""
+    from . import pods
+    coins = ["BTC", "ETH"]
+    hist = {c: _bars(900, step=0.002) for c in coins}
+    pf = pods.Platform(tmp)
+    eq = {n: 10_000.0 for r in pods.BOOK.values() for n, _ in r}
+    now = hist["BTC"][-1].t + 3600
+    pf.tick(now, hist, coins, eq)
+    pod = next(iter(pf.weights), None)
+    if pod is None:
+        return "fail", "мозг платформы не включил ни одной капсулы"
+    pf.tick(now + 3600, hist, coins, dict(eq, **{pod: 9_200.0}))
+    if pod in pf.weights or pf.cool.get(pod, 0) <= now:
+        return "fail", f"капсула {pod} −8% от пика осталась с долей {pf.weights.get(pod, 0):.0%}"
+    return "ok", f"капсула {pod} −8% от пика выключена на {pods.POD_COOL_D} дней, доли пересчитаны"
+
+
 SIGNALS = [
     ("вход по сигналу не состоялся", "Тренд", "повторить вход, пока сигнал жив", d_trend_retry),
     ("позицию урезали снаружи", "Сетка", "сверить лоты, не продавать лишнее", d_grid_lots),
@@ -288,6 +306,7 @@ SIGNALS = [
     ("два изменения правил подряд / проверка вперёд просрочена", "Центр (реестр изменений)", "тревога в чекапе",
      d_change_flood),
     ("стратегия на арене сломалась", "Распределитель капитала", "вес 0, «выключить»", d_alloc_broken),
+    ("капсула платформы −7,5% от пика", "Мозг платформы", "выключить капсулу на 7 дней", d_pod_stop),
 ]
 
 

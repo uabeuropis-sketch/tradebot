@@ -364,7 +364,134 @@ class CoinFlipBot(RiskBot):
                    f"монетка: случайный {'лонг' if d > 0 else 'шорт'} (контроль для сравнения)")
 
 
-ARENA_BOTS = {"pyramid": PyramidBot, "fastbo": FastBreakoutBot, "dca": DCABot, "flush": FlushBot, "coin": CoinFlipBot}
+# ---------- капсулы по образцу фондов (01.12.2026, сверка с фондами; docs/PODS_RU.md) ----------
+def _ema_last(xs, n):
+    k, e = 2 / (n + 1), xs[0]
+    for x in xs[1:]:
+        e += k * (x - e)
+    return e
+
+
+def _rsi(xs, n=14):
+    if len(xs) <= n:
+        return 50.0
+    g = l_ = 0.0
+    for a, b in zip(xs[-n - 1:-1], xs[-n:]):
+        d = b - a
+        g, l_ = g + max(d, 0), l_ + max(-d, 0)
+    return 100.0 if l_ == 0 else 100 - 100 / (1 + g / l_)
+
+
+class EnsembleBot(RiskBot):
+    """Капсула «много слабых сигналов» (Renaissance, Two Sigma): ни один признак не решает сам; вход, когда большинство
+    из 5 независимых признаков согласны. Признаки: тренд EMA 20/50 (1ч), импульс 24 ч, RSI 14 (возврат к среднему,
+    голосует против крайностей), пробой 48 ч, BTC за 24 ч. Счёт −5…+5, вход при |счёт| ≥ need, стоп 2 ATR (4ч),
+    цель 3 ATR, трейлинг 1R; выход, если счёт развернулся. Риск 1% счёта капсулы."""
+    name = "ensemble"
+
+    def __init__(self, coins, need=3, stop_atr=2.0, take_atr=3.0, risk=0.01):
+        super().__init__(coins)
+        self.need, self.stop_atr, self.take_atr, self.risk = need, stop_atr, take_atr, risk
+        self.trail_r = 1.0
+        self.btc24 = 0.0
+
+    def score(self, hist, btc24: float) -> int:
+        cl = [b.close for b in hist[-200:]]
+        if len(cl) < 60:
+            return 0
+        v = [1 if _ema_last(cl, 20) > _ema_last(cl, 50) else -1,
+             1 if cl[-1] > cl[-25] else -1]
+        r = _rsi(cl)
+        v.append(1 if r < 30 else (-1 if r > 70 else 0))
+        hi, lo = max(b.high for b in hist[-49:-1]), min(b.low for b in hist[-49:-1])
+        v.append(1 if cl[-1] > hi else (-1 if cl[-1] < lo else 0))
+        v.append(1 if btc24 > 0.01 else (-1 if btc24 < -0.01 else 0))
+        return sum(v)
+
+    def on_hour(self, coin, hist, ctx):
+        if coin == "BTC" and len(hist) > 25:
+            self.btc24 = hist[-1].close / hist[-25].close - 1
+        s = self.st[coin]
+        s["atr"] = atr4(hist)
+        s["sc"] = self.score(hist, self.btc24)
+
+    def on_bar(self, coin, bar, ctx):
+        s = self.st[coin]
+        q = ctx.account.sleeves[self.name].pos(coin).qty
+        sc = s.get("sc", 0)
+        if q:
+            if sc * (1 if q > 0 else -1) <= -self.need:      # большинство признаков против позиции
+                ctx.account.close(self.name, coin, bar.close, f"{ARENA_NAMES[self.name]}: признаки развернулись ({sc:+d})")
+                self._flat(coin)
+                return
+            self.manage(coin, bar, ctx)
+            return
+        if "entry" in s:
+            self._flat(coin)
+        a = s.get("atr")
+        if not (ctx.can_open and a and abs(sc) >= self.need):
+            return
+        d, px = (1 if sc > 0 else -1), bar.close
+        self.enter(coin, d, px, px - d * self.stop_atr * a, px + d * self.take_atr * a, ctx,
+                   f"ансамбль: {abs(sc)} из 5 признаков за {'лонг' if d > 0 else 'шорт'}")
+        s["sc"] = 0                                       # до следующего часа не входим повторно
+
+
+class RelValBot(RiskBot):
+    """Капсула «относительная стоимость» (D. E. Shaw, статистический арбитраж): раз в сутки монеты ранжируются по
+    ходу за 7 дней относительно BTC; лонг 2 самых сильных, шорт 2 самых слабых — портфель почти без ставки на рынок.
+    Стоп 3 ATR, выход через 72 ч или при следующей перестановке, если монета выпала из краёв."""
+    name = "relval"
+
+    def __init__(self, coins, k=2, lookback_h=168, hold_h=72.0, stop_atr=3.0, risk=0.005):
+        super().__init__(coins)
+        self.k, self.lb, self.hold, self.stop_atr, self.risk = k, lookback_h, hold_h, stop_atr, risk
+        self.rel: dict = {}
+        self.want: dict = {}
+        self.day = -1
+
+    def on_hour(self, coin, hist, ctx):
+        s = self.st[coin]
+        s["atr"] = atr4(hist)
+        if len(hist) > self.lb:
+            self.rel[coin] = hist[-1].close / hist[-self.lb - 1].close - 1
+        day = int(ctx.now // 86400)
+        if day != self.day and len(self.rel) >= 2 * self.k + 2 and "BTC" in self.rel:
+            self.day = day
+            b = self.rel["BTC"]
+            ranked = sorted((c for c in self.rel if c != "BTC"), key=lambda c: self.rel[c] - b)
+            self.want = {c: -1 for c in ranked[:self.k]}
+            self.want.update({c: 1 for c in ranked[-self.k:]})
+
+    def on_bar(self, coin, bar, ctx):
+        s = self.st[coin]
+        q = ctx.account.sleeves[self.name].pos(coin).qty
+        w = self.want.get(coin, 0)
+        if q:
+            if w * (1 if q > 0 else -1) <= 0:
+                ctx.account.close(self.name, coin, bar.close, f"{ARENA_NAMES[self.name]}: монета вышла из краёв рейтинга")
+                self._flat(coin)
+                return
+            if self.time_stop(coin, ctx, self.hold, bar.close):
+                return
+            self.manage(coin, bar, ctx)
+            return
+        if "entry" in s:
+            self._flat(coin)
+        a = s.get("atr")
+        if not (w and ctx.can_open and a) or s.get("done_day") == self.day:
+            return
+        px = bar.close
+        if self.enter(coin, w, px, px - w * self.stop_atr * a, px + w * 3 * self.stop_atr * a, ctx,
+                      f"относительная стоимость: {'сильнейшая' if w > 0 else 'слабейшая'} за 7 дней к BTC"):
+            s["done_day"] = self.day
+
+
+# 01.12: ансамбль (EnsembleBot) на годе истории −4…−17%/мес при любых порогах — страховочную проверку не прошёл
+# (validate.py: катастрофа хуже −5%/мес), на арену не пускаем; класс остаётся для ученика с весами признаков.
+ARENA_BOTS = {"pyramid": PyramidBot, "fastbo": FastBreakoutBot, "dca": DCABot, "flush": FlushBot, "coin": CoinFlipBot,
+              "relval": RelValBot}
+ARENA_NAMES.update({"ensemble": "Ансамбль слабых сигналов", "relval": "Относительная стоимость"})
 
 # ---------- тени (v1.14) ----------
 # Улучшение бота сначала работает «тенью» на арене рядом со старой версией, а не вместо неё:
@@ -471,6 +598,11 @@ SHADOWS.update({
                                                                 "max_width": 0.015, "trail_r": 1.0}),
     "coin_m15": ("coin", "монетка на 15-мин свечах (контроль быстрых)", {"tf_min": 15, "every_h": 6}),
     "flush_m15": ("flush", "пролив 2% за 15 минут", {"window": 900, "move": 0.02, "hours": 3.0, "trail_r": 1.0}),
+    # 01.12 капсулы по образцу фондов (docs/PODS_RU.md): Man AHL / Winton — медленный тренд с размером от волатильности;
+    # Jane Street / Wintermute без стакана не повторить: узкая сетка провалила страховочную проверку (см. ниже).
+    "ahl_trend": ("trend", "медленный тренд EMA 30/100 на 4ч, размер от волатильности (как Man AHL)",
+                  {"fast": 30, "slow": 100, "vol_size": 0.005}),
+    # узкая сетка 0,6% «как маркет-мейкер» на годе истории −28%/мес (тренд съедает запас) — на арену не пущена.
 })
 SHADOW_BASE: dict[str, str] = {}     # тень или контроль -> с кем сравнивать
 DESK_BASE: dict[str, str] = {}       # быстрые копии -> своя метка в базе знаний («fastbo·15м»)
@@ -780,6 +912,23 @@ class ArenaEngine(Engine):
         super().__init__(cfg, persist)
         self.adapt = False                          # 01.12: адаптация основного портфеля на арене не действует (orig_* — «как было»)
         self.account.levels_fn = self._levels       # стоп и цель на картинке сделки в Telegram (В-2)
+
+    def end_of_slice(self, hours: float) -> None:
+        super().end_of_slice(hours)
+        # 01.12 многостратегийная платформа (pods.py): раз в час мозг платформы выбирает капсулы по режиму рынка,
+        # распределитель даёт доли, виртуальный счёт платформы копит результат. Ничего не торгует сам.
+        if self.now % 3600 or os.getenv("PODS", "on").lower() in ("off", "no", "0"):
+            return
+        try:
+            from .pods import Platform
+            if getattr(self, "pods", None) is None:
+                self.pods = Platform(self.cfg.state_dir)
+            with self.lock:
+                eq = {b: s.equity(self.prices) for b, s in self.account.sleeves.items()}
+                hist = {c: list(v) for c, v in self.hist.items()}
+            self.events += self.pods.tick(self.now, hist, list(self.cfg.coins), eq, set(self.bot_paused))
+        except Exception as e:  # noqa: BLE001 — платформа не должна мешать арене
+            print(f"pods tick error: {type(e).__name__}: {e}", flush=True)
 
     def _levels(self, bot: str, coin: str) -> dict:
         b = next((x for x in self.bots if x.name == bot), None)

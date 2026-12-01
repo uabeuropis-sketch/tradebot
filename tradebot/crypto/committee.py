@@ -1,0 +1,108 @@
+"""Недельный комитет по капиталу (01.12.2026, регламент Mercury по образцу фондов, Д-55).
+
+В мультистратегийном фонде раз в неделю собирается комитет: по каждой команде (капсуле) — итог недели, живые
+показатели, нарушения лимитов, и решение: добавить капитал, урезать, выключить, повысить по лестнице. Решение
+записывается протоколом. У нас распределитель (allocator.py) и платформа (pods.py) считали доли каждый час, но
+никто раз в неделю не смотрел на всё сразу и не записывал решения.
+
+Воскресенье 19:00 Минск (16:00 UTC): протокол <state_dir>/committee/ГГГГ-ММ-ДД.md и короткая сводка в Telegram.
+По каждому боту основного счёта и арены:
+  неделя $ и %, дни и сделки, уверенность t, просадка, ступень лестницы (allocator.stage), стоп-кран (crane.json),
+  доля на виртуальной платформе (pods.json) — и предложение по правилам ниже. Решения по основному счёту —
+  только с «да» Станислава; по арене Центр применяет сам и отвечает в протоколе.
+Правила предложения (по порядку, первое совпадение):
+  1. выключена стоп-краном (−7,5%)            → разбор инцидента; включать, только если причина найдена;
+  2. стратегия сломалась (allocator.broken)    → снять (вес 0);
+  3. неделя в минусе и t < 0 при ≥ 7 днях      → вес вдвое на неделю;
+  4. заслужила ступень выше текущей            → повысить (основной — по «да»);
+  5. иначе                                     → без изменений.
+"""
+from __future__ import annotations
+
+import json
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from . import allocator
+
+HOUR_UTC = 16          # 19:00 Минск
+WEEKDAY = 6            # воскресенье
+
+
+def _load(p: Path) -> dict:
+    try:
+        return json.loads(Path(p).read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def due(now: float, folder: Path) -> bool:
+    d = datetime.fromtimestamp(now, timezone.utc)
+    if d.weekday() != WEEKDAY or d.hour < HOUR_UTC:
+        return False
+    return not (Path(folder) / "committee" / f"{d:%Y-%m-%d}.md").exists()
+
+
+def review_book(folder: Path, book: str, now: float) -> list[dict]:
+    folder = Path(folder)
+    last = datetime.fromtimestamp(now, timezone.utc).strftime("%Y-%m-%d")
+    week0 = (datetime.fromtimestamp(now, timezone.utc) - timedelta(days=7)).strftime("%Y-%m-%d")
+    j = folder / "journal.csv"
+    days, closes = allocator.daily_pnl(j) if j.exists() else ({}, {})
+    crane = _load(folder / "crane.json")
+    pods = _load(folder / "pods.json")
+    w = pods.get("weights") or {}
+    out = []
+    for b in sorted(set(days) | set(crane.get("level") or {})):
+        dm = days.get(b, {})
+        st = allocator.stats(dm, closes.get(b, []), last) if dm else {"days": 0, "trades": 0}
+        st["trades"] = len(closes.get(b, []))
+        wk = sum(v for d, v in dm.items() if d > week0)
+        lvl = int((crane.get("level") or {}).get(b, 0))
+        cur = 3 if book == "основной" else 1
+        stg, miss = allocator.stage(st, cur) if st.get("days") else (cur, ["нет живых дней"])
+        brk = allocator.broken(st) if st.get("days") else ""
+        if lvl == 2:
+            dec = "выключена стоп-краном: разбор инцидента, включать только если причина найдена"
+        elif brk:
+            dec = f"снять (вес 0): {brk}"
+        elif wk < 0 and st.get("t", 0) < 0 and st.get("days", 0) >= 7:
+            dec = "вес вдвое на неделю: неделя в минусе и живая уверенность отрицательная"
+        elif stg > cur:
+            dec = f"повысить до ступени «{allocator.STAGES[stg]}»" + (" (по «да» Станислава)" if book == "основной" else "")
+        else:
+            dec = "без изменений" + (f"; до следующей ступени: {', '.join(miss[:2])}" if miss else "")
+        out.append({"book": book, "bot": b, "week_usd": wk, "days": st.get("days", 0), "trades": st["trades"],
+                    "t": st.get("t", 0.0), "dd": st.get("dd", 0.0), "stage": allocator.STAGES.get(stg, stg),
+                    "crane": ("выключена" if lvl == 2 else "вдвое" if lvl == 1 else "норма"),
+                    "pod_w": w.get(b), "decision": dec})
+    return out
+
+
+def meeting(state_dir: Path, now: float) -> tuple[Path, str]:
+    sd = Path(state_dir)
+    rows = review_book(sd, "основной", now) + review_book(sd / "arena", "арена", now)
+    day = datetime.fromtimestamp(now, timezone.utc).strftime("%Y-%m-%d")
+    lines = [f"# Недельный комитет по капиталу — {day}", "",
+             "Решения по основному счёту — только с «да» Станислава. По арене Центр применяет сам и отвечает ниже.", "",
+             "| Счёт | Бот | Неделя $ | Дней | Сделок | t | Просадка | Ступень | Стоп-кран | Доля платформы | Предложение |",
+             "|---|---|---|---|---|---|---|---|---|---|---|"]
+    for r in rows:
+        pw = f"{r['pod_w']:.0%}" if isinstance(r["pod_w"], (int, float)) else "—"
+        lines.append(f"| {r['book']} | {r['bot']} | {r['week_usd']:+,.0f} | {r['days']} | {r['trades']} | {r['t']:.1f} | "
+                     f"{r['dd']:.0%} | {r['stage']} | {r['crane']} | {pw} | {r['decision']} |")
+    lines += ["", "## Ответ Центра", "", "(Центр дописывает решения и что применено)", ""]
+    p = sd / "committee" / f"{day}.md"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text("\n".join(lines), encoding="utf-8")
+    act = [r for r in rows if not r["decision"].startswith("без изменений")]
+    best = sorted(rows, key=lambda r: -r["week_usd"])[:3]
+    worst = sorted(rows, key=lambda r: r["week_usd"])[:3]
+    txt = [f"🧭 Недельный комитет по капиталу ({day}): ботов {len(rows)}, предложений {len(act)}"]
+    if best:
+        txt.append("Лучшие недели: " + ", ".join(f"{r['bot']} {r['week_usd']:+,.0f}$" for r in best))
+    if worst:
+        txt.append("Худшие недели: " + ", ".join(f"{r['bot']} {r['week_usd']:+,.0f}$" for r in worst))
+    txt += [f"• {r['book']} · {r['bot']}: {r['decision']}" for r in act[:10]]
+    txt.append(f"Протокол: committee/{day}.md. Решения по основному — по «да» Станислава.")
+    return p, "\n".join(txt)

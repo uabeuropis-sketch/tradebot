@@ -39,3 +39,25 @@ def test_incident_levels(tmp_path):
     alertq.save(tmp_path, q)
     late = alertq.incidents_overdue(alertq.load(tmp_path), now + 25 * 3600)
     assert all(r["id"] != t1 for r in late)
+
+
+def test_committee_protocol(tmp_path):
+    import csv
+    from datetime import datetime, timezone
+    from tradebot.crypto import committee
+    sun = datetime(2026, 12, 6, 16, 5, tzinfo=timezone.utc).timestamp()
+    assert committee.due(sun, tmp_path) and not committee.due(sun - 3600, tmp_path)
+    (tmp_path / "arena").mkdir()
+    with (tmp_path / "arena" / "journal.csv").open("w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["time_utc", "bot", "realized_pnl", "fee"])
+        for d in range(9):
+            day = datetime.fromtimestamp(sun - (8 - d) * 86400, timezone.utc).strftime("%Y-%m-%dT10:00:00")
+            w.writerow([day, "scalp", "-30" if d % 3 else "-10", "2"])
+            w.writerow([day, "carry", "25", "1"])
+    (tmp_path / "arena" / "crane.json").write_text('{"level": {"fastbo": 2}}')
+    p, txt = committee.meeting(tmp_path, sun)
+    body = p.read_text()
+    assert "scalp" in body and ("вес вдвое" in body or "снять" in body)
+    assert "fastbo" in body and "стоп-краном" in body
+    assert "Недельный комитет" in txt and not committee.due(sun, tmp_path)

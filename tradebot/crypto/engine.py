@@ -894,6 +894,13 @@ class Engine:
             elif day - self.last_rebalance >= self.cfg.rebalance_days:
                 self.events.append(self.rebalance())
                 self.last_rebalance = day
+            if self.persist and not hasattr(self, "arena_names"):   # 01.12 недельный комитет по капиталу (committee.py)
+                try:
+                    from . import committee
+                    if committee.due(float(self.now), self.cfg.state_dir):
+                        self.events.append(committee.meeting(self.cfg.state_dir, float(self.now))[1])
+                except Exception as e:  # noqa: BLE001
+                    print(f"committee error: {type(e).__name__}: {e}", flush=True)
             if self.now % 86400 >= self.cfg.report_second_utc and self.last_report_day != day:
                 book_txt = ""
                 try:                              # 01.12 вечерняя книга прибыли: откуда пришёл каждый доллар (pnlbook.py)

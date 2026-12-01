@@ -19,3 +19,38 @@ def _no_partner_jokes(monkeypatch):
     import tradebot.crypto.panel as panel
     monkeypatch.setattr(panel, "PARTNER_JOKES", False)
     monkeypatch.setattr(panel, "QUESTION_TAGS", False)
+
+
+# ---------- «маяк» самообновления (01.12) ----------
+# Сервер прогоняет тесты новой версии в ~/tradebot-next, а результат видно только в Telegram владельца.
+# Пока старый self_update не умеет выгружать хвост ошибки, тесты сами кладут итог в папку отдела развития арены:
+# её .md файлы старый экспорт уже копирует в ветку reports (lab/_selftest/last.md). Только на сервере.
+_FAILS: list = []
+
+
+def pytest_collectreport(report):
+    if report.failed:
+        _FAILS.append(f"### сбор {report.nodeid}\n```\n{str(report.longrepr)[-2500:]}\n```")
+
+
+def pytest_runtest_logreport(report):
+    if report.failed:
+        _FAILS.append(f"### {report.nodeid} ({report.when})\n```\n{report.longreprtext[-2500:]}\n```")
+
+
+def pytest_sessionfinish(session, exitstatus):
+    from pathlib import Path
+    import time as _t
+    live = Path.home() / "tradebot"
+    out = live / "state" / "arena" / "lab" / "_selftest"
+    if Path.cwd().name != "tradebot-next" or not out.parent.is_dir():
+        return
+    try:
+        from tradebot.crypto.export import env_secrets, scrub
+        head = (f"# Тесты новой версии на сервере\n\n{_t.strftime('%Y-%m-%d %H:%M UTC', _t.gmtime())}, "
+                f"итог pytest: {int(exitstatus)}, упало: {len(_FAILS)}\n\n")
+        text = scrub(head + "\n\n".join(_FAILS[:5]), env_secrets(live / ".env"))
+        out.mkdir(exist_ok=True)
+        (out / "last.md").write_text(text)
+    except Exception:  # noqa: BLE001 — маяк не должен ломать прогон
+        pass

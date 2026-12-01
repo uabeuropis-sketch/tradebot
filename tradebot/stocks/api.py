@@ -24,6 +24,8 @@ class AlpacaPaperAPI:
 
         self.trading = TradingClient(settings.alpaca_key, settings.alpaca_secret, paper=True)
         self.data = StockHistoricalDataClient(settings.alpaca_key, settings.alpaca_secret)
+        self._keys = (settings.alpaca_key, settings.alpaca_secret)
+        self._opt = None
 
     # --- счёт и биржа ---
     def clock(self) -> dict:
@@ -96,3 +98,81 @@ class AlpacaPaperAPI:
         done = float(o.filled_qty or 0)
         px = float(o.filled_avg_price or 0)
         return (done if qty > 0 else -done), px
+
+    # --- опционы (01.12.2026: продажа опционов на бумаге по «да» Станислава; только с покрытием) ---
+    def option_chain(self, underlying: str, kind: str, dte_min: int, dte_max: int) -> list[dict]:
+        """Цепочка опционов: [{symbol, strike, exp (ГГГГ-ММ-ДД), delta, bid, ask}] для kind 'put'/'call'."""
+        from alpaca.data.enums import OptionsFeed
+        from alpaca.data.historical.option import OptionHistoricalDataClient
+        from alpaca.data.requests import OptionChainRequest
+        from alpaca.trading.enums import ContractType
+
+        if self._opt is None:
+            self._opt = OptionHistoricalDataClient(*self._keys)
+        today = datetime.now(timezone.utc).date()
+        req = OptionChainRequest(underlying_symbol=underlying, feed=OptionsFeed.INDICATIVE,
+                                 type=ContractType.PUT if kind == "put" else ContractType.CALL,
+                                 expiration_date_gte=today + timedelta(days=dte_min),
+                                 expiration_date_lte=today + timedelta(days=dte_max))
+        out = []
+        for sym, snap in (self._opt.get_option_chain(req) or {}).items():
+            q, g = getattr(snap, "latest_quote", None), getattr(snap, "greeks", None)
+            occ = parse_occ(sym)
+            if not (q and occ):
+                continue
+            out.append({"symbol": sym, "strike": occ["strike"], "exp": occ["exp"], "kind": occ["kind"],
+                        "delta": float(getattr(g, "delta", 0) or 0) if g else None,
+                        "bid": float(q.bid_price or 0), "ask": float(q.ask_price or 0)})
+        return out
+
+    def option_quotes(self, symbols) -> dict[str, tuple[float, float]]:
+        """Последние котировки опционов: {символ: (bid, ask)}."""
+        from alpaca.data.enums import OptionsFeed
+        from alpaca.data.historical.option import OptionHistoricalDataClient
+        from alpaca.data.requests import OptionLatestQuoteRequest
+
+        if not symbols:
+            return {}
+        if self._opt is None:
+            self._opt = OptionHistoricalDataClient(*self._keys)
+        r = self._opt.get_option_latest_quote(OptionLatestQuoteRequest(symbol_or_symbols=list(symbols),
+                                                                         feed=OptionsFeed.INDICATIVE))
+        return {k: (float(q.bid_price or 0), float(q.ask_price or 0)) for k, q in (r or {}).items()}
+
+    def option_order(self, symbol: str, contracts: int, limit: float, tag: str, wait_s: float = 30.0) -> tuple[int, float]:
+        """Лимитная заявка на опцион: contracts со знаком (+ купить, − продать). Возвращает (исполнено со знаком, цена)."""
+        from alpaca.trading.enums import OrderSide, TimeInForce
+        from alpaca.trading.requests import LimitOrderRequest
+
+        if contracts == 0:
+            return 0, 0.0
+        req = LimitOrderRequest(symbol=symbol, qty=abs(int(contracts)), limit_price=round(max(limit, 0.01), 2),
+                                side=OrderSide.BUY if contracts > 0 else OrderSide.SELL, time_in_force=TimeInForce.DAY,
+                                client_order_id=f"{tag[:20]}-{uuid.uuid4().hex[:10]}")
+        o = self.trading.submit_order(req)
+        t_end = time.time() + wait_s
+        while True:
+            o = self.trading.get_order_by_id(o.id)
+            status = str(getattr(o.status, "value", o.status)).lower()
+            if status == "filled" or time.time() > t_end or status in ("canceled", "rejected", "expired"):
+                break
+            time.sleep(1.0)
+        if status not in ("filled", "canceled", "rejected", "expired"):
+            try:
+                self.trading.cancel_order_by_id(o.id)
+                o = self.trading.get_order_by_id(o.id)
+            except Exception as e:  # noqa: BLE001 — уже исполнилась
+                print(f"option cancel: {type(e).__name__}", flush=True)
+        done = int(float(o.filled_qty or 0))
+        return (done if contracts > 0 else -done), float(o.filled_avg_price or 0)
+
+
+def parse_occ(sym: str) -> dict | None:
+    """OCC-символ опциона: XLF261218P00048000 → {underlying XLF, exp 2026-12-18, kind put, strike 48.0}."""
+    import re
+    m = re.fullmatch(r"([A-Z.]{1,6})(\d{6})([CP])(\d{8})", sym or "")
+    if not m:
+        return None
+    d = m.group(2)
+    return {"underlying": m.group(1), "exp": f"20{d[:2]}-{d[2:4]}-{d[4:]}", "kind": "put" if m.group(3) == "P" else "call",
+            "strike": int(m.group(4)) / 1000}

@@ -28,6 +28,7 @@ from ..desk.gate import Ask, Gatekeeper
 from ..desk.review import TradeReview
 from ..desk.spec import STOCKS
 from . import earnings
+from .api import parse_occ
 
 NY = ZoneInfo("America/New_York")
 # контрольные боты: мозг их позиции не ведёт (только тени) — чтобы честно мерить, сколько даёт ведение мозгом
@@ -414,7 +415,15 @@ def default_bots() -> list[Bot]:
     return [SideAvgBot("sideavg_2x", "Усреднение 2x", 2.0), SideAvgBot("sideavg_1x", "Усреднение 1x", 1.0),
             ORBBot("orb_4x", "Пробой утра 4x", 4.0), ORBBot("orb_2x", "Пробой утра 2x", 2.0),
             RSI2Bot("rsi2_1x", "Откат в тренде 1x", 1.0), RSI2Bot("rsi2_2x", "Откат в тренде 2x", 2.0),
-            MacroRotationBot("macro_rot", "Ротация фондов", 1.0)]
+            MacroRotationBot("macro_rot", "Ротация фондов", 1.0)] + _option_bots()
+
+
+def _option_bots() -> list[Bot]:
+    """Капсула продажи опционов (01.12, «да» Станислава; только бумага). STOCK_OPTIONS=on — включить (ждёт «да» Станислава: правило 2 CLAUDE.md)."""
+    if os.getenv("STOCK_OPTIONS", "off").lower() in ("off", "no", "0", ""):
+        return []
+    from .options import WheelBot
+    return [WheelBot()]
 
 
 class StockEngine:
@@ -499,6 +508,7 @@ class StockEngine:
                 "day_start": self.day_start, "paused": self.paused, "summary_day": self.summary_day,
                 "bot_day": {b.name: b.day for b in self.bots},
                 "orb": {b.name: {"ranges": b.ranges, "done": sorted(b.done)} for b in self.bots if isinstance(b, ORBBot)},
+                "bot_state": {b.name: b.state() for b in self.bots if hasattr(b, "state")},
                 "saved": datetime.now(timezone.utc).isoformat(timespec="seconds")}
 
     def save(self) -> None:
@@ -522,6 +532,8 @@ class StockEngine:
                 o = d["orb"][b.name]
                 b.ranges = {k: tuple(v) for k, v in o.get("ranges", {}).items()}
                 b.done = set(o.get("done", []))
+            if hasattr(b, "restore") and b.name in d.get("bot_state", {}):
+                b.restore(d["bot_state"][b.name])
         return True
 
     def reconcile(self) -> None:
@@ -529,7 +541,8 @@ class StockEngine:
         want: dict[str, float] = {}
         for s in self.sleeves.values():
             for sym, p in s.pos.items():
-                want[sym] = want.get(sym, 0) + p["qty"]
+                q = p["qty"] / 100 if parse_occ(sym) else p["qty"]     # опционы у ботов в акциях, на счёте в контрактах
+                want[sym] = want.get(sym, 0) + q
         have = self.api.positions()
         diff = {k: (want.get(k, 0), have.get(k, 0)) for k in set(want) | set(have) if abs(want.get(k, 0) - have.get(k, 0)) > 1e-6}
         if diff:
@@ -622,7 +635,12 @@ class StockEngine:
                     self.note(f"{bot.label}: {sym} — урезано до нуля ({decision.id})")
                     return False
                 dq = q if dq > 0 else -q
-        done, px = self.api.market_order(sym, dq, bot.name)
+        if parse_occ(sym):                                  # опцион: dq в акциях (контракт = 100), лимитная заявка
+            n, px = self.api.option_order(sym, int(round(dq / 100)), float(extra.pop("limit", self.prices.get(sym, 0))),
+                                          bot.name)
+            done = n * 100
+        else:
+            done, px = self.api.market_order(sym, dq, bot.name)
         if done == 0:
             self.events.append(f"⚠️ Акции · {bot.label}: заявка {sym} {dq:+g} не исполнена")
             return False
@@ -705,7 +723,8 @@ class StockEngine:
                 self.save()
                 return
             self.acct = self.api.account()
-            syms = sorted({x for b in self.bots for x in b.symbols} | {x for s in self.sleeves.values() for x in s.pos})
+            syms = sorted(({x for b in self.bots for x in b.symbols} | {x for s in self.sleeves.values() for x in s.pos})
+                          - {x for s in self.sleeves.values() for x in s.pos if parse_occ(x)})   # опционы — котировки отдельно
             self.prices.update(self.api.last_prices(syms))
             today = ny(now).strftime("%Y-%m-%d")
             if self.day != today:

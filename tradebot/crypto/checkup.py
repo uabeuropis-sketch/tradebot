@@ -28,7 +28,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import alertq, audit, drills, library, promises, roster
+from . import alertq, audit, drills, library, promises, roster, validate
 
 LEV_CAP = 4.0
 AFTER_UPDATE_H = 6
@@ -132,6 +132,7 @@ class Checkup:
         checks.append(lib)
         checks.append(audit.check_result(self.state_dir, now))    # верно ли считают, а не только «живы ли»
         checks.append(drills.check_result(self.state_dir, now))   # видит — значит действует (учебные тревоги)
+        checks.append(validate.check(now))                         # одно изменение правил за раз, проверки вперёд
         checks.append(alertq.check_result(self.state_dir, now))   # каждая тревога в Telegram закрыта Центром за час
         try:                                                       # опись: все на новой модели, старые — тенями
             st = getattr(eng, "stocks", None)              # акции на том же каркасе (01.12, docs/MARKETS_RU.md)

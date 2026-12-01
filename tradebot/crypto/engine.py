@@ -110,6 +110,9 @@ class Engine:
         self.mkt = 0                             # направление рынка по ширине (+1/−1), 0 — рынок не повернул
         self.mkt_why = ""
         self.brain = Brain(self)
+        # 01.12 стоп-кран риск-офиса (crane.py): капсула −5% от пика → вдвое, −7,5% → закрыть и выключить (как в фондах)
+        from .crane import Crane
+        self.crane = Crane(self)
         # 01.12 ведущий позиции (pilot.py): план каждой новой сделки и ведение по нему; копии *_pilot действуют, остальные — в тени
         from .pilot import Pilot
         self.pilot = Pilot(cfg.state_dir if persist else None, persist) if os.getenv("PILOT", "on").lower() not in ("off", "no", "0") else None
@@ -933,8 +936,38 @@ class Engine:
             self.peak = max(self.peak, eq)
             dd = eq / self.peak - 1
             self._brake(dd)
+            if getattr(self, "crane", None) is not None:
+                try:
+                    self.events += self.crane.tick(self)
+                except Exception as e:  # noqa: BLE001 — защита не должна ронять цикл
+                    print(f"crane error: {type(e).__name__}: {e}", flush=True)
             if not self.equity_log or self.now - self.equity_log[-1][0] >= 3600:
                 self.equity_log.append((self.now, round(eq, 2)))
+                if self.persist:                  # 01.12 снимок бюджета волатильности капсул (budget.py, Д-56)
+                    try:
+                        from . import budget
+                        budget.snapshot(self, self.cfg.state_dir)
+                        from . import utilization          # Mercury 2.0: доля капитала в работе
+                        utilization.snapshot(self, self.cfg.state_dir)
+                    except Exception as e:  # noqa: BLE001
+                        print(f"budget snapshot error: {type(e).__name__}: {e}", flush=True)
+                    try:                          # 01.12 чекап: мозг отказывает боту почти во всём — капитал простаивает
+                        last = self.__dict__.setdefault("_starve_alert", {})
+                        for b, sh, n, why in ([] if hasattr(self, "arena_names") else self.brain.starved()):
+                            if self.now - last.get(b, -1e18) >= 6 * 3600:
+                                last[b] = self.now
+                                self.events.append(f"🛡 Риск-офис · капитал простаивает: мозг отказал «{b}» в {sh:.0%} "
+                                                   f"заявок за 6 ч ({n} заявок, главная причина — {why}). Части модели "
+                                                   f"противоречат друг другу, разбор — Центр.")
+                    except Exception as e:  # noqa: BLE001
+                        print(f"starve check error: {type(e).__name__}: {e}", flush=True)
+                    try:                          # 01.12 ежечасная сверка счёта с журналом исполнений (recon.py, Д-57)
+                        from .recon import Recon
+                        if getattr(self, "recon", None) is None:
+                            self.recon = Recon(self.cfg.state_dir)
+                        self.events += self.recon.run(self, float(self.now))[1]
+                    except Exception as e:  # noqa: BLE001
+                        print(f"recon error: {type(e).__name__}: {e}", flush=True)
                 self._tradedb_after()
                 if getattr(self, "virtual", None) is not None:
                     try:
@@ -952,13 +985,49 @@ class Engine:
             elif day - self.last_rebalance >= self.cfg.rebalance_days:
                 self.events.append(self.rebalance())
                 self.last_rebalance = day
+            if self.persist and not hasattr(self, "arena_names"):   # 01.12 недельный комитет по капиталу (committee.py)
+                try:
+                    from . import committee
+                    if committee.due(float(self.now), self.cfg.state_dir):
+                        self.events.append(committee.meeting(self.cfg.state_dir, float(self.now))[1])
+                except Exception as e:  # noqa: BLE001
+                    print(f"committee error: {type(e).__name__}: {e}", flush=True)
+            if self.persist and not hasattr(self, "arena_names"):   # Mercury 2.0: ежедневный совет модели (daycouncil.py)
+                try:
+                    from . import daycouncil
+                    if daycouncil.due(float(self.now), self.cfg.state_dir):
+                        self.events.append(daycouncil.run(self.cfg.state_dir, self, float(self.now))[1])
+                except Exception as e:  # noqa: BLE001
+                    print(f"day council error: {type(e).__name__}: {e}", flush=True)
+            if self.persist and not hasattr(self, "arena_names"):   # Mercury 2.0: отдел разведки, 9:00 Минск (scout.py)
+                try:
+                    from . import scout
+                    if scout.due(float(self.now), self.cfg.state_dir):
+                        from .arena import ARENA_EXTRA_DEFAULT
+                        ac = set(self.cfg.coins) | {c.strip().upper() for c in os.getenv(
+                            "ARENA_EXTRA_COINS", ARENA_EXTRA_DEFAULT).split(",") if c.strip()}
+                        ac |= set(scout.arena_coins(self.cfg.state_dir))
+                        txt, qs = scout.run(self.cfg.state_dir, __import__("pathlib").Path(__file__).resolve().parents[2], float(self.now), ac)
+                        self.events += [txt] + qs
+                except Exception as e:  # noqa: BLE001
+                    print(f"scout error: {type(e).__name__}: {e}", flush=True)
             if self.now % 86400 >= self.cfg.report_second_utc and self.last_report_day != day:
+                book_txt = ""
+                try:                              # 01.12 вечерняя книга прибыли: откуда пришёл каждый доллар (pnlbook.py)
+                    from . import pnlbook
+                    fold = self.cfg.state_dir if self.persist else None
+                    prev = getattr(self, "pnl_snap", None) or pnlbook.load_snap(fold)
+                    rows, self.pnl_snap = pnlbook.close_day(self, "арена" if hasattr(self, "arena_names") else "основной",
+                                                            prev, fold, float(self.now))
+                    book_txt = "\n\n" + pnlbook.text(rows, self.names)
+                except Exception as e:  # noqa: BLE001
+                    print(f"pnl book error: {type(e).__name__}: {e}", flush=True)
                 if self.last_report_day is not None:
                     from .assistant import day_trades_text
                     since = datetime.fromtimestamp(self.now - 86400, timezone.utc).isoformat(timespec="seconds")
                     self._card_or_text("📊 Дневной отчёт", "day",
                                        self.report(daily=True) + "\n\n" + day_trades_text(self.cfg.state_dir, since)
-                                       + "\n\n" + self.brain.day_summary() + self._stocks_block())
+                                       + "\n\n" + self.brain.day_summary() + book_txt + self._stocks_block())
                     self.review_due = True
                 self.last_report_day = day
                 self.day_start_equity = eq

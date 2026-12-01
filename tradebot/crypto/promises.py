@@ -389,14 +389,18 @@ def p_arena_noadd(c):
 
 def p_live_judge(c):
     """01.12 (ветка «Сверить модель с лучшими фондами»): живые данные — главный судья, история — страховка,
-    свежие недели весят больше. Доказательство даёт ветка-владелец, когда вольёт; до 03.12 — ожидание."""
+    свежие недели весят больше. Живое доказательство: ученик взвешивает дни по свежести (learn), проверка правил
+    по validate.verdict (вес свежести, шум исполнения, живой судья) и реестр изменений с проверкой вперёд не пуст."""
     try:
-        from . import learn
+        from . import learn, validate
         hl = getattr(learn, "RECENCY_HALF_LIFE_D", None)
+        reg = validate.load()
     except Exception:  # noqa: BLE001
-        hl = None
-    if hl:
-        return "ok", f"обучение взвешивает свежие сделки: период полураспада {hl} дн."
+        hl, reg = None, []
+    if hl and reg:
+        fwd = sum(1 for r in reg if r.get("check_on"))
+        return "ok", (f"ученик и проверка правил взвешивают свежесть (полураспад {hl} дн.), живое главнее истории; "
+                      f"в реестре изменений {len(reg)} записей, проверок вперёд {fwd}")
     if _day(c["now"]) < "2026-12-03":
         return "wait", "внедряет ветка «Сверить модель с лучшими фондами», срок 03.12"
     return "red", "свежие недели в обучении не весят больше — договорённость 01.12 не внедрена"
@@ -660,4 +664,134 @@ def p_stock_options(c):
 PROMISES += [
     ("Д-52", "продажа опционов на бумаге: только с покрытием, при спокойном рынке, без отчётностей, стоп 3× премии, "
      "пауза при убытке месяца больше премий", "01.12 (ждёт «да»)", "Капсула опционов", p_stock_options),
+]
+
+
+# ---------------- регламент Mercury по образцу фондов (01.12 вечер, https://claude.ai/artifact/DPQBpJLek8Uvk4UwSTEmTE) ----------
+def _due(c, day: str, what: str, ok: bool, ev: str) -> tuple[str, str]:
+    """До срока — «ждёт» с датой; после срока без доказательства — красная строка."""
+    if ok:
+        return "ok", ev
+    return ("wait", f"{what}: срок {day[8:10]}.{day[5:7]}; {ev}") if _day(c["now"]) <= day else ("red", f"{what}: {ev}")
+
+
+def p_crane(c):
+    from . import crane
+    ma, mm = crane.mode("арена"), crane.mode("основной")
+    if ma == "off" or mm == "off":
+        return "red", f"стоп-кран риск-офиса выключен (арена «{ma}», основной «{mm}»)"
+    live = [n for n, e in (("осн.", c.get("eng")), ("арена", c.get("arena"))) if e is not None and getattr(e, "crane", None)]
+    if c.get("eng") is not None and "осн." not in live:
+        return "red", "на живом движке основного стоп-крана нет (старая версия?)"
+    n = 0
+    for d in (c["sd"], c["sd"] / "arena"):
+        s = _json(d / "crane.json") or {}
+        n += sum(1 for v in (s.get("level") or {}).values() if v)
+    return "ok", (f"стоп-кран: арена «{ma}», основной «{mm}»; на живом движке: {', '.join(live) or 'по настройке'}; "
+                  f"капсул под лимитом сейчас {n}")
+
+
+def p_incidents(c):
+    from . import alertq
+    sd = c["sd"]
+    q = alertq.load(sd)
+    late = alertq.incidents_overdue(q, c["now"])
+    n1 = sum(1 for r in q["rows"] if r.get("sev") == "С1")
+    book = _age_h(sd / "pnl_book.csv", c["now"])
+    if late:
+        return "red", "инциденты без разбора в срок: " + ", ".join(f"{r['id']} {r['sev']}" for r in late[:5])
+    ok = book is not None and book <= 26
+    return _due(c, "2026-12-02", "книга инцидентов С1/С2 и вечерняя книга прибыли по источникам", ok,
+                f"инцидентов С1 в очереди {n1}, все разобраны в срок; книга прибыли "
+                + (f"обновлена {book:.0f} ч назад" if book is not None else "ещё не писалась (первая — в 20:30 Минск)"))
+
+
+def p_committee(c):
+    files = sorted((c["sd"] / "committee").glob("*.md"))
+    last = files[-1].stem if files else ""
+    ok = bool(last) and c["now"] - datetime.fromisoformat(last[:10]).replace(tzinfo=timezone.utc).timestamp() <= 8 * 86400
+    return _due(c, "2026-12-06", "недельный комитет по капиталу (вс 19:00 Минск)", ok,
+                f"последний протокол {last}" if last else "протоколов ещё нет")
+
+
+def p_budget(c):
+    a = _age_h(c["sd"] / "budget.json", c["now"])
+    return _due(c, "2026-12-03", "бюджет волатильности капсулы и лимит ликвидности ≤1% суточного объёма",
+                a is not None and a <= 2, f"budget.json обновлён {a:.1f} ч назад" if a is not None else "budget.json нет")
+
+
+def p_recon(c):
+    r = _json(c["sd"] / "recon.json") or {}
+    a = _age_h(c["sd"] / "recon.json", c["now"])
+    ok = a is not None and a <= 2 and r.get("ok")
+    return _due(c, "2026-12-04", "сверка счёта с независимым пересчётом (как сверка с биржей)", bool(ok),
+                (f"сверка {a:.1f} ч назад: {r.get('detail', '')}" if a is not None else "сверки ещё не было"))
+
+
+PROMISES += [
+    ("Д-53", "стоп-кран риск-офиса: капсула −5% от пика → размер вдвое, −7,5% → закрыть и выключить на 7 дней; "
+     "мозг и бот отменить не могут (основной до 8.12 — только вдвое и тревога)", "01.12 вечер (регламент)",
+     "Риск-офис", p_crane),
+    ("Д-54", "инциденты по уровням С1/С2 со сроком разбора + вечерняя книга прибыли: откуда каждый доллар",
+     "01.12 вечер (срок 02.12)", "Риск-офис / Разборы сделок", p_incidents),
+    ("Д-55", "недельный комитет по капиталу: кому сколько, кого выключить, протокол", "01.12 вечер (первый 06.12)",
+     "Распределитель капитала", p_committee),
+    ("Д-56", "бюджет волатильности на капсулу и лимит ликвидности", "01.12 вечер (срок 03.12)", "Риск-офис", p_budget),
+    ("Д-57", "сверка счёта раз в час независимым пересчётом; до живых денег — сверка с биржей и стопы на бирже",
+     "01.12 вечер (срок 04.12)", "Дежурная часть", p_recon),
+]
+
+
+def p_derivs_archive(c):
+    a = _age_h(c["sd"] / "archive" / "funding.csv", c["now"])
+    return _due(c, "2026-12-02", "свой архив фандинга и базиса раз в час (история для carry и basis)",
+                a is not None and a <= 2, f"funding.csv обновлён {a:.1f} ч назад" if a is not None else "архива ещё нет")
+
+
+PROMISES += [
+    ("Д-58", "свой архив фандинга, открытого интереса, объёма и базиса раз в час — через месяц carry и basis можно "
+     "проверить на своей истории", "01.12 вечер (разбор «фонды против Mercury»)", "Отдел данных", p_derivs_archive),
+]
+
+
+def p_autopilot(c):
+    from . import continuity
+    if not continuity._on():
+        return "red", "автопилот выключен (AUTOPILOT=off)"
+    st = continuity.load(c["sd"])
+    return _due(c, "2026-12-02", "автопилот: работа без Центра (Claude молчит 2+ ч)", True,
+                "наготове" if not st.get("books") else f"включён с {continuity.alertq._iso(st['since'])}: входы вдвое")
+
+
+def p_scout(c):
+    files = sorted((c["sd"] / "scout").glob("20*.md")) if (c["sd"] / "scout").is_dir() else []
+    last = files[-1].stem if files else ""
+    ok = bool(last) and c["now"] - datetime.fromisoformat(last).replace(tzinfo=timezone.utc).timestamp() <= 30 * 3600
+    return _due(c, "2026-12-02", "отдел разведки: ежедневный отчёт 9:00 Минск", ok,
+                f"последний отчёт разведки {last}" if last else "отчётов разведки ещё нет (первый — 02.12 в 9:00 Минск)")
+
+
+PROMISES += [
+    ("Д-59", "работа без Центра: если Claude молчит 2+ ч — автопилот закрывает тревоги С2 по книге первых ответов, при "
+     "открытом С1 пишет людям и режет новые входы вдвое; торговля не останавливается", "01.12 вечер (Mercury 2.0)",
+     "Автопилот / Дежурная часть", p_autopilot),
+    ("Д-60", "отдел разведки (собственная безопасность + внешняя разведка): каждый день сомнения по сделкам с вариантами "
+     "«как у лучших» → вопросы Центру, гипотезы → обучение → мозг, новые монеты → арена", "01.12 вечер (Mercury 2.0)",
+     "Отдел разведки", p_scout),
+]
+
+
+def p_day_council(c):
+    f = c["sd"] / "council_day"
+    files = sorted(f.glob("20*.md")) if f.is_dir() else []
+    last = files[-1].stem if files else ""
+    ok = bool(last) and c["now"] - datetime.fromisoformat(last).replace(tzinfo=timezone.utc).timestamp() <= 50 * 3600
+    return _due(c, "2026-12-02", "совет модели каждый день (00:30 UTC): отчёты, проверка, оценки, план мозга", ok,
+                f"последний совет — итоги {last}" if last else "советов ещё не было (первый — 02.12 в 00:30 UTC)")
+
+
+PROMISES += [
+    ("Д-61", "совет модели каждый день: отчёт каждого отдела по каждой обязанности, проверка отчётов по первичным "
+     "данным, оценки 1–5, проверка вчерашнего плана мозга, решение и план на завтра, сверка Центра за час",
+     "01.12 вечер (правило Станислава)", "Мозг / Центр", p_day_council),
 ]

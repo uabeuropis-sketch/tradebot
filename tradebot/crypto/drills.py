@@ -360,6 +360,51 @@ def d_roster(tmp):
 
 
 # сигнал → владелец → действие → тревога. Новый сигнал без тревоги не пройдёт tests/test_drills.py
+def d_change_flood(tmp):
+    """Два изменения торговых правил основного счёта за 72 ч — эффект не разделить; плюс просроченная проверка вперёд."""
+    from . import validate
+    reg = tmp / "experiments.csv"
+    now = T0 + 10 * 86400
+    iso = lambda t: datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%dT%H:%M")   # noqa: E731
+    validate.record({"date": iso(now - 5 * 3600), "id": "A", "kind": "правило", "decision": "влито"}, reg)
+    validate.record({"date": iso(now - 3600), "id": "B", "kind": "правило", "decision": "влито"}, reg)
+    validate.record({"date": iso(now - 9 * 86400), "id": "C", "kind": "правило", "decision": "влито",
+                     "check_on": iso(now - 3 * 86400)[:10]}, reg)
+    r = validate.check(now, reg)
+    if r["ok"] or "A и B" not in r["detail"] or "C: проверка вперёд просрочена" not in r["detail"]:
+        return "fail", f"чекап не поднял тревогу: {r['detail']}"
+    return "ok", "два изменения за 5 ч и просроченная проверка вперёд — чекап поднял тревогу"
+
+
+def d_alloc_broken(tmp):
+    """Стратегия на арене сломалась (просадка за −10%) — распределитель даёт ей 0 и пишет «выключить»."""
+    from . import allocator
+    good = {f"2026-12-{d:02d}": 30.0 + (d % 3) * 5 for d in range(1, 21)}
+    bad = {f"2026-12-{d:02d}": -80.0 for d in range(1, 21)}
+    g = allocator.stats(good, [30.0] * 60, "2026-12-20")
+    b = allocator.stats(bad, [-80.0] * 20, "2026-12-20")
+    w = allocator.allocate({"good": g, "bad": b})
+    if "bad" in w or not allocator.broken(b) or allocator.stage(b)[0] != 0:
+        return "fail", f"сломавшаяся стратегия получила вес: {w}"
+    return "ok", f"просадка {b['dd']:.0%} — вес 0, ступень «выключить»; рабочей стратегии {w.get('good', 0):.0%}"
+
+
+def d_pod_stop(tmp):
+    """Капсула платформы потеряла 7,5% от своего пика — мозг платформы выключает её на 7 дней (как у мульти-менеджеров)."""
+    from . import pods
+    coins = ["BTC", "ETH"]
+    hist = {c: _bars(900, step=0.002) for c in coins}
+    pf = pods.Platform(tmp)
+    eq = {n: 10_000.0 for r in pods.BOOK.values() for n, _ in r}
+    now = hist["BTC"][-1].t + 3600
+    pf.tick(now, hist, coins, eq)
+    pod = next(iter(pf.weights), None)
+    if pod is None:
+        return "fail", "мозг платформы не включил ни одной капсулы"
+    pf.tick(now + 3600, hist, coins, dict(eq, **{pod: 9_200.0}))
+    if pod in pf.weights or pf.cool.get(pod, 0) <= now:
+        return "fail", f"капсула {pod} −8% от пика осталась с долей {pf.weights.get(pod, 0):.0%}"
+    return "ok", f"капсула {pod} −8% от пика выключена на {pods.POD_COOL_D} дней, доли пересчитаны"
 def _fast_rows(n_days: int, t0: float, bad: float = -0.01) -> list[dict]:
     from datetime import datetime, timezone
     rows = []
@@ -455,6 +500,175 @@ def d_live_brain(tmp):
     return "ok", "закрытая сделка → урок и испытание в ту же минуту, память похожих сделок пополнена сразу"
 
 
+def d_crowd(tmp):
+    """Фильтр толпы: копия с crowd_filter при фандинге +45% годовых и росте открытого интереса не входит в лонг."""
+    from . import crowd
+    e = _engine(tmp, persist=False)
+    bot = next(b for b in e.bots if b.name == "trend")
+    bot.crowd_filter = True
+    coin = bot.coins[0]
+    saved = (dict(crowd._snap), {k: list(v) for k, v in crowd._oi_hist.items()})
+    try:
+        crowd._snap.clear(); crowd._oi_hist.clear()
+        now = e.now or 0
+        crowd.update({coin: {"funding_ann": 0.45, "oi_usd": 100.0}}, now - 22 * 3600)
+        crowd.update({coin: {"funding_ann": 0.45, "oi_usd": 120.0}}, now)
+        px = e.prices[coin]
+        e.account.fill("trend", coin, 0.05 * e.account.sleeves["trend"].equity(e.prices) / px, px, False, "учебная тревога")
+        if e.account.sleeves["trend"].pos(coin).qty:
+            return "fail", "толпа в лонгах и набегает, а копия с фильтром всё равно купила"
+        return "ok", "фандинг +45% и открытый интерес +20% — вход в лонг за толпой отклонён"
+    finally:
+        crowd._snap.clear(); crowd._snap.update(saved[0]); crowd._oi_hist.clear(); crowd._oi_hist.update(saved[1])
+
+
+def d_crane(tmp):
+    """Стоп-кран риск-офиса: капсула −8% от своего пика (режим on) — позиции закрыты, капсула выключена, мозг не пускает."""
+    import os
+    old = os.environ.get("CRANE_MAIN")
+    os.environ["CRANE_MAIN"] = "on"
+    try:
+        e = _engine(tmp, persist=False)
+        e.crane.tick(e)
+        coin = e.bots[0].coins[0]
+        px = e.prices[coin]
+        bot = next(b for b in e.bots if b.name == "trend")
+        e.account.fill("trend", coin, 0.1 * e.account.sleeves["trend"].equity(e.prices) / px, px, False, "учебная тревога")
+        sl = e.account.sleeves["trend"]
+        sl.capital -= 0.08 * sl.equity(e.prices)
+        e.crane.tick(e)
+        if sl.pos(coin).qty or "trend" not in e.bot_paused:
+            return "fail", "капсула −8% от пика, а позиции открыты или она не выключена"
+        q, v, _ = e.brain._check_open("trend", coin, 100 / px, px, False)
+        if q:
+            return "fail", "выключенная стоп-краном капсула прошла мозг"
+        _ = bot
+        return "ok", "капсула −8% от пика: позиции закрыты, выключена, мозг не пускает входы"
+    finally:
+        if old is None:
+            os.environ.pop("CRANE_MAIN", None)
+        else:
+            os.environ["CRANE_MAIN"] = old
+
+
+def d_incident(tmp):
+    """Инцидент С1 (защита сработала или не сработала, деньги под угрозой): уровень С1, вызов Центра сразу, срок разбора 24 ч."""
+    from . import alertq
+    now = T0 + 10 ** 6
+    alertq.capture(tmp, "🛡 Риск-офис · стоп-кран: «trend» −8% от пика. Позиции закрыты, капсула выключена.", now)
+    q = alertq.load(tmp)
+    r = q["rows"][-1] if q["rows"] else {}
+    if r.get("sev") != "С1":
+        return "fail", "закрытие капсулы стоп-краном не получило уровень С1"
+    if not any("С1" in c[2] for c in alertq.extra(tmp, now)):
+        return "fail", "инцидент С1 не вызвал Центр сразу"
+    if not alertq.incidents_overdue(alertq.load(tmp), now + 25 * 3600):
+        return "fail", "С1 без разбора 25 ч не попал в просроченные"
+    return "ok", "С1: вызов Центра сразу, без разбора «причина и исправление» за 24 ч — красная строка"
+
+
+def d_autopilot(tmp):
+    """Центр молчит 2+ ч: тревогу С2 закрывает автопилот по книге первых ответов, при открытом С1 — людям и входы вдвое."""
+    from . import alertq, continuity
+    now = T0 + 10 ** 6
+    alertq.capture(tmp, "🧠⏸ Мозг: «Тренд» 5 убытков подряд. Новые входы на паузе 4 ч.", now)
+    alertq.capture(tmp, "🛡 Риск-офис · стоп-кран: «trend» −8% от пика. Позиции закрыты, капсула выключена.", now)
+    calls, msgs = continuity.step(tmp, now + 3 * 3600)
+    q = alertq.load(tmp)
+    by = {r["sev"]: r for r in q["rows"]}
+    if by["С2"].get("by") != "автопилот":
+        return "fail", "тревогу С2 без ответа 3 ч автопилот не закрыл"
+    if by["С1"]["status"] != "open" or not calls:
+        return "fail", "инцидент С1 при молчании Центра не ушёл людям"
+    if continuity.load(tmp).get("books") != ["основной"]:
+        return "fail", "входы не урезаны при открытом С1 и молчании Центра"
+    alertq.apply_acks(tmp, f"!ack {by['С1']['id']} причина: просадка тренда; исправление: стоп-кран сработал", now + 4 * 3600)
+    continuity.step(tmp, now + 4 * 3600 + 60)
+    if continuity.load(tmp).get("books"):
+        return "fail", "Центр ответил, а входы всё ещё урезаны"
+    return "ok", "С2 закрыт автопилотом, С1 — людям и входы вдвое, ответ Центра снимает урезание"
+
+
+def d_scout(tmp):
+    """Разведка: две сделки «Тренда» отдали прибыль → вопрос Центру с вариантами лучших (С2, отдел «Центр обучения»),
+    гипотеза в обучение; ликвидная монета не из арены → на арену, мемкоин «k…» — нет."""
+    import json as _j
+    from . import alertq, scout
+    now = T0 + 10 ** 6
+    d = tmp / "tradedb" / datetime.fromtimestamp(now - 30 * 3600, timezone.utc).strftime("%Y-%m")
+    d.mkdir(parents=True)
+    for i in range(2):
+        rec = {"id": f"t{i}", "bot": "trend", "base": "trend", "coin": "SOL", "pnl": -5.0, "pnl_pct": -0.005, "fees": 0.5,
+               "close_utc": datetime.fromtimestamp(now - 30 * 3600, timezone.utc).isoformat(), "reason_out": "выход",
+               "inside": {"mfe_pct": 0.03, "mae_pct": -0.01, "giveback_pct": 0.035}}
+        (d / f"t{i}.json").write_text(_j.dumps(rec))
+    hl = {"NEWC": {"vol_24h": 50e6, "oi_usd": 30e6}, "kPEPE": {"vol_24h": 90e6, "oi_usd": 50e6},
+          "SOL": {"vol_24h": 900e6, "oi_usd": 500e6}}
+    txt, qs = scout.run(tmp, tmp, now, {"SOL"}, hl=hl, trending=[])
+    if not qs or "отдали" not in qs[0] or "Как это решают другие" not in qs[0]:
+        return "fail", "повтор «отдали» у Тренда не дал вопроса Центру с вариантами лучших"
+    alertq.capture(tmp, qs[0], now)
+    r = alertq.load(tmp)["rows"][-1]
+    if r["owner"] != "Центр обучения" or r["sev"] != "С2":
+        return "fail", f"вопрос разведки ушёл не туда: {r['owner']} {r['sev']}"
+    if scout.arena_coins(tmp) != ["NEWC"]:
+        return "fail", f"на арену поставлено {scout.arena_coins(tmp)}, ждали NEWC без мемкоина"
+    if "отдали" not in (tmp / "scout" / "hypotheses.csv").read_text():
+        return "fail", "гипотеза разведки не записана для центра обучения"
+    return "ok", "сомнение → вопрос Центру с 5 вариантами лучших, гипотеза → обучение, новая монета → арена"
+
+
+def d_day_council(tmp):
+    """Совет модели: провал проверки → в план мозга с меркой; назавтра провала нет → пункт выполнен, мозгу оценка;
+    отчёт отдела сверяется с проверкой; сообщение — Центру в очередь (сверка решения мозга)."""
+    import json as _j
+    from . import alertq, daycouncil
+    now = T0 + 10 ** 6 + 3600
+    (tmp / "checkup.json").write_text(_j.dumps({"checks": [{"name": "мозг: каждый вход с номером", "ok": False,
+                                                            "detail": "2 входа без номера"}]}))
+    p, txt = daycouncil.run(tmp, None, now)
+    plan = _j.loads((tmp / "council_day" / "plan.json").read_text())["items"]
+    if not any(it.get("check") == "check_ok" and "каждый вход" in it.get("name", "") for it in plan):
+        return "fail", "провал чекапа не попал в план мозга на завтра"
+    alertq.capture(tmp, txt, now)
+    if alertq.load(tmp)["rows"][-1]["owner"] != "Центр":
+        return "fail", "совет модели не ушёл Центру на сверку"
+    (tmp / "checkup.json").write_text(_j.dumps({"checks": []}))
+    _, txt2 = daycouncil.run(tmp, None, now + 86400)
+    if "мозг выполнил вчерашний план" not in txt2:
+        return "fail", "назавтра вчерашний план мозга не проверен"
+    return "ok", "отчёты → проверка → оценки → план мозга с меркой → завтра проверка плана → Центру"
+
+
+def d_liquidity(tmp):
+    """Лимит ликвидности: позиция по монете не больше 1% её суточного объёма — заявка сверх урезается мозгом."""
+    from . import crowd
+    e = _engine(tmp, persist=False)
+    coin = e.bots[0].coins[0]
+    px = e.prices[coin]
+    saved = dict(crowd._snap)
+    try:
+        crowd._snap.clear()
+        crowd._snap[coin] = {"vol_24h": 50_000.0}
+        q, v, why = e.brain._check_open("trend", coin, 5000 / px, px, False)
+        if abs(q) * px > 501:
+            return "fail", f"позиция ${abs(q) * px:,.0f} при объёме монеты $50 000 за сутки прошла мозг"
+        return "ok", f"заявка $5 000 при объёме $50 000 за сутки: {v} ({why})"
+    finally:
+        crowd._snap.clear(); crowd._snap.update(saved)
+
+
+def d_starve(tmp):
+    """Капитал простаивает: мозг отказывает боту в ≥80% заявок за 6 ч — тревога (01.12: сетка основного, 312 отказов)."""
+    e = _engine(tmp, persist=False)
+    for _ in range(25):
+        e.brain._log("grid", "SOL", -1.0, 100.0, 0.0, "отклонено", "нет места: перекос в одну сторону", "учебная тревога")
+    st = e.brain.starved()
+    if not any(b == "grid" and sh >= 0.8 for b, sh, _, _ in st):
+        return "fail", "25 отказов подряд, а «капитал простаивает» не увиден"
+    return "ok", f"увидено: {st[0][0]} — {st[0][1]:.0%} отказов, причина «{st[0][3]}»"
+
+
 def d_golden_stop(tmp):
     """Золотое правило: у позиции без стопа бота (сетка, GRID_STOP=0) мозг всё равно ставит стоп и закрывает её."""
     from . import pilot
@@ -522,8 +736,23 @@ SIGNALS = [
     ("сделка в плюсе отдаёт прибыль", "Мозг / тренд", "стоп в безубыток", d_trend_be),
     ("сделка закрыта в минус", "Разборы сделок → Центр обучения", "разбор причин: отдел, обрыв, что надо было", d_inquest),
     ("счёт ниже −4% от пика", "Мозг", "новые сделки вполовину", d_half_dd),
+    ("два изменения правил подряд / проверка вперёд просрочена", "Центр (реестр изменений)", "тревога в чекапе",
+     d_change_flood),
+    ("стратегия на арене сломалась", "Распределитель капитала", "вес 0, «выключить»", d_alloc_broken),
+    ("капсула платформы −7,5% от пика", "Мозг платформы", "выключить капсулу на 7 дней", d_pod_stop),
     ("бот повторно теряет в одной обстановке", "Мозг (быстрый цикл)", "испытать ×0.5 на арене сразу, подтвердить или откатить", d_fast_loop),
     ("позиция идёт против плана сделки", "Мозг (ведущий позиции)", "закрыть по плану (копии *_pilot), на основном — в тени", d_pilot),
+    ("толпа в лонгах: высокий фандинг и рост открытого интереса", "Мозг (фильтр толпы)", "копии *_crowd: вход за толпой отклонён, размер вдвое", d_crowd),
+    ("капсула −7,5% от своего пика", "Риск-офис (стоп-кран)", "закрыть позиции, выключить капсулу; −5% — размер вдвое", d_crane),
+    ("инцидент С1: деньги под угрозой", "Центр", "вызов сразу, разбор «причина и исправление» за 24 ч", d_incident),
+    ("Центр (Claude) молчит 2+ ч", "Автопилот → люди", "С2 закрыть по книге первых ответов; С1 — людям и входы вдвое",
+     d_autopilot),
+    ("сделки бота повторяют одну ошибку выхода", "Отдел разведки → Центр / обучение",
+     "вопрос Центру с вариантами лучших, гипотеза в реестр, новая монета на арену", d_scout),
+    ("закончились сутки", "Совет модели → мозг → Центр", "отчёты всех отделов, проверка по данным, оценки, план на "
+     "завтра, проверка вчерашнего плана, сверка Центра", d_day_council),
+    ("позиция больше 1% суточного объёма монеты", "Риск-офис (ликвидность)", "урезать заявку до 1% объёма", d_liquidity),
+    ("мозг отказывает боту почти во всём", "Риск-офис → Центр", "тревога «капитал простаивает», разбор противоречия", d_starve),
     ("позиция без стопа бота ушла в убыток", "Мозг (золотой стоп)", "закрыть при убытке 2% капитала бота, пауза 24 ч", d_golden_stop),
     ("сделка закрылась", "Мозг (учитель)", "урок, испытание и память похожих — в ту же минуту", d_live_brain),
     ("5-й убыток подряд", "Мозг", "перекрыть входы в ту же секунду", d_streak_guard),

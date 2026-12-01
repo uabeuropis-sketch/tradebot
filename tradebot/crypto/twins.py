@@ -46,6 +46,10 @@ VARIANTS: dict[str, tuple[str, dict]] = {
     "T": ("подтягивающийся стоп 3 диапазона", {"trail_atr": 3.0}),
     "W": ("размер от волатильности 0.5% счёта", {"vol_size": 0.005}),
     "C": ("лимит на связанные монеты 2 позиции", {"corr_units": 2.0}),
+    # 01.12 сверка с фондами: сетка (50% капитала) без стопа и вне дневного стопа — страховка только сетке, решение 03.12
+    "GS": ("страховка сетки: позиция по монете теряет не больше 2% счёта", {"loss_cap": 0.02, "only": ["grid"]}),
+    # 01.12: тренд на арене 0 плюсовых из 49, 34 были в +1% — безубыток только тренду, живой судья на 30 сделках
+    "TB": ("безубыток тренда после хода на 2 диапазона", {"guard_be": 2.0, "only": ["trend"]}),
     "P": ("шаг сетки 1,5% вместо 2% (01.12: на 6 окнах +0,45%/мес, в последнем −1,2%)", {"grid_step": 0.015}),
 }
 
@@ -92,7 +96,7 @@ def replay(folder, start_ts: int, variant: dict, warm_h: int = WARM_H, end_ts: i
             e.seed_history(c, [data[c][t] for t in warm])
         for b in e.bots:
             b.close_all(e._ctx(), "старт двойника")
-            if "loss_cap" in variant:
+            if "loss_cap" in variant and b.name in variant.get("only", [b.name]):
                 b.loss_cap = float(variant["loss_cap"])
             if "scen_risk" in variant:
                 b.scen_risk = bool(variant["scen_risk"])

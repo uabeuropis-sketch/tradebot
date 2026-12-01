@@ -208,6 +208,11 @@ class Oversight:
 
         # 1. серии убытков
         since = {k.split("|", 1)[1]: v for k, v in self.mem["streak_from"].items() if k.startswith(book + "|")}
+        if book == "основной":                 # Mercury 2.0: убытки v1 не продолжают серию v2 (epoch.py)
+            from . import epoch
+            e0 = epoch.main_since()
+            since = {b: max(v, e0) for b, v in since.items()}
+            since.update({b: e0 for b in {r.get("bot") for r in rows} if b and b not in since})
         streaks = loss_streaks(rows, since)
         long_ones = []
         for bot, (n, s, last) in sorted(streaks.items(), key=lambda kv: -kv[1][0]):

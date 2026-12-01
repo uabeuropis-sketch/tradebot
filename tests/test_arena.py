@@ -308,3 +308,88 @@ def test_fastbo_btc_gate_blocks_entries_unless_btc_falls():
     acc2 = PaperAccount({b2.name: 10_000.0}, 0.0, 0.0, 0.0)
     b2.on_bar("SOL", Bar(ctx.now, 100.5, 102.0, 100.4, 101.8), SimpleNamespace(**{**vars(ctx), "account": acc2}))
     assert not acc2.sleeves[b2.name].pos("SOL").qty           # лонги выключены
+
+
+def test_scalp_trades_on_5min_with_limit_and_stop(tmp_path):
+    e = ArenaEngine(cfg(tmp_path), persist=False, bots=["scalp"])
+    for c in e.all_coins:
+        e.seed_history(c, wave(1500))
+    bot = e.bots[0]
+    assert bot.name == "scalp" and bot.tf_min == 5
+    t = e.now - e.now % 300 + 300
+    for i in range(900):                                   # 15 часов минутных свечей: рост + колебания 1,5%
+        for c in e.all_coins:
+            p = 100 * (1 + 0.0004 * i / 6) * (1 + 0.0075 * math.sin(i / 9))
+            e.on_bar(c, Bar(t + i * 60, p, p * 1.0006, p * 0.9994, p), 60)
+        if i % 60 == 59:
+            e.end_of_slice(1)
+    sl = e.account.sleeves["scalp"]
+    assert sl.wins + sl.losses > 0                          # сделки были
+    for c, s in bot.st.items():                             # у каждой открытой позиции есть стоп (золотое правило)
+        if sl.pos(c).qty:
+            assert s.get("stop")
+
+
+def test_carry_collects_real_funding_and_exits(tmp_path):
+    from tradebot.crypto import crowd
+    crowd._snap.clear(); crowd._oi_hist.clear(); crowd._f_hist.clear()
+    e = ArenaEngine(cfg(tmp_path), persist=False, bots=["carry"])
+    for c in e.all_coins:
+        e.seed_history(c, wave(1500))
+    bot = e.bots[0]
+    assert bot.live is False
+    bot.last_h = None                                      # час старта уже прошёл в движке
+    sl = e.account.sleeves["carry"]
+    eq0 = sl.equity(e.prices)
+    t = e.now
+    for i in range(72):                                    # 3 дня фандинга SOL +30% годовых
+        crowd.update({"SOL": {"funding_1h": 0.30 / 8760, "funding_ann": 0.30, "oi_usd": 1}}, t - (71 - i) * 3600)
+    bot.on_hour("SOL", [], e._ctx("carry", "SOL"))
+    assert "SOL" in bot.book and "ETH" not in bot.book
+    for i in range(1, 25):                                 # сутки держим: получаем фандинг
+        e.now = t + i * 3600
+        crowd.update({"SOL": {"funding_1h": 0.30 / 8760, "funding_ann": 0.30, "oi_usd": 1}}, e.now)
+        bot.on_hour("SOL", [], e._ctx("carry", "SOL"))
+    assert sl.equity(e.prices) > eq0 - 1e-9 or bot.book["SOL"]["got"] > 0
+    assert bot.book["SOL"]["got"] > 0
+    for i in range(25, 50):                                # фандинг ушёл в минус — выходим
+        e.now = t + i * 3600
+        crowd.update({"SOL": {"funding_1h": -0.05 / 8760, "funding_ann": -0.05, "oi_usd": 1}}, e.now)
+        bot.on_hour("SOL", [], e._ctx("carry", "SOL"))
+    assert "SOL" not in bot.book and sl.wins + sl.losses == 1
+    assert not any(p.qty for p in sl.positions.values())   # позиций в счёте нет — ноги в книге капсулы
+
+
+def test_basis_converges_and_exits(tmp_path):
+    from tradebot.crypto import derivs
+    e = ArenaEngine(cfg(tmp_path), persist=False, bots=["basis"])
+    for c in e.all_coins:
+        e.seed_history(c, wave(1500))
+    bot = e.bots[0]
+    bot.last_h = None
+    exp = e.now + 30 * 86400
+    state = {"b": 0.01}
+    from datetime import datetime, timezone
+    d = datetime.fromtimestamp(exp, timezone.utc)
+    name = f"BTC-{d.day}{['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'][d.month - 1]}{d.year % 100}"
+    bot.fetch = lambda cur: derivs.parse_deribit_futures(
+        [{"instrument_name": name, "mark_price": 100 * (1 + state["b"]), "estimated_delivery_price": 100}], e.now) \
+        if cur == "BTC" else []
+    bot.on_hour("BTC", [], e._ctx("basis", "BTC"))
+    assert "BTC" in bot.book                                   # 1% за ~30 дней ≈ 12% годовых — вход
+    sl = e.account.sleeves["basis"]
+    state["b"] = 0.0005
+    e.now += 3600
+    bot.on_hour("BTC", [], e._ctx("basis", "BTC"))
+    assert "BTC" not in bot.book and sl.wins == 1 and sl.realized > 0
+
+
+def test_checkup_copies_grid_rfast_and_trend_rangeoff():
+    """01.12 полный чекап: сетка в боковике по своей монете, тренд в боковике без новых входов."""
+    g = ARENA_BOTS["grid_rfast"](["SOL", "ETH"])
+    up = wave(300, amp=0.0)
+    for i, b in enumerate(up):                       # цена растёт последние сутки — выше EMA 3 дня
+        up[i] = Bar(b.t, *(lambda p: (p, p * 1.001, p * 0.999, p))(100 * (1 + 0.002 * max(0, i - 250))))
+    assert g.desk == 0 and g.range_mode == "fast" and g._range_side(up) == 1
+    t = ARENA_BOTS["trend_rangeoff"](["SOL", "ETH"])
+    assert t.desk == 0 and t.range_off

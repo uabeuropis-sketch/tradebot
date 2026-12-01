@@ -76,6 +76,11 @@ def sync_registry(con, today: str, shadows: dict[str, str] | None = None, labels
             hid = "ученик:" + re.sub(r"\W+", "_", h["text"].split(" (")[0])[:80]
             if _upsert(con, hid, h.get("born", today), "ученик", h.get("bot", ""), "", h.get("kind", ""), h["text"]) == "new":
                 changes.append(f"новая гипотеза ученика: {h['text'][:120]}")
+    for d in learn_dirs:                        # Mercury 2.0: гипотезы отдела разведки (scout.py)
+        for h in braindb._csv(Path(d) / "scout" / "hypotheses.csv"):
+            hid = "разведка:" + re.sub(r"\W+", "_", h["text"])[:80]
+            if _upsert(con, hid, h.get("born", today), "разведка", h.get("bot", ""), "", h.get("kind", ""), h["text"]) == "new":
+                changes.append(f"гипотеза разведки: {h['text'][:120]}")
     from . import postmortem                    # повторяющиеся ошибки из разборов сделок → гипотезы (правило 29.11)
     for src in ("main", "arena"):
         rows = [dict(zip(("base", "stage", "tags", "pnl"), r)) for r in con.execute(

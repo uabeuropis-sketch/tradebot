@@ -25,6 +25,7 @@ from pathlib import Path
 MIN_N = 30          # меньше сделок в ячейке — выводов не делаем
 T_CUT = -2.5        # строже обычного −2: ячеек сотни, иначе случайные «уроки»
 CUT_MULT = 0.5
+RECENCY_HALF_LIFE_D = 30   # 01.12 (Станислав: «учиться на сегодняшнем рынке»): вес дня = 0.5^(возраст/30 дн.)
 GIVEBACK_WARN = 0.5  # отдаём больше половины лучшего хода — выход поздний
 AFTER_WARN = 0.01    # после выхода цена в среднем ушла в нашу сторону ещё на 1%+ — выход ранний
 
@@ -80,6 +81,26 @@ def _tstat(xs: list[float]) -> float:
     return m / (sd / math.sqrt(n)) if sd > 0 else 0.0     # одинаковые итоги — это не доказательство (01.12)
 
 
+def _wt(xs: list[float], ws: list[float]) -> tuple[float, float]:
+    """Взвешенные среднее и t (эффективное число дней — Киш: (Σw)²/Σw²). Свежие дни весят больше старых."""
+    sw = sum(ws)
+    if len(xs) < 2 or sw <= 0:
+        return (xs[0] if xs else 0.0), 0.0
+    m = sum(w * x for w, x in zip(ws, xs)) / sw
+    n_eff = sw * sw / sum(w * w for w in ws)
+    var = sum(w * (x - m) ** 2 for w, x in zip(ws, xs)) / sw * n_eff / max(n_eff - 1, 1e-9)
+    sd = math.sqrt(var)
+    return m, (m / (sd / math.sqrt(n_eff)) if sd > 0 and n_eff > 1 else 0.0)
+
+
+def _age_w(day: str, newest: str) -> float:
+    try:
+        a = (datetime.fromisoformat(newest) - datetime.fromisoformat(day)).days
+    except ValueError:
+        return 1.0
+    return 0.5 ** (max(a, 0) / RECENCY_HALF_LIFE_D)
+
+
 def stats(rows: list[dict]) -> list[dict]:
     """Разрез итогов по обстановке. t считаем по дневным средним, а не по сделкам (аудит 01.12): сделки одного дня
     почти одинаковы (лесенка закрывает пачку по +0.78%), и t по сделкам выходил в тысячи — ложная уверенность."""
@@ -93,6 +114,7 @@ def stats(rows: list[dict]) -> list[dict]:
         cell[(bot, "все", "все")].append((day, x))
         for feat, val in buckets(r):
             cell[(bot, feat, val)].append((day, x))
+    newest = max((d for dx in cell.values() for d, _ in dx if d), default="")
     out = []
     for (bot, feat, val), dx in sorted(cell.items()):
         xs = [x for _, x in dx]
@@ -100,9 +122,13 @@ def stats(rows: list[dict]) -> list[dict]:
         for d, x in dx:
             days[d].append(x)
         daily = [sum(v) / len(v) for v in days.values()]
+        # 01.12: t по дням с весом свежести (полураспад RECENCY_HALF_LIFE_D) — правило рождается из того, как бот
+        # торгует сейчас, а не месяц назад. avg_pct — как было (без весов), avg_recent_pct — со свежестью.
+        m_w, t_w = _wt(daily, [_age_w(d, newest) for d in days])
         out.append({"bot": bot, "feature": feat, "value": val, "n": len(xs),
                     "win": round(sum(1 for x in xs if x > 0) / len(xs), 3),
-                    "avg_pct": round(sum(xs) / len(xs), 5), "t": round(_tstat(daily), 2), "days": len(daily),
+                    "avg_pct": round(sum(xs) / len(xs), 5), "avg_recent_pct": round(m_w, 5),
+                    "t": round(t_w if len(daily) > 1 else _tstat(daily), 2), "days": len(daily),
                     "worst_pct": round(min(xs), 5)})
     return out
 

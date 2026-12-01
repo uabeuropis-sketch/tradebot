@@ -90,9 +90,15 @@ class Memory:
                     rows = list(csv.DictReader(fh))
             except OSError:
                 continue
+            main = Path(d).parent.name != "arena"          # Mercury 2.0: сделки основного до v2 — не память v2
+            if main:
+                from . import epoch
+                e0 = epoch.main_since_iso()
             for r in rows:
                 pct = _f(r.get("pnl_pct"))
                 if pct is None or not r.get("base"):
+                    continue
+                if main and (r.get("close_utc") or "") < e0:
                     continue
                 reg = _f(r.get("regime"))
                 side, rg, kind = bucket(r.get("side", "лонг"), int(reg) if reg is not None else None,

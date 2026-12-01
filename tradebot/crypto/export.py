@@ -164,9 +164,12 @@ def build(state_dir: Path, out_dir: Path, env_file: Path, log_text: str | None =
     stocks = state_dir / "stocks"                  # боты на акциях, бумага Alpaca (с 29.11.2026)
     if stocks.is_dir():
         (dst / "stocks").mkdir(exist_ok=True)
-        for name in ("state.json", "trades.csv"):
+        # 01.12: решения мозга, планы, тени и база сделок с разборами — как у крипты (общий каркас, docs/MARKETS_RU.md)
+        for name in ("state.json", "trades.csv", "decisions.csv", "plans.json", "shadows.csv",
+                     "tradedb/index.csv", "tradedb/lessons.csv"):
             src = stocks / name
             if src.exists():
+                (dst / "stocks" / name).parent.mkdir(parents=True, exist_ok=True)
                 (dst / "stocks" / name).write_text(scrub(src.read_text(errors="replace"), secrets))
                 written.append(f"latest/stocks/{name}")
     (dst / "summary.md").write_text(scrub(summary(state_dir), secrets))

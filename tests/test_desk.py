@@ -1,0 +1,169 @@
+"""Общий каркас всех рынков: мозг-привратник, план, разбор, тени, цена ошибки; акции подключены; пилоты."""
+import csv
+import json
+
+import pytest
+
+from tradebot.desk.gate import Ask, Gatekeeper
+from tradebot.desk.review import TradeReview, cost_level
+from tradebot.desk.spec import CRYPTO, SPECS, STOCKS
+from tradebot.stocks import earnings
+from tradebot.stocks.engine import MacroRotationBot, RSI2Bot, SideAvgBot, StockEngine, rsi
+from tests.test_stocks import FakeAPI, corridor_bars, engine, orb_setup, ts
+
+
+def ask(**kw):
+    base = dict(bot="b", symbol="X", side=1, price=100.0, stop=95.0, now=ts(1, 12, 0), overnight=True,
+                equity=10_000, peak=10_000)
+    base.update(kw)
+    return Ask(**base)
+
+
+def test_specs_cover_markets():
+    assert {"crypto", "stocks", "etf_macro"} <= set(SPECS)
+    assert STOCKS.pdt and STOCKS.earnings and STOCKS.overnight_lev == 2.0 and not CRYPTO.pdt
+
+
+def test_gate_rules(tmp_path):
+    g = Gatekeeper(STOCKS, tmp_path, "АК")
+    d = g.decide(ask())
+    assert d.verdict == "одобрено" and d.id == "АК-1"
+    assert g.decide(ask(day_pnl=-250)).verdict == "отказ"                 # бот −2.5% за день
+    assert g.decide(ask(earnings_days=1)).verdict == "отказ"              # отчётность завтра, держим через ночь
+    assert g.decide(ask(earnings_days=1, overnight=False)).ok              # внутри дня отчётность не мешает
+    assert g.decide(ask(min_from_open=5)).verdict == "отказ"              # первые минуты сессии
+    assert g.decide(ask(overnight=False, daytrades_left=0)).verdict == "отказ"
+    assert g.decide(ask(recent=[-1, -2, -3])).mult == 0.5
+    assert g.decide(ask(equity=9_500)).mult == 0.5                        # −5% от пика
+    d = g.decide(ask(bench_day=-0.02, trend=-1))
+    assert d.mult == 0.5 and len(d.critic) >= 2
+    rows = list(csv.DictReader((tmp_path / "decisions.csv").open()))
+    assert len(rows) == 9 and json.loads((tmp_path / "gate.json").read_text())["seq"] == 9
+    assert Gatekeeper(STOCKS, tmp_path, "АК").decide(ask()).id == "АК-10"  # номер переживает перезапуск
+
+
+def test_review_plan_track_close_shadow(tmp_path):
+    r = TradeReview(tmp_path, "stocks", "SPY", "САК")
+    d = Gatekeeper(STOCKS, None, "АК").decide(ask())
+    txt = r.open("b", "X", 1, 100.0, 95.0, ts(1, 12, 0), d, 0.02, target=110)
+    assert "План" in txt and r.plans["b|X"]["be_at"] == pytest.approx(102)
+    r.track({"X": 103}, ts(1, 13, 0))
+    r.track({"X": 99.5}, ts(1, 14, 0))
+    p = r.plans["b|X"]
+    assert p["armed"] and p["be_hit"] and p["best"] == 103
+    fills = [{"time_utc": "2026-12-01T17:00:00+00:00", "action": "открыта", "price": "100", "usd": "1000", "reason": "вход"},
+             {"time_utc": "2026-12-01T20:00:00+00:00", "action": "закрыта", "price": "96", "usd": "960", "reason": "стоп"}]
+    out = r.close("b", "X", fills, -40.0, 96.0, ts(1, 15, 0), 10_000, 40_000)
+    assert "Разбор САК-1" in out and "тень безубытка" in out and "капля" in out
+    assert "упустили_безубыток" in out or "была в плюсе" in out
+    idx = list(csv.DictReader((tmp_path / "tradedb" / "index.csv").open()))
+    assert idx[0]["coin"] == "X" and float(idx[0]["mfe_pct"]) == pytest.approx(0.03)
+    assert (tmp_path / "tradedb" / "lessons.csv").exists() and (tmp_path / "shadows.csv").exists()
+    assert not r.plans
+
+
+def test_cost_levels():
+    assert cost_level(0.01) == "в плюс" and "капля" in cost_level(-0.005)
+    assert "1%" in cost_level(-0.015) and "5%" in cost_level(-0.06)
+
+
+def test_engine_entry_gets_decision_plan_and_close_gets_review(tmp_path):
+    api, bot, _ = orb_setup()
+    e = engine(api, [bot], tmp_path)
+    api.px["QQQ"] = 501.5
+    e.step(ts(1, 9, 51))
+    assert any("Решение АК-1" in x and "План" in x for x in e.events)
+    api.px["QQQ"] = 498.9
+    e.step(ts(1, 9, 52))
+    assert "QQQ" not in e.sleeves["orb"].pos
+    closing = [j["text"] for j in e.charts] + e.events
+    assert any("Разбор САК-1" in x for x in closing)
+    assert (tmp_path / "tradedb" / "index.csv").exists()
+
+
+def test_brain_blocks_bot_after_day_loss(tmp_path):
+    api, bot, e = orb_setup()
+    api.px["QQQ"] = 501.5
+    e.step(ts(1, 9, 51))
+    e.sleeves["orb"].day_eq = e.sleeves["orb"].equity(e.prices) + 3_000   # бот уже −3% за день
+    bot.done = set()
+    e.sleeves["orb"].pos.clear()
+    api.px["QQQ"] = 502.0
+    n = len(api.orders)
+    e.step(ts(1, 9, 53))
+    assert len(api.orders) == n and any("отказ" in x for x in e.events)
+
+
+def test_exits_never_blocked_by_brain(tmp_path):
+    api, bot, e = orb_setup()
+    api.px["QQQ"] = 501.5
+    e.step(ts(1, 9, 51))
+    e.sleeves["orb"].day_eq = 10 ** 9                                     # мозг сказал бы «отказ» на любой вход
+    api.px["QQQ"] = 498.0
+    e.step(ts(1, 9, 52))
+    assert "QQQ" not in e.sleeves["orb"].pos
+
+
+def test_account_reset_clears_positions(tmp_path):
+    api = FakeAPI(equity=10_000)
+    bot = SideAvgBot("sa", "Усреднение", 2.0, symbols=["AAA"])
+    e = engine(api, [bot], tmp_path)
+    api.daily["AAA"] = corridor_bars()
+    api.px["AAA"] = 93.0
+    e.step(ts(1, 15, 50))
+    assert e.sleeves["sa"].pos
+    api.equity, api.pos = 100_000, {}
+    e2 = StockEngine(api, tmp_path, bots=[SideAvgBot("sa", "Усреднение", 2.0, symbols=["AAA"])])
+    e2.start()
+    assert not e2.sleeves["sa"].pos and e2.sleeves["sa"].capital == 100_000
+    assert any("сброшен" in x for x in e2.events)
+
+
+def daily(prices, start_day=1):
+    return [(ts(1, 16, 0) - (len(prices) - i) * 86400, p, p * 1.01, p * 0.99, p) for i, p in enumerate(prices)]
+
+
+def test_rsi():
+    assert rsi([10, 9, 8]) == 0 and rsi([1, 2, 3]) == 100
+
+
+def test_rsi2_pilot_buys_dip_in_uptrend_and_exits():
+    api = FakeAPI()
+    bot = RSI2Bot("r", "Откат", 1.0, symbols=["AAA"])
+    e = engine(api, [bot])
+    up = [100 + i * 0.5 for i in range(230)] + [210, 205]
+    api.daily["AAA"] = daily(up)
+    api.px["AAA"] = 200.0
+    e.step(ts(1, 15, 50))
+    p = e.sleeves["r"].pos["AAA"]
+    assert p["qty"] > 0 and p["stop"] < 200
+    bot.day = ""
+    api.px["AAA"] = 215.0
+    e.step(ts(1, 15, 52))
+    assert "AAA" not in e.sleeves["r"].pos and e.sleeves["r"].realized > 0
+
+
+def test_macro_rotation_holds_top_trending_funds():
+    api = FakeAPI()
+    syms = ["GLD", "TLT", "UUP", "USO"]
+    bot = MacroRotationBot("m", "Ротация", 1.0, symbols=syms)
+    e = engine(api, [bot])
+    for k, slope in zip(syms, (1.0, 0.5, -0.3, 0.2)):
+        api.daily[k] = daily([100 + slope * i for i in range(150)])
+        api.px[k] = api.daily[k][-1][4] * (1 + 0.001 * slope)
+    fri = ts(4, 15, 50)                                   # 4 декабря 2026 — пятница
+    api.now = fri
+    e.step(fri)
+    held = set(e.sleeves["m"].pos)
+    assert held == {"GLD", "TLT", "USO"}
+    n = len(api.orders)
+    e.step(ts(4, 15, 55))
+    assert len(api.orders) == n                           # раз в неделю
+
+
+def test_earnings_days(tmp_path, monkeypatch):
+    earnings._cache.update(t=0.0, dates={})
+    monkeypatch.setattr(earnings, "CSV", tmp_path / "e.csv")
+    (tmp_path / "e.csv").write_text("symbol,date\nNVDA,2026-12-03\n")
+    assert earnings.days_to("NVDA", ts(1, 12, 0)) == 2
+    assert earnings.days_to("MSFT", ts(1, 12, 0)) is None

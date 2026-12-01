@@ -735,7 +735,12 @@ def shadow_names() -> list[str]:
 # Только крупные ликвидные монеты Coinbase с парой к USD и непрерывными часовыми свечами; мемкоины-однодневки не берём.
 # Монета, которой нет на бирже, при запуске пропускается (run_crypto.py), сбой одной монеты не останавливает остальные.
 ARENA_EXTRA_DEFAULT = ("XRP,ADA,AVAX,LINK,LTC,SUI,"            # с 28.11
-                       "DOT,BCH,NEAR,APT,UNI,AAVE,ATOM,ARB,OP,FIL,ICP,ETC,HBAR,XLM,INJ,TIA,RENDER,ALGO,CRV,SHIB,SEI,FET")
+                       "DOT,BCH,NEAR,APT,UNI,AAVE,ATOM,ARB,OP,FIL,ICP,ETC,HBAR,XLM,INJ,TIA,RENDER,ALGO,CRV,SHIB,SEI,FET,"
+                       # 01.12: монеты, НЕ похожие на BTC (у 34 монет выше связь с BTC 0.63–0.95, /coins):
+                       # PAXG — токен золота; ZEC, XMR — приватные монеты со своими циклами; HYPE — своя биржа и выкуп;
+                       # TRX — платёжная сеть стейблкоинов; ONDO — токены реальных активов. Монет, которых нет на
+                       # Coinbase, движок пропускает сам при запуске; /coins покажет их связь с BTC через 2 недели.
+                       "PAXG,ZEC,XMR,HYPE,TRX,ONDO")
 
 
 class ArenaEngine(Engine):

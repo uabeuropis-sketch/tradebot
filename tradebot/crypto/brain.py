@@ -95,6 +95,12 @@ class Brain:
                             critic(e, coin, sign, price, getattr(self, "_last_votes", None)))
                 except Exception as ex:  # noqa: BLE001
                     print(f"plan error: {type(ex).__name__}: {ex}", flush=True)
+            fan = getattr(e, "fan", None)
+            if fan is not None and p.qty == 0:           # новая позиция — веер вариантов на живых ценах (fan.py)
+                try:
+                    fan.start(e, bot, coin, 1 if approved > 0 else -1, price)
+                except Exception as ex:  # noqa: BLE001
+                    print(f"fan error: {type(ex).__name__}: {ex}", flush=True)
         return close_part + approved
 
     def _learned(self, bot, coin, q, verdict, why):

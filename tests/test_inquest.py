@@ -174,3 +174,13 @@ def test_engine_writes_inquest_and_caption(tmp_path):
     d = inquest.write_day(tmp_path / "tradedb", e.now, " (основной)")
     assert d and "Разбор каждой сделки" in d.read_text()
     assert "Табель ответственности" in inquest.status_text(tmp_path / "tradedb", None, e.now)
+
+
+def test_hard_rule_cause_not_proposed_as_shadow(monkeypatch):
+    """01.12 Станислав: «не входить против рынка» — азбука, жёсткое правило мозга, а не тень на арене."""
+    rep = {"base": "ladder_a5", "cause": "вход_против_рынка", "n": 11, "usd": -24.6, "gain": 24.6, "ids": [1]}
+    chk = {"n": 42, "delta": 28.0, "better": 26, "worse": 16, "helps": True}
+    txt = inquest.proposal_text(rep, chk, "арена")
+    assert "уже жёсткое" in txt and "тень" not in txt
+    monkeypatch.setenv("MARKET_SIDE_GUARD", "off")
+    assert "тень" in inquest.proposal_text(rep, chk, "арена")

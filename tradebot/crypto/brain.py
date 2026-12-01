@@ -30,6 +30,7 @@ FEE_EDGE_MULT = 3.0
 # 01.12 решение Станислава: входы против направления BTC не пускаем никому (MARKET_SIDE_GUARD=off выключает)
 MARKET_NEUTRAL = ("pairs", "hedge")
 MARKET_SIDE_MIN_BETA = float(os.getenv("MARKET_SIDE_MIN_BETA", "0.3"))
+ADD_AGAINST_ATR = float(os.getenv("ADD_AGAINST_ATR", "2"))   # добор против хода ≥2 ATR за сутки не пускаем (арена 29.11–01.12: такие доборы −$17 на позицию, до 2 ATR +$5)
 
 
 def _on_env(key: str, default: str = "on") -> bool:
@@ -266,6 +267,14 @@ class Brain:
             if (q < 0 and br >= gate) or (q > 0 and br <= 1 - gate):
                 return 0.0, "отклонено", (f"против рынка: {br:.0%} монет выше средней за 10 дней — "
                                           f"{'шорт' if q < 0 else 'лонг'} не открываю")
+        if (_on_env("ADD_AGAINST_GUARD") and bot.split("_")[0] not in MARKET_NEUTRAL
+                and acc.sleeves[bot].pos(coin).qty * q > 0):
+            # 01.12 азбука (Станислав: «не детский садик»): не усредняемся против сильного хода. Монета за сутки ушла
+            # против позиции на ADD_AGAINST_ATR+ часовых диапазонов — добор не пускаем, стоп и выходы работают.
+            run = self._run_atr(coin)
+            if run is not None and -run * (1 if q > 0 else -1) >= ADD_AGAINST_ATR:
+                return 0.0, "отклонено", (f"не усредняюсь против сильного хода: {coin} за сутки прошла "
+                                          f"{abs(run):.1f} часовых диапазона против позиции (порог {ADD_AGAINST_ATR:g})")
         bobj0 = next((b for b in getattr(e, "bots", []) if b.name == bot), None)
         nc = getattr(bobj0, "no_chase_atr", 0)
         if nc and acc.sleeves[bot].pos(coin).qty * q >= 0:

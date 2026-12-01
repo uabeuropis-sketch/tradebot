@@ -145,6 +145,36 @@ def d_side_ban(tmp):
                                       else f"сторона проигрывает, мозг пускает: {why}")
 
 
+def d_breadth_gate(tmp):
+    """01.12 вечер: в боковике, когда почти все монеты растут, основной не открывает шорт (и наоборот)."""
+    e = _engine(tmp)
+    if not getattr(e, "v2", False):
+        e.v2 = True
+    e.mkt = 0
+    e.desk.state, e.desk.breadth = 0, 0.9
+    q, _, why = e.brain._check_open("grid", "SOL", -1.0, e.prices["SOL"], False, maker=True)
+    e.desk.breadth = 0.1
+    q2, _, why2 = e.brain._check_open("grid", "SOL", -1.0, e.prices["SOL"], False, maker=True)
+    ok = q == 0 and "монет выше средней" in why and not (q2 == 0 and "монет выше средней" in why2)
+    return ("ok" if ok else "fail"), ("90% монет растут — шорт сетки не пущен, при 10% — пущен" if ok
+                                      else f"ширина рынка не работает: {why} / {why2}")
+
+
+def d_main_no_entries(tmp):
+    """01.12 вечер: бот основного просит входы, а мозг 3 ч не пускает ни одного — вызов Центра, а не тишина."""
+    from . import oversight
+    e = _engine(tmp)
+    import csv
+    with (tmp / "decisions.csv").open("w", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(["time_utc", "bot", "coin", "side", "asked_usd", "approved_usd", "verdict", "why", "bot_basis"])
+        for i in range(5):
+            w.writerow([oversight._iso(e.now - 600 * i), "grid", "SOL", "buy", 10, 0, "отклонено", "учебная причина", ""])
+    its, _, _ = oversight.Oversight(tmp)._check(e, "основной", e.now)
+    ok = any(i["level"] == "call" and "ни одного входа" in i["text"] for i in its)
+    return ("ok" if ok else "fail"), ("5 отказов подряд за 3 ч — вызов Центра" if ok else "бот без входов, надзор молчит")
+
+
 def d_no_chase(tmp):
     """01.12: копия «не догонять» не пускает вход после хода монеты ≥ N часовых диапазонов за сутки в сторону сделки."""
     from .market import Bar
@@ -739,6 +769,8 @@ SIGNALS = [
     ("похожие сделки убыточны", "Мозг", "урезать ×0.5 или отказать", d_brain_gate),
     ("серия убытков бота", "Мозг", "пауза новых входов 4 ч", d_cooldown),
     ("сторона бота проигрывает против рынка", "Мозг (арена)", "выключить сторону, пока рынок против", d_side_ban),
+    ("почти все монеты растут, а бот шортит", "Мозг (основной)", "не открывать против ширины рынка", d_breadth_gate),
+    ("бот основного 3 ч без единого входа", "Надзор", "вызов Центра с причиной отказов", d_main_no_entries),
     ("заявка против направления BTC", "Мозг (все счета)", "не пускать вход и добор против рынка", d_btc_side),
     ("монета уже ушла в сторону входа", "Мозг (арена, копии *_nochase)", "не догонять", d_no_chase),
     ("−3% за сутки", "Риск-офис / движок", "закрыть тренд и пробой, пауза до 00:00 UTC", d_day_stop),

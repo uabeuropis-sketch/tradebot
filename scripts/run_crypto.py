@@ -463,6 +463,12 @@ def main() -> None:
     # дозор (01.12, разбор 30.11): быстрые признаки «застряли против рынка» → пункты «вызов» в надзор Центра
     from tradebot.crypto.lookout import Lookout
     eng.lookout = Lookout(cfg.state_dir)
+    # чекап согласованности раз в час + библиотека данных + сводка начальников отделов (01.12, docs/DATA_LIBRARY_RU.md)
+    from tradebot.crypto import heads
+    from tradebot.crypto.checkup import Checkup
+    eng.checkup = Checkup(cfg.state_dir)
+    eng.checkup.last = time.time() - Checkup.EVERY_S + 900      # первый чекап через 15 минут после запуска
+    heads_hour = int(os.getenv("HEADS_HOUR_UTC", "5"))          # утренний итог начальников: 8:00 Минск
     fails = 0
     lab_day = None
     lab_hour = int(os.getenv("LAB_HOUR_UTC", "2"))
@@ -544,12 +550,25 @@ def main() -> None:
                 panel.send(msg)
         except Exception as e:  # noqa: BLE001
             print(f"watchdog error: {type(e).__name__}: {e}", flush=True)
+        try:                                   # чекап раз в час; сводка начальников — каждый час в файл, утром в Telegram
+            ck = eng.checkup.tick(eng, arena, time.time())
+            if ck is not None:
+                from tradebot.crypto import library     # бэкап раз в сутки, отдельным потоком — торговлю не держит
+                threading.Thread(target=library.backup, args=(cfg.state_dir,), daemon=True).start()
+                eng.checkup_calls = eng.checkup.calls()
+                rep = heads.build(cfg.state_dir, eng, time.time())
+                heads.save(cfg.state_dir, rep, time.time())
+                if today.tm_hour >= heads_hour and heads.due(cfg.state_dir, time.time()):
+                    panel.send(heads.text(rep) + "\n\n" + eng.checkup.text())
+        except Exception as e:  # noqa: BLE001
+            watchdog.note_error("чекап")
+            print(f"checkup error: {type(e).__name__}: {e}", flush=True)
         try:                                   # надзор Центра: дёшево раз в 5 минут, вызов Центру только при беде
             with eng.lock:
                 look = eng.lookout.extra(eng, time.time())
             msg = eng.oversight.tick([(eng, "основной"), (arena, "арена")], time.time(),
                                      extra=oversight.extra_from(eng.watchdog, eng.riskoffice) + look
-                                     + getattr(eng, "growth_calls", []))
+                                     + getattr(eng, "growth_calls", []) + getattr(eng, "checkup_calls", []))
             if msg:
                 panel.send(msg)
         except Exception as e:  # noqa: BLE001

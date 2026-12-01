@@ -21,6 +21,10 @@ VARIANTS = {
     "v1": ("v1 как было до 01.12", {"MAIN_STRATEGY": "v1", "MAIN_ADAPT": "off"}),
     "v1a": ("v1 + быстрый поворот (утро 01.12)", {"MAIN_STRATEGY": "v1", "MAIN_ADAPT": "on", "ADAPT_CONFIRM_H": "2"}),
     "v2": ("v2 (новая)", {"MAIN_STRATEGY": "v2"}),
+    "v2s8": ("v2 + стоп сетки 8%", {"MAIN_STRATEGY": "v2", "GRID_STOP": "0.08"}),
+    "v2s12": ("v2 + стоп сетки 12%", {"MAIN_STRATEGY": "v2", "GRID_STOP": "0.12"}),
+    "v2c48": ("v2, подтверждение 48 ч", {"MAIN_STRATEGY": "v2", "DESK_CONFIRM_H": "48"}),
+    "v2c12": ("v2, подтверждение 12 ч", {"MAIN_STRATEGY": "v2", "DESK_CONFIRM_H": "12"}),
 }
 
 
@@ -37,13 +41,13 @@ def windows(end: int) -> dict:
 
 def _job(a):
     folder, var, w, s, e = a
-    for k in ("MAIN_STRATEGY", "MAIN_ADAPT", "ADAPT_CONFIRM_H"):
+    for k in ("MAIN_STRATEGY", "MAIN_ADAPT", "ADAPT_CONFIRM_H", "GRID_STOP", "DESK_CONFIRM_H"):
         os.environ.pop(k, None)
     os.environ.update(VARIANTS[var][1])
     os.environ.setdefault("BRAIN_NET_CAP", "0.25")
-    os.environ["BRAKE_HALF_DD"] = os.environ.get("CMP_BRAKE_HALF", "0.15") if var == "v2" else "0.30"
-    os.environ["BRAKE_STOP_DD"] = os.environ.get("CMP_BRAKE_STOP", "0.30") if var == "v2" else "0.50"
-    os.environ["CRYPTO_NO_CONFLICT"] = "off" if var == "v2" else "on"
+    os.environ["BRAKE_HALF_DD"] = os.environ.get("CMP_BRAKE_HALF", "0.15") if var.startswith("v2") else "0.30"
+    os.environ["BRAKE_STOP_DD"] = os.environ.get("CMP_BRAKE_STOP", "0.30") if var.startswith("v2") else "0.50"
+    os.environ["CRYPTO_NO_CONFLICT"] = "off" if var.startswith("v2") else "on"
     from tradebot.crypto import brain, twins
     brain.NET_CAP = 0.25
     from tradebot.crypto.engine import Engine

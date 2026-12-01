@@ -217,6 +217,12 @@ class Oversight:
             e0 = epoch.main_since()
             since = {b: max(v, e0) for b, v in since.items()}
             since.update({b: e0 for b in {r.get("bot") for r in rows} if b and b not in since})
+        # 01.12 (вызов №26): закрытия старых позиций во время паузы — хвост прошлой серии. Когда пауза кончилась,
+        # новая серия считается с её конца, иначе бот сразу снова на паузе, а его первые входы — «опоздала защита».
+        for k, v in self.mem["cooldown"].items():
+            if k.startswith(book + "|") and v <= now:
+                b = k.split("|", 1)[1]
+                since[b] = max(since.get(b, 0.0), v)
         streaks = loss_streaks(rows, since)
         long_ones = []
         for bot, (n, s, last) in sorted(streaks.items(), key=lambda kv: -kv[1][0]):

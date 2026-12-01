@@ -95,6 +95,35 @@ def trade_card(state_dir: Path, tid: str) -> str | None:
     return None
 
 
+def asked_trades(eng, question: str) -> str:
+    """01.12: Сергей спросил «основание сделки 11441», а бот не нашёл её — это была сделка арены А-11441.
+    Номера из вопроса ищем и на основном счёте, и на арене (с «А-» и без), и даём ИИ всю историю позиции:
+    вход, доборы, выход — с причиной бота и словом мозга."""
+    import re as _re
+    out = []
+    ar = getattr(eng, "arena", None)
+    for raw in list(dict.fromkeys(_re.findall(r"(?:[аАaA]-?(?=\d))?\d{2,7}", question or "")))[:3]:
+        num = _re.sub(r"\D", "", raw)
+        cands = [(eng.cfg.state_dir, num)] if not _re.match(r"[аАaA]", raw) else []
+        if ar is not None:
+            cands.append((ar.cfg.state_dir, "А-" + num))
+        for d, tid in cands:
+            rows = _tail_csv(Path(d) / "trades.csv", 100000)
+            hit = next((i for i, r in enumerate(rows) if r["id"].lower() == tid.lower()), None)
+            if hit is None:
+                continue
+            r0 = rows[hit]
+            hist = [r for r in rows[:hit + 1] if r["bot"] == r0["bot"] and r["coin"] == r0["coin"]]
+            start = max((i for i, r in enumerate(hist) if r["action"] == "открыта"), default=0)
+            lines = [f"Сделка {tid} ({'арена' if tid.startswith('А-') else 'основной счёт'}), история позиции:"]
+            lines += [f"  {r['id']} {r['time_utc'][:16]} {r['action']} {r['side']} ${float(r['usd'] or 0):,.0f} по "
+                      f"{r['price']}, итог {r['result_usd']}$: {r['reason']} | мозг: {(r['brain'] or '—')[:160]}"
+                      for r in hist[start:][-12:]]
+            out.append("\n".join(lines))
+            break
+    return "\n\n".join(out)
+
+
 def fill_text(f: dict, bot_name: str, verdict: str = "", price_now: float | None = None) -> str:
     """Микроотчёт по одной сделке: что сделали, по какой цене, почему, что решил мозг, итог."""
     q, bq, aq, px = f["qty"], f["before_qty"], f["after_qty"], f["price"]

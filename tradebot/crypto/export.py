@@ -179,6 +179,10 @@ def build(state_dir: Path, out_dir: Path, env_file: Path, log_text: str | None =
         written += backup(state_dir, out_dir)
     except Exception as e:  # noqa: BLE001
         print(f"brain backup failed: {type(e).__name__}", flush=True)
+    ulog = Path.home() / ".tradebot_update_log"    # попытки самообновления с хвостом ошибок (01.12)
+    if ulog.exists():
+        (dst / "update_log.txt").write_text(scrub(ulog.read_text(errors="replace"), secrets))
+        written.append("latest/update_log.txt")
     if log_text is not None:
         (dst / "service_log.txt").write_text(scrub(log_text, secrets))
         written.append("latest/service_log.txt")

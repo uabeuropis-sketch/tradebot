@@ -150,3 +150,16 @@ def test_update_market_incremental(tmp_path):
     assert all(start >= now - 3600 for _, _, start, _ in m.calls)
     assert len((tmp_path / "market" / "1h" / "BTC.csv").read_text().splitlines()) == 1 + 365 * 24 + 2
     assert len((tmp_path / "market" / "1m" / "BTC.csv").read_text().splitlines()) == 1 + 3 * 1440   # окно 3 дня
+
+
+def test_update_log_keeps_last_20(tmp_path, monkeypatch):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("self_update_script", "scripts/self_update.py")
+    su = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(su)
+    monkeypatch.setattr(su, "ULOG", tmp_path / "ulog")
+    for i in range(25):
+        su.note(f"{i:08d}abcd", "тесты не прошли", "FAILED tests/test_x.py::test_y" if i % 2 else "")
+    text = (tmp_path / "ulog").read_text()
+    assert text.count("## ") == 20 and "00000024" in text and "00000004" not in text
+    assert "FAILED tests/test_x.py" in text

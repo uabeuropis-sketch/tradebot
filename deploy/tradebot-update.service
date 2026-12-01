@@ -8,5 +8,5 @@ Type=oneshot
 User=bot
 WorkingDirectory=/home/bot/tradebot
 ExecStart=/home/bot/tradebot/.venv/bin/python scripts/self_update.py
-TimeoutStartSec=1800
+TimeoutStartSec=3600
 Nice=10

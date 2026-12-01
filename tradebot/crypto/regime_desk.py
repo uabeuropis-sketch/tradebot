@@ -40,8 +40,9 @@ def _ema(xs, n):
 
 
 class RegimeDesk:
-    def __init__(self, up_th: int = UP_TH, confirm: int = CONFIRM):
-        self.up_th, self.confirm = up_th, confirm
+    def __init__(self, up_th: int | None = None, confirm: int | None = None):
+        self.up_th = up_th if up_th is not None else int(os.getenv("DESK_UP_TH", UP_TH))
+        self.confirm = confirm if confirm is not None else int(os.getenv("DESK_CONFIRM_H", CONFIRM))
         self.t = None              # время последней учтённой часовой свечи BTC
         self.state = 0             # действующий режим: +1 рост, −1 падение, 0 боковик
         self.cand, self.cand_n = 0, 0

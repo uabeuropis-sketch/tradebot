@@ -181,3 +181,32 @@ def test_state_roundtrip_v2(tmp_path, monkeypatch):
     (e.cfg.state_dir / "state.json").write_text(__import__("json").dumps(e.to_dict()))
     e2 = _v2(tmp_path, monkeypatch)
     assert e2.load() and e2.desk.state == -1 and e2.v2_migrated
+
+
+def test_fast_guard_halves_against_and_blocks(tmp_path, monkeypatch):
+    monkeypatch.setenv("FAST_GUARD_H", "2")
+    monkeypatch.setenv("FAST_GUARD_CUT", "on")
+    e = _v2(tmp_path, monkeypatch)
+    for c in e.all_coins:                              # долго падали, последние 60 часов все растут
+        e.seed_history(c, _bars(1400, step=-0.001) + _bars(60, start=_bars(1400, step=-0.001)[-1].close, step=0.01,
+                                                          t0=T0 + 1400 * 3600))
+    e.now = T0 + 1460 * 3600
+    e._v2_migrate()
+    e.desk.t, e.desk.state = 1, -1                     # режим портфеля ещё «падение»
+    e.desk.update = lambda *a, **k: False
+    g = next(b for b in e.bots if b.name == "grid")
+    px = e.prices["ETH"]
+    for i in range(4):                                 # 4 лота шорта сетки
+        e.account.fill("grid", "ETH", -1.0, px * (1 + 0.005 * i), True, "тест")
+        g.st["ETH"].setdefault("lots", []).append([px * (1 + 0.005 * i), 1.0])
+    e.account.fill("trend", "BTC", -2.0, e.prices["BTC"], False, "тест")
+    e._v2_hour()
+    assert e.mkt == 0                                  # 1 час — ещё ждём
+    e._v2_hour()
+    assert e.mkt == 1
+    assert abs(e.account.sleeves["grid"].pos("ETH").qty + 2.0) < 1e-9 and len(g.st["ETH"]["lots"]) == 2
+    assert abs(e.account.sleeves["trend"].pos("BTC").qty + 1.0) < 1e-9
+    e._v2_hour()                                       # второй раз не режем
+    assert abs(e.account.sleeves["trend"].pos("BTC").qty + 1.0) < 1e-9
+    e.account.fill("trend", "SOL", -1.0, e.prices["SOL"], False, "шорт против рынка")
+    assert e.account.sleeves["trend"].pos("SOL").qty == 0

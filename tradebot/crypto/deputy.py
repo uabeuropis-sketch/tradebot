@@ -561,6 +561,12 @@ def text(main, arena=None, repo_root: Path | None = None, now: float | None = No
         parts = [goal.text(main, arena)]
     except Exception as ex:  # noqa: BLE001
         parts = [f"🎯 Цель 10%/мес: расчёт не удался ({type(ex).__name__})"]
+    for e, lb in ((main, " · основной"), (arena, " · арена")):   # 01.12: эффективность — главный счёт мозга
+        if e is not None and hasattr(e, "effbook_get"):
+            try:
+                parts.append(e.effbook_get().text(lb, now))
+            except Exception as ex:  # noqa: BLE001
+                parts.append(f"🎯 Эффективность сделок{lb}: расчёт не удался ({type(ex).__name__})")
     parts.append(map_text(decision_map(main, arena)))
     parts.append(clock_text(getattr(main, "lags", None)))
     from . import playbook

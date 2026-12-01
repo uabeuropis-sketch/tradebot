@@ -226,6 +226,22 @@ def d_trend_be(tmp):
     return ("ok" if ok else "fail"), ("был в плюсе — закрыт в безубыток" if ok else "плюсовая позиция ушла в минус")
 
 
+def d_half_dd(tmp):
+    """01.12 утро (Д-5): ниже −4% от пика новые сделки вполовину."""
+    e = _engine(tmp)
+    if not (getattr(e, "half_dd_on", False) or getattr(e, "adapt", False)):
+        return "off", "половинный размер ниже −4% выключен (MAIN_HALF_DD=off)"
+    eq = e.account.equity(e.prices)
+    e.peak = eq / 0.95                                        # счёт −5% от пика
+    coin = e.all_coins[0]
+    px = e.prices[coin]
+    want = 0.2 * e.mult * eq
+    got = abs(e.brain.review("breakout", coin, want / px, px, False, "учебная тревога")) * px
+    ok = 0 < got <= 0.05 * e.mult * eq * 1.01
+    return ("ok" if ok else "fail"), (f"−5% от пика: сделка урезана до ${got:,.0f} (половина лимита)" if ok
+                                      else f"−5% от пика, а сделка ${got:,.0f} — размер не урезан")
+
+
 # сигнал → владелец → действие → тревога. Новый сигнал без тревоги не пройдёт tests/test_drills.py
 def _fast_rows(n_days: int, t0: float, bad: float = -0.01) -> list[dict]:
     from datetime import datetime, timezone
@@ -280,6 +296,7 @@ SIGNALS = [
     ("рынок повернул (быстрая ступень)", "Мозг", "не пускать входы против рынка", d_against_market),
     ("ложный урок в разборе", "Разборы сделок (ревизия)", "поймать и вызвать Центр", d_audit),
     ("сделка в плюсе отдаёт прибыль", "Мозг / тренд", "стоп в безубыток", d_trend_be),
+    ("счёт ниже −4% от пика", "Мозг", "новые сделки вполовину", d_half_dd),
     ("бот повторно теряет в одной обстановке", "Мозг (быстрый цикл)", "испытать ×0.5 на арене за час, подтвердить или откатить", d_fast_loop),
 ]
 

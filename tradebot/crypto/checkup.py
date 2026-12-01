@@ -12,7 +12,8 @@
      • библиотека данных цела: файлы читаются, метки на месте, номера не задваиваются;
      • надзор Центра и риск-офис живы (их отчёты свежие);
      • ревизия всех сделок за сутки (audit.py) свежая и без расхождений с независимым пересчётом;
-     • учебные тревоги (drills.py): каждый отдел, увидев сигнал, реально сделал своё действие.
+     • учебные тревоги (drills.py): каждый отдел, увидев сигнал, реально сделал своё действие;
+     • реестр договорённостей (promises.py): у каждой — живое доказательство на сервере.
      Если что-то не так в первые 6 часов после обновления сервера — в вызове Центру прямо сказано «после обновления
      такого-то», чтобы сразу проверить, не оно ли виновато, и при нужде откатить.
 Итог — checkup.json (полка «Надзор и дежурство»), провалы — вызовы Центра через надзор (oversight.tick extra).
@@ -25,7 +26,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import audit, drills, library
+from . import audit, drills, library, promises
 
 LEV_CAP = 4.0
 AFTER_UPDATE_H = 6
@@ -129,6 +130,12 @@ class Checkup:
         checks.append(lib)
         checks.append(audit.check_result(self.state_dir, now))    # верно ли считают, а не только «живы ли»
         checks.append(drills.check_result(self.state_dir, now))   # видит — значит действует (учебные тревоги)
+        try:                                                       # реестр договорённостей: доказательство на сервере
+            self.promises = promises.run(self.state_dir, eng, arena, now)
+            checks.append(promises.check(self.promises))
+        except Exception as e:  # noqa: BLE001
+            checks.append({"name": "договорённости выполняются на сервере", "ok": False, "n": 0,
+                           "detail": f"реестр не собрался: {type(e).__name__}: {e}"})
         dep = deploy_info(now)
         self.result = {"time_utc": datetime.fromtimestamp(now, timezone.utc).isoformat(timespec="seconds"),
                        "deploy": {"commit": dep[0], "hours_ago": round(dep[1], 1)} if dep else None,

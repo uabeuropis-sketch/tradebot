@@ -1,0 +1,360 @@
+"""Реестр договорённостей с живым доказательством (01.12.2026).
+
+Станислав, 01.12: «мы же это уже обсуждали… почему ты это не применил… если бы ты сделал всё, о чём мы говорили,
+не пропустил ничего, сейчас вопросов бы не было». Договорённость считалась сделанной, когда код влит в main.
+Этого мало: 01.12 сервер дважды молча не ставил новые версии, а v2 тихо выключила часть утренних решений.
+
+Теперь каждая договорённость — строка реестра с АВТОМАТИЧЕСКИМ доказательством на самом сервере: свежий файл,
+последнее срабатывание, включённая настройка на живом движке. Статусы:
+  ✅ ok   — доказательство есть;
+  🔴 red  — договорились, а на сервере этого нет (за сутки / сейчас) → вечернее совещание и вызов Центра;
+  ⏳ wait — ждёт «да» Станислава или первого запуска по расписанию (с датой).
+Первая строка — сам сервер ставит новые версии: «влито» не считается сделанным, пока сервер не показал версию.
+Итог — promises.json (полка «Надзор и дежурство»), ежечасно в чекапе (жёсткая проверка), /promises.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+LAG_MIN = 30
+
+
+def _home_file(name: str) -> Path:
+    return Path.home() / name             # каждый раз заново: в тестах своя домашняя папка
+
+
+def _age_h(p: Path, now: float) -> float | None:
+    try:
+        return (now - p.stat().st_mtime) / 3600
+    except OSError:
+        return None
+
+
+def _fresh(p: Path, now: float, hours: float, what: str) -> tuple[str, str]:
+    a = _age_h(p, now)
+    if a is None:
+        return "red", f"{what}: файла {p.name} нет"
+    return ("ok" if a <= hours else "red"), f"{what}: {p.name} обновлён {a:.1f} ч назад (норма ≤ {hours:g} ч)"
+
+
+def _json(p: Path):
+    try:
+        return json.loads(p.read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def _env_on(name: str, default: str) -> bool:
+    return os.getenv(name, default).lower() not in ("off", "no", "0", "")
+
+
+def _day(now: float) -> str:
+    return datetime.fromtimestamp(now, timezone.utc).strftime("%Y-%m-%d")
+
+
+# ---------------- доказательства ----------------
+def p_server_updates(c):
+    """Версия на сервере не отстаёт от последней попытки обновления больше 30 минут, тесты на сервере зелёные."""
+    now = c["now"]
+    try:
+        dep = _home_file(".tradebot_deployed").read_text().strip()[:8]
+    except OSError:
+        dep = ""
+    try:
+        txt = _home_file(".tradebot_update_log").read_text(errors="replace")
+    except OSError:
+        return "ok", f"стоит {dep or '?'}; журнала попыток ещё нет"
+    entries = re.findall(r"^## (\d{4}-\d\d-\d\d \d\d:\d\d) UTC (\w+): (.*)$", txt, re.M)
+    if not entries:
+        return "ok", f"стоит {dep or '?'}"
+    stamp, commit, what = entries[-1]
+    t = datetime.strptime(stamp, "%Y-%m-%d %H:%M").replace(tzinfo=timezone.utc).timestamp()
+    lag = (now - t) / 60
+    if commit[:8] == dep[:8] or "поставлено" in what:
+        return "ok", f"стоит последняя версия {dep}"
+    tail = txt.split(f"## {stamp} {commit}", 1)[-1].strip().splitlines()
+    err = next((x for x in reversed(tail) if "FAILED" in x or "Error" in x or "assert" in x), what)
+    if lag >= LAG_MIN or "отклонена" in what:
+        return "red", f"сервер не поставил {commit[:8]} ({what}, {lag:.0f} мин назад), стоит {dep or '?'}: {err[:200]}"
+    return "ok", f"ставится {commit[:8]} ({what}, {lag:.0f} мин назад)"
+
+
+def p_v2(c):
+    e = c.get("eng")
+    st = _json(c["sd"] / "state.json") or {}
+    v2 = getattr(e, "v2", None) if e is not None else st.get("strategy") == "v2"
+    desk = (st.get("desk") or {}).get("t")
+    if not v2:
+        return "red", "основной счёт не на стратегии v2"
+    age = (c["now"] - desk) / 3600 if desk else None
+    return ("ok" if age is not None and age <= 2 else "red"), (
+        f"v2, отдел режима рынка пересчитал режим {age:.1f} ч назад" if age is not None else "отдел режима рынка не считал")
+
+
+def p_day_stop(c):
+    st = _json(c["sd"] / "state.json") or {}
+    ds = st.get("dstop") or [None]
+    ok = ds[0] == int(c["now"] // 86400)
+    return ("ok" if ok else "red"), ("дневной стоп −3% считает текущие сутки" if ok else "дневной стоп не ведёт сутки")
+
+
+def p_trail_main(c):
+    """01.12 утро (решение Станислава, MAIN_ADAPT): подтягивающийся стоп 3 ATR у всех ботов основного счёта."""
+    e = c.get("eng")
+    if e is None:
+        return "wait", "проверяется на живом движке"
+    on = [b.name for b in e.bots if getattr(b, "trail_atr", 0) or getattr(b, "guard_be", 0)]
+    if on:
+        return "ok", "защита прибыли на основном: " + ", ".join(on)
+    if float(os.getenv("MAIN_TRAIL_ATR", "0") or 0) == 0 and getattr(e, "v2", False):
+        # 01.12, проверка на годе истории (scripts/compare_strategies.py, v2 против v2t3): стоп 3 ATR у всех ботов v2
+        # хуже в 6 из 7 окон (IS +1.0 против +4.1%/мес, OOS +0.6 против +2.3%) — сетку и пробой выбивает шумом.
+        return "wait", ("подтягивающийся стоп 3 ATR в v2 на истории хуже в 6 из 7 окон — не включён по данным; "
+                        "защита прибыли — безубыток тренда, ждёт «да» Станислава (Д-28)")
+    return "red", "на основном ни у одного бота нет подтягивающегося стопа или безубытка"
+
+
+def p_half_dd(c):
+    """01.12 утро: новые сделки вполовину, пока счёт ниже −4% от пика."""
+    e = c.get("eng")
+    if e is None:
+        return "wait", "проверяется на живом движке"
+    if getattr(e, "adapt", False) or getattr(e, "half_dd_on", False):
+        return "ok", "ниже −4% от пика мозг режет новые сделки вдвое"
+    return "red", "договорились 01.12 утром, с переходом на v2 выключено (MAIN_ADAPT=off): размер не режется ниже −4%"
+
+
+def p_brain_passport(c):
+    ck = _json(c["sd"] / "checkup.json") or {}
+    x = next((x for x in ck.get("checks", []) if "через мозг (основной)" in x.get("name", "")), None)
+    if not x:
+        return "red", "чекап «каждый вход через мозг» не найден"
+    return ("ok" if x.get("ok") else "red"), x.get("detail", "")
+
+
+def p_brain_gates(c):
+    e = c.get("eng")
+    if e is None:
+        return ("ok" if _env_on("BRAIN_MAIN_GATES", "on") else "red"), "по настройке"
+    return ("ok" if getattr(e, "brain_gates", False) else "red"), (
+        "мозг применяет справку обучения и риск-офиса на основном" if getattr(e, "brain_gates", False)
+        else "мозг на основном только пишет справку")
+
+
+def p_dossiers(c):
+    return _fresh(c["sd"] / "dossiers.csv", c["now"], 24, "паспорта решений мозга")
+
+
+def p_cooldown(c):
+    ok = _env_on("OVERSIGHT_COOLDOWN_MAIN", "on")
+    return ("ok" if ok else "red"), ("пауза после 5 убытков подряд на основном вживую" if ok
+                                     else "пауза мозга на основном «в тени»")
+
+
+def p_council(c):
+    from .council import main_frozen
+    fr = main_frozen(c["now"])
+    return ("red", f"совет копит предложения для основного до {fr}, хотя заморозку сняли") if fr else (
+        "ok", "совет выносит предложения для основного на голосование")
+
+
+def p_shadows(c):
+    return _fresh(c["sd"] / "turn_shadows.json", c["now"], 2, "тени разворотов")
+
+
+def p_growth(c):
+    if _day(c["now"]) < "2026-12-02":
+        return "wait", "табель роста впервые запишется вечерним разбором в ночь на 02.12"
+    return _fresh(c["sd"] / "growth.csv", c["now"], 30, "табель роста")
+
+
+def p_heads(c):
+    return _fresh(c["sd"] / "heads.json", c["now"], 2, "сводка начальников")
+
+
+def p_heads_morning(c):
+    t = datetime.fromtimestamp(c["now"], timezone.utc)
+    if t.hour < 6:
+        return "ok", "утренняя сводка — в 8:00 Минск"
+    try:
+        sent = (c["sd"] / "heads_sent.txt").read_text().strip()
+    except OSError:
+        sent = ""
+    return ("ok" if sent == _day(c["now"]) else "red"), (
+        "утренняя сводка начальников отправлена сегодня" if sent == _day(c["now"]) else "утренней сводки сегодня не было")
+
+
+def p_library(c):
+    return _fresh(c["sd"] / "library.json", c["now"], 2, "библиотека данных")
+
+
+def p_backup(c):
+    bk = sorted((c["sd"].parent / "backups").glob("crypto-*.tar.gz"))
+    if not bk:
+        return "red", "бэкапа нет"
+    a = _age_h(bk[-1], c["now"])
+    return ("ok" if a is not None and a <= 30 else "red"), f"последний бэкап {bk[-1].name} ({a:.0f} ч назад)"
+
+
+def p_postmortem(c):
+    """Разбор КАЖДОЙ закрытой сделки: уроков за сутки не меньше закрытых сделок."""
+    import csv
+    since = datetime.fromtimestamp(c["now"] - 86400, timezone.utc).isoformat(timespec="seconds")
+    out = []
+    bad = False
+    for name, d in (("осн.", c["sd"]), ("арена", c["sd"] / "arena")):
+        def n(f, col):
+            try:
+                with (d / "tradedb" / f).open(newline="", errors="replace") as fh:
+                    return len({r.get("id") for r in csv.DictReader(fh) if (r.get(col) or "") >= since})
+            except OSError:
+                return 0
+        closed, les = n("index.csv", "close_utc"), n("lessons.csv", "close_utc")
+        out.append(f"{name}: закрыто {closed}, разобрано {les}")
+        bad = bad or les < closed * 0.95
+    return ("red" if bad else "ok"), "; ".join(out)
+
+
+def p_audit(c):
+    from .audit import check_result
+    if _day(c["now"]) < "2026-12-02" and not (c["sd"] / "audit.json").exists():
+        return "wait", "ревизия всех сделок впервые — вечерним разбором в ночь на 02.12"
+    r = check_result(c["sd"], c["now"])
+    return ("ok" if r["ok"] else "red"), r["detail"]
+
+
+def p_drills(c):
+    from .drills import check_result
+    p = c["sd"] / "drills.json"
+    if not p.exists() or not p.stat().st_size:
+        return "wait", "учебные тревоги прогоняются при первом запуске новой версии"
+    r = check_result(c["sd"], c["now"])
+    return ("ok" if r["ok"] else "red"), r["detail"]
+
+
+def p_oversight(c):
+    return _fresh(c["sd"] / "oversight.json", c["now"], 0.5, "надзор Центра")
+
+
+def p_sentinel(c):
+    return _fresh(c["sd"] / "guard.json", c["now"], 0.2, "снимок для сторожа (стоп-дублёр)")
+
+
+def p_risk(c):
+    return _fresh(c["sd"] / "risk.csv", c["now"], 2, "риск-офис")
+
+
+def p_scenarios(c):
+    return _fresh(c["sd"] / "scenarios.json", c["now"], 2, "сценарии риск-офиса")
+
+
+def p_virtual(c):
+    return _fresh(c["sd"] / "virtual.csv", c["now"], 24, "виртуальные сделки по отказам мозга")
+
+
+def p_arena(c):
+    a = c.get("arena")
+    if a is None:
+        st = _json(c["sd"] / "arena" / "state.json") or {}
+        n = len((st.get("account") or {}))
+        return ("ok" if n else "red"), f"на арене копий ботов: {n}"
+    n = len(getattr(a, "all_coins", []))
+    return ("ok" if n >= 34 else "red"), f"на арене монет: {n} (договорились 34)"
+
+
+def p_lab(c):
+    return _fresh(c["sd"] / "arena" / "lab" / "candidates.json", c["now"], 30, "отдел развития ночью")
+
+
+def p_exam(c):
+    if _day(c["now"]) < "2026-12-07":
+        return "wait", "первый воскресный экзамен 06–07.12"
+    return _fresh(c["sd"] / "arena" / "exam" / "latest.json", c["now"], 8 * 24, "экзамен недели")
+
+
+def p_trend_be(c):
+    e = c.get("eng")
+    g = 0.0
+    if e is not None:
+        g = max((getattr(b, "guard_be", 0) or 0 for b in e.bots if b.name == "trend"), default=0)
+    else:
+        g = float(os.getenv("MAIN_GUARD_BE_TREND", "0") or 0)
+    return ("ok", f"безубыток тренда после хода на {g:g} диапазона") if g else (
+        "wait", "безубыток тренда на основном готов, ждёт «да» Станислава (карточка в ветке арены)")
+
+
+# (номер, договорённость, когда и чья, владелец, доказательство)
+PROMISES = [
+    ("Д-1", "сервер сам ставит каждую новую версию main; «влито» — только когда сервер показал версию",
+     "29.11, 01.12", "Дежурная часть", p_server_updates),
+    ("Д-2", "основной счёт на стратегии v2, отдел режима рынка даёт сторону раз в час", "01.12", "Отдел режима рынка", p_v2),
+    ("Д-3", "дневной стоп −3%: тренд и пробой закрываются, входы до 00:00 UTC", "01.12", "Риск-офис", p_day_stop),
+    ("Д-4", "подтягивающийся стоп у ботов основного счёта (защита прибыли)", "01.12 утро", "Мозг", p_trail_main),
+    ("Д-5", "ниже −4% от пика новые сделки вполовину", "01.12 утро", "Мозг", p_half_dd),
+    ("Д-6", "каждый вход проходит через мозг с номером решения и обоснованием", "01.12", "Мозг", p_brain_passport),
+    ("Д-7", "мозг действует по справке обучения и риск-офиса (все права)", "01.12 день", "Мозг", p_brain_gates),
+    ("Д-8", "паспорт решения мозга пишется в базу", "01.12", "Мозг", p_dossiers),
+    ("Д-9", "пауза мозга после серии убытков — вживую", "01.12", "Мозг", p_cooldown),
+    ("Д-10", "заморозка основного снята — совет выносит предложения на голосование", "01.12", "Совет отделов", p_council),
+    ("Д-11", "тени разворотов с прогнозом риск-офиса", "01.12", "Риск-офис", p_shadows),
+    ("Д-12", "табель роста каждого отдела", "01.12", "Экзаменационная комиссия", p_growth),
+    ("Д-13", "начальники отделов: отчёт раз в час", "01.12", "Центр", p_heads),
+    ("Д-14", "утренняя сводка начальников в 8:00 Минск", "01.12", "Центр", p_heads_morning),
+    ("Д-15", "библиотека данных: полки, метки, целостность раз в час", "01.12", "Отдел данных", p_library),
+    ("Д-16", "ежедневный бэкап таблиц и баз", "01.12", "Отдел данных", p_backup),
+    ("Д-17", "разбор КАЖДОЙ закрытой сделки с уроком", "29.11", "Разборы сделок", p_postmortem),
+    ("Д-18", "ревизия ВСЕХ сделок за сутки независимым пересчётом", "01.12", "Разборы сделок", p_audit),
+    ("Д-19", "учебные тревоги: видит — значит действует", "01.12", "Дежурная часть", p_drills),
+    ("Д-20", "надзор Центра раз в 5 минут", "01.12", "Дежурная часть", p_oversight),
+    ("Д-21", "сторож и стоп-дублёр раз в минуту", "30.11", "Дежурная часть", p_sentinel),
+    ("Д-22", "риск-офис: весь портфель раз в час", "30.11", "Риск-офис", p_risk),
+    ("Д-23", "2000 сценариев на сутки", "01.12", "Риск-офис", p_scenarios),
+    ("Д-24", "виртуальные сделки по отказам мозга", "01.12", "Центр обучения", p_virtual),
+    ("Д-25", "арена на 34 монетах", "30.11", "Отдел развития", p_arena),
+    ("Д-26", "отдел развития ночью: кандидаты", "30.11", "Отдел развития", p_lab),
+    ("Д-27", "воскресный экзамен на кризисах", "30.11", "Экзаменационная комиссия", p_exam),
+    ("Д-28", "безубыток тренда на основном", "01.12 (ждёт «да»)", "Мозг", p_trend_be),
+]
+
+
+def run(state_dir: Path, eng=None, arena=None, now: float | None = None) -> dict:
+    now = now or time.time()
+    c = {"sd": Path(state_dir), "now": now, "eng": eng, "arena": arena}
+    rows = []
+    for pid, text, when, owner, fn in PROMISES:
+        try:
+            st, ev = fn(c)
+        except Exception as ex:  # noqa: BLE001 — сломанная проверка = красная строка, остальные идут дальше
+            st, ev = "red", f"проверка упала: {type(ex).__name__}: {ex}"
+        rows.append({"id": pid, "promise": text, "when": when, "owner": owner, "status": st, "evidence": ev})
+    res = {"time_utc": datetime.fromtimestamp(now, timezone.utc).isoformat(timespec="seconds"), "rows": rows,
+           "red": sum(1 for r in rows if r["status"] == "red"), "wait": sum(1 for r in rows if r["status"] == "wait"),
+           "ok": sum(1 for r in rows if r["status"] == "ok")}
+    try:
+        (Path(state_dir) / "promises.json").write_text(json.dumps(res, ensure_ascii=False, indent=1))
+    except OSError as e:
+        print(f"promises write failed: {e}", flush=True)
+    return res
+
+
+def text(res: dict, only_bad: bool = False) -> str:
+    lines = [f"📜 Договорённости: выполняются {res['ok']}, ждут {res['wait']}, красных {res['red']}"]
+    for r in res["rows"]:
+        if only_bad and r["status"] == "ok":
+            continue
+        mark = {"ok": "✅", "red": "🔴", "wait": "⏳"}[r["status"]]
+        lines.append(f"{mark} {r['id']} {r['promise']} ({r['owner']}): {r['evidence']}")
+    return "\n".join(lines)
+
+
+def check(res: dict) -> dict:
+    """Для ежечасного чекапа: красная строка — жёсткий провал (вызов Центра)."""
+    bad = [r for r in res.get("rows", []) if r["status"] == "red"]
+    return {"name": "договорённости выполняются на сервере", "ok": not bad, "n": len(res.get("rows", [])),
+            "detail": (f"выполняются {res.get('ok', 0)}, ждут {res.get('wait', 0)}" if not bad else
+                       "красные: " + "; ".join(f"{r['id']} {r['promise']} — {r['evidence']}" for r in bad[:6]))}

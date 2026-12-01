@@ -37,6 +37,27 @@ def market_regime(hist: list[Bar], ma_hours: int = 1200, slope_hours: int = 168,
     return 0
 
 
+# 1.12.2026 (арена, «адаптивный портфель»): ширина рынка. Боты одной скорости пишут сюда режим каждой своей монеты,
+# страховщик — режим BTC. «Рынок повернул» = BTC и не меньше BREADTH_SHARE монет корзины в одну сторону одновременно.
+BREADTH: dict = {}
+BREADTH_SHARE = 0.6
+
+
+def market_signal(key) -> int:
+    b = BREADTH.get(key)
+    if not b or not b.get("coins"):
+        return 0
+    regs = list(b["coins"].values())
+    up = sum(r > 0 for r in regs) / len(regs)
+    down = sum(r < 0 for r in regs) / len(regs)
+    btc = b.get("btc", 0)
+    if btc > 0 and up >= BREADTH_SHARE:
+        return 1
+    if btc < 0 and down >= BREADTH_SHARE:
+        return -1
+    return 0
+
+
 def path(bar: Bar):
     pts = [bar.open, bar.low, bar.high, bar.close] if bar.close >= bar.open else [bar.open, bar.high, bar.low, bar.close]
     return list(zip(pts[:-1], pts[1:]))
@@ -56,6 +77,33 @@ class Bot:
     def on_bar(self, coin: str, bar: Bar, ctx: Ctx) -> None: ...
 
     def on_hour(self, coin: str, hist: list[Bar], ctx: Ctx) -> None: ...
+
+    # 1.12.2026, только арена («адаптивный портфель»): быстрый режим вместо 50-дневного и закрытие позиции против
+    # нового режима сразу при развороте. По умолчанию выключено (reg_fast=None) — основной портфель не меняется.
+    reg_fast: tuple | None = None          # (средняя, наклон) в свечах своего таймфрейма, например (72, 24)
+    flip_close: bool = False
+    breadth_key = None                     # своя корзина ширины рынка (скорость), None — смотреть только на монету
+
+    def _fast_regime(self, hist, coin=None) -> int:
+        """Режим монеты по быстрой средней; если вся корзина с BTC во главе повернула — режим рынка главнее."""
+        ma, sl = self.reg_fast
+        reg = market_regime(hist, ma, sl)
+        if self.breadth_key is None or coin is None:
+            return reg
+        BREADTH.setdefault(self.breadth_key, {"coins": {}, "btc": 0})["coins"][coin] = reg
+        return market_signal(self.breadth_key) or reg
+
+    def _flip(self, coin, ctx, reg: int, why: str) -> bool:
+        """Позиция против нового режима (строго против, не «неясно») — закрыть сразу. True, если закрыли."""
+        if not (self.flip_close and reg):
+            return False
+        q = ctx.account.sleeves[self.name].pos(coin).qty
+        if q and (q > 0) != (reg > 0):
+            px = ctx.prices.get(coin)
+            if px:
+                ctx.account.close(self.name, coin, px, f"разворот режима ({why}): закрываю позицию против рынка")
+                return True
+        return False
 
     def guard_stop(self, coin: str, qty: float) -> float | None:
         """Уровень, на котором бот сам закрыл бы позицию по стопу (для стоп-дублёра sentinel.py).
@@ -94,6 +142,14 @@ class GridBot(Bot):
     def on_hour(self, coin, hist, ctx):
         if self.side:
             self.st[coin]["want"] = self.side
+        elif self.reg_fast:
+            reg = self._fast_regime(hist, coin)
+            s = self.st[coin]
+            if reg:
+                s["want"] = reg
+            if self._flip(coin, ctx, reg, "сетка"):
+                s["lots"] = []
+                s.pop("nb", None)
         elif self.two_sided:
             self.st[coin]["want"] = -1 if market_regime(hist) < 0 else 1
 
@@ -176,6 +232,9 @@ class BreakoutBot(Bot):
             s["ll5"] = min(b.low for b in hist[-self.n_in:])
             s["hh2"] = max(b.high for b in hist[-self.n_out:])
             s["reg"] = market_regime(hist) if self.two_sided else 1
+            if self.reg_fast:
+                s["reg"] = self._fast_regime(hist, coin)
+                self._flip(coin, ctx, s["reg"], "пробой")
 
     def guard_stop(self, coin, qty):
         s = self.st.get(coin, {})
@@ -227,6 +286,14 @@ class LadderBot(Bot):
 
     def on_hour(self, coin, hist, ctx):
         s = self.st[coin]
+        if self.reg_fast:
+            reg = self._fast_regime(hist, coin)
+            s["regime"], s["dir"] = reg > 0, reg
+            if self._flip(coin, ctx, reg, "лесенка"):
+                cu = s.get("cool_until", 0)
+                s.clear()
+                s.update(cool_until=cu, regime=reg > 0, dir=reg)
+            return
         if len(hist) >= self.ma_hours:
             ma = sum(b.close for b in hist[-self.ma_hours:]) / self.ma_hours
             s["regime"] = hist[-1].close > ma

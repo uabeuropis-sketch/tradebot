@@ -25,7 +25,7 @@ from dataclasses import replace
 from .config import CryptoConfig
 from .engine import NAMES, Engine
 from .market import Bar
-from .strategies import Bot, BreakoutBot, Ctx, GridBot, LadderBot, TrendBot, market_regime, path
+from .strategies import BREADTH, Bot, BreakoutBot, Ctx, GridBot, LadderBot, TrendBot, market_regime, path
 
 ARENA_NAMES = {"pyramid": "Пирамида", "fastbo": "Быстрый пробой", "dca": "DCA-лесенка",
                "flush": "Пролив", "coin": "Монетка (контроль)"}
@@ -496,11 +496,171 @@ for _n, (_b, _l, _kw) in SHADOWS.items():
     register_shadow(_n, _b, _l, _kw)
 
 
+# 1.12.2026 (разбор дня): копии, которые уже дали ответ и дальше только тратят данные на шум. Код остаётся
+# (тесты, повторный запуск), с арены они снимаются; их бумажные позиции при перезапуске просто не загружаются.
+# fastbo_m5: 578 сделок за 2,5 дня, комиссии $582 при убытке $775 — на комиссиях Coinbase 5-мин пробой не живёт.
+# fastbo_take3/_trail/_stall/_n4: варианты выхода быстрого пробоя шли нос в нос (−15…−17%), хуже «Монетки»;
+# оставляем исходный (контроль), «только при падающем BTC» и 24-часовой. ARENA_RETIRED в settings.env меняет список.
+RETIRED_DEFAULT = "fastbo_m5,fastbo_take3,fastbo_trail,fastbo_stall,fastbo_n4"
+
+
+def retired() -> set[str]:
+    return {x.strip() for x in os.getenv("ARENA_RETIRED", RETIRED_DEFAULT).split(",") if x.strip()}
+
+
+# ---------- 1.12.2026 «Адаптивный портфель» на четырёх скоростях (разбор дня 30.11) ----------
+# 30.11 все боты стояли в шортах на росте: сторона бралась из 50-дневного режима, а быстрый переворот тренда мозг
+# заблокировал. Здесь проверяем принцип «не угадываем, а подстраиваемся» вживую и параллельно на 4 скоростях:
+# свечи 1, 5, 15 и 60 минут. В каждой группе: лесенка, сетка и пробой с быстрым режимом (средняя 72 свечи + наклон
+# за 24 свечи своего таймфрейма) и закрытием позиции против рынка сразу при развороте режима, плюс «страховщик» —
+# встречная позиция по BTC на половину перекоса группы, когда BTC резко пошёл против группы. Комиссии Coinbase
+# те же, что везде: данные покажут, какая скорость окупается. Сравнение с основным и с контролями orig_* —
+# в ежедневном отчёте (adapt_lines).
+ADAPT_TF = (1, 5, 15, 60)
+ADAPT_REG = tuple(int(x) for x in os.getenv("ARENA_ADAPT_REG", "72,24").split(","))
+ADAPT_FLIP = os.getenv("ARENA_ADAPT_FLIP", "on").lower() not in ("off", "no", "0")
+ADAPT_GROUPS: dict[int, list[str]] = {}
+
+
+class HedgeBot(Bot):
+    """Страховщик группы: смотрит на общий перекос (лонг минус шорт) ботов своей группы и на BTC. Если BTC за
+    window_min минут ушёл против перекоса на thr — открывает встречную позицию по BTC на share перекоса (не больше
+    своего счёта × плечо). Выход: BTC откатился на половину порога от входа (стоп), прошло hold_h часов, или перекос
+    группы исчез. Ставка не на направление, а на то, чтобы пережить рывок против всей группы."""
+    name = "hedge"
+
+    def __init__(self, coins=None, group=(), window_min=240, thr=0.03, share=0.5, hold_h=24.0, tf=None):
+        super().__init__(["BTC"])
+        self.group, self.window, self.thr, self.share, self.hold = list(group), int(window_min), thr, share, hold_h
+        self.px: list = []
+        self.tf = tf                    # скорость группы: страховщик считает режим BTC-лидера для ширины рынка
+        self.btc: list = []             # закрытия BTC по свечам своей скорости
+
+    def on_hour(self, coin, hist, ctx):
+        # часовая скорость: режим BTC сразу по часовой истории движка (без разгона после перезапуска)
+        if coin == "BTC" and self.tf == 60:
+            BREADTH.setdefault(60, {"coins": {}, "btc": 0})["btc"] = market_regime(hist, *ADAPT_REG)
+
+    def _btc_regime(self, bar) -> None:
+        """Режим BTC на свечах своей скорости (средняя 72 + наклон 24) → в корзину ширины рынка группы."""
+        if self.tf is None or self.tf == 60:
+            return
+        sec = self.tf * 60
+        if (bar.t + 60) % sec:
+            return
+        self.btc.append(bar.close)
+        ma_n, sl_n = ADAPT_REG
+        del self.btc[:-(ma_n + sl_n + 1)]
+        if len(self.btc) < ma_n + sl_n:
+            return
+        ma = sum(self.btc[-ma_n:]) / ma_n
+        ma_prev = sum(self.btc[-ma_n - sl_n:-sl_n]) / ma_n
+        c = self.btc[-1]
+        reg = 1 if c > ma and ma >= ma_prev else (-1 if c < ma and ma <= ma_prev else 0)
+        BREADTH.setdefault(self.tf, {"coins": {}, "btc": 0})["btc"] = reg
+
+    def group_net(self, ctx) -> float:
+        sl = ctx.account.sleeves
+        return sum(sl[b].pos(c).qty * ctx.prices.get(c, 0.0)
+                   for b in self.group if b in sl for c in list(sl[b].positions))
+
+    def guard_stop(self, coin, qty):
+        s = self.st.get("BTC", {})
+        return s.get("stop") if qty else None
+
+    def on_bar(self, coin, bar, ctx):
+        if coin != "BTC":
+            return
+        self._btc_regime(bar)
+        self.px.append((bar.t, bar.close))
+        while self.px and self.px[0][0] < bar.t - self.window * 60:
+            self.px.pop(0)
+        s = self.st.setdefault("BTC", {})
+        acc = ctx.account
+        q = acc.sleeves[self.name].pos("BTC").qty
+        net = self.group_net(ctx)
+        if q:
+            d = 1 if q > 0 else -1
+            hit = bar.low <= s["stop"] if d > 0 else bar.high >= s["stop"]
+            if hit:
+                acc.close(self.name, "BTC", s["stop"], "страховщик: рывок выдохся, снимаю страховку")
+            elif bar.t >= s.get("until", 0):
+                acc.close(self.name, "BTC", bar.close, f"страховщик: прошло {self.hold:g} ч, снимаю страховку")
+            elif net * d >= 0:
+                acc.close(self.name, "BTC", bar.close, "страховщик: перекос группы исчез, страховка не нужна")
+            else:
+                return
+            s.clear()
+            return
+        if not ctx.can_open or len(self.px) < 2 or abs(net) < 1:
+            return
+        move = bar.close / self.px[0][1] - 1
+        d = 1 if net < 0 else -1                    # страхуемся в сторону, противоположную перекосу
+        if move * d < self.thr:
+            return
+        usd = min(self.share * abs(net), self.alloc(ctx) * ctx.mult)
+        if usd <= 5:
+            return
+        acc.fill(self.name, "BTC", d * usd / bar.close, bar.close, False,
+                 f"страховщик: BTC {move:+.1%} за {self.window} мин против перекоса группы ${net:,.0f}, "
+                 f"встречная позиция на {self.share:.0%}", edge=self.thr)
+        if acc.last_filled:
+            s.update(stop=bar.close * (1 - d * self.thr / 2), until=bar.t + int(self.hold * 3600))
+            self.px.clear()
+
+
+def _register_adapt() -> None:
+    for tf in ADAPT_TF:
+        names = []
+        sfx = f"a{tf}"
+        for base in ("ladder", "grid", "breakout"):
+            n = f"{base}_{sfx}"
+            cls = MAIN_BOTS[base]
+
+            def make(coins, _n=n, _cls=cls, _tf=tf):
+                b = _cls(coins, two_sided=True)
+                b.name = _n
+                b.reg_fast = ADAPT_REG
+                b.flip_close = ADAPT_FLIP
+                b.breadth_key = _tf
+                return fast_tf(b, _tf) if _tf != 60 else b
+            make.base = base
+            ARENA_BOTS[n] = make
+            ARENA_NAMES[n] = f"Адаптив {tf}м · {NAMES[base]}"
+            if tf != 60:
+                DESK_BASE[n] = f"{base}·адаптив {tf}м"
+            names.append(n)
+        h = f"hedge_{sfx}"
+        win = 4 * tf
+        thr = round(0.03 * (win / 240) ** 0.5, 4)
+
+        def make_h(coins, _g=tuple(names), _w=win, _t=thr, _n=h, _tf=tf):
+            b = HedgeBot(group=_g, window_min=_w, thr=_t, tf=_tf)
+            b.name = _n
+            return b
+        make_h.base = "hedge"
+        ARENA_BOTS[h] = make_h
+        ARENA_NAMES[h] = f"Адаптив {tf}м · страховщик (BTC {thr:.1%} за {win} мин)"
+        ADAPT_GROUPS[tf] = names + [h]
+
+
+_register_adapt()
+
+
+def adapt_names() -> list[str]:
+    if os.getenv("ARENA_ADAPT", "on").lower() in ("off", "no", "0"):
+        return []
+    return [n for tf in ADAPT_TF for n in ADAPT_GROUPS.get(tf, [])]
+
+
 def shadow_names() -> list[str]:
     if os.getenv("ARENA_SHADOWS", "on").lower() in ("off", "no", "0"):
         return []
+    off = retired()
     out = []
     for n, base in SHADOW_BASE.items():
+        if n in off:
+            continue
         out += [x for x in (base, n) if x not in out]
     return out
 
@@ -522,6 +682,13 @@ class ArenaEngine(Engine):
         names = bots or [b.strip() for b in os.getenv("ARENA_BOTS", ",".join(ARENA_BOTS)).split(",") if b.strip()]
         self.arena_names = [n for n in names if n in ARENA_BOTS]
         self.arena_names += [n for n in shadow_names() if n not in self.arena_names]   # тени всегда рядом
+        self.arena_names += [n for n in adapt_names() if n not in self.arena_names]    # адаптивный портфель (1.12)
+        for c in ("orig_ladder", "orig_grid", "orig_breakout"):                         # его честные контроли
+            if adapt_names() and c in ARENA_BOTS and c not in self.arena_names:
+                self.arena_names.append(c)
+        if not bots:                              # снятые с арены копии (retired) не запускаем и из общего списка
+            off = retired()
+            self.arena_names = [n for n in self.arena_names if n not in off]
         from . import council                     # копии, которые завёл совет (council.py), и его правила «урезать»
         if persist and os.getenv("COUNCIL", "on").lower() not in ("off", "no", "0"):
             self.arena_names += [n for n in council.register_copies(cfg.state_dir / "arena") if n not in self.arena_names]
@@ -594,7 +761,8 @@ class ArenaEngine(Engine):
     def to_dict(self):
         d = super().to_dict()
         d["arena"] = {"bot_peak": self.bot_peak,
-                      "risk_mult": {b.name: getattr(b, "risk_mult", 1.0) for b in self.bots}}
+                      "risk_mult": {b.name: getattr(b, "risk_mult", 1.0) for b in self.bots},
+                      "adapt_base": getattr(self, "adapt_base", {})}
         return d
 
     def load(self) -> bool:
@@ -603,6 +771,7 @@ class ArenaEngine(Engine):
             import json
             a = json.loads((self.cfg.state_dir / "state.json").read_text()).get("arena", {})
             self.bot_peak = {k: float(v) for k, v in a.get("bot_peak", {}).items()}
+            self.adapt_base = {k: float(v) for k, v in a.get("adapt_base", {}).items()}
             for b in self.bots:
                 b.risk_mult = float(a.get("risk_mult", {}).get(b.name, 1.0))
             # 29.11: пауза «слишком частые заявки» была из-за лимита на 5 монет при 12 монетах (ошибка, исправлена) — снимаем
@@ -644,10 +813,57 @@ class ArenaEngine(Engine):
                     mark = " ✅ лучше монетки" if eq > coin_eq else " ❌ хуже монетки"
                 pz = f" ⏸ {self.bot_paused[b]}" if b in self.bot_paused else ""
                 lines.append(f"{i}. {r}{mark}{pz}")
+            ad = self.adapt_lines()
+            if ad:
+                lines += ["", *ad]
             sh = self.shadow_lines()
             if sh:
                 lines += ["", "👥 Тени против старых версий:", *sh]
             return "\n".join(lines)
+
+    def adapt_lines(self) -> list[str]:
+        """Адаптивный портфель (1.12): каждая скорость как группа против контролей «как сейчас» и основного счёта.
+        Доходность группы = сумма счетов группы против суммы их стартовых денег."""
+        sl, p = self.account.sleeves, self.prices
+
+        def grp(names):
+            names = [n for n in names if n in sl]
+            if not names:
+                return None
+            eq = sum(sl[n].equity(p) for n in names)
+            n_tr = sum(sl[n].wins + sl[n].losses for n in names)
+            fees = sum(sl[n].fees for n in names)
+            return eq / (self.capital_each * len(names)) - 1, n_tr, fees
+        out = []
+        # честное сравнение: контроли и основной счёт меряем с того же момента, когда запущен адаптив
+        base = self.__dict__.setdefault("adapt_base", {})
+        ctrl_names = [n for n in ("orig_ladder", "orig_grid", "orig_breakout") if n in sl]
+        main = getattr(self, "main", None)
+        now_ctrl = sum(sl[n].equity(p) for n in ctrl_names) if ctrl_names else None
+        now_main = None
+        if main is not None:
+            try:
+                now_main = main.account.equity(main.prices)
+            except Exception:  # noqa: BLE001
+                now_main = None
+        if now_ctrl and "ctrl" not in base:
+            base["ctrl"] = now_ctrl
+        if now_main and "main" not in base:
+            base["main"] = now_main
+        ctrl = (now_ctrl / base["ctrl"] - 1,) if now_ctrl and base.get("ctrl") else None
+        mret = now_main / base["main"] - 1 if now_main and base.get("main") else None
+        for tf in ADAPT_TF:
+            g = grp(ADAPT_GROUPS.get(tf, []))
+            if g is None:
+                continue
+            r, n_tr, fees = g
+            vs = f"; контроль «как сейчас» {ctrl[0]:+.1%}" if ctrl else ""
+            out.append(f"• {tf} мин: {r:+.1%}, сделок {n_tr}, комиссии ${fees:,.0f}{vs}")
+        if not out:
+            return []
+        head = "🔄 Адаптивный портфель (быстрый режим + ширина рынка + страховщик), доход группы с запуска:"
+        tail = [f"Основной счёт за то же время: {mret:+.1%}"] if mret is not None else []
+        return [head, *out, *tail]
 
     def shadow_lines(self) -> list[str]:
         """Тень против своей базы: разница в $ и хватает ли сделок для вывода."""

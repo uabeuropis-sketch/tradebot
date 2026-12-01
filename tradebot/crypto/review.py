@@ -44,8 +44,18 @@ def digest(state_dir: Path, since_iso: str) -> str:
     verdicts = Counter(r["verdict"] for r in dec)
     lines.append("  мозг: " + ", ".join(f"{k} {v}" for k, v in verdicts.most_common()))
     why = Counter((r["bot"], r["why"].split(":")[0]) for r in dec if r["verdict"] in ("урезано", "отклонено"))
+    # повторы одной заявки (бот шлёт её каждую минуту, пока места нет) считаем как «монето-часы простоя»
+    idle = defaultdict(set)
+    for r in dec:
+        if r["verdict"] == "отклонено":
+            idle[(r["bot"], r["why"].split(":")[0])].add((r["coin"], r["time_utc"][:13]))
     for (bot, w), n in why.most_common(6):
-        lines.append(f"  {bot}: {w} ×{n}")
+        hrs = idle.get((bot, w))
+        if hrs and len(hrs) < n:
+            coins = len({c for c, _ in hrs})
+            lines.append(f"  {bot}: {w} — {coins} монет, {len(hrs)} монето-часов простоя (записей {n})")
+        else:
+            lines.append(f"  {bot}: {w} ×{n}")
     tail = [r for r in dec if r["verdict"] != "выход"][-15:]
     if tail:
         lines.append("Последние заявки:")

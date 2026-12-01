@@ -401,7 +401,6 @@ class Oversight:
             add(lvl, rej)
         if sil and prices:
             add(lvl, sil)
-<<<<<<< HEAD
         # 8. все заявки бота отклоняются (01.12 вечер: основной 13 ч без входов — пауза мозга от убытков v1 считалась
         # «отдыхом», а не простоем, и тревоги не было). Причина любая — пауза, данные, ошибка: если бот просит войти,
         # а мозг 3 ч подряд не пускает ни одной заявки, это инцидент для Центра, а не норма.
@@ -409,8 +408,6 @@ class Oversight:
             for bot, (n_ask, why) in starved(Path(eng.cfg.state_dir) / "decisions.csv", now, STARVE_H).items():
                 add("call", f"простой: «{nm(bot)}» {STARVE_H:g} ч не получил ни одного входа — отклонено {n_ask} "
                             f"заявок, чаще всего «{why}». Проверить, верна ли причина.")
-=======
->>>>>>> a9bc47cec8c8452eeb55beccd12628ab0055a15d
         summ = {"equity": round(eq, 2), "day_pct": round(day * 100, 2), "n_long": n_long, "n_short": n_short,
                 "btc_24h_pct": round(b24 * 100, 2) if b24 is not None else None,
                 "paused": eng.paused, "bots_paused": dict(eng.bot_paused),

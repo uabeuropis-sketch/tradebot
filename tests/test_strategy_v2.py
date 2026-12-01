@@ -190,6 +190,7 @@ def test_fast_guard_halves_against_and_blocks(tmp_path, monkeypatch):
     monkeypatch.setenv("FAST_GUARD_H", "2")
     monkeypatch.setenv("FAST_GUARD_CUT", "on")
     monkeypatch.setenv("MARKET_SIDE_GUARD", "off")     # тест ступени: шорты против рынка заводим вручную
+    monkeypatch.setenv("ADD_AGAINST_GUARD", "off")
     e = _v2(tmp_path, monkeypatch)
     for c in e.all_coins:                              # долго падали, последние 60 часов все растут
         e.seed_history(c, _bars(1400, step=-0.001) + _bars(60, start=_bars(1400, step=-0.001)[-1].close, step=0.01,

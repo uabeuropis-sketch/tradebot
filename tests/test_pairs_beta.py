@@ -1,0 +1,65 @@
+"""01.12 «монеты не похожие на биткоин»: рыночно-нейтральная книга пар и лимит зависимости от BTC (бета)."""
+import math
+from types import SimpleNamespace
+
+from tradebot.crypto.arena import ARENA_BOTS
+from tradebot.crypto.market import Bar
+from tradebot.crypto.paper import PaperAccount
+
+T0 = 1_796_000_000 - 1_796_000_000 % 3600
+COINS = ["A", "B", "C", "D", "E", "F", "G", "H"]
+
+
+def _hist(drift):
+    return [Bar(T0 - (200 - i) * 3600, *(4 * [100 * math.exp(drift * i)])) for i in range(201)]
+
+
+def _run(name):
+    b = ARENA_BOTS[name](COINS)
+    acc = PaperAccount({b.name: 10_000.0}, 0.0, 0.0, 0.0)
+    drifts = dict(zip(COINS, [0.003, 0.002, 0.001, 0.0, -0.0005, -0.001, -0.002, -0.003]))
+    prices = {c: _hist(d)[-1].close for c, d in drifts.items()}
+    for hour in (T0, T0 + 3600):
+        ctx = SimpleNamespace(account=acc, prices=prices, mult=1, can_open=True, now=hour)
+        for c in COINS:
+            b.on_hour(c, _hist(drifts[c]), ctx)
+    return b, acc, prices
+
+
+def test_pairs_book_is_market_neutral():
+    b, acc, prices = _run("pairs")
+    sl = acc.sleeves[b.name]
+    side = {c: (1 if sl.pos(c).qty > 0 else -1) for c in COINS if sl.pos(c).qty}
+    assert side == {"A": 1, "B": 1, "C": 1, "F": -1, "G": -1, "H": -1}     # сильные в лонг, слабые в шорт
+    net = sum(sl.pos(c).qty * prices[c] for c in side)
+    gross = sum(abs(sl.pos(c).qty) * prices[c] for c in side)
+    assert abs(net) < 0.01 * gross and 9_000 < gross < 10_500
+
+
+def test_pairs_rev_is_mirror_and_leg_stop():
+    b, acc, prices = _run("pairs_rev")
+    sl = acc.sleeves[b.name]
+    assert sl.pos("A").qty < 0 and sl.pos("H").qty > 0
+    px = prices["H"]
+    b.on_bar("H", Bar(T0 + 7200, px, px, px * 0.9, px * 0.92),
+             SimpleNamespace(account=acc, prices=prices, mult=1, can_open=True, now=T0 + 7200))
+    assert not sl.pos("H").qty                                    # стоп ноги 6% сработал
+
+
+def test_beta_room_limits_net_btc_exposure():
+    from tradebot.crypto import scenarios
+    import random
+    rnd = random.Random(1)
+    btc, alt, px_b, px_a = [], [], 100.0, 10.0
+    for i in range(80):
+        r = rnd.gauss(0, 0.01)
+        px_b *= math.exp(r)
+        px_a *= math.exp(2 * r)                                   # монета ходит вдвое сильнее BTC
+        btc.append(Bar(T0 + i * 3600, px_b, px_b, px_b, px_b))
+        alt.append(Bar(T0 + i * 3600, px_a, px_a, px_a, px_a))
+    eng = SimpleNamespace(hist={"BTC": btc, "ALT": alt})
+    assert abs(scenarios.beta(eng, "ALT") - 2.0) < 0.05
+    room = scenarios.beta_room(eng, {"BTC": (40.0, px_b)}, "ALT", 1, 10_000)   # уже $4000 × 1 на BTC
+    assert abs(room - 3_000) < 100                                # осталось $6000 бета-долларов = $3000 монеты ×2
+    room_s = scenarios.beta_room(eng, {"BTC": (40.0, px_b)}, "ALT", -1, 10_000)
+    assert room_s > room                                          # шорт уменьшает зависимость — места больше

@@ -215,6 +215,8 @@ def notes_loop(panel, state_dir) -> None:
                     from tradebot.crypto.oversight import apply_actions
                     res = apply_actions(panel.eng.oversight, {"основной": panel.eng, "арена": getattr(panel.eng, "arena", None)},
                                         text, time.time())
+                    from tradebot.crypto import alertq     # «!ack Т-12 что делаем» — ответ Центра на тревогу
+                    res += alertq.apply_acks(state_dir, text, time.time())
                     body = "\n".join(ln for ln in text.splitlines() if not ln.strip().startswith("!"))
                     panel.send(body.rstrip() + ("\n\n" + "\n".join(res) if res else ""))
                     continue
@@ -599,11 +601,13 @@ def main() -> None:
             watchdog.note_error("быстрый цикл")
             print(f"fast loop error: {type(e).__name__}: {e}", flush=True)
         try:                                   # надзор Центра: дёшево раз в 5 минут, вызов Центру только при беде
+            from tradebot.crypto import alertq  # очередь тревог: аномалии и строки без ответа > 1 ч — вызов Центра
             with eng.lock:
                 look = eng.lookout.extra(eng, time.time())
             msg = eng.oversight.tick([(eng, "основной"), (arena, "арена")], time.time(),
                                      extra=oversight.extra_from(eng.watchdog, eng.riskoffice) + look
-                                     + getattr(eng, "growth_calls", []) + getattr(eng, "checkup_calls", []))
+                                     + getattr(eng, "growth_calls", []) + getattr(eng, "checkup_calls", [])
+                                     + alertq.extra(cfg.state_dir, time.time()))
             if msg:
                 panel.send(msg)
         except Exception as e:  # noqa: BLE001

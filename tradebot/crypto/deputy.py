@@ -537,15 +537,27 @@ CLOCK = [
 ]
 
 
-def clock_text() -> str:
-    return ("⏱ Скорость мозга (цены приходят минутными свечами — это самый мелкий шаг данных сервера):\n"
-            + "\n".join(f"  • {k}: {v}" for k, v in CLOCK))
+def lag_line(lags) -> str:
+    """Замер на сервере: от закрытия минутной свечи до того, как мозг увидел её (опрос) и закончил все решения."""
+    xs = list(lags or [])[-500:]
+    if not xs:
+        return "  задержка: замер начнётся после запуска"
+    see = sorted(x[0] for x in xs)
+    done = sorted(x[0] + x[1] for x in xs)
+    q = lambda v, p: v[min(len(v) - 1, int(p * len(v)))]   # noqa: E731
+    return (f"  задержка «свеча закрылась → мозг решил» по {len(xs)} проходам: медиана {q(done, 0.5):.1f} с, "
+            f"90% — до {q(done, 0.9):.1f} с (из них увидеть цену: медиана {q(see, 0.5):.1f} с)")
+
+
+def clock_text(lags=None) -> str:
+    return ("⏱ Скорость мозга (цены — минутные свечи Coinbase, опрос каждые несколько секунд):\n"
+            + "\n".join(f"  • {k}: {v}" for k, v in CLOCK) + "\n" + lag_line(lags))
 
 
 def text(main, arena=None, repo_root: Path | None = None, now: float | None = None) -> str:
     now = now or datetime.now(timezone.utc).timestamp()
     parts = [map_text(decision_map(main, arena))]
-    parts.append(clock_text())
+    parts.append(clock_text(getattr(main, "lags", None)))
     from . import playbook
     parts.append(playbook.text(main.cfg.state_dir if getattr(main, "persist", False) else None))
     th = getattr(main, "thinker", None)

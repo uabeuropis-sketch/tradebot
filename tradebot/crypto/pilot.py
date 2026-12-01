@@ -153,6 +153,7 @@ class Pilot:
         self.plans: dict[str, dict] = {}
         self.stats = {"acted": 0, "shadow": 0, "helped": 0, "hurt": 0, "value": 0.0, "golden": 0, "adopted": 0,
                       "rules": {}}
+        self.forks: list[dict] = []                     # развилки: решение и его альтернатива, сверка через 1 и 6 ч
         self.pause: dict[str, float] = {}               # бот|монета → до какого времени входы закрыты
         self.peer = None                                  # ведущий арены: его тени решают, что включить на основном
         if self.persist:
@@ -161,6 +162,7 @@ class Pilot:
                 self.plans, self.stats = d.get("plans", {}), {**self.stats, **d.get("stats", {})}
                 self.stats.setdefault("rules", {})
                 self.pause = d.get("pause", {})
+                self.forks = d.get("forks", [])
             except (OSError, ValueError):
                 pass
 
@@ -173,7 +175,7 @@ class Pilot:
             return
         try:
             tmp = self.dir / "plans.tmp"
-            tmp.write_text(json.dumps({"plans": self.plans, "stats": self.stats, "pause": self.pause}, ensure_ascii=False))
+            tmp.write_text(json.dumps({"plans": self.plans, "stats": self.stats, "pause": self.pause, "forks": self.forks[-500:]}, ensure_ascii=False))
             tmp.replace(self.dir / "plans.json")
         except OSError as e:
             print(f"plans.json write failed: {e}", flush=True)
@@ -230,6 +232,39 @@ class Pilot:
             got = True
         return got
 
+    FORK_H = (1, 6)
+
+    def _fork(self, eng, p: dict, rule: str, price: float, qty: float, acted: bool) -> None:
+        """Развилка: мозг выбрал «выйти» (или выйти в тени). Тень альтернативы «держать» сверяется с ценой
+        через 1 и 6 ч: прав ли был выход. Так учится каждое решение, а не только итог сделки."""
+        self.forks.append({"plan": p["id"], "bot": p["bot"], "coin": p["coin"], "side": p["side"], "rule": rule,
+                           "price": price, "qty": qty, "t": eng.now or 0, "acted": acted, "left": list(self.FORK_H)})
+
+    def _resolve_forks(self, eng, coin: str, px: float) -> bool:
+        from . import playbook
+        now, changed = eng.now or 0, False
+        for f in self.forks:
+            if f["coin"] != coin:
+                continue
+            for h in list(f["left"]):
+                if now < f["t"] + h * 3600:
+                    continue
+                f["left"].remove(h)
+                v = (f["price"] - px) * f["qty"]            # + = выйти было правильно (цена ушла против позиции)
+                r = self.stats.setdefault("forks", {}).setdefault(f"{f['rule']}|{h}", {"n": 0, "right": 0, "usd": 0.0})
+                r["n"] += 1
+                r["right"] += v > 0
+                r["usd"] = round(r["usd"] + v, 2)
+                changed = True
+                if self.persist:
+                    playbook.record(self.dir, now, "арена" if hasattr(eng, "arena_names") else "основной",
+                                    f"{self._base(eng, f['bot']).split('·')[0]} {'лонг' if f['side'] > 0 else 'шорт'}: "
+                                    f"{f['rule']} (развилка, {h} ч)", "выйти" if f["acted"] else "выйти (тень)",
+                                    f["acted"], v, "прав" if v > 0 else "ошибся")
+        n0 = len(self.forks)
+        self.forks = [f for f in self.forks if f["left"]]
+        return changed or len(self.forks) != n0
+
     def _golden(self, eng, p: dict, pos, bar) -> bool:
         """Золотой стоп: действует всегда, на основном и арене, у всех ботов. True — позиция закрыта."""
         g = golden_stop(eng, p["bot"], pos.qty, pos.avg)
@@ -242,6 +277,7 @@ class Pilot:
             return False
         px = min(g, bar.open) if s > 0 else max(g, bar.open)
         r = gold_risk(eng, p["bot"])
+        q0 = pos.qty
         eng.account.close(p["bot"], p["coin"], px, f"мозг: золотой стоп {p['id']} — убыток дошёл до {r:.1%} капитала бота")
         self.pause[self.key(p["bot"], p["coin"])] = (eng.now or 0) + GOLD_PAUSE_H * 3600
         bobj = next((b for b in eng.bots if b.name == p["bot"]), None)
@@ -249,6 +285,7 @@ class Pilot:
             keep = {k: v for k, v in bobj.st.get(p["coin"], {}).items() if k in ("cool_until", "day", "losses")}
             keep["cool_until"] = max(keep.get("cool_until", 0), (eng.now or 0) + GOLD_PAUSE_H * 3600)
             bobj.st[p["coin"]] = keep
+        self._fork(eng, p, "золотой стоп", px, q0, True)
         self.stats["golden"] = self.stats.get("golden", 0) + 1
         self.log(eng.now, p, "золотой стоп", px, True, note=f"убыток {r:.1%} капитала бота, пауза {GOLD_PAUSE_H:g} ч")
         if eng.persist and not hasattr(eng, "arena_names"):
@@ -286,6 +323,8 @@ class Pilot:
     def on_bar(self, eng, coin: str, bar) -> None:
         """Каждая минута: ведём все планы по этой монете."""
         changed = self._adopt(eng, coin, bar.close)
+        if self.forks and self._resolve_forks(eng, coin, bar.close):
+            changed = True
         for k, p in list(self.plans.items()):
             if p["coin"] != coin:
                 continue
@@ -336,7 +375,9 @@ class Pilot:
                     p["peak"] = bar.high if s > 0 else bar.low
                     changed = True
                     fee = abs(half) * bar.close * getattr(eng.account, "taker", 0.0006)
-                    if self._acts(eng, p, "частичная фиксация"):
+                    acts = self._acts(eng, p, "частичная фиксация")
+                    self._fork(eng, p, "частичная фиксация", bar.close, half, acts)
+                    if acts:
                         p["fired"]["частичная фиксация"]["acted"] = True
                         eng.account.fill(p["bot"], coin, -half, bar.close, False,
                                          f"мозг по плану {p['id']}: зафиксировал половину на +{p['best']:.1f} диап.")
@@ -356,7 +397,9 @@ class Pilot:
                 q_ev = pos.qty - part["qty"]          # в тени половина уже «зафиксирована»
             p["fired"][fire[0]] = {"price": bar.close, "t": eng.now, "qty": q_ev}
             changed = True
-            if self._acts(eng, p, fire[0]):
+            acts = self._acts(eng, p, fire[0])
+            self._fork(eng, p, fire[0], bar.close, q_ev, acts)
+            if acts:
                 eng.account.close(p["bot"], coin, bar.close, f"мозг по плану {p['id']}: {fire[0]} — {fire[1]}")
                 bobj = next((b for b in eng.bots if b.name == p["bot"]), None)
                 if isinstance(getattr(bobj, "st", None), dict):
@@ -411,4 +454,7 @@ class Pilot:
                 + f"; золотых стопов {st.get('golden', 0)}, взял под контроль позиций без плана {st.get('adopted', 0)}."
                 + "".join(f"\n   {r}: {x['n']} проверок, правы {x['helped']}, {x['value']:+,.0f}$"
                           for r, x in sorted(st.get("rules", {}).items(), key=lambda kv: -kv[1]["n"]))
+                + "".join(f"\n   развилка «{k.split('|')[0]}» через {k.split('|')[1]} ч: {x['n']} раз, выход был прав "
+                          f"{x['right']}, {x['usd']:+,.0f}$" for k, x in sorted(st.get("forks", {}).items())
+                          if x["n"])
                 + (f"\n   на основном мозг сам включил: {', '.join(sorted(self.promoted()))}" if self.promoted() else ""))

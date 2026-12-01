@@ -37,7 +37,7 @@ def decide(ctx: dict) -> dict:
     """ctx: bot, coin, side (лонг/шорт), price, atr, usd, votes [(отдел, ±1/0, довод)], learn (отчёт обучения),
     risk (отчёт риск-офиса), eff (статистика эффективности бота или {}), directives [строки], trust (Trust|None),
     may_act (есть право урезать/отказать). Возвращает выбор, оценки вариантов и текст обоснования."""
-    vs = ctx.get("votes") or []
+    vs = list(ctx.get("votes") or []) + list(ctx.get("laws") or [])   # спорные законы свода — голосом, не запретом
     learn = ctx.get("learn") or {}
     risk = ctx.get("risk") or {}
     eff = ctx.get("eff") or {}
@@ -69,6 +69,9 @@ def decide(ctx: dict) -> dict:
     s_skip = -s_full - 1.5 if s_full < 0 else -0.25    # отказ — только когда против перевешивает явно
     opts = {FULL: s_full, HALF: s_half, SKIP: s_skip}
     best = max(opts, key=lambda k: (round(opts[k], 6), k == FULL, k == HALF))
+    cap = ctx.get("cap_half") or ""
+    if cap and best == FULL:                 # закон-довод (Т-3 «не догонять»): не больше половины, но не отказ
+        best = HALF
     if ctx.get("directives"):
         dir_txt = "; ".join(ctx["directives"])
     else:
@@ -76,7 +79,8 @@ def decide(ctx: dict) -> dict:
     why_opt = {
         FULL: (f"отделы в сумме {score:+.1f}, {ev_txt}" + (f"; бот часто входит зря ({wrong:.0%} «не надо было входить»)"
                                                             if wrong >= 0.4 else "")),
-        HALF: ("доводы против немного перевешивают" + (" и опыта мало" if mean is None else "")
+        HALF: (f"{cap} — закон режет размер вдвое, но не запрещает" if cap and best == HALF else
+               "доводы против немного перевешивают" + (" и опыта мало" if mean is None else "")
                + " — половина даёт проверить тезис при половинном риске" if s_full < 0
                else "доводы за — половина без нужды отдаёт половину ожидаемого"),
         SKIP: ("доводы против перевешивают явно — лучше не входить" if best == SKIP
@@ -96,7 +100,8 @@ def decide(ctx: dict) -> dict:
          "   варианты: " + "; ".join(f"«{k}» {v:+.1f}" for k, v in opts.items()),
          f"   выбрал «{best}»: {why_opt[best]}",
          "   " + "; ".join(not_chosen),
-         f"   тезис отменит: {cancel}"
+         f"   тезис отменит: {cancel}" + (f"\n   по времени (В-3): {ctx['time_stop']}" if ctx.get("time_stop") else "")
+         + ""
          + ("" if ctx.get("may_act", True) else "\n   (права урезать у этого бота нет — решение записано, вход по правилам бота)")])
     return {"choice": best, "options": opts, "score": score, "argued": argued, "text": text,
             "mult": {FULL: 1.0, HALF: 0.5, SKIP: 0.0}[best], "contested": abs(score) < 1 and argued >= 3}

@@ -136,8 +136,28 @@ class Brain:
                 eff = dict(b.stats(b.rows(base, side)), hint=b.hint(base, side))
         except Exception:  # noqa: BLE001
             eff = {}
+        laws, cap, tstop = [], "", ""
+        try:                                   # спорные законы свода (codex.py) — доводом в рассуждении, не запретом
+            from . import codex
+            bars = list(e.hist.get(coin) or [])
+            sign = 1 if q > 0 else -1
+            fam = (getattr(e, "desk_base", {}).get(bot) or getattr(e, "bot_base", {}).get(bot, bot)).split("·")[0]
+            run = codex.run_atr(bars)
+            if run is not None and run * sign >= codex.STRONG_ATR:
+                cap = f"Т-3 не догонять: {coin} уже прошла {abs(run):.1f} диапазона за сутки в сторону входа"
+                laws.append(("закон Т-3", -1, cap + " — размер вдвое"))
+            cs = codex.side_of(bars)
+            if fam.startswith(codex.MEAN_REV) and cs and cs != sign and not codex.against_trend(fam, cs, run, sign):
+                laws.append(("закон Т-2", -1, f"осторожно: слабый тренд {coin} против заявки (сильный был бы запретом)"))
+            b = e.effbook_get() if hasattr(e, "effbook_get") else None
+            h = b.hold(fam) if b is not None else None
+            if h:
+                tstop = (f"бот обычно доходит до результата за ~{h:.0f} ч; не пошла за {2 * h:.0f} ч — выходить, "
+                         "время тоже стоп")
+        except Exception as ex:  # noqa: BLE001
+            print(f"codex voice error: {type(ex).__name__}: {ex}", flush=True)
         from .pilot import atr_of
-        d = dc.decide({"bot": bot, "coin": coin, "side": side, "price": price, "atr": atr_of(e, coin),
+        d = dc.decide({"laws": laws, "cap_half": cap, "time_stop": tstop,"bot": bot, "coin": coin, "side": side, "price": price, "atr": atr_of(e, coin),
                        "usd": abs(approved or q) * price, "votes": vs, "learn": learn, "risk": risk or {}, "eff": eff,
                        "directives": getattr(self, "_dir_notes", []),
                        "trust": getattr(getattr(self, "advisor", None), "trust", None), "may_act": may_act})

@@ -292,6 +292,21 @@ class Engine:
             except Exception as e:  # noqa: BLE001
                 print(f"decision check error: {type(e).__name__}: {e}", flush=True)
             p = tradedb.save(self.cfg.state_dir, rec)
+            th = getattr(self, "thinker", None)
+            if th is not None and not hasattr(self, "arena_names") and (rec.get("pnl") or 0) < 0:
+                try:                             # мозг думает над каждой убыточной сделкой основного (think.py)
+                    ctx = rec.get("context") or {}
+                    th.ask("убыточная сделка", tid,
+                           f"Убыточная сделка основного счёта {tid}: бот {f['bot']} ({base}), {rec.get('side')} {f['coin']}, "
+                           f"вход {rec.get('avg_entry')}, выход {rec.get('exit_price')}, итог {rec.get('pnl')}$ "
+                           f"({(rec.get('pnl_pct') or 0):+.2%}), держали {rec.get('hold_h')} ч, доборов {rec.get('entries')}.\n"
+                           f"Внутри сделки: {json.dumps(rec.get('inside'), ensure_ascii=False)}. "
+                           f"Обстановка на входе: {json.dumps(ctx, ensure_ascii=False)}.\n"
+                           f"Почему вошли: {rec.get('reason_in')}. Решение мозга на входе: {(rec.get('brain_in') or '')[:600]}\n"
+                           f"Почему вышли: {rec.get('reason_out')}.\nРазбор модели: {json.dumps(les, ensure_ascii=False)[:1500]}",
+                           self.now or 0, {"bot": f["bot"], "coin": f["coin"], "qty": 0})
+                except Exception as e:  # noqa: BLE001
+                    print(f"think ask error: {type(e).__name__}", flush=True)
             for e in [self] + list(getattr(self, "mem_peers", [])):   # 01.12: память похожих сделок — сразу, не раз в час
                 adv = getattr(getattr(e, "brain", None), "advisor", None)
                 if adv is not None and adv.mem is not None:
@@ -770,12 +785,17 @@ class Engine:
             return
         if self.paused or not self.dstop_eq or eq / self.dstop_eq - 1 > -self.day_stop:
             return
+        # 01.12 (Станислав: «без стопа не торгуем»): сетка тоже под дневным стопом. Год истории, 4 окна, строгое
+        # исполнение: в среднем +2,0 против +0,5%/мес, худшее окно −3,3 против −6,1%. DAY_STOP_GRID=off — как было.
+        grid_too = os.getenv("DAY_STOP_GRID", "on").lower() != "off"
         for b in self.bots:
-            if b.name != "grid":
+            if b.name != "grid" or grid_too:
                 b.close_all(self._ctx(), f"дневной стоп −{self.day_stop:.0%}")
         self.paused = f"дневной стоп: −{self.day_stop:.0%} за сутки"
-        self.events.append(f"🛑 Дневной стоп: счёт {eq / self.dstop_eq - 1:.1%} с начала суток (UTC). Тренд и пробой "
-                           f"закрыты, новых входов нет до 00:00 UTC (03:00 Минск). Сетка доводит свои лоты.")
+        self.events.append(f"🛑 Дневной стоп: счёт {eq / self.dstop_eq - 1:.1%} с начала суток (UTC). "
+                           + ("Все позиции, включая сетку, закрыты" if grid_too else "Тренд и пробой закрыты")
+                           + ", новых входов нет до 00:00 UTC (03:00 Минск)."
+                           + ("" if grid_too else " Сетка доводит свои лоты."))
 
     def _situ_actions(self) -> None:
         """Боты с situ_react раз в час смотрят, какая сейчас ситуация на рынке, и к позициям ПРОТИВ движения

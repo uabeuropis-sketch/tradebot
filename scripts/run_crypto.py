@@ -531,6 +531,10 @@ def main() -> None:
     exam_hour = int(os.getenv("EXAM_HOUR_UTC", "4"))            # воскресенье 7:00 Минск
     _lh, _lm = (os.getenv("LESSON_TIME_UTC", "15:00") + ":0").split(":")[:2]
     lesson_at = (int(_lh), int(_lm))                               # воскресенье 18:00 Минск
+    if arena and getattr(eng, "pilot", None) is not None and getattr(arena, "pilot", None) is not None:
+        eng.pilot.peer = arena.pilot                    # тени арены решают, какие правила ведения мозг включит на основном
+    from tradebot.crypto.think import Thinker          # мозг думает через Claude над сложными случаями (до $4/сутки)
+    eng.thinker = Thinker(cfg.state_dir)
     last_pulse = None                                   # надзор: что было на прошлом проходе (сделки, беды дозора)
     if arena:                                           # память похожих сделок пополняется сразу у обоих мозгов
         eng.mem_peers, arena.mem_peers = [arena], [eng]
@@ -644,6 +648,13 @@ def main() -> None:
         except Exception as e:  # noqa: BLE001
             watchdog.note_error("быстрый цикл")
             print(f"fast loop error: {type(e).__name__}: {e}", flush=True)
+        try:                                   # готовые размышления мозга: закрыть позицию / правило на испытание
+            tm = eng.thinker.drain(eng, getattr(eng, "fast_loop", None),
+                                   {b.name for b in arena.bots} if arena else None)
+            if tm:
+                panel.send("\n\n".join(tm))
+        except Exception as e:  # noqa: BLE001
+            print(f"think drain error: {type(e).__name__}: {e}", flush=True)
         try:                                   # надзор Центра: дёшево раз в 5 минут, вызов Центру только при беде
             from tradebot.crypto import alertq  # очередь тревог: аномалии и строки без ответа > 1 ч — вызов Центра
             with eng.lock:

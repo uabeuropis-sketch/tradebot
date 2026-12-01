@@ -39,8 +39,9 @@ def snapshot(eng) -> dict:
         for c, p in sl.positions.items():
             if not p.qty:
                 continue
-            try:
-                stop = b.guard_stop(c, p.qty)
+            try:                                   # 01.12: ближайший из стопа бота и золотого стопа мозга —
+                from .pilot import protective_stop     # у сторожа нет позиций без стопа
+                stop = protective_stop(eng, b, c, p.qty, p.avg)[0]
             except Exception:  # noqa: BLE001 — сбой одного бота не мешает остальным
                 stop = None
             pos.append({"bot": b.name, "coin": c, "qty": p.qty, "avg": p.avg,

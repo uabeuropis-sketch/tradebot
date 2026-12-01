@@ -149,10 +149,13 @@ def test_day_stop_closes_directional_and_resets(tmp_path, monkeypatch):
     assert e.dstop_eq
     tr = e.account.sleeves["trend"]
     e.account.fill("trend", "BTC", 1.0, e.prices["BTC"], False, "тест")
+    e.account.fill("grid", "ETH", 0.5, e.prices["ETH"], False, "тест")
+    assert e.account.sleeves["grid"].pos("ETH").qty > 0
     tr.realized -= 0.04 * e.dstop_eq                   # убыток 4% счёта за сутки
     e.now += 3600
     e.end_of_slice(1.0)
     assert e.paused.startswith("дневной стоп") and tr.pos("BTC").qty == 0
+    assert not any(p.qty for p in e.account.sleeves["grid"].positions.values())   # сетка тоже под стопом (01.12)
     e.now += 86400
     e.end_of_slice(1.0)
     assert e.paused == ""

@@ -27,6 +27,12 @@ def daily_review(eng, panel, arena=None) -> None:
     text = digest(eng.cfg.state_dir, since)
     ai = ai_review(text)
     panel.send("🔎 Ежедневный разбор журнала\n" + (ai if ai else text))
+    if ai:                                        # цифры «цены ошибок» всегда целиком, не только пересказ ИИ
+        try:
+            from tradebot.crypto.errcost import block
+            panel.send(block(eng.cfg.state_dir, since))
+        except Exception as e:  # noqa: BLE001
+            print(f"errcost error: {type(e).__name__}: {e}", flush=True)
     stocks = getattr(eng, "stocks", None)
     if stocks is not None:                       # акции видны в отчёте каждый день, даже без сделок (просьба 30.11)
         try:

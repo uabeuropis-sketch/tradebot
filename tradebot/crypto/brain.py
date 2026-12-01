@@ -179,6 +179,14 @@ class Brain:
             # 01.12 решение Станислава: рынок повернул — против рынка не входим
             return 0.0, "отклонено", f"против рынка: {e.mkt_why}"
         bobj0 = next((b for b in getattr(e, "bots", []) if b.name == bot), None)
+        nc = getattr(bobj0, "no_chase_atr", 0)
+        if nc and acc.sleeves[bot].pos(coin).qty * q >= 0:
+            # 01.12 «не покупать на вершине» (проверка на арене): монета за сутки уже прошла в сторону сделки
+            # nc часовых диапазонов — не догоняем. На годе истории такие входы лучшие, за 29.11–01.12 — худшие.
+            run = self._run_atr(coin)
+            if run is not None and run * (1 if q > 0 else -1) >= nc:
+                return 0.0, "отклонено", (f"не догоняю: {coin} за сутки уже прошла {abs(run):.1f} часовых диапазона "
+                                          f"в сторону сделки (порог {nc:g})")
         if getattr(bobj0, "no_add_against", False) and acc.sleeves[bot].pos(coin).qty * q > 0:
             # 1.12 надзор (сделка А-8667: 6 доборов шорта ARB на росте всего рынка): добор — это рост риска,
             # и когда BTC и 60%+ монет идут против позиции, мозг добор не пускает. Стоп и выходы бота не трогаем.
@@ -280,6 +288,15 @@ class Brain:
         if room < MIN_ORDER_USD:
             return 0.0, "отклонено", f"нет места: {name}"
         return sign * room / price, "урезано", f"{name}: ${usd:,.0f} → ${room:,.0f}"
+
+    def _run_atr(self, coin: str) -> float | None:
+        """Ход монеты за 24 ч в часовых диапазонах ATR(14): +3 — выросла на 3 диапазона."""
+        h = (getattr(self.eng, "hist", {}) or {}).get(coin) or []
+        if len(h) < 26:
+            return None
+        tr = [max(b.high - b.low, abs(b.high - a.close), abs(b.low - a.close)) for a, b in zip(h[-15:-1], h[-14:])]
+        atr = sum(tr) / len(tr)
+        return (h[-1].close - h[-25].close) / atr if atr > 0 else None
 
     # ---------- надзор ----------
     def _price_bad(self, coin, price) -> bool:

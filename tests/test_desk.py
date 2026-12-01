@@ -167,3 +167,11 @@ def test_earnings_days(tmp_path, monkeypatch):
     (tmp_path / "e.csv").write_text("symbol,date\nNVDA,2026-12-03\n")
     assert earnings.days_to("NVDA", ts(1, 12, 0)) == 2
     assert earnings.days_to("MSFT", ts(1, 12, 0)) is None
+
+
+def test_stocks_in_roster():
+    from tradebot.crypto import roster
+    api, bot, e = orb_setup()
+    rep = roster.build(None, None, stocks=e.roster_rows())
+    assert rep["rows"][0]["book"] == "акции" and rep["rows"][0]["brain"] and not rep["problems"]
+    assert "Акции" in roster.text(rep)

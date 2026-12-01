@@ -752,6 +752,20 @@ class StockEngine:
         self.save()
         return f"▶️ {name} снова работает, просадка считается заново." if was else f"{name} и так работает."
 
+    def roster_rows(self) -> list[dict]:
+        """Для общей описи ботов (crypto/roster.py, /roster): каждый бот акций и звенья каркаса, которые у него работают."""
+        out = []
+        for b in self.bots:
+            base = b.name.split("_")[0]
+            s = self.sleeves.get(b.name)
+            out.append({"bot": b.name, "name": b.label, "base": base,
+                        "role": "эксперимент" if b.pilot else "боевой (бумага)", "owner": "Отдел акций",
+                        "paused": bool(s and s.paused) or bool(self.paused), "desk": False, "brain": True,
+                        "advice": False, "cooldown": True, "day_stop": True,
+                        "protect": ["be_r", "trail_r"] if isinstance(b, ORBBot) else ["тень безубытка"],
+                        "review": True, "influence": "свой счёт Alpaca (бумага)"})
+        return out
+
     def table(self) -> str:
         rows = []
         for b in self.bots:

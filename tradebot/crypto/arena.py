@@ -560,9 +560,71 @@ class PairsBot(RiskBot):
             self.st[coin] = {}
 
 
+class ScalpBot(RiskBot):
+    """Капсула «скальпинг» (01.12, опыт Станислава: 100–200 микросделок в день на 5 монетах). Работает на 5-минутных
+    свечах (fast_tf). В сторону 4-часового движения (EMA 48 пятиминуток) ставит ЛИМИТКУ у края часового диапазона:
+    лонг — у нижней четверти, шорт — у верхней. Лимитка исполнена, только если цена прошла СКВОЗЬ неё (FILL_PEN, как
+    в строгой проверке), и живёт 15 минут. Цель +take, стоп −stop, через hold_min минут без цели — выход по рынку.
+    Комиссии честные (лимитка входа и цели — мейкер, стоп и выход по времени — тейкер). Риск 0,5% счёта капсулы."""
+    name = "scalp"
+    COINS = ("BTC", "ETH", "SOL", "XRP", "DOGE")
+
+    def __init__(self, coins, take=0.004, stop=0.003, hold_min=30, ttl_min=15, pen=0.0005, risk=0.005):
+        super().__init__([c for c in coins if c in self.COINS] or list(coins)[:5])
+        self.take, self.stop, self.hold, self.ttl, self.pen, self.risk = take, stop, hold_min * 60, ttl_min * 60, pen, risk
+
+    def on_hour(self, coin, hist, ctx):                    # здесь «час» = закрытая 5-минутная свеча (fast_tf)
+        s = self.st[coin]
+        if ctx.account.sleeves[self.name].pos(coin).qty or len(hist) < 60:
+            return
+        cl = [b.close for b in hist[-150:]]
+        ema = _ema_last(cl, 48)
+        slope = cl[-1] - _ema_last(cl[:-12], 48)
+        hi, lo = max(b.high for b in hist[-12:]), min(b.low for b in hist[-12:])
+        if hi <= lo or (hi - lo) / lo < 2 * self.take:      # диапазон уже цели x2 — скальпу негде взять ход
+            s.pop("order", None)
+            return
+        if cl[-1] > ema and slope > 0:
+            d, lvl = 1, lo + 0.25 * (hi - lo)
+        elif cl[-1] < ema and slope < 0:
+            d, lvl = -1, hi - 0.25 * (hi - lo)
+        else:
+            s.pop("order", None)
+            return
+        if ctx.can_open:
+            s["order"] = {"d": d, "px": lvl, "until": ctx.now + self.ttl}
+
+    def on_bar(self, coin, bar, ctx):
+        s = self.st[coin]
+        acc = ctx.account
+        q = acc.sleeves[self.name].pos(coin).qty
+        if q:
+            if ctx.now - s.get("t0", ctx.now) >= self.hold:
+                acc.close(self.name, coin, bar.close, f"{ARENA_NAMES[self.name]}: {self.hold // 60} мин без цели — выход")
+                self._flat(coin)
+                return
+            self.manage(coin, bar, ctx)
+            return
+        if "entry" in s:
+            self._flat(coin)
+        o = s.get("order")
+        if not o:
+            return
+        if ctx.now > o["until"] or not ctx.can_open:
+            s.pop("order", None)
+            return
+        d, px = o["d"], o["px"]
+        if (bar.low < px * (1 - self.pen)) if d > 0 else (bar.high > px * (1 + self.pen)):
+            s.pop("order", None)
+            self.enter(coin, d, px, px * (1 - d * self.stop), px * (1 + d * self.take), ctx,
+                       f"скальп: лимитка у {'нижнего' if d > 0 else 'верхнего'} края часового диапазона по ходу 4 ч",
+                       maker=True)
+
+
 ARENA_BOTS = {"pyramid": PyramidBot, "fastbo": FastBreakoutBot, "dca": DCABot, "flush": FlushBot, "coin": CoinFlipBot,
               "pairs": PairsBot, "relval": RelValBot}
-ARENA_NAMES.update({"ensemble": "Ансамбль слабых сигналов", "relval": "Относительная стоимость"})
+ARENA_NAMES.update({"ensemble": "Ансамбль слабых сигналов", "relval": "Относительная стоимость", "scalp": "Скальпинг 5 мин"})
+ARENA_BOTS["scalp"] = lambda coins: fast_tf(ScalpBot(coins), 5)      # fast_tf объявлен ниже, вызов — при запуске арены
 
 # ---------- тени (v1.14) ----------
 # Улучшение бота сначала работает «тенью» на арене рядом со старой версией, а не вместо неё:

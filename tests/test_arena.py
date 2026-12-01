@@ -308,3 +308,23 @@ def test_fastbo_btc_gate_blocks_entries_unless_btc_falls():
     acc2 = PaperAccount({b2.name: 10_000.0}, 0.0, 0.0, 0.0)
     b2.on_bar("SOL", Bar(ctx.now, 100.5, 102.0, 100.4, 101.8), SimpleNamespace(**{**vars(ctx), "account": acc2}))
     assert not acc2.sleeves[b2.name].pos("SOL").qty           # лонги выключены
+
+
+def test_scalp_trades_on_5min_with_limit_and_stop(tmp_path):
+    e = ArenaEngine(cfg(tmp_path), persist=False, bots=["scalp"])
+    for c in e.all_coins:
+        e.seed_history(c, wave(1500))
+    bot = e.bots[0]
+    assert bot.name == "scalp" and bot.tf_min == 5
+    t = e.now - e.now % 300 + 300
+    for i in range(900):                                   # 15 часов минутных свечей: рост + колебания 1,5%
+        for c in e.all_coins:
+            p = 100 * (1 + 0.0004 * i / 6) * (1 + 0.0075 * math.sin(i / 9))
+            e.on_bar(c, Bar(t + i * 60, p, p * 1.0006, p * 0.9994, p), 60)
+        if i % 60 == 59:
+            e.end_of_slice(1)
+    sl = e.account.sleeves["scalp"]
+    assert sl.wins + sl.losses > 0                          # сделки были
+    for c, s in bot.st.items():                             # у каждой открытой позиции есть стоп (золотое правило)
+        if sl.pos(c).qty:
+            assert s.get("stop")

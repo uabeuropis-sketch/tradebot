@@ -36,6 +36,7 @@ FLOOR_MONTH = -0.05       # окно хуже −5%/мес …
 FLOOR_DD = -0.30          # … или просадка глубже −30% (тормоз) — катастрофа, вариант не проходит
 MIN_LIVE_TRADES = 30      # меньше сделок на живых данных — живой судья ещё молчит
 CHANGE_GAP_H = 72         # не больше одного изменения торговых правил основного счёта за это время
+RULE_SINCE = "2026-12-01"      # день, когда ввели правило «одно изменение за 72 ч»
 
 REGISTRY = Path(__file__).resolve().parents[2] / "config" / "experiments.csv"
 FIELDS = ["date", "id", "kind", "what", "why", "variants_tried", "windows", "expected", "decision", "check_on",
@@ -153,6 +154,10 @@ def check(now: float, path: Path = REGISTRY) -> dict:
     for r in rows:
         if r.get("check_on") and not r.get("result") and _ts(r["check_on"]) + 86400 < now:
             bad.append(f"{r['id']}: проверка вперёд просрочена (срок {r['check_on']})")
+    if bad and all(_ts(r["date"]) < _ts(RULE_SINCE) + 86400 for _, r in rules if now - _ts(r["date"]) < CHANGE_GAP_H * 3600):
+        # известная причина: 01.12 за 9 ч влито 6 изменений правил — до того, как появилось правило «одно за 72 ч».
+        # Тревога честная и уйдёт сама 04.12, когда пройдут 72 ч после последнего из них.
+        bad.insert(0, "известная причина: пачка изменений 01.12 влита до правила «одно за 72 ч», уйдёт сама 04.12")
     n_rule = len(rules)
     det = f"в реестре {len(rows)} записей, изменений правил {n_rule}"
     return {"name": name, "ok": not bad, "n": len(rows), "detail": det + ("; " + "; ".join(bad[:4]) if bad else "")}

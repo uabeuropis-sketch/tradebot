@@ -31,11 +31,16 @@ import pytest
 
 
 @pytest.fixture(autouse=True)
-def _no_partner_jokes(monkeypatch):
+def _no_partner_jokes(monkeypatch, tmp_path):
     """Шутки для партнёра проверяются отдельным тестом, в остальных ответы сравниваются точно.
-    И ещё раз убираем боевые настройки: load_dotenv при импорте мог вернуть их из .env сервера."""
+    И ещё раз убираем боевые настройки: load_dotenv при импорте мог вернуть их из .env сервера.
+    01.12 (вторая серия отклонённых версий): домашняя папка тоже своя. На сервере тест экспорта видел настоящий
+    ~/.tradebot_update_log и падал — сервер 10 раз отказался ставить новые версии. Тесты не видят сервер."""
     for k in _REPO_KEYS:
         monkeypatch.delenv(k, raising=False)
+    home = tmp_path / "_home"
+    home.mkdir(exist_ok=True)
+    monkeypatch.setenv("HOME", str(home))
     import tradebot.crypto.panel as panel
     monkeypatch.setattr(panel, "PARTNER_JOKES", False)
     monkeypatch.setattr(panel, "QUESTION_TAGS", False)

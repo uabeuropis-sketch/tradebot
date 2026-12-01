@@ -142,6 +142,12 @@ def snapshot(state_dir: Path) -> list[tuple[str, str, float, int]]:
     add("Центр обучения", "режимов в карте солдата", soldier)
     add("Риск-офис", "сценарии не пробиты", lambda: trust("сценарии"))
     add("Риск-офис", "книга ситуаций верна", lambda: trust("книга ситуаций"))
+    def turns():
+        d = _json(sd / "turn_shadows.json") or {}
+        st = d.get("stats") or {}
+        return (st["forecast_hit"], st["forecast_n"]) if st.get("forecast_n") else None
+
+    add("Риск-офис", "прогноз теней разворота верен", turns)
     add("Отделы-аналитики", "средняя точность прогнозов", desks_acc)
     add("Разборы сделок", "ошибки без повторов", repeats)
     add("Отдел развития", "честных кандидатов за ночь", lab)

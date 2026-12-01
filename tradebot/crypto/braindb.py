@@ -58,6 +58,8 @@ COPIES = {
                 "learn_mean_pct REAL, learn_t REAL, situation TEXT, situation_reaction TEXT, situation_against TEXT, "
                 "scen_worst5_pct REAL, scen_worst5_usd REAL, applied TEXT, decision_id TEXT, reasoning TEXT",
     "growth": "day TEXT, dept TEXT, metric TEXT, value REAL, n INTEGER",
+    "turn_shadows": "n INTEGER, t INTEGER, dir INTEGER, signals TEXT, forecast TEXT, best0 TEXT, hit TEXT, hold24 REAL, "
+                    "best24 REAL, best_branch TEXT",
     "risk": "time_utc TEXT, book TEXT, equity REAL, long_usd REAL, short_usd REAL, net_pct REAL, gross_x REAL, "
             "n_long INTEGER, n_short INTEGER, stress_down_pct REAL, stress_up_pct REAL, worst_coin TEXT",
 }
@@ -136,6 +138,10 @@ def _rows(state_dir: Path) -> dict[str, list[tuple]]:
                                      r.get("why"), r.get("bot_basis")))
     for r in _csv(sd / "growth.csv"):                     # табель роста отделов (growth.py)
         out["growth"].append((r.get("day"), r.get("dept"), r.get("metric"), _num(r.get("value")), _num(r.get("n"))))
+    for r in _csv(sd / "turn_shadows.csv"):             # тени разворота (turnshadow.py, v2)
+        out["turn_shadows"].append((_num(r.get("n")), _num(r.get("t")), _num(r.get("dir")), r.get("signals"),
+                                    r.get("forecast"), r.get("best0"), r.get("hit"), _num(r.get("hold24")),
+                                    _num(r.get("best24")), r.get("best_branch")))
     for r in _csv(sd / "stocks" / "trades.csv"):           # акции: строка на исполнение, итог в pnl у закрытий
         q = _num(r.get("qty")) or 0
         px = _num(r.get("price")) or 0

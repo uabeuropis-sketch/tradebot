@@ -193,6 +193,13 @@ class Brain:
         if bad_px:
             self._anomaly(bot, f"цена заявки {price:.6g} вне рынка")
             return 0.0, "отклонено", "цена заявки вне текущей свечи (похоже на ошибку)"
+        sl_ = acc.sleeves.get(bot)
+        if sl_ is None or sl_.equity(e.prices or {coin: price}) <= 0:
+            # золотое правило (01.12): без стопа не входим; золотой стоп мозга считается от капитала бота
+            return 0.0, "отклонено", "нельзя поставить стоп: у бота нет капитала — без стопа не входим"
+        pl = getattr(e, "pilot", None)
+        if pl is not None and pl.pause.get(f"{bot}|{coin}", 0) > (e.now or 0):
+            return 0.0, "отклонено", "после золотого стопа монета у бота на паузе"
         edge = getattr(e.account, "cur_edge", None)
         if edge is not None:
             acc_ = e.account

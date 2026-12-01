@@ -494,6 +494,8 @@ def main() -> None:
     exam_hour = int(os.getenv("EXAM_HOUR_UTC", "4"))            # воскресенье 7:00 Минск
     _lh, _lm = (os.getenv("LESSON_TIME_UTC", "15:00") + ":0").split(":")[:2]
     lesson_at = (int(_lh), int(_lm))                               # воскресенье 18:00 Минск
+    if arena and getattr(eng, "pilot", None) is not None and getattr(arena, "pilot", None) is not None:
+        eng.pilot.peer = arena.pilot                    # тени арены решают, какие правила ведения мозг включит на основном
     last_pulse = None                                   # надзор: что было на прошлом проходе (сделки, беды дозора)
     if arena:                                           # память похожих сделок пополняется сразу у обоих мозгов
         eng.mem_peers, arena.mem_peers = [arena], [eng]

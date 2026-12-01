@@ -37,6 +37,24 @@ STALL_MIN_ATR = 0.5
 GIVE_ATR, GIVE_BACK_TO = 2.0, 0.5
 CHASE_ATR, CHASE_H = 2.0, 6
 HIGH_VOL = 0.012
+# 01.12 (Станислав: «торговать только со стопами — золотое правило; мозг — голова, боты — руки»)
+GOLD_RISK = min(float(os.getenv("GOLDEN_RISK", "0.02")), 0.02)   # потолок CLAUDE.md: сделка ≤ 2% капитала бота
+GOLD_PAUSE_H = float(os.getenv("GOLDEN_PAUSE_H", "24"))           # после золотого стопа монета у бота на паузе
+
+
+def gold_risk(eng, bot: str) -> float:
+    """Потолок убытка позиции в долях капитала бота: GOLDEN_RISK_<ОСНОВА> (например GOLDEN_RISK_GRID=0.01),
+    иначе GOLDEN_RISK; выше 2% нельзя никогда."""
+    base = (getattr(eng, "desk_base", {}).get(bot) or getattr(eng, "bot_base", {}).get(bot, bot)).split("·")[0]
+    v = os.getenv(f"GOLDEN_RISK_{base.upper()}")
+    try:
+        return min(float(v), 0.02) if v else GOLD_RISK
+    except ValueError:
+        return GOLD_RISK
+PART_ATR, PART_SHARE, TRAIL_ATR = 2.0, 0.5, 1.5   # +2 диап. → зафиксировать половину, остаток — скользящий стоп
+NO_PART = ("grid", "ladder", "dca")                # у сетки и лесенки лоты: частичное закрытие ломает учёт лотов
+PROMO_N, PROMO_WIN = 30, 0.55                      # правило ведения переходит на основной сам: 30+ проверок на арене
+RULES = ("стоп в безубыток", "тезис отменён", "застой", "отдаёт прибыль", "частичная фиксация", "скользящий стоп")
 LOG_HEAD = ["time_utc", "plan", "bot", "coin", "side", "event", "price", "acted", "value_usd", "note"]
 
 
@@ -51,6 +69,30 @@ def _iso(t: float) -> str:
 def atr_of(eng, coin: str) -> float:
     h = list(eng.hist.get(coin) or [])[-14:]
     return sum(b.high - b.low for b in h) / len(h) if len(h) >= 5 else 0.0
+
+
+def golden_stop(eng, bot: str, qty: float, avg: float) -> float | None:
+    """Золотой стоп: цена, на которой убыток позиции = GOLD_RISK капитала бота. Есть у ЛЮБОЙ позиции.
+    None — только если у бота нет капитала (тогда и входить нельзя)."""
+    sl = eng.account.sleeves.get(bot)
+    if not sl or not qty or not avg:
+        return None
+    eq = sl.equity(eng.prices)
+    if eq <= 0:
+        return None
+    return avg - (1 if qty > 0 else -1) * gold_risk(eng, bot) * eq / abs(qty)
+
+
+def protective_stop(eng, b, coin: str, qty: float, avg: float) -> tuple[float | None, str]:
+    """Ближайший к цене защитный уровень: стоп бота или золотой стоп мозга (для стоп-дублёра и плана)."""
+    g = golden_stop(eng, b.name, qty, avg)
+    try:
+        bs = b.guard_stop(coin, qty)
+    except Exception:  # noqa: BLE001
+        bs = None
+    if bs and (g is None or (bs - g) * (1 if qty > 0 else -1) >= 0):
+        return float(bs), "стоп бота"
+    return g, "золотой стоп мозга"
 
 
 # ---------------- критик ----------------
@@ -99,7 +141,8 @@ def plan_text(p: dict) -> str:
              f"   если {e + s * BE_ATR * a:.6g} (+{BE_ATR:g} диап.) — стоп в безубыток {p['be']:.6g}",
              f"   если {e - s * CUT_ATR * a:.6g} (−{CUT_ATR:g} диап.) и рынок против — закрыть",
              f"   если {STALL_H} ч без хода и в минусе — закрыть; если была +{GIVE_ATR:g} и вернулась к +{GIVE_BACK_TO:g} — закрыть",
-             "   последний рубеж — стоп бота и лимиты мозга"]
+             f"   +{PART_ATR:g} диап. — зафиксировать половину, остаток вести скользящим стопом (−{TRAIL_ATR:g} диап. от пика)",
+             f"   золотой стоп: убыток не больше {GOLD_RISK:.0%} капитала бота (свой потолок у бота — GOLDEN_RISK_<БОТ>) — действует ВСЕГДА, даже если у бота стопа нет"]
     return "\n".join(lines)
 
 
@@ -108,11 +151,16 @@ class Pilot:
         self.dir = Path(state_dir) if state_dir else None
         self.persist = persist and self.dir is not None
         self.plans: dict[str, dict] = {}
-        self.stats = {"acted": 0, "shadow": 0, "helped": 0, "hurt": 0, "value": 0.0}
+        self.stats = {"acted": 0, "shadow": 0, "helped": 0, "hurt": 0, "value": 0.0, "golden": 0, "adopted": 0,
+                      "rules": {}}
+        self.pause: dict[str, float] = {}               # бот|монета → до какого времени входы закрыты
+        self.peer = None                                  # ведущий арены: его тени решают, что включить на основном
         if self.persist:
             try:
                 d = json.loads((self.dir / "plans.json").read_text())
                 self.plans, self.stats = d.get("plans", {}), {**self.stats, **d.get("stats", {})}
+                self.stats.setdefault("rules", {})
+                self.pause = d.get("pause", {})
             except (OSError, ValueError):
                 pass
 
@@ -125,7 +173,7 @@ class Pilot:
             return
         try:
             tmp = self.dir / "plans.tmp"
-            tmp.write_text(json.dumps({"plans": self.plans, "stats": self.stats}, ensure_ascii=False))
+            tmp.write_text(json.dumps({"plans": self.plans, "stats": self.stats, "pause": self.pause}, ensure_ascii=False))
             tmp.replace(self.dir / "plans.json")
         except OSError as e:
             print(f"plans.json write failed: {e}", flush=True)
@@ -144,6 +192,65 @@ class Pilot:
                             f"{price:.6g}", "да" if acted else "тень", value if value == "" else f"{value:.2f}", note])
         except OSError as e:
             print(f"pilot_log write failed: {e}", flush=True)
+
+    def promoted(self) -> set:
+        """Правила ведения, доказавшие пользу в тени на арене (PROMO_N+ проверок, польза > 0, правы ≥ PROMO_WIN).
+        Мозг включает их на основном САМ и сам снимает, если тени арены перестали показывать пользу."""
+        src = self.peer.stats.get("rules", {}) if self.peer is not None else {}
+        return {r for r, x in src.items()
+                if x.get("n", 0) >= PROMO_N and x.get("value", 0) > 0 and x.get("helped", 0) / x["n"] >= PROMO_WIN}
+
+    def _acts(self, eng, p: dict, rule: str) -> bool:
+        if p["act"]:
+            return True
+        return not hasattr(eng, "arena_names") and rule in self.promoted()
+
+    def _base(self, eng, bot: str) -> str:
+        return getattr(eng, "desk_base", {}).get(bot) or getattr(eng, "bot_base", {}).get(bot, bot)
+
+    def _adopt(self, eng, coin: str, price: float) -> bool:
+        """Позиция без плана (открыта до запуска, доборами или снаружи) — мозг берёт её под контроль сразу."""
+        got = False
+        for b in getattr(eng, "bots", []):
+            sl = eng.account.sleeves.get(b.name)
+            pos = sl.pos(coin) if sl else None
+            if not pos or not pos.qty or self.key(b.name, coin) in self.plans:
+                continue
+            sign = 1 if pos.qty > 0 else -1
+            main_act = not hasattr(eng, "arena_names") and _on("PILOT_MAIN", "off")
+            p = make_plan(eng, f"П-{b.name}-{coin}", b.name, coin, sign, pos.avg or price,
+                          "позиция без плана — мозг взял её под контроль", [], bool(getattr(b, "pilot", False)) or main_act)
+            self.plans[self.key(b.name, coin)] = p
+            self.stats["adopted"] = self.stats.get("adopted", 0) + 1
+            self.log(eng.now, p, "взял под контроль", price, p["act"])
+            got = True
+        return got
+
+    def _golden(self, eng, p: dict, pos, bar) -> bool:
+        """Золотой стоп: действует всегда, на основном и арене, у всех ботов. True — позиция закрыта."""
+        g = golden_stop(eng, p["bot"], pos.qty, pos.avg)
+        if g is None:
+            return False
+        p["stop"] = g
+        s = 1 if pos.qty > 0 else -1
+        hit = bar.low <= g if s > 0 else bar.high >= g
+        if not hit:
+            return False
+        px = min(g, bar.open) if s > 0 else max(g, bar.open)
+        r = gold_risk(eng, p["bot"])
+        eng.account.close(p["bot"], p["coin"], px, f"мозг: золотой стоп {p['id']} — убыток дошёл до {r:.1%} капитала бота")
+        self.pause[self.key(p["bot"], p["coin"])] = (eng.now or 0) + GOLD_PAUSE_H * 3600
+        bobj = next((b for b in eng.bots if b.name == p["bot"]), None)
+        if isinstance(getattr(bobj, "st", None), dict):
+            keep = {k: v for k, v in bobj.st.get(p["coin"], {}).items() if k in ("cool_until", "day", "losses")}
+            keep["cool_until"] = max(keep.get("cool_until", 0), (eng.now or 0) + GOLD_PAUSE_H * 3600)
+            bobj.st[p["coin"]] = keep
+        self.stats["golden"] = self.stats.get("golden", 0) + 1
+        self.log(eng.now, p, "золотой стоп", px, True, note=f"убыток {r:.1%} капитала бота, пауза {GOLD_PAUSE_H:g} ч")
+        if eng.persist and not hasattr(eng, "arena_names"):
+            eng.events.append(f"🛑 Мозг: золотой стоп {p['bot']} {p['coin']} по {px:.6g} — убыток дошёл до "
+                              f"{r:.1%} капитала бота. Монета у бота на паузе {GOLD_PAUSE_H:g} ч.")
+        return True
 
     # вызывает мозг, когда одобрил вход в новую позицию
     def open(self, eng, did, bot, coin, sign, price, reason, objections) -> dict:
@@ -174,7 +281,7 @@ class Pilot:
 
     def on_bar(self, eng, coin: str, bar) -> None:
         """Каждая минута: ведём все планы по этой монете."""
-        changed = False
+        changed = self._adopt(eng, coin, bar.close)
         for k, p in list(self.plans.items()):
             if p["coin"] != coin:
                 continue
@@ -187,6 +294,10 @@ class Pilot:
                 changed = True
                 continue
             p["qty"] = pos.qty
+            if self._golden(eng, p, pos, bar):
+                del self.plans[k]
+                changed = True
+                continue
             fav = (bar.high - e) * s if s > 0 else (e - bar.low)
             p["best"] = max(p["best"], fav / a)
             now_g = (bar.close - e) * s / a
@@ -206,11 +317,42 @@ class Pilot:
                 fire = ("застой", f"{age_h:.0f} ч без хода, в минусе")
             if fire is None and p["best"] >= GIVE_ATR and now_g <= GIVE_BACK_TO:
                 fire = ("отдаёт прибыль", f"была +{p['best']:.1f} диап., сейчас {now_g:+.1f}")
+            # частичная фиксация и скользящий стоп за прибылью (не для сетки и лесенки — у них лоты)
+            if self._base(eng, p["bot"]).split("·")[0] not in NO_PART:
+                part = p["fired"].get("частичная фиксация")
+                if part:
+                    pk = max(p.get("peak", e), bar.high) if s > 0 else min(p.get("peak", e), bar.low)
+                    p["peak"] = pk
+                    trail = pk - s * TRAIL_ATR * a
+                    if fire is None and (bar.close - trail) * s <= 0:
+                        fire = ("скользящий стоп", f"остаток: −{TRAIL_ATR:g} диап. от пика {pk:.6g}")
+                elif fire is None and p["best"] >= PART_ATR:
+                    half = pos.qty * PART_SHARE
+                    p["fired"]["частичная фиксация"] = {"price": bar.close, "t": eng.now, "qty": half}
+                    p["peak"] = bar.high if s > 0 else bar.low
+                    changed = True
+                    fee = abs(half) * bar.close * getattr(eng.account, "taker", 0.0006)
+                    if self._acts(eng, p, "частичная фиксация"):
+                        p["fired"]["частичная фиксация"]["acted"] = True
+                        eng.account.fill(p["bot"], coin, -half, bar.close, False,
+                                         f"мозг по плану {p['id']}: зафиксировал половину на +{p['best']:.1f} диап.")
+                        self.stats["acted"] += 1
+                        self.log(eng.now, p, "частичная фиксация", bar.close, True, note=f"комиссия ≈{fee:.2f}$")
+                        if eng.persist and not hasattr(eng, "arena_names"):
+                            eng.events.append(f"💰 Мозг: {p['bot']} {coin} +{p['best']:.1f} диап. — зафиксировал половину "
+                                              f"по {bar.close:.6g}, остаток веду скользящим стопом.")
+                    else:
+                        self.stats["shadow"] += 1
+                        self.log(eng.now, p, "частичная фиксация", bar.close, False, note=f"комиссия ≈{fee:.2f}$")
             if fire is None or fire[0] in p["fired"]:
                 continue
-            p["fired"][fire[0]] = {"price": bar.close, "t": eng.now, "qty": pos.qty}
+            q_ev = pos.qty
+            part = p["fired"].get("частичная фиксация")
+            if fire[0] == "скользящий стоп" and part and not part.get("acted"):
+                q_ev = pos.qty - part["qty"]          # в тени половина уже «зафиксирована»
+            p["fired"][fire[0]] = {"price": bar.close, "t": eng.now, "qty": q_ev}
             changed = True
-            if p["act"]:
+            if self._acts(eng, p, fire[0]):
                 eng.account.close(p["bot"], coin, bar.close, f"мозг по плану {p['id']}: {fire[0]} — {fire[1]}")
                 bobj = next((b for b in eng.bots if b.name == p["bot"]), None)
                 if isinstance(getattr(bobj, "st", None), dict):
@@ -232,11 +374,15 @@ class Pilot:
     def _finish(self, eng, p: dict, px: float) -> None:
         """Бот закрыл позицию сам: считаем, помогли бы теневые действия мозга (в $)."""
         for ev, f in p["fired"].items():
-            if ev == "безубыток" or "qty" not in f:
+            if ev == "безубыток" or "qty" not in f or f.get("acted"):
                 continue
             v = (f["price"] - px) * f["qty"]          # закрыть по цене плана вместо цены бота: + = сберегли бы
             self.stats["value"] = round(self.stats["value"] + v, 2)
             self.stats["helped" if v > 0 else "hurt"] += 1
+            r = self.stats.setdefault("rules", {}).setdefault(ev, {"n": 0, "helped": 0, "value": 0.0})
+            r["n"] += 1
+            r["helped"] += v > 0
+            r["value"] = round(r["value"] + v, 2)
             self.log(eng.now, p, f"итог: {ev}", px, False, v, "помогло бы" if v > 0 else "навредило бы")
 
     def text(self, label: str = "") -> str:
@@ -244,4 +390,8 @@ class Pilot:
         n = st["helped"] + st["hurt"]
         return (f"🧭 Ведущий позиции{label}: открытых планов {len(self.plans)}, действовал {st['acted']} раз, "
                 f"в тени сработал {st['shadow']} раз" + (f"; проверено {n}: помогло бы {st['helped']}, "
-                f"навредило бы {st['hurt']}, итог {st['value']:+,.0f}$" if n else "") + ".")
+                f"навредило бы {st['hurt']}, итог {st['value']:+,.0f}$" if n else "")
+                + f"; золотых стопов {st.get('golden', 0)}, взял под контроль позиций без плана {st.get('adopted', 0)}."
+                + "".join(f"\n   {r}: {x['n']} проверок, правы {x['helped']}, {x['value']:+,.0f}$"
+                          for r, x in sorted(st.get("rules", {}).items(), key=lambda kv: -kv[1]["n"]))
+                + (f"\n   на основном мозг сам включил: {', '.join(sorted(self.promoted()))}" if self.promoted() else ""))

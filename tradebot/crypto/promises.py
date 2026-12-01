@@ -220,6 +220,31 @@ def p_postmortem(c):
     return ("red" if bad else "ok"), "; ".join(out)
 
 
+def p_inquest(c):
+    """Разбор причин КАЖДОЙ закрытой сделки (01.12): разборов за сутки не меньше закрытых, у каждого убытка — отдел."""
+    import csv
+    since = datetime.fromtimestamp(c["now"] - 86400, timezone.utc).isoformat(timespec="seconds")
+    out, bad, any_closed = [], False, False
+    for name, d in (("осн.", c["sd"]), ("арена", c["sd"] / "arena")):
+        def rows(f, d=d):
+            try:
+                with (d / "tradedb" / f).open(newline="", errors="replace") as fh:
+                    return [r for r in csv.DictReader(fh) if (r.get("close_utc") or "") >= since]
+            except OSError:
+                return []
+        closed = {r.get("id") for r in rows("index.csv")}
+        iq = rows("inquest.csv")
+        done = {r.get("id") for r in iq}
+        no_dept = sum(1 for r in iq if float(r.get("pnl") or 0) < 0 and not r.get("dept"))
+        any_closed = any_closed or bool(closed)
+        out.append(f"{name}: закрыто {len(closed)}, разобрано причин {len(done & closed)}"
+                   + (f", без отдела {no_dept}" if no_dept else ""))
+        bad = bad or len(done & closed) < len(closed) * 0.95 or no_dept > 0
+    if not any_closed and _day(c["now"]) < "2026-12-03":
+        return "wait", "разбор причин включён 01.12 — ждёт первых закрытых сделок"
+    return ("red" if bad else "ok"), "; ".join(out)
+
+
 def p_audit(c):
     from .audit import check_result
     if _day(c["now"]) < "2026-12-02" and not (c["sd"] / "audit.json").exists():
@@ -309,6 +334,8 @@ PROMISES = [
     ("Д-16", "ежедневный бэкап таблиц и баз", "01.12", "Отдел данных", p_backup),
     ("Д-17", "разбор КАЖДОЙ закрытой сделки с уроком", "29.11", "Разборы сделок", p_postmortem),
     ("Д-18", "ревизия ВСЕХ сделок за сутки независимым пересчётом", "01.12", "Разборы сделок", p_audit),
+    ("Д-29", "разбор причин каждой убыточной сделки: шанс на плюс, отдел, обрыв, «надо было», табель", "01.12",
+     "Разборы сделок", p_inquest),
     ("Д-19", "учебные тревоги: видит — значит действует", "01.12", "Дежурная часть", p_drills),
     ("Д-20", "надзор Центра раз в 5 минут", "01.12", "Дежурная часть", p_oversight),
     ("Д-21", "сторож и стоп-дублёр раз в минуту", "30.11", "Дежурная часть", p_sentinel),

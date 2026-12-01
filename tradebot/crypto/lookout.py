@@ -1,0 +1,151 @@
+"""Дозор: быстрые признаки «модель застряла против рынка» для надзора Центра (1.12.2026, разбор дня 30.11).
+
+30.11 все боты сутки простояли в шортах на росте, а Центр узнал об этом из вопроса Станислава. Надзор
+(oversight.py) ловит «все в одну сторону, а BTC за сутки против» — это медленно. Дозор добавляет быстрые
+признаки (4 часа, ширина рынка, заблокированный переворот) и отдаёт их надзору пунктами «вызов»
+(Lookout.extra): звонит Центру один канал — надзор, с его памятью «та же беда 12 ч без нового звонка».
+
+Признаки (любой):
+  * against   — портфель стоит в одну сторону (чистый перекос ≥ NET_WARN счёта), а BTC за 4 часа ушёл против
+                него на ≥ MOVE_WARN;
+  * turn      — ширина рынка на арене (BTC + доля монет, strategies.market_signal) повернула против перекоса
+                основного портфеля и держится так ≥ TURN_HOLD минут;
+  * blocked   — мозг отклонил переворот тренда («конфликт»): быстрый бот хотел развернуться, ему не дали;
+  * day_loss  — дневной убыток дошёл до 2/3 дневного лимита (−2% из −3%).
+Сам дозор ничего не торгует и не закрывает. Права действовать сам он получит только после проверки на арене.
+Tick (своё сообщение и вызов через call_center) оставлен для запуска без надзора.
+Журнал: <state_dir>/lookout.csv.
+"""
+from __future__ import annotations
+
+import csv
+from collections import deque
+from datetime import datetime, timezone
+from pathlib import Path
+
+CHECK_EVERY = 300
+NET_WARN = 0.30          # чистый перекос ≥ 30% счёта
+MOVE_WARN = 0.025        # BTC за 4 часа против перекоса ≥ 2.5%
+WINDOW = 4 * 3600
+TURN_HOLD = 30 * 60
+DAY_WARN = 0.02
+COOLDOWN = 6 * 3600
+HEADER = ["time_utc", "kind", "text"]
+
+
+class Lookout:
+    def __init__(self, state_dir: Path, call_center=None):
+        self.state_dir = Path(state_dir)
+        self.call_center = call_center
+        self.btc: deque = deque()
+        self.last_check = 0.0
+        self.sent: dict = {}
+        self.turn_since: dict = {}
+        self.seen_blocked: set = set()
+        self.n = 0
+
+    # ---------- признаки ----------
+    @staticmethod
+    def exposure(eng) -> tuple[float, float]:
+        p = eng.prices
+        eq = eng.account.equity(p)
+        net = sum(s.pos(c).qty * p.get(c, 0.0) for s in eng.account.sleeves.values() for c in list(s.positions))
+        return net, eq
+
+    def signals(self, eng, now: float) -> list[tuple[str, str]]:
+        out = []
+        net, eq = self.exposure(eng)
+        side = 1 if net > 0 else -1
+        frac = abs(net) / eq if eq > 0 else 0.0
+        px = eng.prices.get("BTC")
+        if px:
+            self.btc.append((now, px))
+            while self.btc and self.btc[0][0] < now - WINDOW:
+                self.btc.popleft()
+        if frac >= NET_WARN and len(self.btc) > 1:
+            move = self.btc[-1][1] / self.btc[0][1] - 1
+            if move * side <= -MOVE_WARN:
+                out.append(("against", f"портфель стоит {'в лонг' if side > 0 else 'в шорт'} на {frac:.0%} счёта, "
+                                       f"а BTC за 4 ч {move:+.1%} против него"))
+        try:
+            from .strategies import market_signal
+            for tf in (15, 60):
+                m = market_signal(tf)
+                key = f"turn{tf}"
+                if frac >= NET_WARN and m and m != side:
+                    self.turn_since.setdefault(key, now)
+                    if now - self.turn_since[key] >= TURN_HOLD:
+                        out.append((key, f"ширина рынка ({tf}-мин свечи: BTC и большинство монет) повернула "
+                                         f"{'вверх' if m > 0 else 'вниз'}, а портфель {'в лонг' if side > 0 else 'в шорт'} "
+                                         f"на {frac:.0%} счёта"))
+                else:
+                    self.turn_since.pop(key, None)
+        except Exception:  # noqa: BLE001 — арены может не быть
+            pass
+        for r in list(getattr(eng.brain, "recent", []))[-50:]:
+            t, bot, coin, _side, _ask, _ok, verdict, why, basis = r
+            if verdict == "отклонено" and why.startswith("конфликт") and "тренд" in basis:
+                k = (t, bot, coin)
+                if k not in self.seen_blocked:
+                    self.seen_blocked.add(k)
+                    out.append((f"blocked:{coin}", f"мозг не дал тренду перевернуться по {coin} ({why})"))
+        ds = getattr(eng, "day_start_equity", None)
+        if ds and eq / ds - 1 <= -DAY_WARN:
+            out.append(("day_loss", f"убыток за день {eq / ds - 1:+.1%} (лимит −3%)"))
+        return out
+
+    def extra(self, eng, now: float) -> list[tuple]:
+        """Пункты для надзора: [("call", "основной", текст)]. Признаки держатся, пока беда есть; «заблокированный
+        переворот» — событие, его отдаём один раз. Журнал lookout.csv — только при смене набора признаков."""
+        try:
+            sig = self.signals(eng, now)
+        except Exception as e:  # noqa: BLE001 — дозор не должен мешать торговле и надзору
+            print(f"lookout error: {type(e).__name__}: {e}", flush=True)
+            return []
+        kinds = {k for k, _ in sig}
+        if kinds - set(self.sent):
+            self._log(now, [x for x in sig if x[0] not in self.sent])
+        self.sent = {k: now for k in kinds}
+        return [("call", "основной", f"дозор: {t}") for _, t in sig]
+
+    # ---------- раз в 5 минут ----------
+    def tick(self, eng, now: float) -> str | None:
+        if now - self.last_check < CHECK_EVERY:
+            return None
+        self.last_check = now
+        try:
+            sig = self.signals(eng, now)
+        except Exception as e:  # noqa: BLE001 — дозор не должен мешать торговле
+            print(f"lookout error: {type(e).__name__}: {e}", flush=True)
+            return None
+        fresh = [(k, t) for k, t in sig if now - self.sent.get(k, -1e18) >= COOLDOWN]
+        if not fresh:
+            return None
+        for k, _ in fresh:
+            self.sent[k] = now
+        self.n += 1
+        body = "\n".join(f"• {t}" for _, t in fresh)
+        msg = ("🆘 Дозор: модель застряла или рынок против нас. Зову Центр принятия решений на разбор.\n" + body)
+        self._log(now, fresh)
+        if self.call_center:
+            try:
+                qid = f"Д-{datetime.fromtimestamp(now, timezone.utc):%m%d%H%M}"
+                self.call_center(qid, "дозор", body, "застревание против рынка: разобрать и исправить сегодня")
+            except Exception as e:  # noqa: BLE001
+                print(f"lookout call_center failed: {type(e).__name__}", flush=True)
+        return msg
+
+    def _log(self, now: float, rows) -> None:
+        p = self.state_dir / "lookout.csv"
+        try:
+            p.parent.mkdir(parents=True, exist_ok=True)
+            new = not p.exists()
+            with p.open("a", newline="") as fh:
+                w = csv.writer(fh)
+                if new:
+                    w.writerow(HEADER)
+                t = datetime.fromtimestamp(now, timezone.utc).isoformat(timespec="seconds")
+                for k, txt in rows:
+                    w.writerow([t, k, txt])
+        except OSError:
+            pass

@@ -340,6 +340,28 @@ def start_stocks(eng, cfg):
     return stocks
 
 
+def seed_fast_history(arena, mkt, hour: int, coins: list) -> None:
+    """Быстрые копии (5/15-мин свечи и адаптив) после перезапуска сразу получают историю своих свечей с биржи,
+    а не копят её сутки. Сбой — не беда: копия разгонится сама, как раньше."""
+    from tradebot.crypto.arena import FAST_HIST, seed_fast
+    tfs = sorted({getattr(b, "tf_min", 0) for b in arena.bots} - {0})
+    for tf in tfs:
+        if tf * 60 not in (60, 300, 900):
+            continue
+        n = min(FAST_HIST, 340)
+        for c in coins:
+            try:
+                bars = mkt.candles(c, tf * 60, hour - n * tf * 60, hour)
+            except Exception as e:  # noqa: BLE001
+                print(f"seed fast {tf}m {c}: {type(e).__name__}", flush=True)
+                continue
+            with arena.lock:
+                for b in arena.bots:
+                    if getattr(b, "tf_min", 0) == tf and c in b.coins:
+                        seed_fast(b, c, bars)
+    print(f"быстрые копии арены: история свечей {tfs} мин загружена", flush=True)
+
+
 def main() -> None:
     cfg = CryptoConfig()
     if cfg.live:
@@ -393,6 +415,9 @@ def main() -> None:
         with arena.lock:
             arena.now = max(arena.now, hour)
     feed = [c for c in feed if c not in dead]
+    if arena:                                      # быстрые копии арены: история своих свечей сразу (1.12), фоном
+        threading.Thread(target=seed_fast_history, args=(arena, mkt, hour, [c for c in feed if c in arena.all_coins]),
+                         daemon=True).start()
     panel_note = f"🏟 Арена: монеты без свечей на Coinbase пропущены: {', '.join(dead)}" if dead else ""
     last = {c: eng.now - 60 for c in feed}
     from tradebot.crypto.insight import INSIGHT, Insight
@@ -420,6 +445,9 @@ def main() -> None:
     eng.oversight = oversight.Oversight(cfg.state_dir)
     eng.oversight.restore([(eng, "основной"), (arena, "арена")], time.time())
     eng.oversight.last = time.time() - oversight.EVERY_S + 120   # первая сводка через 2 минуты после запуска
+    # дозор (01.12, разбор 30.11): быстрые признаки «застряли против рынка» → пункты «вызов» в надзор Центра
+    from tradebot.crypto.lookout import Lookout
+    eng.lookout = Lookout(cfg.state_dir)
     fails = 0
     lab_day = None
     lab_hour = int(os.getenv("LAB_HOUR_UTC", "2"))
@@ -502,8 +530,10 @@ def main() -> None:
         except Exception as e:  # noqa: BLE001
             print(f"watchdog error: {type(e).__name__}: {e}", flush=True)
         try:                                   # надзор Центра: дёшево раз в 5 минут, вызов Центру только при беде
+            with eng.lock:
+                look = eng.lookout.extra(eng, time.time())
             msg = eng.oversight.tick([(eng, "основной"), (arena, "арена")], time.time(),
-                                     extra=oversight.extra_from(eng.watchdog, eng.riskoffice))
+                                     extra=oversight.extra_from(eng.watchdog, eng.riskoffice) + look)
             if msg:
                 panel.send(msg)
         except Exception as e:  # noqa: BLE001

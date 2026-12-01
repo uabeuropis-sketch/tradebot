@@ -406,6 +406,8 @@ SHADOWS: dict[str, tuple[str, str, dict]] = {
     "breakout_fast": ("breakout", "медленный пробой 48/24ч", {"n_in": 48, "n_out": 24}),
     "trend_fast": ("trend", "тренд EMA 10/30", {"fast": 10, "slow": 30}),
     "ladder_tight": ("ladder", "лесенка шаг 1.5%", {"step": 0.015}),
+    # 1.12 (разбор 30.11): лесенка не добирает в импульс против себя (> 2 средних часовых диапазонов за 4 ч)
+    "ladder_brake": ("ladder", "лесенка с тормозом доборов в импульс", {"add_brake": 2.0}),
 }
 # 29.11.2026 «больше сделок» (просьба Станислава): быстрые копии на 15- и 5-минутных свечах. Бот тот же, но его
 # «часовая» логика получает 15-минутную (5-минутную) историю вместо часовой. Риск на сделку прежний. В базе знаний
@@ -453,7 +455,20 @@ def fast_tf(b, minutes: int):
     b.on_bar = on_bar
     b.on_hour = lambda coin, hist, ctx: None
     b.tf_min = minutes
+    b._fast_buf = buf
     return b
+
+
+def seed_fast(b, coin: str, bars: list) -> None:
+    """1.12: история быстрых свечей сразу после перезапуска (иначе 15-мин копии сутки «разгоняются» вслепую).
+    bars — закрытые свечи своего таймфрейма с биржи, по возрастанию времени."""
+    buf = getattr(b, "_fast_buf", None)
+    if buf is None or not bars:
+        return
+    h = buf.setdefault(coin, [[], None])
+    have = {x.t for x in h[0]}
+    merged = sorted([x for x in bars if x.t not in have] + h[0], key=lambda x: x.t)
+    h[0][:] = merged[-FAST_HIST:]
 
 
 def register_shadow(name: str, base: str, label: str, kw: dict | None = None) -> None:

@@ -7,7 +7,7 @@ from dataclasses import dataclass
 import requests
 
 BASE = "https://api.coinbase.com/api/v3/brokerage/market/products"
-GRAN = {60: "ONE_MINUTE", 300: "FIVE_MINUTE", 3600: "ONE_HOUR", 86400: "ONE_DAY"}
+GRAN = {60: "ONE_MINUTE", 300: "FIVE_MINUTE", 900: "FIFTEEN_MINUTE", 3600: "ONE_HOUR", 86400: "ONE_DAY"}
 MAX_CANDLES = 350
 
 

@@ -35,6 +35,11 @@ VARIANTS: dict[str, tuple[str, dict]] = {
     "A": ("без запрета «конфликт»", {"no_conflict": False}),
     "V": ("лимит перекоса 1.0 (как до Р-2)", {"net_cap": 1.0}),
     "G": ("предохранитель: позиция теряет не больше 1% счёта", {"loss_cap": 0.01}),
+    "S": ("боты слушают сценарный риск-офис", {"scen_risk": True}),
+    "K": ("боты применяют книгу ситуаций", {"situ_react": True}),
+    "T": ("подтягивающийся стоп 3 диапазона", {"trail_atr": 3.0}),
+    "W": ("размер от волатильности 0.5% счёта", {"vol_size": 0.005}),
+    "C": ("лимит на связанные монеты 2 позиции", {"corr_units": 2.0}),
 }
 
 
@@ -78,6 +83,16 @@ def replay(folder, start_ts: int, variant: dict, warm_h: int = WARM_H, end_ts: i
             b.close_all(e._ctx(), "старт двойника")
             if "loss_cap" in variant:
                 b.loss_cap = float(variant["loss_cap"])
+            if "scen_risk" in variant:
+                b.scen_risk = bool(variant["scen_risk"])
+            if "situ_react" in variant:
+                b.situ_react = bool(variant["situ_react"])
+            for attr in ("trail_atr", "vol_size", "corr_units"):
+                if attr in variant:
+                    setattr(b, attr, float(variant[attr]))
+        if "situ_react" in variant:                   # книга только из свечей ДО старта прогона — без подглядывания
+            from . import situations
+            e.situ_book = situations.from_folder(folder, end_ts=start_ts)
         for s in e.account.sleeves.values():
             s.realized = s.fees = s.funding = 0.0
             s.wins = s.losses = 0

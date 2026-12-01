@@ -13,7 +13,7 @@ def test_twins_run_and_restore_brain(tmp_path):
     cap = brain.NET_CAP
     res = twins.run(tmp_path / "m", since=since, windows=1)
     assert brain.NET_CAP == cap                                   # прогон не меняет настоящий мозг
-    assert set(res["live"]) == {"base", "A", "V", "G"} and "ret" in res["live"]["base"]
+    assert set(res["live"]) == set(twins.VARIANTS) and "ret" in res["live"]["base"]
     assert res["windows"] and "base" in res["windows"][0]
     t = twins.text(res)
     assert "как сейчас" in t and "без запрета «конфликт»" in t

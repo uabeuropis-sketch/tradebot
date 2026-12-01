@@ -18,6 +18,12 @@ folder = sys.argv[1] if len(sys.argv) > 1 else str(Path(os.getenv("REPORTS_DIR",
 if not (Path(folder) / "BTC.csv").exists():
     sys.exit(f"нет свечей в {folder}")
 print(lab.nightly(folder, CryptoConfig().state_dir / "arena"))
+try:                                  # книга ситуаций (situations.py): история + прожитые вживую случаи
+    from tradebot.crypto import situations  # noqa: E402
+    print()
+    print(situations.nightly(folder, CryptoConfig().state_dir / "arena", CryptoConfig().state_dir))
+except Exception as e:  # noqa: BLE001
+    print(f"📖 Книга ситуаций: сборка не удалась ({type(e).__name__}: {e})")
 if os.getenv("TWINS", "on").lower() not in ("off", "no", "0"):
     try:                              # двойники основного портфеля (twins.py): одно правило изменено, итог — в тот же отчёт
         from tradebot.crypto import twins  # noqa: E402

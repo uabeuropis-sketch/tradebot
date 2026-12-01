@@ -138,6 +138,39 @@ class Brain:
         caps["лимит на одну монету"] = L["coin"] - coin_gross
         net = sum(s.pos(c).qty * prices.get(c, 0) for s in acc.sleeves.values() for c in list(s.positions))
         caps["перекос в одну сторону"] = L["net"] - sign * net
+        bobj = next((b for b in getattr(e, "bots", []) if b.name == bot), None)
+        if bobj is not None and getattr(bobj, "scen_risk", False):
+            # сценарный риск-офис (1.12, только арена): худшие 5% путей позиции за сутки — не дороже 1% счёта
+            from . import scenarios
+            sc = scenarios.get(e)
+            sl = acc.sleeves[bot]
+            base = sl.equity(prices) if getattr(e, "loss_cap_sleeve", False) else eq
+            room_sc = scenarios.max_order_usd(sc, coin, sign, price, base, sl.pos(coin).qty) if sc else None
+            if room_sc is not None:
+                caps["сценарии: худшие 5% дороже 1% счёта"] = room_sc
+        if bobj is not None and (getattr(bobj, "vol_size", 0) or getattr(bobj, "corr_units", 0)):
+            # риск-офис для заявок (1.12, только арена): размер от волатильности и лимит на связанные монеты
+            from . import scenarios
+            sl = acc.sleeves[bot]
+            base = sl.equity(prices) if getattr(e, "loss_cap_sleeve", False) else eq
+            v = scenarios.vol_d(e, coin)
+            if bobj.vol_size and v:
+                have = sl.pos(coin).qty * price * sign
+                caps["волатильность: дневное колебание позиции"] = bobj.vol_size * base / v - max(have, 0.0)
+            if bobj.corr_units:
+                book = sl.positions if getattr(e, "loss_cap_sleeve", False) else None
+                if book is None:
+                    pos = {}
+                    for s_ in acc.sleeves.values():
+                        for c_, p_ in s_.positions.items():
+                            pos[c_] = pos.get(c_, 0.0) + p_.qty
+                else:
+                    pos = {c_: p_.qty for c_, p_ in book.items()}
+                room_g = scenarios.group_room(e, {c_: (q_, prices.get(c_, 0.0)) for c_, q_ in pos.items()},
+                                              coin, sign, price, 0.10 * e.mult * base,
+                                              bobj.corr_units)
+                if room_g is not None:
+                    caps["связанные монеты: группа в одну сторону"] = room_g
         name, room = min(caps.items(), key=lambda kv: kv[1])
         if room >= usd:
             return q, "одобрено", "в пределах всех лимитов"

@@ -112,6 +112,14 @@ def block(state_dir: Path, since_iso: str) -> str:
     over = [f"{b} {v:+.2%}" for b, v in by.items() if v < -BOT_DAY_LIMIT]
     if over:
         lines.append(f"  ❗ бот за сутки дороже {BOT_DAY_LIMIT:.0%} счёта: " + ", ".join(over))
+    try:
+        sc = json.loads((Path(state_dir) / "scenarios.json").read_text()).get("основной") or {}
+        sp = sc.get("portfolio") or {}
+        if sp.get("n"):
+            lines.append(f"  🎲 сценарии на сутки: худшие 5% путей {sp['worst']:+.2%} счёта, потерять больше 2% — "
+                         f"{sp['p_loss2']:.0%} путей" + ("; ❗ все позиции — одна ставка на BTC" if sp.get("one_bet") else ""))
+    except (OSError, ValueError, KeyError):
+        pass
     rv = last_reversal(state_dir)
     if rv is not None:
         mark = "  ❗ больше 5%" if rv < -REVERSAL_LIMIT else ""

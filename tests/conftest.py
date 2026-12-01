@@ -3,6 +3,27 @@ import os
 # Тесты не должны зависеть от настроек сервера из config/settings.env (их проверяет test_repo_settings.py)
 os.environ["REPO_SETTINGS"] = "off"
 
+# 01.12: self_update на сервере сам импортирует repo_settings, и настройки сервера (MAIN_STRATEGY=v2 и др.) попадали
+# в окружение pytest: 9 версий подряд отклонены, тесты ждали v1 по умолчанию. Убираем все ключи settings.env —
+# и из этой версии, и из установленной на сервере.
+def _settings_keys():
+    from pathlib import Path
+    keys = set()
+    for f in (Path(__file__).resolve().parents[1] / "config" / "settings.env",
+              Path.home() / "tradebot" / "config" / "settings.env"):
+        try:
+            for line in f.read_text().splitlines():
+                line = line.strip()
+                if line and not line.startswith("#") and "=" in line:
+                    keys.add(line.split("=", 1)[0].strip())
+        except OSError:
+            pass
+    return keys
+
+
+for _k in _settings_keys():
+    os.environ.pop(_k, None)
+
 # Тесты не должны видеть Id чатов и ключи сервера (из окружения или .env через load_dotenv):
 # пустая строка, а не удаление, — load_dotenv не перезаписывает уже заданные переменные.
 for _k in ("TELEGRAM_ALLOWED_CHAT_ID", "TELEGRAM_PARTNER_CHAT_IDS", "TELEGRAM_VIEWER_CHAT_IDS",

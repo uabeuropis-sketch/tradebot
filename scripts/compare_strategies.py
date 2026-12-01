@@ -56,9 +56,13 @@ def windows(end: int) -> dict:
 
 def _job(a):
     folder, var, w, s, e = a
-    for k in ("MAIN_STRATEGY", "MAIN_ADAPT", "ADAPT_CONFIRM_H", "GRID_STOP", "DESK_CONFIRM_H", "FAST_GUARD_H", "FAST_GUARD_CUT", "GRID_RANGE", "GRID_STEP", "MAIN_TRAIL_ATR", "MAIN_HALF_DD", "MAIN_GUARD_BE_TREND"):
+    strict = var.endswith("@strict")
+    var = var.removesuffix("@strict")
+    for k in ("FILL_MODE", "FILL_PEN", "MAIN_STRATEGY", "MAIN_ADAPT", "ADAPT_CONFIRM_H", "GRID_STOP", "DESK_CONFIRM_H", "FAST_GUARD_H", "FAST_GUARD_CUT", "GRID_RANGE", "GRID_STEP", "MAIN_TRAIL_ATR", "MAIN_HALF_DD", "MAIN_GUARD_BE_TREND"):
         os.environ.pop(k, None)
     os.environ.update(VARIANTS[var][1])
+    if strict:                        # 01.12: строгое исполнение — лимитка исполняется, только если цена прошла уровень на 0,1%
+        os.environ.update({"FILL_MODE": "strict", "FILL_PEN": "0.001"})
     os.environ.setdefault("BRAIN_NET_CAP", "0.25")
     os.environ["BRAKE_HALF_DD"] = os.environ.get("CMP_BRAKE_HALF", "0.15") if var.startswith("v2") else "0.30"
     os.environ["BRAKE_STOP_DD"] = os.environ.get("CMP_BRAKE_STOP", "0.30") if var.startswith("v2") else "0.50"
@@ -68,7 +72,7 @@ def _job(a):
     from tradebot.crypto.engine import Engine
     if "ADAPT_CONFIRM_H" in os.environ and hasattr(Engine, "ADAPT_CONFIRM_H"):
         Engine.ADAPT_CONFIRM_H = int(os.environ["ADAPT_CONFIRM_H"])
-    return var, w, twins.replay(folder, s, {}, end_ts=e)
+    return var + ("@strict" if strict else ""), w, twins.replay(folder, s, {}, end_ts=e)
 
 
 def main():
@@ -76,13 +80,18 @@ def main():
     ap.add_argument("--data", required=True)
     ap.add_argument("--out", default="")
     ap.add_argument("--vars", default="v1,v1a,v2")
+    ap.add_argument("--base", default="v2", help="с чем сравнивать (вердикт validate.verdict)")
+    ap.add_argument("--strict", action="store_true", help="каждый вариант ещё и при строгом исполнении (шум допущений)")
     a = ap.parse_args()
     from tradebot.crypto.twins import _load
     end = max(_load(Path(a.data), "BTC")) + 3600
     ws = windows(end)
-    jobs = [(a.data, v, w, s, e) for v in a.vars.split(",") for w, (s, e) in ws.items()]
+    names = a.vars.split(",")
+    if a.strict:
+        names = names + [v + "@strict" for v in names if v + "@strict" not in names]
+    jobs = [(a.data, v, w, s, e) for v in names for w, (s, e) in ws.items()]
     res: dict = {}
-    with Pool(min(4, os.cpu_count() or 1)) as p:
+    with Pool(min(4, os.cpu_count() or 1), maxtasksperchild=1) as p:   # чистое окружение на каждый прогон
         for v, w, r in p.imap_unordered(_job, jobs):
             res.setdefault(v, {})[w] = r
             if "ret" in r:
@@ -96,10 +105,29 @@ def main():
             r = res.get(v, {}).get(w, {})
             cells.append(f"{r['month']:+.1%}/мес, просадка {r['dd']:.0%}" if "month" in r else "—")
         lines.append(f"| {w} | " + " | ".join(cells) + " |")
-    md = "\n".join(lines)
+    md = "\n".join(lines) + "\n\n" + _verdicts(res, ws, end, a.base, a.vars.split(","))
     print(md)
     if a.out:
         Path(a.out).write_text(md + "\n\n```json\n" + json.dumps(res, ensure_ascii=False, indent=1) + "\n```\n")
+
+
+def _verdicts(res: dict, ws: dict, end: int, base: str, names: list) -> str:
+    """01.12: порядок проверки — вес свежести, порог шума, строгое исполнение, катастрофа в любом окне (validate.py).
+    История здесь только страховка: окончательно решают двойник/арена на живых данных и проверка вперёд."""
+    from tradebot.crypto import validate
+    hist = {k: v for k, v in ws.items() if k not in ("IS", "OOS", "LIVE")}     # непересекающиеся окна
+    w = validate.weights(hist, end)
+    out = ["Вердикт (вес свежести, полураспад %d дн.: %s)" % (validate.HALF_LIFE_D,
+           ", ".join(f"{k} {x:.0%}" for k, x in w.items()))]
+    b = res.get(base, {})
+    for v in names:
+        if v == base or v not in res:
+            continue
+        r = validate.verdict(res[v], b, hist, end, res.get(v + "@strict"), res.get(base + "@strict"))
+        out.append(f"- {VARIANTS[v][0]}: {'ПРОХОДИТ на арену/двойника' if r['ok'] else 'не проходит'} — "
+                   + "; ".join(r["reasons"]))
+    note = validate.deflate_note(validate.trials() + len(names))
+    return "\n".join(out + ([f"\n{note}"] if note else []))
 
 
 if __name__ == "__main__":

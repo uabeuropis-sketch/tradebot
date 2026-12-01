@@ -26,7 +26,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import audit, drills, library, promises
+from . import audit, drills, library, promises, validate
 
 LEV_CAP = 4.0
 AFTER_UPDATE_H = 6
@@ -130,6 +130,7 @@ class Checkup:
         checks.append(lib)
         checks.append(audit.check_result(self.state_dir, now))    # верно ли считают, а не только «живы ли»
         checks.append(drills.check_result(self.state_dir, now))   # видит — значит действует (учебные тревоги)
+        checks.append(validate.check(now))                         # одно изменение правил за раз, проверки вперёд
         try:                                                       # реестр договорённостей: доказательство на сервере
             self.promises = promises.run(self.state_dir, eng, arena, now)
             checks.append(promises.check(self.promises))

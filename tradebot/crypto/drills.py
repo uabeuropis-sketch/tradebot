@@ -243,6 +243,22 @@ def d_half_dd(tmp):
 
 
 # сигнал → владелец → действие → тревога. Новый сигнал без тревоги не пройдёт tests/test_drills.py
+def d_change_flood(tmp):
+    """Два изменения торговых правил основного счёта за 72 ч — эффект не разделить; плюс просроченная проверка вперёд."""
+    from . import validate
+    reg = tmp / "experiments.csv"
+    now = T0 + 10 * 86400
+    iso = lambda t: datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%dT%H:%M")   # noqa: E731
+    validate.record({"date": iso(now - 5 * 3600), "id": "A", "kind": "правило", "decision": "влито"}, reg)
+    validate.record({"date": iso(now - 3600), "id": "B", "kind": "правило", "decision": "влито"}, reg)
+    validate.record({"date": iso(now - 9 * 86400), "id": "C", "kind": "правило", "decision": "влито",
+                     "check_on": iso(now - 3 * 86400)[:10]}, reg)
+    r = validate.check(now, reg)
+    if r["ok"] or "A и B" not in r["detail"] or "C: проверка вперёд просрочена" not in r["detail"]:
+        return "fail", f"чекап не поднял тревогу: {r['detail']}"
+    return "ok", "два изменения за 5 ч и просроченная проверка вперёд — чекап поднял тревогу"
+
+
 SIGNALS = [
     ("вход по сигналу не состоялся", "Тренд", "повторить вход, пока сигнал жив", d_trend_retry),
     ("позицию урезали снаружи", "Сетка", "сверить лоты, не продавать лишнее", d_grid_lots),
@@ -256,6 +272,8 @@ SIGNALS = [
     ("ложный урок в разборе", "Разборы сделок (ревизия)", "поймать и вызвать Центр", d_audit),
     ("сделка в плюсе отдаёт прибыль", "Мозг / тренд", "стоп в безубыток", d_trend_be),
     ("счёт ниже −4% от пика", "Мозг", "новые сделки вполовину", d_half_dd),
+    ("два изменения правил подряд / проверка вперёд просрочена", "Центр (реестр изменений)", "тревога в чекапе",
+     d_change_flood),
 ]
 
 

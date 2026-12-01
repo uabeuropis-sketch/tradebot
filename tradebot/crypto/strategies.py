@@ -59,9 +59,24 @@ def market_signal(key) -> int:
     return 0
 
 
-def path(bar: Bar):
-    pts = [bar.open, bar.low, bar.high, bar.close] if bar.close >= bar.open else [bar.open, bar.high, bar.low, bar.close]
+def path(bar: Bar, side: int = 0):
+    """Путь цены внутри свечи. side ≠ 0 и FILL_MODE=strict (проверка исполнения 01.12): сначала ход В ПОЛЬЗУ позиции,
+    потом против, — без «купил на дне и продал на вершине одной свечи». Для живых минутных свечей разница мала,
+    для часовых свечей бэктеста — заметна (сетка 2% закрывала круг внутри часа)."""
+    if side and os.getenv("FILL_MODE", "") == "strict":
+        pts = [bar.open, bar.high, bar.low, bar.close] if side > 0 else [bar.open, bar.low, bar.high, bar.close]
+    else:
+        pts = [bar.open, bar.low, bar.high, bar.close] if bar.close >= bar.open else [bar.open, bar.high, bar.low, bar.close]
     return list(zip(pts[:-1], pts[1:]))
+
+
+def fill_pen() -> float:
+    """Насколько цена должна ПРОЙТИ уровень лимитной заявки, чтобы считать её исполненной (доля; 0 = касание).
+    На бирже касание не гарантирует исполнения: впереди очередь. Проверка 01.12, по умолчанию 0."""
+    try:
+        return float(os.getenv("FILL_PEN", "0") or 0)
+    except ValueError:
+        return 0.0
 
 
 class Bot:
@@ -227,11 +242,13 @@ class GridBot(Bot):
         if "nb" not in s:
             s["nb"] = bar.open * (1 - d * st)
         lot_usd = self.alloc(ctx) * ctx.mult / self.levels
-        for a, b in path(bar):
+        pen = fill_pen()
+        for a, b in path(bar, d):
             adverse = b < a if d > 0 else b > a
             if adverse:
                 # v1.11: если режим рынка сменился против стороны сетки, новых лотов не берём, только закрываем старые
-                while (ctx.can_open and s.get("want", d) == d and (s["nb"] >= b if d > 0 else s["nb"] <= b)
+                while (ctx.can_open and s.get("want", d) == d
+                       and (s["nb"] * (1 - pen) >= b if d > 0 else s["nb"] * (1 + pen) <= b)
                        and len(lots) < self.levels and lot_usd > 1):
                     px = min(s["nb"], a) if d > 0 else max(s["nb"], a)   # цена проскочила уровень: по текущей
                     acc.fill(self.name, coin, d * lot_usd / px, px, True,
@@ -254,7 +271,7 @@ class GridBot(Bot):
                 keep = []
                 for bp, q in lots:
                     tp = bp * (1 + d * st)
-                    if (tp <= b) if d > 0 else (tp >= b):
+                    if (tp * (1 + pen) <= b) if d > 0 else (tp * (1 - pen) >= b):
                         acc.fill(self.name, coin, -d * q, tp, True, f"grid {'sell +' if d > 0 else 'buy −'}{st:.0%}")
                     else:
                         keep.append([bp, q])

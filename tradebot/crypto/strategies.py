@@ -195,7 +195,7 @@ class GridBot(Bot):
 
     def _range_side(self, hist) -> int:
         """Сторона сетки в боковике. slow — медленный режим монеты (50 дней), fast — цена к EMA 3 дня (GRID_RANGE)."""
-        if os.getenv("GRID_RANGE", "slow") == "fast" and len(hist) >= 80:
+        if (getattr(self, "range_mode", None) or os.getenv("GRID_RANGE", "slow")) == "fast" and len(hist) >= 80:
             cl = [b.close for b in hist[-216:]]
             k, e = 2 / 73, cl[0]
             for x in cl[1:]:
@@ -505,6 +505,9 @@ class TrendBot(Bot):
             return
         closes = [b[2] for b in bars4[-self.slow * 6:]]
         sig = 1 if self._ema(closes, self.fast) > self._ema(closes, self.slow) else -1
+        if self.desk == 0 and getattr(self, "range_off", False) and ctx.can_open:
+            # 01.12 чекап (арена, копия trend_rangeoff): в боковике тренд новых входов не открывает — пилит
+            ctx = Ctx(ctx.account, ctx.prices, ctx.mult, False, ctx.now)
         if self.desk and self.desk != sig and ctx.can_open:
             # v2: вход против режима рынка не открываем (выход по развороту работает как раньше)
             ctx = Ctx(ctx.account, ctx.prices, ctx.mult, False, ctx.now)

@@ -29,6 +29,8 @@ NET_CAP = float(os.getenv("BRAIN_NET_CAP", "1.00"))     # перекос все�
 FEE_EDGE_MULT = 3.0
 
 
+STARVE_H, STARVE_MIN, STARVE_SHARE = 6, 20, 0.8     # 01.12 чекап: тревога «капитал простаивает»
+
 class Brain:
     def __init__(self, eng):
         self.eng = eng
@@ -399,6 +401,16 @@ class Brain:
         self.day[verdict] += 1
         if verdict in ("урезано", "отклонено"):
             self.day_reasons[why.split(":")[0].split(" (")[0]] += 1
+        if verdict in ("одобрено", "урезано", "отклонено"):   # 01.12 чекап: доля отказов по боту за 6 ч (простой капитала)
+            h = int((e.now or 0) // 3600)
+            w = self.__dict__.setdefault("starve", {}).setdefault(bot, {})
+            c = w.setdefault(h, [0, 0, Counter()])
+            c[0] += 1
+            if verdict == "отклонено":
+                c[1] += 1
+                c[2][why.split(":")[0].split(" (")[0]] += 1
+            for k in [k for k in w if k < h - STARVE_H]:
+                del w[k]
         if not e.persist:
             return
         vb = getattr(e, "virtual", None)
@@ -426,6 +438,23 @@ class Brain:
             if new:
                 w.writerow(["time_utc", "bot", "coin", "side", "asked_usd", "approved_usd", "verdict", "why", "bot_basis"])
             w.writerow(row)
+
+    def starved(self) -> list[tuple[str, float, int, str]]:
+        """Боты, которым мозг отказал в ≥ STARVE_SHARE заявок за STARVE_H часов (при ≥ STARVE_MIN заявках):
+        капитал простаивает, части модели противоречат друг другу (01.12: сетка основного — 312 отказов за день,
+        тревоги не было). [(бот, доля отказов, заявок, главная причина)]."""
+        h = int((self.eng.now or 0) // 3600)
+        out = []
+        for bot, w in (getattr(self, "starve", None) or {}).items():
+            n = rej = 0
+            why = Counter()
+            for k, (a, r, c) in w.items():
+                if k > h - STARVE_H:
+                    n, rej = n + a, rej + r
+                    why.update(c)
+            if n >= STARVE_MIN and rej / n >= STARVE_SHARE:
+                out.append((bot, rej / n, n, why.most_common(1)[0][0] if why else ""))
+        return out
 
     def day_summary(self, reset=True) -> str:
         d = self.day

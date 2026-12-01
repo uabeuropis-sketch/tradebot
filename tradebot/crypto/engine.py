@@ -949,6 +949,16 @@ class Engine:
                         budget.snapshot(self, self.cfg.state_dir)
                     except Exception as e:  # noqa: BLE001
                         print(f"budget snapshot error: {type(e).__name__}: {e}", flush=True)
+                    try:                          # 01.12 чекап: мозг отказывает боту почти во всём — капитал простаивает
+                        last = self.__dict__.setdefault("_starve_alert", {})
+                        for b, sh, n, why in ([] if hasattr(self, "arena_names") else self.brain.starved()):
+                            if self.now - last.get(b, -1e18) >= 6 * 3600:
+                                last[b] = self.now
+                                self.events.append(f"🛡 Риск-офис · капитал простаивает: мозг отказал «{b}» в {sh:.0%} "
+                                                   f"заявок за 6 ч ({n} заявок, главная причина — {why}). Части модели "
+                                                   f"противоречат друг другу, разбор — Центр.")
+                    except Exception as e:  # noqa: BLE001
+                        print(f"starve check error: {type(e).__name__}: {e}", flush=True)
                     try:                          # 01.12 ежечасная сверка счёта с журналом исполнений (recon.py, Д-57)
                         from .recon import Recon
                         if getattr(self, "recon", None) is None:

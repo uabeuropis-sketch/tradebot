@@ -382,3 +382,14 @@ def test_basis_converges_and_exits(tmp_path):
     e.now += 3600
     bot.on_hour("BTC", [], e._ctx("basis", "BTC"))
     assert "BTC" not in bot.book and sl.wins == 1 and sl.realized > 0
+
+
+def test_checkup_copies_grid_rfast_and_trend_rangeoff():
+    """01.12 полный чекап: сетка в боковике по своей монете, тренд в боковике без новых входов."""
+    g = ARENA_BOTS["grid_rfast"](["SOL", "ETH"])
+    up = wave(300, amp=0.0)
+    for i, b in enumerate(up):                       # цена растёт последние сутки — выше EMA 3 дня
+        up[i] = Bar(b.t, *(lambda p: (p, p * 1.001, p * 0.999, p))(100 * (1 + 0.002 * max(0, i - 250))))
+    assert g.desk == 0 and g.range_mode == "fast" and g._range_side(up) == 1
+    t = ARENA_BOTS["trend_rangeoff"](["SOL", "ETH"])
+    assert t.desk == 0 and t.range_off

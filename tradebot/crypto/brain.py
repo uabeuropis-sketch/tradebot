@@ -92,8 +92,8 @@ class Brain:
 
     def _advised(self, bot, coin, q, price, approved, verdict, why):
         """Справка мозгу (advisor.py, 01.12): отчёт Центра обучения (похожие сделки) и риск-офиса (ситуация, сценарии).
-        Слушают её только копии арены с learn_gate (*_kb, *_brain) и risk_gate (*_brain): только урезать или отказать.
-        Основной портфель справку пишет рядом с решением (dossiers.csv), но не применяет — до решения по Р-11."""
+        Слушают её копии арены с learn_gate (*_kb, *_brain) и risk_gate (*_brain) и с 01.12 основной счёт
+        (Engine.brain_gates, «дай мозгу все права»): только урезать или отказать, выходы не трогает."""
         e = self.eng
         bobj = next((b for b in getattr(e, "bots", []) if b.name == bot), None)
         lg, rg = getattr(bobj, "learn_gate", False), getattr(bobj, "risk_gate", False)

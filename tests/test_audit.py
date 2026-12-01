@@ -59,3 +59,14 @@ def test_pnl_mismatch_and_run_writes_files(tmp_path):
     assert (tmp_path / "audit.csv").exists() and "Ревизия всех сделок" in audit.text(res)
     ck = audit.check_result(tmp_path, T0 + 6 * H)
     assert not ck["ok"] and "расхождения" in ck["detail"]
+
+
+def test_brain_acts_on_advisor_on_live_main_only(tmp_path, monkeypatch):
+    """01.12 «дай мозгу все права»: на живом основном счёте мозг применяет справку (урезать/отказать)."""
+    from test_crypto import cfg
+    from tradebot.crypto.engine import Engine
+    e = Engine(cfg(tmp_path), persist=True)
+    assert e.brain_gates and all(b.learn_gate and b.risk_gate for b in e.bots)
+    assert not any(b.learn_gate for b in Engine(cfg(tmp_path / "h"), persist=False).bots)   # история и экзамен
+    monkeypatch.setenv("BRAIN_MAIN_GATES", "off")
+    assert not any(b.learn_gate for b in Engine(cfg(tmp_path / "o"), persist=True).bots)

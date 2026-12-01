@@ -91,7 +91,10 @@ def build(tid: str, bot: str, base: str, coin: str, fills: list[dict], hist: dic
         mfe = round(sgn * (best / avg - 1), 5)
         mae = round(sgn * (worst / avg - 1), 5)
         giveback = round(sgn * (best - float(last.get("price") or avg)) / avg, 5)
-    pnl = sum(float(f.get("result_usd") or 0) for f in fills if f.get("action") not in ("открыта", "добор"))
+    # аудит 01.12: в trades.csv итог строки выхода = ход цены − комиссия ВЫХОДА; комиссии входов (у сетки и лесенки
+    # их много) не вычитались, и разбор писал «хороший выход» сделкам, которые с учётом всех комиссий в минусе.
+    pnl = (sum(float(f.get("result_usd") or 0) for f in fills if f.get("action") not in ("открыта", "добор"))
+           - sum(float(f.get("fee") or 0) for f in fills if f.get("action") in ("открыта", "добор")))
     fees = sum(float(f.get("fee") or 0) for f in fills)
     usd_max = max((float(f.get("usd") or 0) for f in fills if f.get("action") in ("открыта", "добор")), default=0)
     entries = sum(1 for f in fills if f.get("action") in ("открыта", "добор"))

@@ -33,6 +33,11 @@ def daily_review(eng, panel, arena=None) -> None:
             panel.send(block(eng.cfg.state_dir, since))
         except Exception as e:  # noqa: BLE001
             print(f"errcost error: {type(e).__name__}: {e}", flush=True)
+    try:                                          # ревизия ВСЕХ сделок за сутки независимым пересчётом (аудит 01.12)
+        from tradebot.crypto import audit
+        panel.send(audit.text(audit.run(eng.cfg.state_dir, eng.now)))
+    except Exception as e:  # noqa: BLE001
+        print(f"audit error: {type(e).__name__}: {e}", flush=True)
     stocks = getattr(eng, "stocks", None)
     if stocks is not None:                       # акции видны в отчёте каждый день, даже без сделок (просьба 30.11)
         try:

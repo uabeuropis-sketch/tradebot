@@ -61,7 +61,7 @@ def losses(state_dir: Path, until_iso: str | None = None) -> list[dict]:
             continue
         if until_iso and r["time_utc"] > until_iso:
             break
-        if float(r["realized_pnl"]) >= 0:
+        if not float(r["realized_pnl"]) or pnl >= 0:     # аудит 01.12: минус с учётом комиссии выхода — тоже ошибка
             continue
         k = kind(r["bot"], r.get("reason", ""))
         prev = [x for x in seen[k] if x >= t - timedelta(days=REPEAT_DAYS)]

@@ -510,6 +510,8 @@ class TrendBot(Bot):
         return e
 
     def on_hour(self, coin, hist, ctx):
+        if len(hist) >= 73:                       # Mercury 2.0: ширина рынка за 3 дня по всем монетам бота
+            self.__dict__.setdefault("_r3", {})[coin] = hist[-1].close / hist[-73].close - 1
         if (hist[-1].t + 3600) % 14400:
             return  # пересчитываем только на закрытии 4-часовой свечи
         bars4 = []
@@ -523,10 +525,17 @@ class TrendBot(Bot):
         closes = [b[2] for b in bars4[-self.slow * 6:]]
         sig = 1 if self._ema(closes, self.fast) > self._ema(closes, self.slow) else -1
         rmode = ("off" if getattr(self, "range_off", False) else "half" if getattr(self, "range_half", False)
-                 else os.getenv("TREND_RANGE", "on").strip().lower())
+                 else getattr(self, "range_mode", None) or os.getenv("TREND_RANGE", "on").strip().lower())
         if self.desk == 0 and rmode == "off" and ctx.can_open:
             # 01.12 чекап (арена, копия trend_rangeoff): в боковике тренд новых входов не открывает — пилит
             ctx = Ctx(ctx.account, ctx.prices, ctx.mult, False, ctx.now)
+        elif self.desk == 0 and rmode == "market" and ctx.can_open:
+            # Mercury 2.0 «рынок решает»: в боковике вход только по ходу рынка (средний ход монет бота за 3 дня);
+            # 01.12 арена: шорты тренда на растущем рынке −$2 066 при нуле прибыльных
+            r3 = [v for c, v in (getattr(self, "_r3", None) or {}).items() if c in self.coins]
+            mk = (1 if sum(r3) / len(r3) > 0 else -1) if len(r3) >= 2 else 0
+            if mk and sig != mk:
+                ctx = Ctx(ctx.account, ctx.prices, ctx.mult, False, ctx.now)
         elif self.desk == 0 and rmode == "half":
             # Mercury 2.0 (как Man AHL / Winton: размер тренда от силы тренда): в боковике новые входы вполовину
             ctx = Ctx(ctx.account, ctx.prices, ctx.mult * 0.5, ctx.can_open, ctx.now)

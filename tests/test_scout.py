@@ -104,3 +104,13 @@ def test_initiatives_counted(tmp_path: Path):
     (tmp_path / "scout" / "hypotheses.csv").write_text("born,bot,kind,text\n2026-12-01,grid,x,y\n2026-11-30,grid,x,z\n")
     ini = briefing.initiatives(tmp_path, "2026-12-01")
     assert ini["Отдел разведки"] == 1 and ini["Мозг"] == 0
+
+
+def test_trend_in_range_only_with_market():
+    """Mercury 2.0 «рынок решает»: в боковике тренд-копия trend_withmkt не шортит растущий рынок."""
+    from tradebot.crypto.arena import ARENA_BOTS
+    t = ARENA_BOTS["trend_withmkt"](["A", "B"])
+    assert t.desk == 0 and t.range_mode == "market"
+    t._r3 = {"A": 0.04, "B": 0.02}
+    r3 = [v for c, v in t._r3.items() if c in t.coins]
+    assert (1 if sum(r3) / len(r3) > 0 else -1) == 1

@@ -36,6 +36,7 @@ VARIANTS = {
     "v2gn": ("v2, сетка в боковике нейтральная: сильная половина лонг, слабая шорт", {"MAIN_STRATEGY": "v2", "GRID_RANGE": "neutral"}),
     "v2tro": ("v2, тренд в боковике без новых входов", {"MAIN_STRATEGY": "v2", "TREND_RANGE": "off"}),
     "v2trh": ("v2, тренд в боковике вполовину", {"MAIN_STRATEGY": "v2", "TREND_RANGE": "half"}),
+    "v2trm": ("v2, тренд в боковике только по ходу рынка (3 дня)", {"MAIN_STRATEGY": "v2", "TREND_RANGE": "market"}),
     "v2gf": ("v2, сетка в боковике по EMA 3 дня монеты", {"MAIN_STRATEGY": "v2", "GRID_RANGE": "fast"}),
     "v2s1": ("v2, шаг сетки 1%", {"MAIN_STRATEGY": "v2", "GRID_STEP": "0.01"}),
     "v2s15": ("v2, шаг сетки 1,5%", {"MAIN_STRATEGY": "v2", "GRID_STEP": "0.015"}),

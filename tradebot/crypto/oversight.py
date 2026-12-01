@@ -47,6 +47,7 @@ ONE_SIDE_SHARE, ONE_SIDE_MIN, ONE_SIDE_BTC = 0.8, 4, 0.02
 LIMIT_HITS = 10                                          # отказов мозга по лимитам за час
 LIMIT_WORDS = ("нет места", "перекос", "лимит на одну монету", "общий лимит", "размер одной сделки")
 DAY_CALL = -0.02                                         # основной: −2% за день — вызов (бот сам встаёт на −3%)
+CALL_REPEAT_H = 12                                       # та же беда в течение 12 ч — без нового звонка
 COOLDOWN_STREAK = int(os.getenv("OVERSIGHT_COOLDOWN_STREAK", "5"))
 COOLDOWN_H = float(os.getenv("OVERSIGHT_COOLDOWN_H", "4"))
 
@@ -329,21 +330,28 @@ class Oversight:
             if k not in cur or it["level"] == "call":
                 cur[k] = it
         prev = self.mem["open"]
+        called = self.mem.setdefault("called", {})     # ключ → [номер, когда звонили]
         new_calls = []
         for k, it in cur.items():
             old = prev.get(k)
-            if it["level"] == "call" and (not old or old.get("level") != "call"):
+            recent = called.get(k)
+            if it["level"] == "call" and (not old or old.get("level") != "call") and recent \
+                    and now - recent[1] < CALL_REPEAT_H * 3600:
+                it["call"] = recent[0]                 # та же беда вернулась быстро: тот же номер, без нового звонка
+            elif it["level"] == "call" and (not old or old.get("level") != "call"):
                 self.mem["call_no"] += 1
                 no = self.mem["call_no"]
                 new_calls.append((no, it["text"]))
-                self.mem["calls"] = (self.mem["calls"] + [{"no": no, "time_utc": _iso(now), "text": it["text"]}])[-50:]
+                self.mem["calls"] = (self.mem["calls"] + [{"no": no, "time_utc": _iso(now), "text": it["text"]}])[-200:]
                 it["call"] = no
+                called[k] = [no, now]
             elif old and old.get("call") and it["level"] == "call":
                 it["call"] = old["call"]
             it["since"] = old["since"] if old else _iso(now)
         gone = [prev[k] for k in prev if k not in cur]
         self.mem["open"] = cur
         self.mem["cooldown"] = {k: v for k, v in self.mem["cooldown"].items() if v > now}
+        self.mem["called"] = {k: v for k, v in called.items() if now - v[1] < 7 * 86400}
         self.mem["shadow"] = {k: v for k, v in self.mem.get("shadow", {}).items() if v > now}
         self._log(now, [(it, "новое") for k, it in cur.items() if k not in prev] + [(it, "ушло") for it in gone])
         level = "call" if any(i["level"] == "call" for i in cur.values()) else "watch" if cur else "ok"
@@ -356,7 +364,7 @@ class Oversight:
         if new_calls:
             parts.append("\n".join(f"📞 Вызов Центра №{no}: {t}" for no, t in new_calls)
                          + "\nЦентр (Claude) получит его в течение 5–15 минут и ответит здесь, что делаем.")
-        closed = [g for g in gone if g.get("call")]
+        closed = [g for g in gone if g.get("call") and now - called.get(_key(g["text"]), [0, 0])[1] >= 3600]
         if closed:
             parts.append("\n".join(f"✅ Вызов №{g['call']} снят: {g['text']}" for g in closed))
         return "\n\n".join(parts) or None

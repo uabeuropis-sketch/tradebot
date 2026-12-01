@@ -207,7 +207,7 @@ class Brain:
                        lambda: _atr_pct(list(e.hist.get(coin, []))[-30:], int(e.now or 0)))
             except Exception as ex:  # noqa: BLE001
                 print(f"virtual add failed: {ex}", flush=True)
-        if verdict == "отклонено" and why.startswith("конфликт"):
+        if verdict == "отклонено" and (why.startswith("конфликт") or why.startswith("пауза после серии")):
             # одинаковые отказы «конфликт» (сетка повторяет заявку каждую минуту) пишем раз в час, счётчик дня — все
             k = (bot, coin, row[3])
             if (e.now or 0) - self.conflict_logged.get(k, -1e18) < 3600:

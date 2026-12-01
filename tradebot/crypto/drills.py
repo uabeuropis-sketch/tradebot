@@ -536,3 +536,11 @@ def due(state_dir: Path, now: float, hour_utc: int = 2) -> bool:
     except OSError:
         return True                                   # первый прогон — сразу после установки
     return t.hour >= hour_utc and last.date() < t.date()
+
+
+# 01.12: тревоги других рынков (общий каркас, docs/MARKETS_RU.md) — в общем реестре, ночью и в чекапе
+try:
+    from ..stocks.drills import SIGNALS as _STOCK_SIGNALS
+    SIGNALS += _STOCK_SIGNALS
+except ImportError as _e:  # pragma: no cover
+    print(f"stock drills not loaded: {_e}", flush=True)

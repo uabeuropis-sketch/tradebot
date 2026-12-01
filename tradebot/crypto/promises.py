@@ -579,3 +579,51 @@ def check(res: dict) -> dict:
     return {"name": "договорённости выполняются на сервере", "ok": not bad, "n": len(res.get("rows", [])),
             "detail": (f"выполняются {res.get('ok', 0)}, ждут {res.get('wait', 0)}" if not bad else
                        "красные: " + "; ".join(f"{r['id']} {r['promise']} — {r['evidence']}" for r in bad[:6]))}
+
+
+# ---------------- 01.12: акции на общем каркасе (docs/MARKETS_RU.md) ----------------
+def p_stocks_desk(c):
+    """Акции: каждый вход — решение мозга с номером, каждая закрытая сделка — разбор с ценой ошибки."""
+    import csv
+    sd = c["sd"] / "stocks"
+    if not (sd / "trades.csv").exists():
+        return "wait", "у ботов акций ещё нет сделок"
+    since = "2026-12-02"
+    try:
+        with (sd / "trades.csv").open(newline="", errors="replace") as fh:
+            rows = [r for r in csv.DictReader(fh) if (r.get("time_utc") or "") >= since]
+    except OSError:
+        rows = []
+    opens = sum(1 for r in rows if abs(float(r.get("pnl") or 0)) == 0)     # вход и добор — без итога
+    closes = sum(1 for r in rows if abs(float(r.get("pnl") or 0)) > 0)
+
+    def n(p):
+        try:
+            with p.open(newline="", errors="replace") as fh:
+                return sum(1 for r in csv.DictReader(fh) if (r.get("time_utc") or r.get("close_utc") or "") >= since)
+        except OSError:
+            return 0
+    dec, les = n(sd / "decisions.csv"), n(sd / "tradedb" / "lessons.csv")
+    if not rows:
+        return "wait", "с 02.12 сделок на акциях ещё не было (рынок США открыт 17:30–00:00 Минск)"
+    bad = (opens and dec < opens) or les < closes * 0.95
+    return ("red" if bad else "ok"), f"с 02.12: входов {opens}, решений мозга {dec}; закрыто {closes}, разобрано {les}"
+
+
+def p_stock_pilots(c):
+    st = _json(c["sd"] / "stocks" / "state.json") or {}
+    have = set((st.get("sleeves") or {}).keys())
+    want = {"rsi2_1x", "rsi2_2x", "macro_rot"}
+    if want <= have:
+        return "ok", "пилоты на акциях работают: " + ", ".join(sorted(want))
+    if _day(c["now"]) < "2026-12-03":
+        return "wait", "пилоты стартуют с новой версией сервера"
+    return "red", "нет пилотов: " + ", ".join(sorted(want - have))
+
+
+PROMISES += [
+    ("Д-50", "акции на общем каркасе: мозг с номером решения на каждый вход, разбор и цена ошибки каждой сделки, тени",
+     "01.12", "Мозг акций", p_stocks_desk),
+    ("Д-51", "пилоты на акциях: «Откат в тренде» 1x/2x и «Ротация фондов» (золото, облигации, доллар, сырьё)",
+     "01.12", "Отдел развития", p_stock_pilots),
+]

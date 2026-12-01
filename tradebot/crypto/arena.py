@@ -621,10 +621,271 @@ class ScalpBot(RiskBot):
                        maker=True)
 
 
+class CarryBot(Bot):
+    """Капсула «арбитраж фандинга» (01.12, одобрено Станиславом): покупаем монету на споте и столько же продаём во
+    фьючерс Hyperliquid. Цена монеты на итог почти не влияет (ноги гасят друг друга), а каждый час шорт получает
+    фандинг, пока лонги платят. Книга виртуальная (обе ноги в состоянии бота, не в позициях счёта), потому что
+    бумажный счёт не умеет держать лонг и шорт одной монеты и начисляет плоский фандинг; здесь — РЕАЛЬНЫЙ фандинг
+    монеты каждый час (crowd.py ← derivs.hyperliquid), комиссии 4 ног (вход и выход, спот и фьючерс), риск — разворот
+    фандинга. Правила: вход, когда средний фандинг за 72 ч ≥ ENTER годовых (не меньше 48 замеров); выход, когда за 24 ч
+    средний < EXIT или текущий отрицательный; не больше max_n монет, каждая — lev × счёт / max_n номинала.
+    В прогонах истории молчит (нет исторического фандинга по монетам) — проверка только вживую."""
+    name = "carry"
+
+    def __init__(self, coins, enter=0.15, exit_=0.05, lev=2.0, max_n=5, fee=0.0004):
+        super().__init__(coins)
+        self.enter_th, self.exit_th, self.lev, self.max_n, self.fee = enter, exit_, lev, max_n, fee
+        self.book: dict = {}          # монета → {"usd": номинал одной ноги, "t0": время, "got": получено фандинга}
+        self.last_h = None
+        self.live = False
+        self.cool: dict = {}
+
+    def on_hour(self, coin, hist, ctx):
+        h = int(ctx.now // 3600)
+        if h == self.last_h:
+            return
+        self.last_h = h
+        from . import crowd
+        if self.live:
+            crowd.refresh(ctx.now)
+        acc = ctx.account
+        sl = acc.sleeves[self.name]
+        for c, b in list(self.book.items()):                 # 1) начисляем фандинг за час, закрываем погасшие
+            f1 = crowd.funding_1h(c)
+            if f1 is not None:
+                inc = b["usd"] * f1                           # шорт получает (f1 > 0) или платит (f1 < 0)
+                sl.funding -= inc
+                b["got"] += inc
+            avg24, n24 = crowd.funding_avg(c, ctx.now, 24)
+            if (f1 is not None and f1 < 0 and (avg24 or 0) < 0) or (avg24 is not None and n24 >= 12 and avg24 < self.exit_th):
+                fee = 2 * b["usd"] * self.fee
+                sl.fees += fee
+                net = b["got"] - b["fee_in"] - fee
+                sl.wins += net > 0
+                sl.losses += net <= 0
+                acc._log(self.name, c, 0, ctx.prices.get(c, 0), fee, net,
+                         f"арбитраж фандинга: выход, фандинг за сутки {0 if avg24 is None else avg24:+.0%} годовых; "
+                         f"получено ${b['got']:.2f}, комиссии ${b['fee_in'] + fee:.2f}")
+                del self.book[c]
+                self.cool[c] = ctx.now + 24 * 3600            # сутки не возвращаемся в монету после выхода
+        if not ctx.can_open:
+            return
+        eq = max(sl.equity(ctx.prices), 0.0)
+        cands = []
+        for c in self.coins:                                  # 2) новые входы по самому высокому устойчивому фандингу
+            if c in self.book or self.cool.get(c, 0) > ctx.now:
+                continue
+            avg72, n72 = crowd.funding_avg(c, ctx.now, 72)
+            f1 = crowd.funding_1h(c)
+            if (avg72 is not None and n72 >= 48 and avg72 >= self.enter_th and f1 is not None
+                    and f1 * 8760 >= self.enter_th):                 # и сейчас фандинг не ниже порога
+                cands.append((avg72, c))
+        for avg72, c in sorted(cands, reverse=True)[: self.max_n - len(self.book)]:
+            usd = eq * self.lev / self.max_n
+            fee = 2 * usd * self.fee
+            sl.fees += fee
+            self.book[c] = {"usd": usd, "t0": ctx.now, "got": 0.0, "fee_in": fee}
+            acc._log(self.name, c, 0, ctx.prices.get(c, 0), fee, 0.0,
+                     f"арбитраж фандинга: спот лонг + фьючерс шорт по ${usd:,.0f}, фандинг за 3 дня {avg72:+.0%} годовых")
+
+    def on_bar(self, coin, bar, ctx):
+        return
+
+    def to_dict(self):
+        return {"book": self.book, "cool": self.cool}
+
+    def load(self, d):
+        self.book = dict((d or {}).get("book") or {})
+        self.cool = dict((d or {}).get("cool") or {})
+
+
+class RotationBot(RiskBot):
+    """Капсула «недельная ротация по силе» (01.12, одобрено): раз в неделю берём top самых сильных монет за lookback
+    (21 день) и держим неделю — ТОЛЬКО когда BTC в росте (выше средних 10 и 50 дней). В падении и боковике — кэш.
+    Стоп каждой монеты 2 ATR (4ч); монета, выпавшая из лидеров на пересмотре, закрывается. Риск 1% капсулы на монету."""
+    name = "rotation"
+
+    def __init__(self, coins, top=4, lookback_h=504, every_h=168, stop_atr=2.0, risk=0.01):
+        super().__init__(coins)
+        self.top, self.lb, self.every, self.stop_atr, self.risk = top, lookback_h, every_h, stop_atr, risk
+        self.mom: dict = {}
+        self.btc_up = False
+        self.last_rebal = None
+        self.want: set = set()
+
+    def on_hour(self, coin, hist, ctx):
+        s = self.st[coin]
+        s["atr"] = atr4(hist)
+        if len(hist) > self.lb and hist[-self.lb - 1].close > 0:
+            self.mom[coin] = hist[-1].close / hist[-self.lb - 1].close - 1
+        if coin == "BTC" and len(hist) > 1200:
+            cl = [b.close for b in hist[-1200:]]
+            self.btc_up = cl[-1] > sum(cl[-240:]) / 240 and cl[-1] > sum(cl) / len(cl)
+        h = int(ctx.now // 3600)
+        if self.last_rebal is None or h - self.last_rebal >= self.every:
+            if len(self.mom) >= self.top * 2:
+                self.last_rebal = h
+                order = sorted(self.mom, key=lambda c: self.mom[c], reverse=True)
+                self.want = set(order[: self.top]) if self.btc_up else set()
+
+    def on_bar(self, coin, bar, ctx):
+        s = self.st[coin]
+        q = ctx.account.sleeves[self.name].pos(coin).qty
+        if q:
+            if coin not in self.want:
+                ctx.account.close(self.name, coin, bar.close, f"{ARENA_NAMES[self.name]}: выпала из лидеров недели"
+                                  + ("" if self.btc_up else " / BTC не в росте — в кэш"))
+                self._flat(coin)
+                return
+            self.manage(coin, bar, ctx)
+            return
+        if "entry" in s:
+            self._flat(coin)
+        a = s.get("atr")
+        if coin in self.want and ctx.can_open and a and s.get("wk") != self.last_rebal:
+            px = bar.close
+            if self.enter(coin, 1, px, px - self.stop_atr * a, px + 6 * self.stop_atr * a, ctx,
+                          f"ротация: в лидерах за 3 недели ({self.mom.get(coin, 0):+.0%}), BTC в росте"):
+                self.st[coin]["wk"] = self.last_rebal
+
+
+class SqueezeBot(RiskBot):
+    """Капсула «пробой после сжатия» (01.12, одобрено; улучшение быстрого пробоя): входим, только когда ширина
+    диапазона 20 ч — в нижних 10% за 10 дней (рынок «сжался»), и цена выходит из этого узкого диапазона.
+    Сторона — только по BTC (выше/ниже средней 3 дня); стоп — другая сторона сжатия (не дальше 2 ATR), цель 3R,
+    безубыток после 1R. Риск 0,75% капсулы."""
+    name = "squeeze"
+
+    def __init__(self, coins, n=20, look=240, pct=0.10, risk=0.0075):
+        super().__init__(coins)
+        self.n, self.look, self.pct, self.risk = n, look, pct, risk
+        self.btc_side = 0
+
+    def on_hour(self, coin, hist, ctx):
+        s = self.st[coin]
+        if coin == "BTC" and len(hist) > 80:
+            cl = [b.close for b in hist[-80:]]
+            self.btc_side = 1 if cl[-1] > _ema_last(cl, 72) else -1
+        s.pop("box", None)
+        if len(hist) < self.look + self.n:
+            return
+        widths = []
+        for i in range(len(hist) - self.look - 1, len(hist), 4):      # без последней свечи: пробой — это выход из коробки
+            w = hist[i - self.n:i]
+            hi, lo = max(b.high for b in w), min(b.low for b in w)
+            widths.append((hi - lo) / lo if lo else 0)
+        cur = widths[-1]
+        if cur <= sorted(widths)[max(0, int(len(widths) * self.pct) - 1)]:
+            w = hist[-self.n - 1:-1]
+            s["box"] = (max(b.high for b in w), min(b.low for b in w))
+            s["atr"] = atr4(hist)
+
+    def on_bar(self, coin, bar, ctx):
+        s = self.st[coin]
+        if ctx.account.sleeves[self.name].pos(coin).qty:
+            self.manage(coin, bar, ctx, be_r=1.0)
+            return
+        if "entry" in s:
+            self._flat(coin)
+        box, a, d = s.get("box"), s.get("atr"), self.btc_side
+        if not (box and a and d and ctx.can_open):
+            return
+        hi, lo = box
+        px = bar.close
+        if (d > 0 and px > hi) or (d < 0 and px < lo):
+            stop = lo if d > 0 else hi
+            if abs(px - stop) > 2 * a:
+                stop = px - d * 2 * a
+            r = abs(px - stop)
+            if self.enter(coin, d, px, stop, px + d * 3 * r, ctx,
+                          f"пробой после сжатия: диапазон 20 ч в нижних 10% за 10 дней, выход {'вверх' if d > 0 else 'вниз'} по BTC"):
+                self.st[coin].pop("box", None)
+
+
+class BasisBot(Bot):
+    """Капсула «базис квартальных фьючерсов» (01.12, одобрено): покупаем BTC/ETH на споте и продаём срочный фьючерс
+    Deribit дороже; к экспирации цены сходятся, разницу забираем. Книга виртуальная, как у арбитража фандинга:
+    каждый час переоценка по реальному базису (derivs.deribit_futures), комиссии 4 ног по тейкеру 0,05%.
+    Вход: ближайший фьючерс сроком 7–120 дней с базисом ≥ ENTER годовых; выход — экспирация (≤1 дня) или базис < EXIT.
+    В прогонах истории молчит (нет истории базиса) — проверка только вживую."""
+    name = "basis"
+
+    def __init__(self, coins, enter=0.08, exit_=0.02, lev=2.0, fee=0.0005):
+        super().__init__(coins)
+        self.enter_th, self.exit_th, self.lev, self.fee = enter, exit_, lev, fee
+        self.book: dict = {}
+        self.last_h = None
+        self.live = False
+        self.fetch = None            # для тестов: функция (валюта) -> список фьючерсов
+
+    def _futs(self, cur):
+        if self.fetch:
+            return self.fetch(cur)
+        if not self.live:
+            return []
+        from . import derivs
+        return derivs.deribit_futures(cur)
+
+    def on_hour(self, coin, hist, ctx):
+        h = int(ctx.now // 3600)
+        if h == self.last_h:
+            return
+        self.last_h = h
+        acc = ctx.account
+        sl = acc.sleeves[self.name]
+        for cur in ("BTC", "ETH"):
+            futs = self._futs(cur)
+            b = self.book.get(cur)
+            if b:
+                f = next((x for x in futs if x["instrument"] == b["inst"]), None)
+                if f is None and futs:
+                    continue
+                now_b = f["basis"] if f else b["last"]
+                gain = b["usd"] * (b["last"] - now_b)            # базис сжался — заработали
+                sl.realized += gain
+                b["got"] += gain
+                b["last"] = now_b
+                if (f is None or f["days"] <= 1) or (f["basis_ann"] < self.exit_th):
+                    fee = 2 * b["usd"] * self.fee
+                    sl.fees += fee
+                    net = b["got"] - b["fee_in"] - fee
+                    sl.wins += net > 0
+                    sl.losses += net <= 0
+                    acc._log(self.name, cur, 0, ctx.prices.get(cur, 0), fee, net,
+                             f"базис: выход {b['inst']}, итог ${net:.2f} после комиссий")
+                    del self.book[cur]
+                continue
+            if not ctx.can_open:
+                continue
+            ok = [x for x in futs if 7 <= x["days"] <= 120 and x["basis_ann"] >= self.enter_th]
+            if ok:
+                f = ok[0]
+                usd = max(sl.equity(ctx.prices), 0.0) * self.lev / 2
+                fee = 2 * usd * self.fee
+                sl.fees += fee
+                self.book[cur] = {"inst": f["instrument"], "usd": usd, "last": f["basis"], "got": 0.0, "fee_in": fee}
+                acc._log(self.name, cur, 0, ctx.prices.get(cur, 0), fee, 0.0,
+                         f"базис: спот лонг + {f['instrument']} шорт по ${usd:,.0f}, базис {f['basis_ann']:.1%} годовых, "
+                         f"{f['days']:.0f} дн до экспирации")
+
+    def on_bar(self, coin, bar, ctx):
+        return
+
+    def to_dict(self):
+        return {"book": self.book}
+
+    def load(self, d):
+        self.book = dict((d or {}).get("book") or {})
+
+
 ARENA_BOTS = {"pyramid": PyramidBot, "fastbo": FastBreakoutBot, "dca": DCABot, "flush": FlushBot, "coin": CoinFlipBot,
               "pairs": PairsBot, "relval": RelValBot}
-ARENA_NAMES.update({"ensemble": "Ансамбль слабых сигналов", "relval": "Относительная стоимость", "scalp": "Скальпинг 5 мин"})
-ARENA_BOTS["scalp"] = lambda coins: fast_tf(ScalpBot(coins), 5)      # fast_tf объявлен ниже, вызов — при запуске арены
+ARENA_NAMES.update({"ensemble": "Ансамбль слабых сигналов", "relval": "Относительная стоимость", "scalp": "Скальпинг 5 мин", "carry": "Арбитраж фандинга", "rotation": "Ротация по силе", "squeeze": "Пробой после сжатия", "basis": "Базис фьючерсов"})
+ARENA_BOTS["scalp"] = lambda coins: fast_tf(ScalpBot(coins), 5)
+ARENA_BOTS["carry"] = CarryBot
+ARENA_BOTS["rotation"] = RotationBot
+# 01.12: пробой после сжатия на 10 мес истории −3,7…−6,4%/мес при любых порогах — страховку не прошёл, на арену не пускаем
+ARENA_BOTS["basis"] = BasisBot      # fast_tf объявлен ниже, вызов — при запуске арены
 
 # ---------- тени (v1.14) ----------
 # Улучшение бота сначала работает «тенью» на арене рядом со старой версией, а не вместо неё:
@@ -1105,6 +1366,9 @@ class ArenaEngine(Engine):
         self.bot_base = {n: getattr(ARENA_BOTS[n], "base", n) for n in self.arena_names}   # для лимитов мозга
         self.desk_base = {n: DESK_BASE[n] for n in self.arena_names if n in DESK_BASE}     # метка быстрых в базе знаний
         super().__init__(cfg, persist)
+        for b in self.bots:                         # капсулы на живых данных (фандинг) ходят в сеть только в живом цикле
+            if hasattr(b, "live"):
+                b.live = bool(persist)
         self.adapt = False                          # 01.12: адаптация основного портфеля на арене не действует (orig_* — «как было»)
         self.account.levels_fn = self._levels       # стоп и цель на картинке сделки в Telegram (В-2)
 
@@ -1121,7 +1385,8 @@ class ArenaEngine(Engine):
             with self.lock:
                 eq = {b: s.equity(self.prices) for b, s in self.account.sleeves.items()}
                 hist = {c: list(v) for c, v in self.hist.items()}
-            self.events += self.pods.tick(self.now, hist, list(self.cfg.coins), eq, set(self.bot_paused))
+            tr = {b: sl.wins + sl.losses for b, sl in self.account.sleeves.items()}
+            self.events += self.pods.tick(self.now, hist, list(self.cfg.coins), eq, set(self.bot_paused), tr)
         except Exception as e:  # noqa: BLE001 — платформа не должна мешать арене
             print(f"pods tick error: {type(e).__name__}: {e}", flush=True)
 

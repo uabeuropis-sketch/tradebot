@@ -45,14 +45,21 @@ BOOK: dict[int, list[tuple[str, str]]] = {
         ("dca", "лесенка: откаты внутри роста"),
         ("ahl_trend", "медленный тренд с размером от волатильности (Man AHL)"),
         ("relval", "сильные против слабых без ставки на рынок (D. E. Shaw)"),
-        ("pairs", "рыночно-нейтральная книга: сильные в лонг, слабые в шорт (AQR)")],
+        ("pairs", "рыночно-нейтральная книга: сильные в лонг, слабые в шорт (AQR)"),
+        ("rotation", "недельная ротация по силе (только в росте)"),
+        ("scalp", "скальпинг 5 мин по ходу рынка"),
+        ("carry", "арбитраж фандинга: без ставки на цену"),
+        ("basis", "базис срочных фьючерсов: без ставки на цену")],
     -1: [("grid_short", "сетка только в шорт: продаёт отскоки падения"),
          ("orig_trend", "тренд EMA 20/50: едет по движению"),
          ("orig_breakout", "медленный пробой: новые минимумы"),
          ("fastbo_btcdown", "быстрый пробой вниз за BTC"),
          ("ahl_trend", "медленный тренд с размером от волатильности (Man AHL)"),
           ("relval", "сильные против слабых без ставки на рынок (D. E. Shaw)"),
-         ("pairs", "рыночно-нейтральная книга: сильные в лонг, слабые в шорт (AQR)")],
+         ("pairs", "рыночно-нейтральная книга: сильные в лонг, слабые в шорт (AQR)"),
+         ("scalp", "скальпинг 5 мин по ходу рынка"),
+         ("carry", "арбитраж фандинга: без ставки на цену"),
+         ("basis", "базис срочных фьючерсов: без ставки на цену")],
     0: [("orig_grid", "сетка в обе стороны: зарабатывает на колебаниях"),
         ("grid1", "частая сетка 1%"),
         ("orig_ladder", "лесенка: возврат к среднему"),
@@ -60,11 +67,15 @@ BOOK: dict[int, list[tuple[str, str]]] = {
         ("flush3", "выкуп пролива"),
         ("flush_trail", "выкуп пролива с подтягивающимся стопом"),
         ("relval", "сильные против слабых без ставки на рынок (D. E. Shaw)"),
-        ("pairs_rev", "рыночно-нейтральная книга на возврат к среднему (AQR)")],
+        ("pairs_rev", "рыночно-нейтральная книга на возврат к среднему (AQR)"),
+        ("scalp", "скальпинг 5 мин от краёв диапазона"),
+        ("carry", "арбитраж фандинга: без ставки на цену"),
+        ("basis", "базис срочных фьючерсов: без ставки на цену")],
 }
 SHOCK_MULT = 0.5           # шок (резкий ход BTC): все веса вдвое — капитал частично в кэше
 POD_HALF, POD_STOP, POD_COOL_D = -0.05, -0.075, 7
 MIN_DAYS_FOR_ALLOC = 3
+LEV_PROVEN = 1.5          # капсула прошла лестницу до «полной» (60 сделок, 28 дней, t ≥ 2) — плечо ×1,5
 DUP_CORR = 0.8            # капсулы с дневной связью ≥ 0,8 — одна ставка дважды: слабейшей вес вдвое
 
 
@@ -133,7 +144,8 @@ class Platform:
                     out.add(a if sum(da.values()) < sum(db.values()) else b)
         return sorted(out)
 
-    def tick(self, now: float, hist: dict, coins: list, equity: dict, paused: set = frozenset()) -> list[str]:
+    def tick(self, now: float, hist: dict, coins: list, equity: dict, paused: set = frozenset(),
+             trades: dict | None = None) -> list[str]:
         """now — время (сек), hist — часовые свечи монет, equity — {капсула: equity сейчас}. Возвращает события."""
         events = []
         if now - self.t < 3600 - 60:
@@ -177,6 +189,8 @@ class Platform:
         pods = [n for n in pods if self.cool.get(n, 0) <= now]
         # 3) распределитель: по живым результатам и результату в этом режиме, пока мало дней — поровну
         st = {n: self.pod_stats(n, day) for n in pods}
+        for n in pods:
+            st[n]["trades"] = (trades or {}).get(n, 0)
         enough = [n for n in pods if st[n].get("days", 0) >= MIN_DAYS_FOR_ALLOC]
         rp = {n: {str(reg): {"n": len(self.by_regime[n][str(reg)]) // 24,
                              "mean": (sum(self.by_regime[n][str(reg)]) / len(self.by_regime[n][str(reg)]))
@@ -184,6 +198,9 @@ class Platform:
         w = allocator.allocate({n: st[n] for n in enough}, rp, str(reg)) if len(enough) >= 2 else {}
         if not w and pods:
             w = {n: 1 / len(pods) for n in pods}
+        for n in list(w):                                  # умное плечо: только капсулам на полной ступени лестницы
+            if st.get(n, {}).get("days", 0) and allocator.stage(st[n], 2)[0] >= 3:
+                cut[n] = cut.get(n, 1.0) * LEV_PROVEN
         for n in self.duplicates(list(w)):
             cut[n] = cut.get(n, 1.0) * 0.5
         w = {n: x * cut.get(n, 1.0) * (SHOCK_MULT if self.desk.shock_until > now else 1.0) for n, x in w.items()}

@@ -22,6 +22,7 @@ REFRESH_S = 3600
 
 _snap: dict = {}
 _oi_hist: dict = {}       # монета → [(время, oi_usd)]
+_f_hist: dict = {}        # монета → [(время, фандинг годовых)] — для капсулы арбитража фандинга (carry)
 _t = 0.0
 
 
@@ -33,6 +34,20 @@ def update(data: dict, now: float) -> None:
         h = _oi_hist.setdefault(c, [])
         h.append((now, float(d.get("oi_usd") or 0)))
         del h[:-48]
+        fh = _f_hist.setdefault(c, [])
+        fh.append((now, float(d.get("funding_ann") or 0)))
+        del fh[:-96]
+
+
+def funding_avg(coin: str, now: float, hours: float) -> tuple[float | None, int]:
+    """Средний фандинг (годовых) за последние hours часов и сколько замеров в нём."""
+    xs = [f for t, f in _f_hist.get(coin, []) if now - t <= hours * 3600]
+    return (sum(xs) / len(xs) if xs else None), len(xs)
+
+
+def funding_1h(coin: str) -> float | None:
+    d = _snap.get(coin)
+    return float(d["funding_1h"]) if d and d.get("funding_1h") is not None else None
 
 
 def refresh(now: float | None = None) -> None:

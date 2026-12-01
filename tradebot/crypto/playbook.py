@@ -248,6 +248,41 @@ def coverage() -> dict:
             "strategies": len(STRATEGIES), "styles": len(STYLES)}
 
 
+BASE_IDEA = {
+    "grid": "сетка: покупает ниже/продаёт выше по уровням — возврат к среднему",
+    "trend": "тренд: идёт по направлению устойчивого движения",
+    "breakout": "пробой: вход при выходе за диапазон дней",
+    "ladder": "лесенка: доборы на откатах с общей целью",
+    "pyramid": "пирамида: доборы в прибыльную позицию по ходу",
+    "fastbo": "быстрый пробой: пробой часового диапазона, короткие сделки",
+    "dca": "DCA-лесенка: покупка частями на падении",
+    "flush": "пролив: покупка после резкого пролива (возврат)",
+    "coin": "монетка: случайный вход — контроль, чтобы отличать умение от удачи",
+    "pairs": "пары: лонг отставших, шорт ушедших вперёд — рыночно-нейтрально",
+    "hedge": "хедж: защита портфеля от шока",
+}
+
+
+def tested() -> list[tuple[str, str, str]]:
+    """Что модель тестирует прямо сейчас: (копия, основа, что меняет). Берётся из арены — всегда актуально."""
+    from . import arena
+    out = [(k, k, BASE_IDEA.get(k, v)) for k, v in arena.ARENA_NAMES.items() if k in arena.ARENA_BOTS]
+    out += [(k, v[0], v[1]) for k, v in arena.SHADOWS.items()]
+    return out
+
+
+def tested_text(limit: int | None = None) -> str:
+    t = tested()
+    by = defaultdict(list)
+    for name, base, what in t:
+        by[base].append(f"{name} ({what})")
+    lines = [f"ЧТО МЫ ТЕСТИРУЕМ СЕЙЧАС — {len(t)} стратегий и копий на арене, все сразу (основной счёт v2: сетка 50%, "
+             f"тренд 30%, пробой 20%; итоговая v3 собирается веткой фондов):"]
+    for base, xs in sorted(by.items(), key=lambda kv: -len(kv[1])):
+        lines.append(f"- {BASE_IDEA.get(base, base)}: " + "; ".join(xs[:limit] if limit else xs))
+    return "\n".join(lines)
+
+
 def context_text() -> str:
     """Книга целиком, коротко — для размышлений мозга через Claude."""
     out = ["КНИГА ТРЕЙДЕРА МОЗГА (правила, которыми ты торгуешь):"]
@@ -258,6 +293,10 @@ def context_text() -> str:
     out += [f"- {k}: горизонт {v[0]}; зарабатывает на {v[1]}; риск — {v[2]}; у нас — {v[3]}" for k, v in STYLES.items()]
     out.append("\n[подходы]")
     out += [f"- {k}: работает — {v[0]}; проваливается — {v[1]}; у нас — {v[2]} ({v[3]})" for k, v in STRATEGIES.items()]
+    try:
+        out.append("\n" + tested_text(limit=6))
+    except Exception:  # noqa: BLE001
+        pass
     return "\n".join(out)
 
 
@@ -267,6 +306,10 @@ def text(state_dir=None) -> str:
              f"видов трейдинга {c['styles']} "
              f"(" + ", ".join(f"{a} {n}" for a, n in c["areas"].items()) + ")."]
     from . import actions
+    try:
+        lines.append(f"🧪 Тестируем сразу: {len(tested())} стратегий и копий на арене (список — в размышлениях мозга).")
+    except Exception:  # noqa: BLE001
+        pass
     lines.append(f"🧰 Книга действий: {len(actions.TOOLS)} инструментов (стопы, доборы, фиксация, выход), "
                  f"{len(actions.SITUATIONS)} ситуаций с рекомендацией; на каждую новую ситуацию — развилка в тени.")
     if state_dir is not None:

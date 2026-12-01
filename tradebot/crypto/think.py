@@ -128,7 +128,8 @@ class Thinker:
         from .deputy import FastLoop
         from . import actions
         from . import codex                       # 01.12: мозг думает в рамках свода законов (азбука — не спорим)
-        return SYSTEM.format(book=codex.brief() + "\n\n" + playbook.context_text() + "\n\n" + actions.context_text(),
+        from . import textbook                    # 01.12: и учебник трейдера — ремесло, а не только запреты
+        return SYSTEM.format(book=codex.brief() + "\n\n" + textbook.brief() + "\n\n" + playbook.context_text() + "\n\n" + actions.context_text(),
                              features=list(FastLoop.VOCAB),
                              vocab=json.dumps(FastLoop.VOCAB, ensure_ascii=False))
 

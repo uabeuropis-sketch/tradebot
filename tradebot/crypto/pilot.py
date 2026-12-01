@@ -159,6 +159,8 @@ def plan_text(p: dict) -> str:
              f"(1 диапазон = {a / e:.2%})" + ("" if p["act"] else " — веду в тени: пишу, что сделал бы"),
              f"   почему: {p['reason'] or 'сигнал бота'}",
              "   критик: " + ("; ".join(p["critic"]) if p["critic"] else "возражений нет"),
+             *([f"   опыт: {p['hint']}"] if p.get("hint") else []),
+             "   цель: взять максимум реально достижимого — каждый шаг ведения сверяю с этим, итог оценю при закрытии",
              "   смотрим: ход в диапазонах, ширину рынка, режим, время в позиции",
              f"   если {e + s * BE_ATR * a:.6g} (+{BE_ATR:g} диап.) — стоп в безубыток {p['be']:.6g}",
              f"   если {e - s * CUT_ATR * a:.6g} (−{CUT_ATR:g} диап.) и рынок против — закрыть",
@@ -187,6 +189,13 @@ class Pilot:
                 self.forks = d.get("forks", [])
             except (OSError, ValueError):
                 pass
+            # Пустой основной счёт (пауза, нет позиций) не должен выглядеть как «мозг не ведёт позиции»:
+            # файлы планов и летописи создаются сразу при запуске, а не только на первой сделке.
+            if not (self.dir / "plans.json").exists():
+                self.save()
+            if not (self.dir / "chronicle.csv").exists():
+                from .playbook import note
+                note(self.dir, datetime.now(timezone.utc).timestamp(), "мозг", "запуск", "летопись начата")
 
     @staticmethod
     def key(bot, coin) -> str:
@@ -372,12 +381,35 @@ class Pilot:
         main_act = not hasattr(eng, "arena_names") and _on("PILOT_MAIN", "off")
         act = bool(getattr(bobj, "pilot", False)) or main_act
         p = make_plan(eng, did, bot, coin, sign, price, reason, objections, act)
+        try:                                   # опыт эффективности этого бота — в план, мозг видит его до входа
+            b = self._effbook(eng)
+            h = b.hint(self._base(eng, bot).split("·")[0], "лонг" if sign > 0 else "шорт") if b is not None else ""
+            if h:
+                p["hint"] = h
+        except Exception:  # noqa: BLE001
+            pass
         self.plans[self.key(bot, coin)] = p
         self.log(eng.now, p, "план", price, act, note="; ".join(objections))
         if eng.persist and not hasattr(eng, "arena_names"):
             eng.events.append(plan_text(p))
         self.save()
         return p
+
+    def _effbook(self, eng):
+        """Книга эффективности (efficiency.py): своя, а у основного при малом опыте — арены (там сделок больше)."""
+        b = getattr(eng, "effbook", None)
+        if b is None and hasattr(eng, "effbook_get"):
+            b = eng.effbook_get()
+        return b
+
+    def trail_for(self, eng, bot: str) -> float:
+        """Ширина скользящего стопа: мозг учится на «вышли рано» / «отдали прибыль» этого бота."""
+        base = self._base(eng, bot).split("·")[0]
+        for e in (eng, getattr(self, "peer_eng", None)):
+            b = self._effbook(e) if e is not None else None
+            if b is not None and b.stats(b.rows(base))["n"] >= 10:
+                return b.trail(base, TRAIL_ATR)
+        return TRAIL_ATR
 
     def _market_against(self, eng, sign) -> str:
         side = 0
@@ -441,9 +473,10 @@ class Pilot:
                 if part:
                     pk = max(p.get("peak", e), bar.high) if s > 0 else min(p.get("peak", e), bar.low)
                     p["peak"] = pk
-                    trail = pk - s * TRAIL_ATR * a
+                    tw = self.trail_for(eng, p["bot"])
+                    trail = pk - s * tw * a
                     if fire is None and (bar.close - trail) * s <= 0:
-                        fire = ("скользящий стоп", f"остаток: −{TRAIL_ATR:g} диап. от пика {pk:.6g}")
+                        fire = ("скользящий стоп", f"остаток: −{tw:g} диап. от пика {pk:.6g}")
                 elif fire is None and p["best"] >= PART_ATR:
                     half = pos.qty * PART_SHARE
                     p["fired"]["частичная фиксация"] = {"price": bar.close, "t": eng.now, "qty": half}

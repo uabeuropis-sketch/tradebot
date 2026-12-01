@@ -168,3 +168,13 @@ def test_history_prior_blocks_harmful_rule(tmp_path):
     e.pilot.on_bar(e, coin, _against(e, coin, px, p))
     assert e.account.sleeves[bot.name].pos(coin).qty > 0 and "тезис отменён" in p["fired"]
     assert pilot.prior("fastbo·15м", "скользящий стоп") > 0
+
+
+def test_files_exist_right_after_start_without_positions(tmp_path):
+    """01.12: основной счёт на паузе без позиций — чекап не должен краснеть «plans.json/chronicle.csv нет»."""
+    from tradebot.crypto.pilot import Pilot
+    from tradebot.crypto import promises
+    Pilot(tmp_path, persist=True)
+    assert (tmp_path / "plans.json").exists() and (tmp_path / "chronicle.csv").exists()
+    c = {"sd": tmp_path, "now": __import__("time").time()}
+    assert promises.p_pilot(c)[0] == "ok" and promises.p_golden(c)[0] == "ok"

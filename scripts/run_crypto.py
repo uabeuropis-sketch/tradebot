@@ -536,6 +536,7 @@ def main() -> None:
     lesson_at = (int(_lh), int(_lm))                               # воскресенье 18:00 Минск
     if arena and getattr(eng, "pilot", None) is not None and getattr(arena, "pilot", None) is not None:
         eng.pilot.peer = arena.pilot                    # тени арены решают, какие правила ведения мозг включит на основном
+        eng.pilot.peer_eng = arena                      # книга эффективности арены — опыт ведения, пока своего мало
     from tradebot.crypto.think import Thinker          # мозг думает через Claude над сложными случаями (до $4/сутки)
     eng.thinker = Thinker(cfg.state_dir)
     last_pulse = None

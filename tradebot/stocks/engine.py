@@ -24,7 +24,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from ..desk.gate import Ask, Gatekeeper
+from ..desk.review import TradeReview
+from ..desk.spec import STOCKS
+from . import earnings
+
 NY = ZoneInfo("America/New_York")
+# контрольные боты: мозг их позиции не ведёт (только тени) — чтобы честно мерить, сколько даёт ведение мозгом
+BRAIN_CONTROL = {x.strip() for x in os.getenv("STOCK_BRAIN_CONTROL", "sideavg_1x,rsi2_1x").split(",") if x.strip()}
 SIDE_UNIVERSE = ["AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "META", "AVGO", "JPM", "V", "MA", "UNH", "HD", "PG",
                  "KO", "PEP", "COST", "XOM", "JNJ", "WMT", "LLY"]
 ORB_SYMBOLS = ["QQQ", "SPY"]
@@ -51,6 +58,8 @@ class Sleeve:
         self.paused = ""
         self.trades = 0
         self.wins = 0
+        self.results: list[float] = []      # итоги последних закрытых сделок ($) — для мозга (серия убытков)
+        self.day_eq = capital               # счёт бота на начало дня — для лимита «бот за день ≤ 2%»
 
     def equity(self, prices: dict[str, float]) -> float:
         return self.capital + self.realized + sum(p["qty"] * (prices.get(s, p["avg"]) - p["avg"])
@@ -79,6 +88,7 @@ class Sleeve:
             del self.pos[sym]
             self.trades += 1
             self.wins += pnl > 0
+            self.results = (list(getattr(self, "results", [])) + [round(pnl, 2)])[-10:]
         return pnl
 
     def to_dict(self) -> dict:
@@ -96,6 +106,8 @@ class Bot:
     label = ""
     lev = 1.0
     fractional = False          # дробные акции Alpaca разрешает только в лонг
+    overnight = True            # позиционный бот (держит через ночь); внутридневные ставят False
+    pilot = False               # пилот 01.12: учебный бот, вывод после 30 сделок
     symbols: list[str] = []
 
     def __init__(self, name: str, label: str, lev: float):
@@ -170,6 +182,7 @@ class ORBBot(Bot):
     or_min, last_entry, flat_at = 15, 11 * 60 + 30, 15 * 60 + 55
     min_width, max_width = 0.0015, 0.02
     be_r, trail_r, stall_min, stall_r = 1.0, 1.0, 45, 0.5
+    overnight = False
 
     def __init__(self, name, label, lev, symbols=None):
         super().__init__(name, label, lev)
@@ -252,9 +265,156 @@ class ORBBot(Bot):
             eng.trade(self, sym, -p["qty"], f"движение встало {self.stall_min} мин, фиксирую прибыль")
 
 
+# ---------------- пилоты 01.12.2026 (да Станислава: «подготовь и запусти пилотные стратегии на акциях») ----------------
+def _closes(bars):
+    return [b[4] for b in bars]
+
+
+def sma(xs, n):
+    return sum(xs[-n:]) / n if len(xs) >= n else None
+
+
+def rsi(xs, n=2):
+    if len(xs) <= n:
+        return None
+    up = dn = 0.0
+    for a, b in zip(xs[-n - 1:], xs[-n:]):
+        up += max(b - a, 0)
+        dn += max(a - b, 0)
+    return 100.0 if dn == 0 else 100 - 100 / (1 + up / dn)
+
+
+def atr(bars, n=14):
+    if len(bars) <= n:
+        return None
+    tr = [max(b[2] - b[3], abs(b[2] - a[4]), abs(b[3] - a[4])) for a, b in zip(bars[-n - 1:], bars[-n:])]
+    return sum(tr) / n
+
+
+RSI2_UNIVERSE = ["SPY", "QQQ", "IWM", "DIA", "AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "META", "JPM", "XOM", "COST", "LLY"]
+MACRO_UNIVERSE = ["SPY", "QQQ", "EFA", "EEM", "GLD", "SLV", "TLT", "IEF", "UUP", "USO", "DBA", "XLE"]
+
+
+class CloseWindowBot(Bot):
+    """Общее для позиционных ботов: решение раз в день за 15–3 минуты до закрытия, стоп проверяется каждую минуту."""
+
+    def close_window(self, eng, now) -> bool:
+        today = ny(now).strftime("%Y-%m-%d")
+        close_m = mins(eng.clock["next_close"])
+        if self.day == today or not (close_m - 15 <= mins(now) <= close_m - 3):
+            return False
+        self.day = today
+        return True
+
+    def guard(self, eng, now) -> None:
+        for sym, p in list(eng.sleeves[self.name].pos.items()):
+            c = eng.prices.get(sym)
+            if c and p.get("stop") and c <= p["stop"]:
+                eng.trade(self, sym, -p["qty"], f"стоп ${p['stop']:.2f}")
+
+
+class RSI2Bot(CloseWindowBot):
+    """Пилот «Откат в тренде» (RSI-2, Коннорс): покупка, когда бумага выше 200-дневной средней, а RSI(2) < 10;
+    выход, когда цена закрылась выше 5-дневной средней или через 5 дней; аварийный стоп 2.5 ATR. Только лонг.
+    На истории (research, 28.11): 2x +1.5%/мес, просадка −20% — лучшая из проверенных идей на акциях."""
+    slots, rsi_in, hold_days, stop_atr = 5, 10.0, 5, 2.5
+    fractional = True
+    pilot = True
+
+    def __init__(self, name, label, lev, symbols=None):
+        super().__init__(name, label, min(lev, 2.0))
+        self.symbols = list(symbols or RSI2_UNIVERSE)
+
+    def tick(self, eng, now):
+        self.guard(eng, now)
+        if not self.close_window(eng, now):
+            return
+        s = eng.sleeves[self.name]
+        bars = eng.api.daily_bars(self.symbols, days=320)
+        px = eng.api.last_prices(self.symbols)
+        eng.prices.update(px)
+        today = ny(now).strftime("%Y-%m-%d")
+        for sym, p in list(s.pos.items()):
+            c = px.get(sym)
+            cl = _closes([b for b in bars.get(sym, []) if ny(b[0]).strftime("%Y-%m-%d") < today]) + ([c] if c else [])
+            m5 = sma(cl, 5)
+            p["days"] = p.get("days", 0) + 1
+            if c and m5 and c > m5:
+                eng.trade(self, sym, -p["qty"], f"цена ${c:.2f} выше 5-дневной средней ${m5:.2f}, откат отыгран")
+            elif p["days"] >= self.hold_days:
+                eng.trade(self, sym, -p["qty"], f"{self.hold_days} дней без отскока, выход по времени")
+        E = s.equity(eng.prices)
+        cands = []
+        for sym in self.symbols:
+            if sym in s.pos or sym not in px:
+                continue
+            past = [b for b in bars.get(sym, []) if ny(b[0]).strftime("%Y-%m-%d") < today]
+            cl = _closes(past) + [px[sym]]
+            m200, r, a = sma(cl, 200), rsi(cl, 2), atr(past)
+            if m200 and r is not None and a and px[sym] > m200 and r < self.rsi_in:
+                cands.append((r, sym, a))
+        for r, sym, a in sorted(cands)[:max(self.slots - len(s.pos), 0)]:
+            c = px[sym]
+            stop = c - self.stop_atr * a
+            q = eng.size(self, sym, c, stop, E * self.lev / self.slots)
+            if q > 0:
+                eng.trade(self, sym, q, f"откат в тренде: RSI(2) {r:.0f} < {self.rsi_in:.0f}, цена выше 200-дневной средней",
+                          stop=stop, days=0)
+
+
+class MacroRotationBot(CloseWindowBot):
+    """Пилот «Ротация фондов» (диверсификация от BTC): акции, золото, серебро, облигации, доллар, нефть, зерно.
+    Раз в неделю (пятница, перед закрытием) держим 3 фонда с лучшим ходом за 3 месяца, но только тех, что выше своей
+    100-дневной средней; остальное — в деньгах. Аварийный стоп 3 ATR. Только лонг, без плеча."""
+    top, look, trend_n, stop_atr = 3, 63, 100, 3.0
+    fractional = True
+    pilot = True
+
+    def __init__(self, name, label, lev, symbols=None):
+        super().__init__(name, label, min(lev, 1.0))
+        self.symbols = list(symbols or MACRO_UNIVERSE)
+        self.week = ""
+
+    def tick(self, eng, now):
+        self.guard(eng, now)
+        d = ny(now)
+        week = d.strftime("%G-%V")
+        if self.week == week or d.weekday() != 4 or not self.close_window(eng, now):
+            return
+        self.week = week
+        s = eng.sleeves[self.name]
+        bars = eng.api.daily_bars(self.symbols, days=200)
+        px = eng.api.last_prices(self.symbols)
+        eng.prices.update(px)
+        today = d.strftime("%Y-%m-%d")
+        score = {}
+        for sym in self.symbols:
+            past = [b for b in bars.get(sym, []) if ny(b[0]).strftime("%Y-%m-%d") < today]
+            cl = _closes(past) + ([px[sym]] if sym in px else [])
+            if len(cl) > self.look and sym in px and (m := sma(cl, self.trend_n)) and px[sym] > m:
+                score[sym] = (cl[-1] / cl[-1 - self.look] - 1, atr(past))
+        keep = [k for k, v in sorted(score.items(), key=lambda kv: -kv[1][0]) if v[0] > 0][:self.top]
+        for sym, p in list(s.pos.items()):
+            if sym not in keep:
+                eng.trade(self, sym, -p["qty"], "выпал из тройки лучших фондов (или ниже 100-дневной средней)")
+        E = s.equity(eng.prices)
+        for sym in keep:
+            if sym in s.pos:
+                continue
+            c, a = px[sym], score[sym][1] or px[sym] * 0.02
+            q = eng.size(self, sym, c, c - self.stop_atr * a, E * self.lev / self.top)
+            if q > 0:
+                eng.trade(self, sym, q, f"ротация: {sym} в тройке лучших, ход за 3 мес {score[sym][0]:+.1%}",
+                          stop=c - self.stop_atr * a)
+        if not keep:
+            eng.note(f"{self.label}: ни один фонд не в тренде — неделя в деньгах")
+
+
 def default_bots() -> list[Bot]:
     return [SideAvgBot("sideavg_2x", "Усреднение 2x", 2.0), SideAvgBot("sideavg_1x", "Усреднение 1x", 1.0),
-            ORBBot("orb_4x", "Пробой утра 4x", 4.0), ORBBot("orb_2x", "Пробой утра 2x", 2.0)]
+            ORBBot("orb_4x", "Пробой утра 4x", 4.0), ORBBot("orb_2x", "Пробой утра 2x", 2.0),
+            RSI2Bot("rsi2_1x", "Откат в тренде 1x", 1.0), RSI2Bot("rsi2_2x", "Откат в тренде 2x", 2.0),
+            MacroRotationBot("macro_rot", "Ротация фондов", 1.0)]
 
 
 class StockEngine:
@@ -282,6 +442,11 @@ class StockEngine:
         self.day_start = 0.0
         self.paused = ""
         self.summary_day = ""
+        self.ctx: dict[str, dict] = {}     # контекст дня по бумаге: вчерашнее закрытие, тренд, ATR дня в %
+        # общий каркас (docs/MARKETS_RU.md): мозг-привратник с номером решения и разбор/тени/цена ошибки каждой сделки
+        sd = self.state_dir if persist else None
+        self.gate = Gatekeeper(STOCKS, sd, "АК")
+        self.review = TradeReview(sd, "stocks", STOCKS.bench, "САК")
         self.lock = threading.Lock()
 
     # --- состояние ---
@@ -307,13 +472,27 @@ class StockEngine:
         eq = self.acct["equity"]
         flat = all(not s.pos for s in self.sleeves.values())
         cap = sum(s.capital + s.realized for s in self.sleeves.values())
+        if self.sleeves and not flat and eq > 0 and abs(cap / eq - 1) > 0.10:
+            try:
+                broker_flat = not self.api.positions()
+            except Exception:  # noqa: BLE001
+                broker_flat = False
+            if broker_flat:      # счёт сбросили в кабинете Alpaca (например, на $100 000): позиций там больше нет
+                self.events.append(f"ℹ️ Акции: счёт Alpaca сброшен (${eq:,.0f}), позиций на счёте нет — "
+                                   "позиции ботов списаны, делю счёт заново. Результаты считаются с чистого листа.")
+                self.review.plans = {}
+                self.review._persist()
+                flat = True
         if self.sleeves and flat and eq > 0 and abs(cap / eq - 1) > 0.10:
             self.events.append(f"ℹ️ Акции: счёт Alpaca теперь ${eq:,.0f} (у ботов было ${cap:,.0f}), позиций нет, делю заново.")
             self.sleeves = {}
         share = 1.0 / max(len(self.bots), 1)
-        for b in self.bots:
-            if b.name not in self.sleeves:
-                self.sleeves[b.name] = Sleeve(round(eq * share, 2))
+        new = [b for b in self.bots if b.name not in self.sleeves]
+        for b in new:
+            self.sleeves[b.name] = Sleeve(round(eq * share, 2))
+        if new and len(new) < len(self.bots):
+            self.events.append("ℹ️ Акции: новые боты " + ", ".join(b.label for b in new)
+                               + f" получили по ${eq * share:,.0f} виртуального счёта (часть счёта Alpaca).")
 
     def to_dict(self) -> dict:
         return {"sleeves": {k: s.to_dict() for k, s in self.sleeves.items()}, "day": self.day,
@@ -357,6 +536,43 @@ class StockEngine:
             self.events.append("⚠️ Акции: позиции ботов не совпадают со счётом Alpaca: " +
                                ", ".join(f"{k} у ботов {w:g}, на счёте {h:g}" for k, (w, h) in sorted(diff.items())))
 
+    # --- контекст дня и мозг ---
+    def load_context(self, syms) -> None:
+        """Раз в день: вчерашнее закрытие (для «рынок за день»), тренд бумаги (цена к 20-дневной средней)
+        и ATR дня в % — единица хода для плана и разбора. Сбой данных не мешает торговле."""
+        try:
+            bars = self.api.daily_bars(sorted(set(syms)), days=45)
+        except Exception as e:  # noqa: BLE001
+            self.note(f"контекст дня не загрузился: {type(e).__name__}")
+            return
+        today = ny(self.clock.get("now") or datetime.now().timestamp()).strftime("%Y-%m-%d")
+        for sym, bb in bars.items():
+            past = [b for b in bb if ny(b[0]).strftime("%Y-%m-%d") < today]
+            if len(past) < 21:
+                continue
+            cl = [b[4] for b in past]
+            m20 = sum(cl[-20:]) / 20
+            tr = [max(b[2] - b[3], abs(b[2] - a[4]), abs(b[3] - a[4])) for a, b in zip(past[-15:], past[-14:])]
+            self.ctx[sym] = {"prev": cl[-1], "trend": 1 if cl[-1] > m20 * 1.01 else -1 if cl[-1] < m20 * 0.99 else 0,
+                             "atr_pct": sum(tr) / len(tr) / cl[-1]}
+
+    def day_change(self, sym: str) -> float | None:
+        prev, c = (self.ctx.get(sym) or {}).get("prev"), self.prices.get(sym)
+        return c / prev - 1 if prev and c else None
+
+    def ask(self, bot: "Bot", sym: str, dq: float, extra: dict, now: float):
+        s = self.sleeves[bot.name]
+        px = self.prices.get(sym) or 0.0
+        a = self.acct
+        left = None if (a.get("pdt") or a.get("equity", 0) >= 25_000) else max(3 - int(a.get("daytrades", 0)), 0)
+        return self.gate.decide(Ask(
+            bot=bot.name, symbol=sym, side=1 if dq > 0 else -1, price=px, stop=float(extra.get("stop") or px),
+            now=now, overnight=bot.overnight, equity=s.equity(self.prices), peak=s.peak,
+            day_pnl=s.equity(self.prices) - getattr(s, "day_eq", s.capital), recent=list(getattr(s, "results", [])),
+            bench_day=self.day_change(STOCKS.bench), trend=(self.ctx.get(sym) or {}).get("trend", 0),
+            min_from_open=mins(now) - (9 * 60 + 30), earnings_days=earnings.days_to(sym, now), daytrades_left=left,
+            target=extra.get("M")))
+
     # --- помощники для ботов ---
     def note(self, text: str) -> None:
         if text not in self.notes_seen:
@@ -392,6 +608,20 @@ class StockEngine:
         opening = sym not in s.pos or (s.pos[sym]["qty"] > 0) == (dq > 0)
         if opening and (self.paused or s.paused):
             return False                                    # выходы не блокируются никогда, входы — на паузе
+        now = self.clock.get("now") or datetime.now(timezone.utc).timestamp()
+        decision = None
+        if opening:                                         # мозг — только на вход; выходы он не трогает никогда
+            decision = self.ask(bot, sym, dq, extra, now)
+            if not decision.ok:
+                self.note(f"{bot.label}: {sym} — " + decision.text().replace("\n", " "))
+                return False
+            if decision.mult < 1:
+                q = abs(dq) * decision.mult
+                q = math.floor(q * 1000) / 1000 if bot.fractional and dq > 0 else int(q)
+                if q <= 0:
+                    self.note(f"{bot.label}: {sym} — урезано до нуля ({decision.id})")
+                    return False
+                dq = q if dq > 0 else -q
         done, px = self.api.market_order(sym, dq, bot.name)
         if done == 0:
             self.events.append(f"⚠️ Акции · {bot.label}: заявка {sym} {dq:+g} не исполнена")
@@ -417,6 +647,21 @@ class StockEngine:
         if not opening:
             msg += f", итог {pnl:+,.2f}$"
         text = f"{msg}\n{why}"
+        try:
+            if opening and not prev:
+                unit = float(extra["r"]) / px if extra.get("r") else (self.ctx.get(sym) or {}).get("atr_pct", 0.02)
+                cx = {"trend": (self.ctx.get(sym) or {}).get("trend", 0), "sym_day": self.day_change(sym),
+                      "bench_day": self.day_change(STOCKS.bench)}
+                text += "\n" + decision.text() + "\n" + self.review.open(
+                    bot.name, sym, 1 if done > 0 else -1, px, float(extra.get("stop") or extra.get("L") or 0), now,
+                    decision, unit, target=extra.get("M"), ctx=cx, managed=bot.name not in BRAIN_CONTROL)
+            elif opening and decision is not None:
+                text += f"\n🧠 {decision.id}: {decision.verdict}"
+            elif sym not in s.pos:
+                text += self.review.close(bot.name, sym, fills, pnl, px, now, s.equity(self.prices) - pnl,
+                                          sum(x.equity(self.prices) for x in self.sleeves.values()) - pnl)
+        except Exception as e:  # noqa: BLE001 — разбор не должен мешать торговле
+            print(f"stock desk error: {type(e).__name__}: {e}", flush=True)
         if sym not in s.pos and not opening and CHARTS:
             self.charts.append({"coin": sym, "fills": fills, "side": "шорт" if done > 0 else "лонг",
                                 "stop": prev.get("stop"), "text": text,
@@ -466,6 +711,17 @@ class StockEngine:
             if self.day != today:
                 self.split()
                 self.day, self.day_start = today, self.total()
+                for sl in self.sleeves.values():
+                    sl.day_eq = sl.equity(self.prices)
+                self.load_context(syms + ["SPY"])
+            # мозг ведёт каждую открытую позицию: его стоп (безубыток, скользящий) — команда, бот исполняет
+            for o in self.review.track(self.prices, now):
+                b = next((x for x in self.bots if x.name == o["bot"]), None)
+                p = self.sleeves[o["bot"]].pos.get(o["symbol"]) if b else None
+                if b and p:
+                    self.trade(b, o["symbol"], -p["qty"], o["why"])
+                elif b is None or p is None:
+                    self.review.plans.pop(TradeReview.key(o["bot"], o["symbol"]), None)
             for b in self.bots:
                 s = self.sleeves[b.name]
                 E = s.equity(self.prices)
@@ -506,6 +762,20 @@ class StockEngine:
         self.save()
         return f"▶️ {name} снова работает, просадка считается заново." if was else f"{name} и так работает."
 
+    def roster_rows(self) -> list[dict]:
+        """Для общей описи ботов (crypto/roster.py, /roster): каждый бот акций и звенья каркаса, которые у него работают."""
+        out = []
+        for b in self.bots:
+            base = b.name.split("_")[0]
+            s = self.sleeves.get(b.name)
+            out.append({"bot": b.name, "name": b.label, "base": base,
+                        "role": "эксперимент" if b.pilot else "боевой (бумага)", "owner": "Отдел акций",
+                        "paused": bool(s and s.paused) or bool(self.paused), "desk": False, "brain": True,
+                        "advice": False, "cooldown": True, "day_stop": True,
+                        "protect": ["be_r", "trail_r"] if isinstance(b, ORBBot) else ["тень безубытка"],
+                        "review": True, "influence": "свой счёт Alpaca (бумага)"})
+        return out
+
     def table(self) -> str:
         rows = []
         for b in self.bots:
@@ -517,4 +787,5 @@ class StockEngine:
             rows.append(f"{b.label}: ${E:,.0f} ({E / s.capital - 1:+.1%}), сделок {s.trades}, "
                         f"плюсовых {s.wins}{', ПАУЗА: ' + s.paused if s.paused else ''}; {pos}")
         head = f"Всего ${self.total():,.0f}" + (f", ПАУЗА: {self.paused}" if self.paused else "")
-        return head + "\n" + "\n".join(rows)
+        plans = self.review.text_open() if self.review.plans else ""
+        return head + "\n" + "\n".join(rows) + (f"\n📋 Ведение позиций (мозг):\n{plans}" if plans else "")

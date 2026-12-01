@@ -19,14 +19,17 @@ def _index(db, rows):
 
 
 def _rows(n_bad=60, n_ok=60, day="2026-11-10"):
+    """Сделки на 6 разных днях: ученик считает t по дневным средним (01.12), одна дата — не доказательство."""
     rnd = random.Random(1)
+    y, m, d0 = day.split("-")
+    dd = lambda i: f"{y}-{m}-{int(d0) + i % 6:02d}"  # noqa: E731
     out = []
     for i in range(n_bad):    # fastbo в падающем рынке стабильно теряет
-        out.append({"id": f"b{i}", "close_utc": f"{day}T10:00:00", "bot": "fastbo", "base": "fastbo", "side": "лонг",
+        out.append({"id": f"b{i}", "close_utc": f"{dd(i)}T10:00:00", "bot": "fastbo", "base": "fastbo", "side": "лонг",
                     "regime": "-1", "btc_24h": "0.0", "atr_pct": "0.008", "pnl_pct": str(-0.01 + rnd.gauss(0, 0.005)),
                     "pnl": "-10", "mfe_pct": "0.02", "giveback_pct": "0.018"})
     for i in range(n_ok):
-        out.append({"id": f"g{i}", "close_utc": f"{day}T10:00:00", "bot": "fastbo", "base": "fastbo", "side": "лонг",
+        out.append({"id": f"g{i}", "close_utc": f"{dd(i)}T10:00:00", "bot": "fastbo", "base": "fastbo", "side": "лонг",
                     "regime": "1", "btc_24h": "0.0", "atr_pct": "0.008", "pnl_pct": str(0.004 + rnd.gauss(0, 0.01)),
                     "pnl": "5", "mfe_pct": "0.02", "giveback_pct": "0.018"})
     return out
@@ -43,6 +46,13 @@ def test_learner_finds_losing_cell_and_hypotheses(tmp_path):
     assert "Ученик" in text and (tmp_path / "learn" / "notes.md").exists()
     learn.daily(tmp_path, now=1_764_000_000)                    # повтор не плодит те же гипотезы
     assert (tmp_path / "learn" / "hypotheses.csv").read_text() == hyp
+
+
+def test_learner_t_is_by_days_not_trades(tmp_path):
+    """Аудит 01.12: 60 почти одинаковых сделок за один день не дают t в тысячи."""
+    rows = [{"bot": "ladder", "close_utc": "2026-11-30T10:00:00", "pnl_pct": str(0.0078 + i * 1e-6)} for i in range(60)]
+    st = {(s["bot"], s["feature"]): s for s in learn.stats(rows)}
+    assert st[("ladder", "все")]["t"] == 0.0 and st[("ladder", "все")]["days"] == 1
 
 
 def test_rule_born_date_kept_and_out_of_sample():

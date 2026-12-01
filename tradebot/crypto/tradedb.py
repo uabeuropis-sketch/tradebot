@@ -90,6 +90,9 @@ def build(tid: str, bot: str, base: str, coin: str, fills: list[dict], hist: dic
     usd_max = max((float(f.get("usd") or 0) for f in fills if f.get("action") in ("открыта", "добор")), default=0)
     entries = sum(1 for f in fills if f.get("action") in ("открыта", "добор"))
     usd_in = sum(float(f.get("usd") or 0) for f in fills if f.get("action") in ("открыта", "добор"))
+    if not usd_in:      # аудит 01.12: позиция открыта до начала trades.csv (27.11) — размер берём по закрытию,
+        usd_in = sum(float(f.get("usd") or 0) for f in fills)   # иначе разбор писал «убыток +0.0%» на −$55
+        usd_max = usd_max or usd_in
     return {
         "id": tid, "bot": bot, "base": base, "coin": coin, "side": side,
         "open_utc": first.get("time_utc"), "close_utc": last.get("time_utc"),

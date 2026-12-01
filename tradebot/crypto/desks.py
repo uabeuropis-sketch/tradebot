@@ -159,7 +159,8 @@ def math_of(rs: list[float]) -> dict:
     """Математика по списку итогов в R: вероятность прибыли (Бета 1/1), ожидание, P(ожидание>0), ¼ Келли."""
     n = len(rs)
     if not n:
-        return {"n": 0, "p_win": 0.5, "exp_r": 0.0, "p_pos": 0.5, "kelly_q": 0.0, "payoff": 0.0}
+        return {"n": 0, "p_win": 0.5, "exp_r": 0.0, "p_pos": 0.5, "kelly_q": 0.0, "payoff": 0.0, "losses": 0,
+                "worst_r": 0.0}
     w = [x for x in rs if x > 0]
     lo = [x for x in rs if x < 0]
     m = sum(rs) / n
@@ -169,7 +170,8 @@ def math_of(rs: list[float]) -> dict:
     payoff = (sum(w) / len(w)) / (-sum(lo) / len(lo)) if w and lo else 0.0
     kelly = p_win - (1 - p_win) / payoff if payoff > 0 else 0.0
     return {"n": n, "p_win": round(p_win, 3), "exp_r": round(m, 3), "p_pos": round(p_pos, 3),
-            "kelly_q": round(max(kelly, 0.0) / 4, 3), "payoff": round(payoff, 2)}
+            "kelly_q": round(max(kelly, 0.0) / 4, 3), "payoff": round(payoff, 2), "losses": len(lo),
+            "worst_r": round(min(rs), 3)}
 
 
 def desk_quant(rec, les, st):
@@ -322,6 +324,13 @@ def knowledge(reviews: list[dict], history: list[dict] = ()) -> list[dict]:
         status = "мало данных"
         if p["n"] >= MIN_KNOW:
             status = "работает" if p["p_pos"] >= 0.8 else "вредит" if p["p_pos"] <= 0.2 else "неясно"
+            # Аудит 01.12: лесенка 29 из 29 в плюс, затем два стопа −5R и −3.5R съели всё. Без единого убытка
+            # «хвост» стратегии не виден, а частые маленькие плюсы дают ложную уверенность. Не хвалим вслепую,
+            # и бумага в одном режиме рынка не перебивает год истории, если история против.
+            if status == "работает" and p["losses"] == 0:
+                status = "неясно: убытков ещё не было"
+            elif status == "работает" and h["n"] >= 5 * MIN_KNOW and h["exp_r"] * HIST_HAIRCUT < 0:
+                status = "неясно: история против"
         elif h["n"] >= 5 * MIN_KNOW and h["exp_r"] < 0 and h["p_pos"] <= 0.1:
             status = "вредит на истории"
         elif h["n"] >= 5 * MIN_KNOW and h["exp_r"] * HIST_HAIRCUT > 0.05 and h["p_pos"] >= 0.9:

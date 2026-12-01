@@ -34,6 +34,7 @@ class VirtualBook:
         self.persist = persist
         self.rows: list[dict] = []
         self.seen: dict[tuple, int] = {}
+        self.last_save = 0                      # 01.12: новые строки сохраняем сразу (раньше — только при закрытии)
         if persist:
             try:
                 with self.path.open(newline="") as fh:
@@ -57,6 +58,11 @@ class VirtualBook:
         self.rows.append({"time_utc": datetime.fromtimestamp(now, timezone.utc).isoformat(timespec="seconds"),
                           "bot": bot, "coin": coin, "side": side, "price": f"{price:.8g}", "reason": reason_key(why),
                           "atr_pct": f"{atr or 0.01:.5f}", "status": "открыта", "result_pct": "", "right": ""})
+        # Аудит 01.12: строки жили только в памяти до первого закрытия (через 24 ч), а сервер перезапускается
+        # при каждом обновлении чаще раза в сутки — виртуальные сделки терялись, virtual.csv так и не появился.
+        if now - self.last_save >= 300:
+            self.save()
+            self.last_save = now
         return True
 
     def tick(self, hist: dict, now: int) -> int:

@@ -8,6 +8,7 @@
 Воскресенье 19:00 Минск (16:00 UTC): протокол <state_dir>/committee/ГГГГ-ММ-ДД.md и короткая сводка в Telegram.
 По каждому боту основного счёта и арены:
   неделя $ и %, дни и сделки, уверенность t, просадка, ступень лестницы (allocator.stage), стоп-кран (crane.json),
+  доля сделок по своему плану (brain_reports.csv),
   доля на виртуальной платформе (pods.json) — и предложение по правилам ниже. Решения по основному счёту —
   только с «да» Станислава; по арене Центр применяет сам и отвечает в протоколе.
 Правила предложения (по порядку, первое совпадение):
@@ -43,6 +44,24 @@ def due(now: float, folder: Path) -> bool:
     return not (Path(folder) / "committee" / f"{d:%Y-%m-%d}.md").exists()
 
 
+def plan_share(folder: Path, since: str) -> dict:
+    """Доля сделок, которые шли по своему плану (pilot.py → brain_reports.csv): сработавшее условие плана исполнено,
+    а не «в тени». Как сверка «тезис до — итог после» у фондов. {бот: (по плану, всего)}."""
+    import csv
+    out: dict = {}
+    try:
+        with (Path(folder) / "brain_reports.csv").open(newline="") as f:
+            for r in csv.DictReader(f):
+                if (r.get("time_utc") or "") < since:
+                    continue
+                ok = "в тени" not in (r.get("decisions") or "")
+                a, n = out.get(r.get("bot", "?"), (0, 0))
+                out[r.get("bot", "?")] = (a + ok, n + 1)
+    except OSError:
+        pass
+    return out
+
+
 def review_book(folder: Path, book: str, now: float) -> list[dict]:
     folder = Path(folder)
     last = datetime.fromtimestamp(now, timezone.utc).strftime("%Y-%m-%d")
@@ -52,6 +71,7 @@ def review_book(folder: Path, book: str, now: float) -> list[dict]:
     crane = _load(folder / "crane.json")
     pods = _load(folder / "pods.json")
     w = pods.get("weights") or {}
+    plan = plan_share(folder, week0)
     out = []
     for b in sorted(set(days) | set(crane.get("level") or {})):
         dm = days.get(b, {})
@@ -75,7 +95,8 @@ def review_book(folder: Path, book: str, now: float) -> list[dict]:
         out.append({"book": book, "bot": b, "week_usd": wk, "days": st.get("days", 0), "trades": st["trades"],
                     "t": st.get("t", 0.0), "dd": st.get("dd", 0.0), "stage": allocator.STAGES.get(stg, stg),
                     "crane": ("выключена" if lvl == 2 else "вдвое" if lvl == 1 else "норма"),
-                    "pod_w": w.get(b), "decision": dec})
+                    "pod_w": w.get(b), "decision": dec,
+                    "plan": (f"{plan[b][0] / plan[b][1]:.0%} из {plan[b][1]}" if plan.get(b) else "—")})
     return out
 
 
@@ -85,12 +106,12 @@ def meeting(state_dir: Path, now: float) -> tuple[Path, str]:
     day = datetime.fromtimestamp(now, timezone.utc).strftime("%Y-%m-%d")
     lines = [f"# Недельный комитет по капиталу — {day}", "",
              "Решения по основному счёту — только с «да» Станислава. По арене Центр применяет сам и отвечает ниже.", "",
-             "| Счёт | Бот | Неделя $ | Дней | Сделок | t | Просадка | Ступень | Стоп-кран | Доля платформы | Предложение |",
-             "|---|---|---|---|---|---|---|---|---|---|---|"]
+             "| Счёт | Бот | Неделя $ | Дней | Сделок | t | Просадка | Ступень | Стоп-кран | Доля платформы | По плану | Предложение |",
+             "|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for r in rows:
         pw = f"{r['pod_w']:.0%}" if isinstance(r["pod_w"], (int, float)) else "—"
         lines.append(f"| {r['book']} | {r['bot']} | {r['week_usd']:+,.0f} | {r['days']} | {r['trades']} | {r['t']:.1f} | "
-                     f"{r['dd']:.0%} | {r['stage']} | {r['crane']} | {pw} | {r['decision']} |")
+                     f"{r['dd']:.0%} | {r['stage']} | {r['crane']} | {pw} | {r['plan']} | {r['decision']} |")
     lines += ["", "## Ответ Центра", "", "(Центр дописывает решения и что применено)", ""]
     p = sd / "committee" / f"{day}.md"
     p.parent.mkdir(parents=True, exist_ok=True)

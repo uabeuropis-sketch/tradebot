@@ -16,7 +16,8 @@ def test_pnl_book_splits_sources(tmp_path):
     assert g["trades"] == 120 and g["fees"] == -20 and g["funding"] == -5 and g["pnl"] == 95
     assert (tmp_path / "pnl_book.csv").read_text().count("grid") == 1
     t = pnlbook.text(rows, e.names)
-    assert "Кормят счёт" in t and "+95" in t
+    assert "Кормят счёт" in t and "+95" in t and "отбор" in t
+    assert g["market"] + g["selection"] == g["pnl"]
 
 
 def test_incident_levels(tmp_path):
@@ -56,10 +57,14 @@ def test_committee_protocol(tmp_path):
             w.writerow([day, "scalp", "-30" if d % 3 else "-10", "2"])
             w.writerow([day, "carry", "25", "1"])
     (tmp_path / "arena" / "crane.json").write_text('{"level": {"fastbo": 2}}')
+    (tmp_path / "arena" / "brain_reports.csv").write_text(
+        "time_utc,bot,decisions\n2026-12-05T10:00:00,carry,вёл по плану без срабатываний\n"
+        "2026-12-05T11:00:00,carry,стоп в безубыток: в тени\n")
     p, txt = committee.meeting(tmp_path, sun)
     body = p.read_text()
     assert "scalp" in body and ("вес вдвое" in body or "снять" in body)
     assert "fastbo" in body and "стоп-краном" in body
+    assert "50% из 2" in body
     assert "Недельный комитет" in txt and not committee.due(sun, tmp_path)
 
 

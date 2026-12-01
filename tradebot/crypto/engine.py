@@ -58,6 +58,10 @@ class Engine:
         self.day_start_equity = cfg.paper_capital
         self.week_start = None
         self.bar_now: dict[str, Bar] = {}        # текущая минутная/часовая свеча по монете (для проверки цен мозгом)
+        # 01.12 решение Станислава: основной портфель подстраивается под рынок (MAIN_ADAPT=off — как было до 01.12)
+        self.adapt = os.getenv("MAIN_ADAPT", "on").lower() not in ("off", "no", "0")
+        self.mkt = 0                             # направление рынка по ширине (+1/−1), 0 — рынок не повернул
+        self.mkt_why = ""
         self.brain = Brain(self)
         self.account.gate = self.brain.review
         from .virtual import VirtualBook          # несыгранные сделки по отказам мозга — для обучения (virtual.py)
@@ -453,6 +457,63 @@ class Engine:
                     cut[(b.name, c)] = self.now
                     self.account.fill(b.name, c, -p.qty / 2, px, False, why)
 
+    ADAPT_REG = (72, 24)          # быстрый режим: средняя 72 часа и цена сутки назад
+    ADAPT_SHARE = 0.6
+    ADAPT_TRAIL = 3.0
+    ADAPT_DD_HALF = 0.04
+
+    def market_turn(self, upto: int = 0) -> tuple[int, str]:
+        """Ширина рынка: BTC и не меньше 60% монет в одну сторону по быстрому режиму. upto=1 — час назад."""
+        ma_h, back = self.ADAPT_REG
+        regs = {}
+        for c, h in self.hist.items():
+            hh = h[:len(h) - upto] if upto else h
+            if len(hh) > ma_h:
+                px = hh[-1].close
+                ma = sum(b.close for b in hh[-ma_h:]) / ma_h
+                ago = hh[-1 - back].close
+                # монета «растёт»: выше средней за 72 ч и выше, чем сутки назад (без ожидания наклона средней)
+                regs[c] = 1 if px > ma and px > ago else (-1 if px < ma and px < ago else 0)
+        b = regs.get("BTC", 0)
+        if not b or not regs:
+            return 0, ""
+        share = sum(1 for r in regs.values() if r == b) / len(regs)
+        if share < self.ADAPT_SHARE:
+            return 0, ""
+        if b > 0:
+            return b, f"BTC и {share:.0%} монет растут (выше средней за 72 ч и выше, чем сутки назад)"
+        return b, f"BTC и {share:.0%} монет падают (ниже средней за 72 ч и ниже, чем сутки назад)"
+
+    def _main_adapt(self) -> None:
+        """01.12 решение Станислава. Раз в час: если рынок повернул и держится так 2 часа подряд — все боты берут
+        сторону рынка, позиции против рынка закрываются, новые входы против рынка мозг не пускает.
+        Подтягивающийся стоп у всех ботов. Половинный размер, пока счёт ниже −4% от пика (в мозге)."""
+        if not self.adapt:
+            return
+        for b in self.bots:
+            if not getattr(b, "trail_atr", 0):
+                b.trail_atr = self.ADAPT_TRAIL
+        now_s, why = self.market_turn()
+        prev_s, _ = self.market_turn(1)
+        s = now_s if now_s and now_s == prev_s else 0
+        if s != self.mkt:
+            self.events.append(("🧭 Рынок повернул: " + why + f". Боты берут сторону {'лонг' if s > 0 else 'шорт'}, "
+                                "позиции против рынка закрываю.") if s else
+                               "🧭 Поворота рынка больше нет: боты снова работают по своему режиму.")
+        self.mkt, self.mkt_why = s, why if s else ""
+        for b in self.bots:
+            b.mkt_override = s
+        if not s:
+            return
+        for b in self.bots:
+            sl = self.account.sleeves.get(b.name)
+            for c, p in list(sl.positions.items()) if sl else []:
+                px = self.prices.get(c)
+                if p.qty and px and (p.qty > 0) != (s > 0):
+                    self.account.close(b.name, c, px, f"рынок повернул ({why}): закрываю позицию против рынка")
+                    if isinstance(getattr(b, "st", None), dict):
+                        b.st[c] = {}
+
     def _situ_actions(self) -> None:
         """Боты с situ_react раз в час смотрят, какая сейчас ситуация на рынке, и к позициям ПРОТИВ движения
         применяют отработанную по книге реакцию: «урезать» — половина, «закрыть» и «развернуть» — закрыть
@@ -492,6 +553,10 @@ class Engine:
     def end_of_slice(self, hours: float) -> None:
         with self.lock:
             if self.now % 3600 == 0:
+                try:
+                    self._main_adapt()
+                except Exception as e:  # noqa: BLE001
+                    print(f"main adapt error: {type(e).__name__}: {e}", flush=True)
                 try:
                     self._situ_actions()
                 except Exception as e:  # noqa: BLE001

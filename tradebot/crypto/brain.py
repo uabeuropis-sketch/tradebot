@@ -154,7 +154,11 @@ class Brain:
             if edge < FEE_EDGE_MULT * cost:
                 return 0.0, "отклонено", (f"комиссия съест прибыль: ждём движения {edge:.2%}, "
                                           f"а вход и выход стоят {cost:.2%}")
-        if e.cfg.no_conflict:
+        mkt = getattr(e, "mkt", 0) if getattr(e, "adapt", False) else 0
+        if mkt and (q > 0) != (mkt > 0):
+            # 01.12 решение Станислава: рынок повернул — против рынка не входим
+            return 0.0, "отклонено", f"против рынка: {e.mkt_why}"
+        if e.cfg.no_conflict and not mkt:          # разворот по рынку «конфликт» не блокирует (Р-8, 01.12)
             others = sum(sl.pos(coin).qty for b, sl in acc.sleeves.items() if b != bot)
             if others * (1 if q > 0 else -1) < 0:
                 return 0.0, "отклонено", (f"конфликт: другие боты держат {'лонг' if others > 0 else 'шорт'} по {coin}, "
@@ -167,6 +171,8 @@ class Brain:
         if eq <= 0:
             return 0.0, "отклонено", "счёт ≤ 0"
         L = self.limits(eq)
+        if getattr(e, "adapt", False) and e.peak and eq / e.peak - 1 <= -getattr(e, "ADAPT_DD_HALF", 0.04):
+            L["order"] *= 0.5                      # 01.12: счёт ниже −4% от пика — новые сделки вполовину
         if e.day_start_equity and eq / e.day_start_equity - 1 <= -L["day_loss"]:
             return 0.0, "отклонено", f"дневной лимит убытка −{L['day_loss']:.0%} исчерпан"
         sign = 1 if q > 0 else -1

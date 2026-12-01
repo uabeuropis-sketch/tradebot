@@ -32,6 +32,7 @@ WINDOWS = 4                     # дат старта на годе истори
 DD_SLACK = 0.03
 VARIANTS: dict[str, tuple[str, dict]] = {
     "base": ("как сейчас", {}),
+    "Z": ("как было до 01.12 (без подстройки под рынок)", {"adapt": False}),
     "A": ("без запрета «конфликт»", {"no_conflict": False}),
     "V": ("лимит перекоса 1.0 (как до Р-2)", {"net_cap": 1.0}),
     "G": ("предохранитель: позиция теряет не больше 1% счёта", {"loss_cap": 0.01}),
@@ -71,6 +72,8 @@ def replay(folder, start_ts: int, variant: dict, warm_h: int = WARM_H, end_ts: i
         if "no_conflict" in variant:
             cfg = replace(cfg, no_conflict=bool(variant["no_conflict"]))
         e = Engine(cfg, persist=False)
+        if "adapt" in variant:
+            e.adapt = bool(variant["adapt"])
         data = {c: _load(folder, c) for c in e.all_coins}
         ts = sorted(set.intersection(*[set(v) for v in data.values()]))
         live = [t for t in ts if t >= start_ts and (end_ts is None or t < end_ts)]

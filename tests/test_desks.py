@@ -111,6 +111,7 @@ def test_history_trainer(tmp_path):
     _market(tmp_path / "m")
     rows = lab.history_trades(str(tmp_path / "m"))
     assert rows and {"regime", "entry_kind", "r"} <= set(rows[0])
+    assert {"grid", "trend"} & {r["base"] for r in rows}      # боты основного счёта тоже учатся на истории
     lab.write_history(tmp_path / "arena", rows)
     assert len(desks.load_history(tmp_path / "arena")) == len(rows)
 

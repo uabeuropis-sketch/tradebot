@@ -1505,7 +1505,7 @@ class ArenaEngine(Engine):
 
     def end_of_slice(self, hours: float) -> None:
         super().end_of_slice(hours)
-        if self.now % 3600 == 0 and standby_on():
+        if getattr(self, "_hour_now", False) and standby_on():
             with self.lock:
                 try:
                     self._standby_hour()

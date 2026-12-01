@@ -902,9 +902,19 @@ class Engine:
                     if isinstance(getattr(b, "st", None), dict):
                         b.st[c] = {}
 
+    def hour_tick(self) -> bool:
+        """Начался новый час с прошлого прохода? 01.12 (Д-2, вызов №29): раньше часовые дела (отдел режима, адаптация,
+        сценарии) шли только если проход цен кончался ровно на свече :59. Проход по 49 монетам обрабатывает несколько
+        минут разом, и последняя свеча часто была :00 или :01 — час пропускался. Теперь — первый проход в новом часе."""
+        hr = int(self.now or 0) // 3600
+        last = self.__dict__.get("_hook_hour")
+        self._hook_hour = hr
+        return last is not None and hr != last or (last is None and int(self.now or 0) % 3600 == 0)
+
     def end_of_slice(self, hours: float) -> None:
         with self.lock:
-            if self.now % 3600 == 0:
+            self._hour_now = self.hour_tick()
+            if self._hour_now:
                 try:
                     self._v2_hour()
                 except Exception as e:  # noqa: BLE001

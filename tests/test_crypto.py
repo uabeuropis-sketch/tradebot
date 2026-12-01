@@ -365,3 +365,17 @@ def test_replay_after_restart_does_not_duplicate_journal(tmp_path):
     now["t"] = T0 + 180
     b.fill("x", "SOL", -1.0, 101.0, False, "выход")  # новая сделка пишется как обычно
     assert len(j.read_text().splitlines()) == 3 and len(seen) == 1
+
+
+def test_hourly_work_runs_when_pass_ends_after_the_hour(tmp_path):
+    """Д-2 (01.12): проход цен обрабатывает несколько минут разом и кончается на :01 — часовые дела всё равно идут."""
+    e = Engine(cfg(tmp_path), persist=False)
+    ran = []
+    e._v2_hour = lambda: ran.append(e.now)
+    e.now = T0 + 3600 * 5 + 1800
+    e.end_of_slice(1 / 60)                       # первый проход: просто запоминаем час
+    e.now = T0 + 3600 * 6 + 120                  # следующий проход кончился на 6:02, свеча 6:00 уже позади
+    e.end_of_slice(1 / 60)
+    e.now = T0 + 3600 * 6 + 180
+    e.end_of_slice(1 / 60)                       # тот же час — второй раз не зовём
+    assert ran == [T0 + 3600 * 6 + 120]

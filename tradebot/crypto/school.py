@@ -249,7 +249,8 @@ def _codex_text() -> str:
         full = (Path(__file__).resolve().parents[2] / "docs" / "CODEX_RU.md").read_text(encoding="utf-8")
     except OSError:
         full = ""
-    return codex.brief() + ("\n\n" + full[:12000] if full else "")
+    from . import textbook
+    return codex.brief() + ("\n\n" + full[:12000] if full else "") + "\n\n" + textbook.brief(14000)
 
 
 def ai_lesson(pack: dict) -> dict | None:

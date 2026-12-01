@@ -156,6 +156,11 @@ class Brain:
                          "время тоже стоп")
         except Exception as ex:  # noqa: BLE001
             print(f"codex voice error: {type(ex).__name__}: {ex}", flush=True)
+        try:                                   # 01.12 учебник трейдера: главы под эту сделку — голосами в решении
+            from . import textbook
+            laws += textbook.consult(e, bot, coin, q, price)
+        except Exception as ex:  # noqa: BLE001 — справка не должна мешать торговле
+            print(f"textbook error: {type(ex).__name__}: {ex}", flush=True)
         from .pilot import atr_of
         d = dc.decide({"laws": laws, "cap_half": cap, "time_stop": tstop,"bot": bot, "coin": coin, "side": side, "price": price, "atr": atr_of(e, coin),
                        "usd": abs(approved or q) * price, "votes": vs, "learn": learn, "risk": risk or {}, "eff": eff,

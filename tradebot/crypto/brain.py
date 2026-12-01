@@ -40,6 +40,7 @@ class Brain:
         self.last_alert = {}
         self.conflict_logged: dict = {}                        # (бот, монета, сторона) -> когда записали отказ «конфликт»
         self.last_decision: dict = {}                          # (бот, монета) -> номер решения и обоснование (advisor.explain)
+        self._debate_logged: dict = {}                         # (бот, монета, сторона) -> когда записали спор в debate.csv
 
     # ---------- лимиты (зависят от текущего плеча) ----------
     def limits(self, eq: float) -> dict:
@@ -74,12 +75,24 @@ class Brain:
         self._log(bot, coin, open_part, price, approved, verdict, why, reason)
         if approved:
             self.opens.setdefault(bot, deque()).append(e.now)
+            pl = getattr(e, "pilot", None)
+            if pl is not None and p.qty == 0:            # новая позиция — план сделки (pilot.py)
+                try:
+                    from .pilot import critic
+                    sign = 1 if approved > 0 else -1
+                    did = (self.last_decision.get((bot, coin)) or {}).get("id") or f"план-{bot}-{coin}-{int(e.now or 0)}"
+                    pl.open(e, did, bot, coin, sign, price, reason,
+                            critic(e, coin, sign, price, getattr(self, "_last_votes", None)))
+                except Exception as ex:  # noqa: BLE001
+                    print(f"plan error: {type(ex).__name__}: {ex}", flush=True)
         return close_part + approved
 
     def _learned(self, bot, coin, q, verdict, why):
         """Правила «урезать», выученные на базе сделок и включённые советом (council.py), только арена.
         Только уменьшают размер (×0.5), никогда не увеличивают и не трогают выходы."""
-        rules = getattr(self.eng, "learn_rules", None)
+        rules = dict(getattr(self.eng, "learn_rules", None) or {})
+        for b_, cells in (getattr(self.eng, "fast_rules", None) or {}).items():   # быстрый цикл мозга (deputy.py), раз в час
+            rules[b_] = set(rules.get(b_, set())) | cells
         if not q or not rules or bot not in rules:
             return q, verdict, why
         from .council import entry_buckets
@@ -119,8 +132,21 @@ class Brain:
             if approved and risk is None and e.persist:       # прогоны на истории и экзамен — без лишних сценариев
                 risk = adv.risk(bot, coin, sign, approved, price)
             full, short = explain(did, verdict, why, learn, risk, applied, lg)
+            vs = []
+            try:                                   # спор отделов (deputy.py): каждый со своим доводом, веса равные
+                from . import deputy
+                vs = deputy.votes(e, self, bot, coin, sign, learn, risk)
+                self._last_votes = vs
+                side, line = deputy.tally(vs)
+                full += f". {line}: {deputy.votes_text(vs)}"
+                short += f"\n      🗣 {line}"
+                if e.persist and (e.now or 0) - self._debate_logged.get((bot, coin, sign), -1e18) >= 3600:
+                    self._debate_logged[(bot, coin, sign)] = e.now or 0
+                    deputy.log_debate(e.cfg.state_dir, did, bot, coin, sign, vs, verdict)
+            except Exception as ex:  # noqa: BLE001 — спор не мешает торговле
+                print(f"debate error: {type(ex).__name__}: {ex}", flush=True)
             self.last_decision[(bot, coin)] = {"id": did, "full": full, "short": short}
-            adv.note(did, verdict, learn, risk)
+            adv.note(did, verdict, learn, risk, vs)
             adv.record(bot, coin, q, price, approved, verdict, why, learn, applied, risk, did, full)
         except Exception as ex:  # noqa: BLE001 — справка не должна мешать торговле
             print(f"advisor error: {type(ex).__name__}: {ex}", flush=True)

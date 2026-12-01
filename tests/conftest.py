@@ -42,7 +42,7 @@ def pytest_sessionfinish(session, exitstatus):
     from pathlib import Path
     import time as _t
     live = Path.home() / "tradebot"
-    out = live / "state" / "arena" / "lab" / "_selftest"
+    out = live / "state" / "crypto" / "arena" / "lab" / "_selftest"   # 01.12: было state/arena — такой папки нет
     if Path.cwd().name != "tradebot-next" or not out.parent.is_dir():
         return
     try:

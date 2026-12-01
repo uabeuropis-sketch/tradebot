@@ -187,6 +187,30 @@ class FastLoop:
                             info.get("oos_gain", ""), info.get("hours", "")])
         except OSError as e:
             print(f"fast_log write failed: {e}", flush=True)
+        from . import playbook
+        playbook.note(self.dir, now, "Мозг (учитель)", what, f"{key}: сделок {info.get('n', '')}, "
+                      f"вне выборки {info.get('oos_n', '')}, польза {info.get('oos_gain', '')}$")
+
+    VOCAB = {"сторона": ("лонг", "шорт"), "режим": ("рост", "падение", "неясно"),
+             "BTC за сутки": ("падал >2%", "рос >2%", "±2%"),
+             "волатильность": ("низкая <0.5%/ч", "средняя", "высокая >1.2%/ч")}
+
+    def propose(self, bot: str, feature: str, value: str, now: float, src: str = "Claude") -> str | None:
+        """Урок со стороны (размышления мозга через Claude): сразу испытание на арене ×0.5 с тем же вердиктом
+        по сделкам после рождения. Неизвестный признак, занятая или недавно откатанная ячейка — отказ."""
+        if value not in self.VOCAB.get(feature, ()):
+            return None
+        k = _key(bot, feature, value)
+        old = self.st["rolled"].get(k)
+        if (k in self.st["trial"] or k in self.st["kept"] or len(self.st["trial"]) >= MAX_TRIALS
+                or (old and now - old.get("rolled_ts", 0) < RETRY_H * 3600)):
+            return None
+        r = {"born_ts": now, "born": _iso(now), "n": 0, "t": 0, "avg_pct": 0, "oos_n": 0, "oos_gain": 0.0, "src": src}
+        self.st["trial"][k] = r
+        self._log(now, f"испытание ({src})", k, r)
+        self.save()
+        return (f"🧪 Мозг ({src}): испытываю на арене «{bot} при {feature}: {value} — размер ×0.5», "
+                f"вердикт после {OOS_MIN} новых сделок.")
 
     def step(self, rows: list[dict], now: float) -> list[str]:
         """Один проход по базе закрытых сделок арены (index.csv). Возвращает строки для Telegram."""
@@ -508,6 +532,7 @@ CLOCK = [
     ("каждая закрытая сделка", "разбор с уроком, «кто прав» в споре, память похожих сделок, урок и испытание на арене"),
     ("каждая минута", "дозор: портфель против рынка, ширина рынка, убыток дня"),
     ("сделка или новая беда", "надзор в ту же минуту: серии, лимиты, паузы; без событий — раз в 5 мин"),
+    ("позиция против плана, убыточная сделка", "размышление через Claude с книгой трейдера: закрыть / держать, правило на испытание"),
     ("раз в час", "чекап, риск-офис, свечи «после выхода» в базу; совет и отдел развития — ночью"),
 ]
 
@@ -521,6 +546,11 @@ def text(main, arena=None, repo_root: Path | None = None, now: float | None = No
     now = now or datetime.now(timezone.utc).timestamp()
     parts = [map_text(decision_map(main, arena))]
     parts.append(clock_text())
+    from . import playbook
+    parts.append(playbook.text(main.cfg.state_dir if getattr(main, "persist", False) else None))
+    th = getattr(main, "thinker", None)
+    if th is not None:
+        parts.append(th.text(now))
     parts.append(staff_text(main, arena))
     fl = getattr(main, "fast_loop", None)
     if fl is not None:

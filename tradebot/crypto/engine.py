@@ -292,6 +292,21 @@ class Engine:
             except Exception as e:  # noqa: BLE001
                 print(f"decision check error: {type(e).__name__}: {e}", flush=True)
             p = tradedb.save(self.cfg.state_dir, rec)
+            th = getattr(self, "thinker", None)
+            if th is not None and not hasattr(self, "arena_names") and (rec.get("pnl") or 0) < 0:
+                try:                             # мозг думает над каждой убыточной сделкой основного (think.py)
+                    ctx = rec.get("context") or {}
+                    th.ask("убыточная сделка", tid,
+                           f"Убыточная сделка основного счёта {tid}: бот {f['bot']} ({base}), {rec.get('side')} {f['coin']}, "
+                           f"вход {rec.get('avg_entry')}, выход {rec.get('exit_price')}, итог {rec.get('pnl')}$ "
+                           f"({(rec.get('pnl_pct') or 0):+.2%}), держали {rec.get('hold_h')} ч, доборов {rec.get('entries')}.\n"
+                           f"Внутри сделки: {json.dumps(rec.get('inside'), ensure_ascii=False)}. "
+                           f"Обстановка на входе: {json.dumps(ctx, ensure_ascii=False)}.\n"
+                           f"Почему вошли: {rec.get('reason_in')}. Решение мозга на входе: {(rec.get('brain_in') or '')[:600]}\n"
+                           f"Почему вышли: {rec.get('reason_out')}.\nРазбор модели: {json.dumps(les, ensure_ascii=False)[:1500]}",
+                           self.now or 0, {"bot": f["bot"], "coin": f["coin"], "qty": 0})
+                except Exception as e:  # noqa: BLE001
+                    print(f"think ask error: {type(e).__name__}", flush=True)
             for e in [self] + list(getattr(self, "mem_peers", [])):   # 01.12: память похожих сделок — сразу, не раз в час
                 adv = getattr(getattr(e, "brain", None), "advisor", None)
                 if adv is not None and adv.mem is not None:

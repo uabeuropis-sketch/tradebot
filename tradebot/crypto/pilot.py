@@ -192,6 +192,10 @@ class Pilot:
                             f"{price:.6g}", "да" if acted else "тень", value if value == "" else f"{value:.2f}", note])
         except OSError as e:
             print(f"pilot_log write failed: {e}", flush=True)
+        from . import playbook                      # летопись: мозг фиксирует каждое своё действие
+        playbook.note(self.dir, now, "Мозг (ведущий позиции)", event,
+                      f"{p['bot']} {p['coin']} {'лонг' if p['side'] > 0 else 'шорт'} по {price:.6g}, "
+                      f"{'сделал' if acted else 'в тени'}{'; ' + note if note else ''}")
 
     def promoted(self) -> set:
         """Правила ведения, доказавшие пользу в тени на арене (PROMO_N+ проверок, польза > 0, правы ≥ PROMO_WIN).
@@ -367,7 +371,15 @@ class Pilot:
                 self.log(eng.now, p, fire[0], bar.close, False, note=fire[1])
                 if eng.persist and not hasattr(eng, "arena_names"):
                     eng.events.append(f"🧭 План {p['id']} ({p['bot']} {coin}): сработало «{fire[0]}» — {fire[1]}. "
-                                      f"Закрыл бы по {bar.close:.6g}; пока веду в тени, итог сравню, когда бот закроет сам.")
+                                      f"Закрыл бы по {bar.close:.6g}; спрашиваю размышление мозга, итог сравню.")
+                    th = getattr(eng, "thinker", None)
+                    if th is not None:                 # сложный случай: позиция основного против плана → думаем
+                        th.ask("позиция против плана", f"{p['id']}:{fire[0]}",
+                               f"Открытая позиция основного счёта: {p['bot']} {'лонг' if s > 0 else 'шорт'} {coin}, "
+                               f"вход {e:.6g}, сейчас {bar.close:.6g} ({now_g:+.1f} диапазона, 1 диапазон = {a / e:.2%}), "
+                               f"лучший ход +{p['best']:.1f}, в позиции {age_h:.1f} ч.\nПлан: {plan_text(p)}\n"
+                               f"Сработало: {fire[0]} — {fire[1]}. Держать или закрыть сейчас?",
+                               eng.now or 0, {"bot": p["bot"], "coin": coin, "qty": pos.qty})
         if changed:
             self.save()
 
@@ -379,6 +391,11 @@ class Pilot:
             v = (f["price"] - px) * f["qty"]          # закрыть по цене плана вместо цены бота: + = сберегли бы
             self.stats["value"] = round(self.stats["value"] + v, 2)
             self.stats["helped" if v > 0 else "hurt"] += 1
+            if self.persist:                         # опыт мозга: ситуация → действие → исход
+                from . import playbook
+                playbook.record(self.dir, eng.now or 0, "арена" if hasattr(eng, "arena_names") else "основной",
+                                f"{self._base(eng, p['bot']).split('·')[0]} {'лонг' if p['side'] > 0 else 'шорт'}: {ev}",
+                                "закрыть по плану", False, v)
             r = self.stats.setdefault("rules", {}).setdefault(ev, {"n": 0, "helped": 0, "value": 0.0})
             r["n"] += 1
             r["helped"] += v > 0

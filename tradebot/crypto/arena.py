@@ -1174,7 +1174,16 @@ for _n, (_b, _l, _kw) in SHADOWS.items():
 # fastbo_m5: 578 сделок за 2,5 дня, комиссии $582 при убытке $775 — на комиссиях Coinbase 5-мин пробой не живёт.
 # fastbo_take3/_trail/_stall/_n4: варианты выхода быстрого пробоя шли нос в нос (−15…−17%), хуже «Монетки»;
 # оставляем исходный (контроль), «только при падающем BTC» и 24-часовой. ARENA_RETIRED в settings.env меняет список.
-RETIRED_DEFAULT = "fastbo_m5,fastbo_take3,fastbo_trail,fastbo_stall,fastbo_n4"
+# 02.12 ревизия стратегий (Станислав: «заходить с профессиональных стратегий, а не тестить детскую чушь»), живые
+# цифры арены 28.11–01.12: вся семья быстрого пробоя (8-часовой коридор на альткоинах) — от −$347 до −$1 807 на копию,
+# 12–43% сделок в плюс, комиссии съедают всё: у профессионалов внутридневной пробой без фильтра объёма не живёт —
+# снимаем семью целиком. trend_fast (36 сделок, 0 в плюс, −$2 271) и breakout_fast (18, 0 в плюс, −$1 175) — быстрые
+# копии на 1-часовом режиме, пила; адаптивные пробои breakout_a1/a5/a15 (0–18% в плюс); dca24 (−$101 при +$547 у
+# базовой DCA); pyramid120 (4 сделки, 0 в плюс); лишние «монетки» (контроль один — coin).
+RETIRED_DEFAULT = ("fastbo_m5,fastbo_take3,fastbo_trail,fastbo_stall,fastbo_n4,"
+                   "fastbo,fastbo_m15,fastbo_btcdown,fastbo_n24,fastbo_nochase,fastbo_beta,fastbo_pilot,"
+                   "trend_fast,breakout_fast,breakout_a1,breakout_a5,breakout_a15,dca24,pyramid120,"
+                   "coin_stall,coin_m15")
 
 
 def retired() -> set[str]:

@@ -201,6 +201,7 @@ def test_copy_gets_base_open_limit(tmp_path):
 
 def test_open_limit_scales_with_coins(tmp_path, monkeypatch):
     monkeypatch.setenv("ARENA_EXTRA_COINS", "XRP,ADA,AVAX,LINK,LTC,SUI,BTC,DOGE,PEPE,BNB")
+    monkeypatch.setenv("ARENA_RETIRED", "")      # dca24 снят 02.12, проверяем механику лимита
     e = ArenaEngine(cfg(tmp_path), persist=False)
     n = len(next(b for b in e.bots if b.name == "dca24").coins)
     assert n >= 12 and e.brain._open_limit("dca24") >= 40      # 20 на 6 монет → вдвое на 12

@@ -136,3 +136,18 @@ def test_ladder_excursion_uses_running_average():
     ins = rec["inside"]
     assert ins["mfe_pct"] < 0.01                        # в плюсе почти не была (раньше было бы ≈ +6%)
     assert ins["mae_pct"] < -0.04 and ins["giveback_pct"] < 0.05
+
+
+def test_fast_trade_inside_one_hour_has_no_false_best():
+    """01.12 22:30 (ревизия, Т-62): быстрая копия вошла и вышла внутри одного часа. Пик часа мог быть до входа —
+    раньше «лучший момент» брал весь хай свечи (+2%), хотя позиция в плюсе не была."""
+    from tradebot.crypto import tradedb
+    from tradebot.crypto.market import Bar
+    h0 = 1_796_054_400
+    iso = lambda t: datetime.fromtimestamp(t, timezone.utc).isoformat()
+    bars = [Bar(h0 - 3600, 100, 100.5, 99.5, 100), Bar(h0, 100, 102, 98.5, 99)]   # хай 102 в начале часа
+    fills = [{"time_utc": iso(h0 + 1800), "action": "открыта", "side": "лонг", "usd": 100, "price": 100, "avg_entry": 100},
+             {"time_utc": iso(h0 + 2400), "action": "закрыта", "side": "лонг", "usd": 99, "price": 99, "avg_entry": 100,
+              "result_usd": -1, "fee": 0.04}]
+    rec = tradedb.build("1", "grid_a5", "grid", "X", fills, {"X": bars}, h0 + 3600)
+    assert rec["inside"]["mfe_pct"] <= 0 and rec["inside"]["mae_pct"] < -0.01

@@ -84,6 +84,8 @@ def _excursions(bars: list, fills: list[dict], sgn: int, avg_final: float) -> tu
         if t and a and f.get("action") in ("открыта", "добор", None, ""):
             marks.append((t, a))
     marks.sort()
+    t_out = max((_ts(f.get("time_utc")) for f in fills), default=0)
+    exit_px = float((fills[-1] if fills else {}).get("price") or 0)
     best = worst = None
     for b in bars:
         a = next((x for t, x in reversed(marks) if t <= b.t), None)
@@ -91,6 +93,16 @@ def _excursions(bars: list, fills: list[dict], sgn: int, avg_final: float) -> tu
             a = marks[0][1] if marks else avg_final
         up, down = sgn * (b.high / a - 1), sgn * (b.low / a - 1)
         hi, lo = max(up, down), min(up, down)
+        # 01.12 22:30 (ревизия, Т-62): часовая свеча, в которой были вход/добор или выход, могла дать пик ДО входа или
+        # ПОСЛЕ выхода — порядок внутри часа неизвестен. У быстрых копий (сделка внутри одного часа) так рождался
+        # ложный «лучший момент» +1.6% там, где позиция в плюсе не была. Для таких свечей «лучшее» — только
+        # закрытие часа (от средней после исполнений) или цена выхода; «худшее» оставляем по всей свече (осторожно).
+        a_after = next((x for t, x in reversed(marks) if t < b.t + 3600), a)
+        filled_inside = any(b.t < t < b.t + 3600 for t, _ in marks)
+        exit_inside = b.t <= t_out < b.t + 3600
+        if filled_inside or exit_inside:
+            px = exit_px if exit_inside and exit_px else b.close
+            hi = min(sgn * (px / a_after - 1), sgn * (px / a - 1))   # средняя до/после добора — берём худшее из двух
         best = hi if best is None else max(best, hi)
         worst = lo if worst is None else min(worst, lo)
     return round(best or 0.0, 5), round(worst or 0.0, 5)

@@ -71,3 +71,15 @@ def test_pause_text_honest_about_late_entries(tmp_path):
     rows = [dict(zip(["id", "time_utc", "bot", "coin", "action", "side", "usd", "price", "avg_entry", "result_usd"], r))
             for r in csv.reader((tmp_path / "t2.csv").open())][1:]
     assert oversight.late_opens(rows, "grid", 5) == 1
+
+
+def test_repeats_merge_and_resolutions_skipped(tmp_path):
+    t = time.time()
+    rep = "🛡 Риск-офис: весь портфель\nарена: перекос -35%\n⚠️ арена: 1210 шортов одновременно"
+    alertq.capture(tmp_path, rep, t)
+    out = alertq.capture(tmp_path, rep.replace("1210", "1300"), t + 600)
+    q = alertq.load(tmp_path)
+    assert len(q["rows"]) == 1 and q["rows"][0]["repeats"] == 2 and "повтор 2" in out
+    assert q["rows"][0]["owner"] == "Риск-офис"
+    alertq.capture(tmp_path, "✅ Вызов №11 снят: дозор: ошибка повторилась", t)
+    assert len(alertq.load(tmp_path)["rows"]) == 1

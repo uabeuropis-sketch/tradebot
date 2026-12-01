@@ -1,0 +1,652 @@
+{
+ "time_utc": "2026-12-01T12:14:53+00:00",
+ "shelves": {
+  "1. Рынок и признаки": [
+   {
+    "path": "/home/bot/tradebot/state/crypto/features.csv",
+    "exists": true,
+    "issues": [],
+    "size": 132733,
+    "age_h": 0.3,
+    "rows": 311,
+    "file": "features.csv",
+    "book": "основной",
+    "owner": "Отдел режима рынка",
+    "what": "признаки рынка раз в час: тренд, RSI, фандинг, ширина",
+    "labels": [
+     "time_utc"
+    ]
+   },
+   {
+    "path": "/home/bot/tradebot/state/crypto/arena/coins.json",
+    "exists": false,
+    "issues": [],
+    "file": "coins.json",
+    "book": "арена",
+    "owner": "Отдел развития",
+    "what": "поведение монет арены",
+    "labels": []
+   }
+  ],
+  "2. Заявки и сделки": [
+   {
+    "path": "/home/bot/tradebot/state/crypto/trades.csv",
+    "exists": true,
+    "issues": [],
+    "size": 19415,
+    "age_h": 5.2,
+    "rows": 76,
+    "file": "trades.csv",
+    "book": "основной",
+    "owner": "Отдел исполнения",
+    "what": "каждое исполнение: номер сделки, цена, комиссия, решение мозга",
+    "labels": [
+     "id",
+     "time_utc",
+     "bot",
+     "coin",
+     "action",
+     "brain"
+    ]
+   },
+   {
+    "path": "/home/bot/tradebot/state/crypto/arena/trades.csv",
+    "exists": true,
+    "issues": [],
+    "size": 2661502,
+    "age_h": 0.0,
+    "rows": 7995,
+    "file": "trades.csv",
+    "book": "арена",
+    "owner": "Отдел исполнения",
+    "what": "каждое исполнение: номер сделки, цена, комиссия, решение мозга",
+    "labels": [
+     "id",
+     "time_utc",
+     "bot",
+     "coin",
+     "action",
+     "brain"
+    ]
+   },
+   {
+    "path": "/home/bot/tradebot/state/crypto/tradedb/index.csv",
+    "exists": true,
+    "issues": [],
+    "size": 15731,
+    "age_h": 5.2,
+    "rows": 31,
+    "file": "tradedb/index.csv",
+    "book": "основной",
+    "owner": "Центр обучения",
+    "what": "закрытые сделки с контекстом (одна строка на позицию)",
+    "labels": [
+     "id",
+     "close_utc",
+     "bot",
+     "coin",
+     "side",
+     "pnl"
+    ]
+   },
+   {
+    "path": "/home/bot/tradebot/state/crypto/arena/tradedb/index.csv",
+    "exists": true,
+    "issues": [],
+    "size": 1277078,
+    "age_h": 0.1,
+    "rows": 2561,
+    "file": "tradedb/index.csv",
+    "book": "арена",
+    "owner": "Центр обучения",
+    "what": "закрытые сделки с контекстом (одна строка на позицию)",
+    "labels": [
+     "id",
+     "close_utc",
+     "bot",
+     "coin",
+     "side",
+     "pnl"
+    ]
+   },
+   {
+    "path": "/home/bot/tradebot/state/crypto/execution.json",
+    "exists": false,
+    "issues": [],
+    "file": "execution.json",
+    "book": "основной",
+    "owner": "Отдел исполнения",
+    "what": "цена исполнения за 7 дней",
+    "labels": []
+   },
+   {
+    "path": "/home/bot/tradebot/state/crypto/journal.csv",
+    "exists": true,
+    "issues": [],
+    "size": 19463,
+    "age_h": 5.2,
+    "rows": 119,
+    "file": "journal.csv",
+    "book": "основной",
+    "owner": "Мозг",
+    "what": "журнал событий счёта",
+    "labels": []
+   },
+   {
+    "path": "/home/bot/tradebot/state/crypto/arena/journal.csv",
+    "exists": true,
+    "issues": [],
+    "size": 1420336,
+    "age_h": 0.0,
+    "rows": 8001,
+    "file": "journal.csv",
+    "book": "арена",
+    "owner": "Мозг",
+    "what": "журнал событий счёта",
+    "labels": []
+   }
+  ],
+  "3. Решения мозга": [
+   {
+    "path": "/home/bot/tradebot/state/crypto/decisions.csv",
+    "exists": true,
+    "issues": [],
+    "size": 338647,
+    "age_h": 0.2,
+    "rows": 1578,
+    "file": "decisions.csv",
+    "book": "основной",
+    "owner": "Мозг",
+    "what": "каждая заявка бота: одобрено / урезано / отклонено и почему",
+    "labels": [
+     "time_utc",
+     "bot",
+     "coin",
+     "verdict",
+     "why"
+    ]
+   },
+   {
+    "path": "/home/bot/tradebot/state/crypto/arena/decisions.csv",
+    "exists": true,
+    "issues": [],
+    "size": 1939693,
+    "age_h": 0.0,
+    "rows": 8594,
+    "file": "decisions.csv",
+    "book": "арена",
+    "owner": "Мозг",
+    "what": "каждая заявка бота: одобрено / урезано / отклонено и почему",
+    "labels": [
+     "time_utc",
+     "bot",
+     "coin",
+     "verdict",
+     "why"
+    ]
+   },
+   {
+    "path": "/home/bot/tradebot/state/crypto/dossiers.csv",
+    "exists": true,
+    "issues": [],
+    "size": 4432,
+    "age_h": 0.2,
+    "rows": 6,
+    "file": "dossiers.csv",
+    "book": "основной",
+    "owner": "Мозг",
+    "what": "справки перед входом: номер решения, отчёты обучения и риска, обоснование",
+    "labels": [
+     "time_utc",
+     "bot",
+     "coin",
+     "decision_id",
+     "reasoning"
+    ]
+   },
+   {
+    "path": "/home/bot/tradebot/state/crypto/arena/dossiers.csv",
+    "exists": true,
+    "issues": [],
+    "size": 1277111,
+    "age_h": 0.0,
+    "rows": 1241,
+    "file": "dossiers.csv",
+    "book": "арена",
+    "owner": "Мозг",
+    "what": "справки перед входом: номер решения, отчёты обучения и риска, обоснование",
+    "labels": [
+     "time_utc",
+     "bot",
+     "coin",
+     "decision_id",
+     "reasoning"
+    ]
+   },
+   {
+    "path": "/home/bot/tradebot/state/crypto/brain_trust.json",
+    "exists": false,
+    "issues": [],
+    "file": "brain_trust.json",
+    "book": "основной",
+    "owner": "Мозг",
+    "what": "сверка решений с итогом: точность каждого источника",
+    "labels": []
+   },
+   {
+    "path": "/home/bot/tradebot/state/crypto/arena/brain_trust.json",
+    "exists": true,
+    "issues": [],
+    "size": 196,
+    "age_h": 0.2,
+    "file": "brain_trust.json",
+    "book": "арена",
+    "owner": "Мозг",
+    "what": "сверка решений с итогом: точность каждого источника",
+    "labels": []
+   },
+   {
+    "path": "/home/bot/tradebot/state/crypto/virtual.csv",
+    "exists": true,
+    "issues": [],
+    "size": 195,
+    "age_h": 0.2,
+    "rows": 1,
+    "file": "virtual.csv",
+    "book": "основной",
+    "owner": "Мозг",
+    "what": "виртуальные сделки по отказам: был ли отказ прав",
+    "labels": [
+     "time_utc",
+     "bot",
+     "coin",
+     "right"
+    ]
+   },
+   {
+    "path": "/home/bot/tradebot/state/crypto/arena/virtual.csv",
+    "exists": true,
+    "issues": [],
+    "size": 57252,
+    "age_h": 0.1,
+    "rows": 440,
+    "file": "virtual.csv",
+    "book": "арена",
+    "owner": "Мозг",
+    "what": "виртуальные сделки по отказам: был ли отказ прав",
+    "labels": [
+     "time_utc",
+     "bot",
+     "coin",
+     "right"
+    ]
+   }
+  ],
+  "4. Риск": [
+   {
+    "path": "/home/bot/tradebot/state/crypto/risk.csv",
+    "exists": true,
+    "issues": [],
+    "size": 11491,
+    "age_h": 0.2,
+    "rows": 104,
+    "file": "risk.csv",
+    "book": "основной",
+    "owner": "Риск-офис",
+    "what": "снимок риска раз в час: экспозиция, перекос, стресс BTC ±10%",
+    "labels": [
+     "time_utc",
+     "book",
+     "gross_x",
+     "net_pct"
+    ]
+   },
+   {
+    "path": "/home/bot/tradebot/state/crypto/scenarios.json",
+    "exists": true,
+    "issues": [],
+    "size": 189489,
+    "age_h": 0.2,
+    "file": "scenarios.json",
+    "book": "основной",
+    "owner": "Риск-офис",
+    "what": "2000 сценариев на сутки, худшие 5%",
+    "labels": []
+   },
+   {
+    "path": "/home/bot/tradebot/state/crypto/situations.csv",
+    "exists": true,
+    "issues": [],
+    "size": 176,
+    "age_h": 0.2,
+    "rows": 2,
+    "file": "situations.csv",
+    "book": "основной",
+    "owner": "Риск-офис",
+    "what": "книга ситуаций: что сейчас и отработанная реакция",
+    "labels": []
+   },
+   {
+    "path": "/home/bot/tradebot/state/crypto/lookout.csv",
+    "exists": true,
+    "issues": [],
+    "size": 5802,
+    "age_h": 0.2,
+    "rows": 33,
+    "file": "lookout.csv",
+    "book": "основной",
+    "owner": "Дежурная часть",
+    "what": "дозор: застряли против рынка",
+    "labels": [
+     "time_utc",
+     "kind"
+    ]
+   }
+  ],
+  "5. Обучение": [
+   {
+    "path": "/home/bot/tradebot/state/crypto/learn/stats.csv",
+    "exists": true,
+    "issues": [],
+    "size": 744,
+    "age_h": 18.7,
+    "rows": 12,
+    "file": "learn/stats.csv",
+    "book": "основной",
+    "owner": "Центр обучения",
+    "what": "ученик: итоги по обстановке",
+    "labels": []
+   },
+   {
+    "path": "/home/bot/tradebot/state/crypto/arena/learn/stats.csv",
+    "exists": true,
+    "issues": [],
+    "size": 10346,
+    "age_h": 18.7,
+    "rows": 162,
+    "file": "learn/stats.csv",
+    "book": "арена",
+    "owner": "Центр обучения",
+    "what": "ученик: итоги по обстановке",
+    "labels": []
+   },
+   {
+    "path": "/home/bot/tradebot/state/crypto/tradedb/reviews.csv",
+    "exists": true,
+    "issues": [],
+    "size": 6846,
+    "age_h": 5.2,
+    "rows": 24,
+    "file": "tradedb/reviews.csv",
+    "book": "основной",
+    "owner": "Отделы-аналитики",
+    "what": "рапорты 6 отделов по каждой сделке",
+    "labels": [
+     "id",
+     "bot",
+     "coin"
+    ]
+   },
+   {
+    "path": "/home/bot/tradebot/state/crypto/arena/tradedb/reviews.csv",
+    "exists": true,
+    "issues": [],
+    "size": 834666,
+    "age_h": 0.1,
+    "rows": 2372,
+    "file": "tradedb/reviews.csv",
+    "book": "арена",
+    "owner": "Отделы-аналитики",
+    "what": "рапорты 6 отделов по каждой сделке",
+    "labels": [
+     "id",
+     "bot",
+     "coin"
+    ]
+   },
+   {
+    "path": "/home/bot/tradebot/state/crypto/tradedb/lessons.csv",
+    "exists": true,
+    "issues": [],
+    "size": 22081,
+    "age_h": 5.2,
+    "rows": 36,
+    "file": "tradedb/lessons.csv",
+    "book": "основной",
+    "owner": "Разборы сделок",
+    "what": "урок по каждой сделке",
+    "labels": [
+     "id",
+     "stage"
+    ]
+   },
+   {
+    "path": "/home/bot/tradebot/state/crypto/arena/tradedb/lessons.csv",
+    "exists": true,
+    "issues": [],
+    "size": 1963775,
+    "age_h": 0.1,
+    "rows": 3213,
+    "file": "tradedb/lessons.csv",
+    "book": "арена",
+    "owner": "Разборы сделок",
+    "what": "урок по каждой сделке",
+    "labels": [
+     "id",
+     "stage"
+    ]
+   },
+   {
+    "path": "/home/bot/tradebot/state/crypto/brain.db",
+    "exists": true,
+    "issues": [],
+    "size": 6365184,
+    "age_h": 18.7,
+    "file": "brain.db",
+    "book": "основной",
+    "owner": "Центр обучения",
+    "what": "единая база мозга (SQLite)",
+    "labels": []
+   },
+   {
+    "path": "/home/bot/tradebot/state/crypto/knowledge.json",
+    "exists": false,
+    "issues": [],
+    "file": "knowledge.json",
+    "book": "основной",
+    "owner": "Отделы-аналитики",
+    "what": "база знаний бот × режим",
+    "labels": []
+   },
+   {
+    "path": "/home/bot/tradebot/state/crypto/arena/knowledge.json",
+    "exists": false,
+    "issues": [],
+    "file": "knowledge.json",
+    "book": "арена",
+    "owner": "Отделы-аналитики",
+    "what": "база знаний бот × режим",
+    "labels": []
+   }
+  ],
+  "6. Тени и эксперименты": [
+   {
+    "path": "/home/bot/tradebot/state/crypto/arena/lab/candidates.json",
+    "exists": true,
+    "issues": [],
+    "size": 281,
+    "age_h": 10.0,
+    "file": "lab/candidates.json",
+    "book": "арена",
+    "owner": "Отдел развития",
+    "what": "кандидаты отдела развития за ночь",
+    "labels": []
+   },
+   {
+    "path": "/home/bot/tradebot/state/crypto/turn_shadows.csv",
+    "exists": false,
+    "issues": [],
+    "file": "turn_shadows.csv",
+    "book": "основной",
+    "owner": "Риск-офис",
+    "what": "тени разворота: 24 ветки на каждый разворот",
+    "labels": []
+   },
+   {
+    "path": "/home/bot/tradebot/state/crypto/arena/turn_shadows.csv",
+    "exists": false,
+    "issues": [],
+    "file": "turn_shadows.csv",
+    "book": "арена",
+    "owner": "Риск-офис",
+    "what": "тени разворота: 24 ветки на каждый разворот",
+    "labels": []
+   },
+   {
+    "path": "/home/bot/tradebot/state/crypto/arena/twins.json",
+    "exists": false,
+    "issues": [],
+    "file": "twins.json",
+    "book": "арена",
+    "owner": "Отдел развития",
+    "what": "двойники ботов на арене",
+    "labels": []
+   }
+  ],
+  "7. Экзамены и табели": [
+   {
+    "path": "/home/bot/tradebot/state/crypto/arena/exam/latest.json",
+    "exists": false,
+    "issues": [],
+    "file": "exam/latest.json",
+    "book": "арена",
+    "owner": "Экзаменационная комиссия",
+    "what": "последний экзамен на кризисах",
+    "labels": []
+   },
+   {
+    "path": "/home/bot/tradebot/state/crypto/growth.csv",
+    "exists": false,
+    "issues": [],
+    "file": "growth.csv",
+    "book": "основной",
+    "owner": "Экзаменационная комиссия",
+    "what": "табель роста отделов",
+    "labels": [
+     "day",
+     "dept",
+     "metric",
+     "value"
+    ]
+   },
+   {
+    "path": "/home/bot/tradebot/state/crypto/heads.json",
+    "exists": false,
+    "issues": [],
+    "file": "heads.json",
+    "book": "основной",
+    "owner": "Центр",
+    "what": "сводка начальников отделов",
+    "labels": []
+   }
+  ],
+  "8. Надзор и дежурство": [
+   {
+    "path": "/home/bot/tradebot/state/crypto/oversight.json",
+    "exists": true,
+    "issues": [],
+    "size": 11285,
+    "age_h": 0.0,
+    "file": "oversight.json",
+    "book": "основной",
+    "owner": "Дежурная часть",
+    "what": "надзор Центра раз в 5 минут",
+    "labels": []
+   },
+   {
+    "path": "/home/bot/tradebot/state/crypto/checkup.json",
+    "exists": false,
+    "issues": [],
+    "file": "checkup.json",
+    "book": "основной",
+    "owner": "Дежурная часть",
+    "what": "ежечасный чекап согласованности",
+    "labels": []
+   },
+   {
+    "path": "/home/bot/tradebot/state/crypto/library.json",
+    "exists": false,
+    "issues": [],
+    "file": "library.json",
+    "book": "основной",
+    "owner": "Отдел данных",
+    "what": "каталог библиотеки и находки проверки целостности",
+    "labels": []
+   },
+   {
+    "path": "/home/bot/tradebot/state/crypto/state.json",
+    "exists": true,
+    "issues": [],
+    "size": 5776,
+    "age_h": 0.0,
+    "file": "state.json",
+    "book": "основной",
+    "owner": "Мозг",
+    "what": "состояние счёта: позиции, режим, паузы",
+    "labels": []
+   },
+   {
+    "path": "/home/bot/tradebot/state/crypto/arena/state.json",
+    "exists": true,
+    "issues": [],
+    "size": 514038,
+    "age_h": 0.0,
+    "file": "state.json",
+    "book": "арена",
+    "owner": "Мозг",
+    "what": "состояние счёта: позиции, режим, паузы",
+    "labels": []
+   }
+  ],
+  "9. Люди и переписка": [
+   {
+    "path": "/home/bot/tradebot/state/crypto/chat.csv",
+    "exists": true,
+    "issues": [],
+    "size": 47026,
+    "age_h": 8.6,
+    "rows": 25,
+    "file": "chat.csv",
+    "book": "основной",
+    "owner": "Центр",
+    "what": "переписка Telegram",
+    "labels": []
+   },
+   {
+    "path": "/home/bot/tradebot/state/crypto/requests.csv",
+    "exists": false,
+    "issues": [],
+    "file": "requests.csv",
+    "book": "основной",
+    "owner": "Центр",
+    "what": "заявки партнёров",
+    "labels": []
+   },
+   {
+    "path": "/home/bot/tradebot/state/crypto/questions.csv",
+    "exists": true,
+    "issues": [],
+    "size": 1536,
+    "age_h": 18.2,
+    "rows": 6,
+    "file": "questions.csv",
+    "book": "основной",
+    "owner": "Центр",
+    "what": "вопросы к Центру",
+    "labels": []
+   }
+  ]
+ },
+ "problems": [],
+ "files": 31
+}

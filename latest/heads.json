@@ -1,0 +1,169 @@
+{
+ "time_utc": "2026-12-01T12:14:55+00:00",
+ "depts": [
+  {
+   "dept": "Мозг",
+   "head": "главный трейдер-контролёр (head of trading desk)",
+   "status": "✅",
+   "staff": 6,
+   "vacancies": [],
+   "duties_done": 2,
+   "duties_total": 2,
+   "kpi": [],
+   "facts": [
+    "осн.: отклонено 621, выход 19, одобрено 7, урезано 4",
+    "арена: одобрено 3326, выход 1895, отклонено 534, урезано 43"
+   ],
+   "ask": []
+  },
+  {
+   "dept": "Отдел режима рынка",
+   "head": "макро-стратег (market strategist)",
+   "status": "✅",
+   "staff": 3,
+   "vacancies": [
+    "единое определение режима для всех отделов"
+   ],
+   "duties_done": 1,
+   "duties_total": 1,
+   "kpi": [],
+   "facts": [],
+   "ask": []
+  },
+  {
+   "dept": "Риск-офис",
+   "head": "главный риск-менеджер (CRO)",
+   "status": "✅",
+   "staff": 8,
+   "vacancies": [],
+   "duties_done": 3,
+   "duties_total": 3,
+   "kpi": [],
+   "facts": [
+    "плечо 0.00x, перекос +0%, стресс BTC −10% → +0.0% счёта"
+   ],
+   "ask": []
+  },
+  {
+   "dept": "Центр обучения",
+   "head": "руководитель исследований (head of quant research)",
+   "status": "✅",
+   "staff": 8,
+   "vacancies": [],
+   "duties_done": 2,
+   "duties_total": 2,
+   "kpi": [],
+   "facts": [
+    "осн.: закрыто 18, в плюс 22%",
+    "арена: закрыто 1696, в плюс 55%"
+   ],
+   "ask": []
+  },
+  {
+   "dept": "Отделы-аналитики",
+   "head": "команда аналитиков сделок (trade analysts)",
+   "status": "✅",
+   "staff": 3,
+   "vacancies": [],
+   "duties_done": 1,
+   "duties_total": 1,
+   "kpi": [],
+   "facts": [
+    "разобрано сделок за сутки: 1714"
+   ],
+   "ask": []
+  },
+  {
+   "dept": "Разборы сделок",
+   "head": "наставник трейдеров (performance coach)",
+   "status": "✅",
+   "staff": 3,
+   "vacancies": [],
+   "duties_done": 1,
+   "duties_total": 1,
+   "kpi": [],
+   "facts": [
+    "уроков за сутки: 1714"
+   ],
+   "ask": []
+  },
+  {
+   "dept": "Отдел развития",
+   "head": "исследователь стратегий (strategy R&D)",
+   "status": "✅",
+   "staff": 4,
+   "vacancies": [],
+   "duties_done": 1,
+   "duties_total": 1,
+   "kpi": [],
+   "facts": [
+    "кандидатов за ночь: 1"
+   ],
+   "ask": []
+  },
+  {
+   "dept": "Экзаменационная комиссия",
+   "head": "внешний аудитор (model validation)",
+   "status": "🔴",
+   "staff": 3,
+   "vacancies": [],
+   "duties_done": 0,
+   "duties_total": 1,
+   "kpi": [],
+   "facts": [
+    "экзамена ещё не было"
+   ],
+   "ask": [
+    "не выполнено: табель роста (файла нет)"
+   ]
+  },
+  {
+   "dept": "Дежурная часть",
+   "head": "операционный дежурный (ops / SRE)",
+   "status": "✅",
+   "staff": 7,
+   "vacancies": [],
+   "duties_done": 2,
+   "duties_total": 2,
+   "kpi": [],
+   "facts": [
+    "чекап: всё сходится"
+   ],
+   "ask": []
+  },
+  {
+   "dept": "Отдел данных",
+   "head": "инженер данных и библиотекарь (data engineering)",
+   "status": "✅",
+   "staff": 4,
+   "vacancies": [
+    "сверка цен со вторым источником"
+   ],
+   "duties_done": 1,
+   "duties_total": 1,
+   "kpi": [],
+   "facts": [
+    "полок 9, файлов 31, строк 36,943, замечаний 0",
+    "бэкапа ещё нет"
+   ],
+   "ask": []
+  },
+  {
+   "dept": "Отдел исполнения",
+   "head": "трейдер исполнения (execution trader)",
+   "status": "🔴",
+   "staff": 3,
+   "vacancies": [
+    "проскальзывание по факту против цены заявки",
+    "доля исполнения лимитных заявок"
+   ],
+   "duties_done": 0,
+   "duties_total": 1,
+   "kpi": [],
+   "facts": [],
+   "ask": [
+    "не выполнено: отчёт исполнения (файла нет)"
+   ]
+  }
+ ]
+}

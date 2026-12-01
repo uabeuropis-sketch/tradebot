@@ -96,6 +96,7 @@ def test_chart_note_kind():
 
 
 def test_photo_burst_sends_biggest_as_pictures_rest_as_one_text(tmp_path, monkeypatch):
+    monkeypatch.setenv("CODEX_HARD", "off")     # шесть сделок подряд по одной монете в учебной пачке; свод — test_codex.py
     import importlib.util
     import sys
     from pathlib import Path

@@ -77,7 +77,8 @@ def test_breakout_short_on_5day_low():
     assert acc.sleeves["breakout"].pos("X").qty == 0
 
 
-def test_brain_blocks_opposite_positions_between_bots(tmp_path):
+def test_brain_blocks_opposite_positions_between_bots(tmp_path, monkeypatch):
+    monkeypatch.setenv("CODEX_HARD", "off")     # проверяем другой механизм на искусственном рынке; свод — tests/test_codex.py
     e = _eng(tmp_path)
     p = e.prices["SOL"]
     e.account.fill("trend", "SOL", -100 / p, p, False, "тест")         # тренд в шорте

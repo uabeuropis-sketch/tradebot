@@ -281,6 +281,10 @@ class Brain:
             if run is not None and -run * (1 if q > 0 else -1) >= ADD_AGAINST_ATR:
                 return 0.0, "отклонено", (f"не усредняюсь против сильного хода: {coin} за сутки прошла "
                                           f"{abs(run):.1f} часовых диапазона против позиции (порог {ADD_AGAINST_ATR:g})")
+        from . import codex                     # 01.12 свод законов: азбука трейдинга — жёстко, без теней
+        law = codex.check(self, bot, coin, q, price)
+        if law:
+            return 0.0, "отклонено", f"закон {law[0]}: {law[1]}"
         bobj0 = next((b for b in getattr(e, "bots", []) if b.name == bot), None)
         nc = getattr(bobj0, "no_chase_atr", 0)
         if nc and acc.sleeves[bot].pos(coin).qty * q >= 0:

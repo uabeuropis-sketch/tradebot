@@ -118,7 +118,9 @@ class Thinker:
         from . import playbook
         from .deputy import FastLoop
         from . import actions
-        return SYSTEM.format(book=playbook.context_text() + "\n\n" + actions.context_text(), features=list(FastLoop.VOCAB),
+        from . import codex                       # 01.12: мозг думает в рамках свода законов (азбука — не спорим)
+        return SYSTEM.format(book=codex.brief() + "\n\n" + playbook.context_text() + "\n\n" + actions.context_text(),
+                             features=list(FastLoop.VOCAB),
                              vocab=json.dumps(FastLoop.VOCAB, ensure_ascii=False))
 
     def _claude(self, system: str, user: str) -> tuple[str, float]:

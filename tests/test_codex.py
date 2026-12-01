@@ -1,0 +1,123 @@
+"""Свод законов трейдинга (01.12): азбука жёстко в мозге, выходы не трогаем, аудит считает нарушения."""
+import random
+
+from tradebot.crypto import codex
+from tradebot.crypto.config import CryptoConfig
+from tradebot.crypto.engine import Engine
+from tradebot.crypto.market import Bar
+
+T0 = 1_764_000_000
+
+
+def _trend(n=120, k=0.004, seed=5, start=100.0):
+    rnd, px, out = random.Random(seed), start, []
+    for i in range(n):
+        px *= 1 + k + rnd.gauss(0, 0.002)
+        out.append(Bar(T0 - (n - i) * 3600, px, px * 1.003, px * 0.997, px))
+    return out
+
+
+def _flat(n=120):
+    return [Bar(T0 - (n - i) * 3600, 100, 100.5, 99.5, 100 + (i % 2) * 0.1) for i in range(n)]
+
+
+def _eng(tmp_path, monkeypatch, sol):
+    monkeypatch.setenv("MARKET_SIDE_GUARD", "off")      # проверяем свод отдельно от фильтра BTC (Т-1, test_guard.py)
+    e = Engine(CryptoConfig(coins=["SOL"], trend_coins=["SOL"], state_dir=tmp_path), persist=False)
+    e.hist["SOL"] = sol
+    e.prices = {"SOL": sol[-1].close}
+    e.now = T0
+    return e
+
+
+def test_t2_no_entry_against_coin_trend(tmp_path, monkeypatch):
+    e = _eng(tmp_path, monkeypatch, _trend())
+    px = e.prices["SOL"]
+    q, _, why = e.brain._check_open("trend", "SOL", -1.0, px, False, maker=True)
+    assert q == 0 and "закон Т-2" in why and "SOL растёт" in why
+    q, _, why = e.brain._check_open("trend", "SOL", 1.0, px, False, maker=True)
+    assert "закон" not in why                                   # по тренду — можно
+    q, _, why = e.brain._check_open("pairs", "SOL", -1.0, px, False, maker=True)
+    assert "закон" not in why                                   # рыночно-нейтральная книга
+
+
+def test_mean_reversion_only_blocked_in_strong_trend(tmp_path, monkeypatch):
+    e = _eng(tmp_path, monkeypatch, _trend())                   # сильный рост: >3 диапазонов за сутки
+    px = e.prices["SOL"]
+    assert codex.run_atr(e.hist["SOL"]) > codex.STRONG_ATR
+    q, _, why = e.brain._check_open("grid", "SOL", -1.0, px, False, maker=True)
+    assert q == 0 and "закон Т-2" in why
+    e.hist["SOL"] = _trend(k=0.0004, seed=9)                    # слабый рост — сетка продаёт рост, это её работа
+    if codex.side_of(e.hist["SOL"]) > 0 and abs(codex.run_atr(e.hist["SOL"])) < codex.STRONG_ATR:
+        q, _, why = e.brain._check_open("grid", "SOL", -1.0, e.hist["SOL"][-1].close, False, maker=True)
+        assert "закон Т-2" not in why
+
+
+def test_s1_trend_bot_needs_trend(tmp_path, monkeypatch):
+    e = _eng(tmp_path, monkeypatch, _flat())
+    q, _, why = e.brain._check_open("trend", "SOL", 1.0, 100.0, False, maker=True)
+    assert q == 0 and "закон С-1" in why
+    q, _, why = e.brain._check_open("grid", "SOL", 1.0, 100.0, False, maker=True)
+    assert "закон" not in why
+
+
+def test_p1_revenge_and_p2_day_stop_from_real_fills(tmp_path, monkeypatch):
+    e = _eng(tmp_path, monkeypatch, _flat())
+    e.account.fill("grid", "SOL", 1.0, 100.0, True, "вход")
+    e.account.fill("grid", "SOL", -1.0, 99.0, True, "стоп")      # убыток — час без повторного лонга
+    q, _, why = e.brain._check_open("grid", "SOL", 1.0, 100.0, False, maker=True)
+    assert q == 0 and "закон П-1" in why
+    q, _, why = e.brain._check_open("grid", "SOL", -1.0, 100.0, False, maker=True)
+    assert "закон П-1" not in why                                # другая сторона — не месть
+    e.now += 3700
+    q, _, why = e.brain._check_open("grid", "SOL", 1.0, 100.0, False, maker=True)
+    assert "закон П-1" not in why
+    cap = e.account.sleeves["grid"].equity(e.prices)
+    e.codex_day = {"grid": (codex._day(e.now), -0.03 * cap)}
+    q, _, why = e.brain._check_open("grid", "SOL", 1.0, 100.0, False, maker=True)
+    assert q == 0 and "закон П-2" in why
+
+
+def test_r2_no_averaging_into_strong_adverse_move(tmp_path, monkeypatch):
+    e = _eng(tmp_path, monkeypatch, _trend(k=-0.004))           # сильное падение
+    px = e.prices["SOL"]
+    e.account.sleeves["ladder"].pos("SOL").qty = 1.0            # лонг уже есть
+    e.account.sleeves["ladder"].pos("SOL").avg = px * 1.1
+    q, _, why = e.brain._check_open("ladder", "SOL", 1.0, px, False, maker=True)
+    assert q == 0 and ("не усредняюсь" in why or "закон Т-2" in why)   # Р-2 — ADD_AGAINST_GUARD (#125)
+
+
+def test_exits_never_blocked_and_switch(tmp_path, monkeypatch):
+    e = _eng(tmp_path, monkeypatch, _trend())
+    px = e.prices["SOL"]
+    monkeypatch.setenv("CODEX_HARD", "off")
+    e.account.fill("trend", "SOL", -1.0, px, False, "шорт против роста (выключатель)")
+    monkeypatch.setenv("CODEX_HARD", "on")
+    e.account.fill("trend", "SOL", 1.0, px, False, "выход")       # закрытие шорта — выход, закон не держит
+    assert e.account.sleeves["trend"].pos("SOL").qty == 0
+
+
+def test_audit_counts_violations(tmp_path):
+    import csv
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location("ca", Path(__file__).resolve().parents[1] / "scripts/codex_audit.py")
+    ca = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ca)
+    bars = _trend(n=200, start=100.0)
+    shift = [Bar(b.t + 200 * 3600, b.open, b.high, b.low, b.close) for b in bars]
+    from datetime import datetime, timezone
+    t = datetime.fromtimestamp(shift[-1].t + 3600 + 60, timezone.utc).isoformat()
+    t2 = datetime.fromtimestamp(shift[-1].t + 3600 + 120, timezone.utc).isoformat()
+    f = tmp_path / "trades.csv"
+    with f.open("w", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(["id", "time_utc", "bot", "coin", "action", "side", "usd", "price", "avg_entry", "result_usd", "fee",
+                    "reason", "brain"])
+        px = shift[-1].close
+        w.writerow([1, t, "trend", "SOL", "открыта", "шорт", 100, px, px, 0, 0.05, "", ""])
+        w.writerow([2, t2, "trend", "SOL", "закрыта", "шорт", 100, px * 1.01, px, -1.0, 0.05, "", ""])
+    a = ca.audit([f], {"SOL": shift, "BTC": shift}, 24)
+    b = a["books"]["основной"]
+    assert b["entries"] == 1 and b["laws"]["Т-2"]["n"] == 1 and b["laws"]["Т-1"]["n"] == 1
+    assert b["bad_usd"] == -1.0 and "Т-2" in ca.text(a)

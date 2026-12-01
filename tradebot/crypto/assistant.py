@@ -48,7 +48,7 @@ CURATOR_MARK = "КУРАТОР:"
 # Сервер ставит новый main раз в 10 минут — значит, каждый выпуск попадает к ИИ сам. Порядок = важность;
 # у каждого — потолок знаков, чтобы база не разрасталась без меры.
 REPO = Path(__file__).resolve().parents[2]
-KNOWLEDGE_DOCS = [("BOT_KNOWLEDGE_RU.md", 9000), ("MERCURY2_RU.md", 16000), ("STRATEGY_V2_RU.md", 15000),
+KNOWLEDGE_DOCS = [("BOT_KNOWLEDGE_RU.md", 9000), ("CODEX_RU.md", 14000), ("MERCURY2_RU.md", 16000), ("STRATEGY_V2_RU.md", 15000),
                   ("OPERATING_RULES_RU.md", 8000), ("PODS_RU.md", 3000), ("DEPARTMENTS_RU.md", 12000),
                   ("AGREEMENTS_RU.md", 14000), ("BRAIN_RU.md", 6000), ("DEPUTY_RU.md", 6000),
                   ("CONTINUITY_RU.md", 2500), ("SCOUT_RU.md", 3000), ("BRIEFING_RU.md", 7000),

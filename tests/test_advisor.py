@@ -84,6 +84,7 @@ def _bucket_mem(e, bot, coin, side, xs):
 
 
 def test_brain_listens_to_learning_only_on_gated_bots(tmp_path, monkeypatch):
+    monkeypatch.setenv("CODEX_HARD", "off")     # проверяем другой механизм на искусственном рынке; свод — tests/test_codex.py
     monkeypatch.setenv("BRAIN_MAIN_GATES", "off")          # право выключено: справка только пишется
     e = _engine(tmp_path, persist=True)
     bot = next(b for b in e.bots if b.name == "ladder")
@@ -103,7 +104,8 @@ def test_brain_listens_to_learning_only_on_gated_bots(tmp_path, monkeypatch):
     assert abs(e.brain.review("ladder", coin, q, px, True, "тест") - q / 2) < 1e-12
 
 
-def test_decision_passport_and_trust_learning(tmp_path):
+def test_decision_passport_and_trust_learning(tmp_path, monkeypatch):
+    monkeypatch.setenv("CODEX_HARD", "off")     # проверяем другой механизм на искусственном рынке; свод — tests/test_codex.py
     e = _engine(tmp_path, persist=True)
     e.trade_alerts = "off"
     coin = "ETH"

@@ -22,6 +22,9 @@ from tradebot.crypto.review import ai_review, digest  # noqa: E402
 from datetime import datetime, timezone  # noqa: E402
 
 
+LOOP_S = float(os.getenv("LOOP_S", "5"))            # 01.12: проход цикла цен; свечи берутся, только когда закрылась новая
+
+
 def daily_review(eng, panel, arena=None) -> None:
     since = datetime.fromtimestamp(eng.now - 86400, timezone.utc).isoformat(timespec="seconds")
     text = digest(eng.cfg.state_dir, since)
@@ -535,7 +538,10 @@ def main() -> None:
         eng.pilot.peer = arena.pilot                    # тени арены решают, какие правила ведения мозг включит на основном
     from tradebot.crypto.think import Thinker          # мозг думает через Claude над сложными случаями (до $4/сутки)
     eng.thinker = Thinker(cfg.state_dir)
-    last_pulse = None                                   # надзор: что было на прошлом проходе (сделки, беды дозора)
+    last_pulse = None
+    held, sent_at = [], 0.0                             # сообщения Telegram копятся до минуты (кроме срочных)
+    from collections import deque as _dq
+    eng.lags = _dq(maxlen=2000)                         # задержка «свеча закрылась → мозг увидел и решил»                                   # надзор: что было на прошлом проходе (сделки, беды дозора)
     if arena:                                           # память похожих сделок пополняется сразу у обоих мозгов
         eng.mem_peers, arena.mem_peers = [arena], [eng]
     while True:
@@ -554,7 +560,7 @@ def main() -> None:
             lesson_day = today.tm_yday          # урок недели по одной реальной сделке
             threading.Thread(target=lesson_run, args=(panel, cfg.state_dir), daemon=True).start()
         try:
-            fresh = 0
+            fresh, pass_lag = 0, 0.0
             for c in feed:
                 try:
                     new_bars = mkt.closed_minutes(c, last[c])
@@ -564,12 +570,17 @@ def main() -> None:
                     watchdog.note_error("цены арены")
                     continue
                 for bar in new_bars:
+                    lag_feed = time.time() - (bar.t + 60)   # 01.12: от закрытия свечи до того, как мозг её увидел
                     if c in eng.all_coins:
                         eng.on_bar(c, bar, 60)
                     if arena and c in arena.all_coins:
                         arena.on_bar(c, bar, 60)
                     last[c] = bar.t
                     fresh += 1
+                    if lag_feed < 3600:
+                        pass_lag = max(pass_lag, lag_feed)
+            if fresh:                                   # и сколько мозг думал над всеми свечами прохода
+                eng.lags.append((pass_lag, time.time() - t0))
             nowt = time.time()
             eng.update_staleness({c: nowt - (last[c] + 60) for c in eng.all_coins}, nowt)
             if arena:
@@ -600,8 +611,10 @@ def main() -> None:
             due, eng.review_due = eng.review_due, False
         if due:
             threading.Thread(target=daily_review, args=(eng, panel, arena), daemon=True).start()
-        if ev:                                  # всё за минуту одним сообщением, чтобы не засыпать чат
-            panel.send("\n\n".join(ev))
+        held += ev                               # всё за минуту одним сообщением, чтобы не засыпать чат;
+        if held and (time.time() - sent_at >= 60 or any(x.startswith(("🛑", "🆘")) for x in ev)):
+            panel.send("\n\n".join(held))        # стоп мозга и беда — сразу, не ждём минуту
+            held, sent_at = [], time.time()
         send_charts(panel, [eng] + ([arena] if arena else []))
         try:                                   # дежурный по данным и сбоям: раз в час, тревога только при смене
             msg = eng.watchdog.tick([eng, arena])
@@ -680,7 +693,7 @@ def main() -> None:
             panel.tick(time.time())            # вечерний вопрос партнёру о выводах дня
         except Exception as e:  # noqa: BLE001
             print(f"panel tick error: {type(e).__name__}: {e}", flush=True)
-        time.sleep(max(5.0, 60 - (time.time() - t0)))
+        time.sleep(max(1.0, LOOP_S - (time.time() - t0)))   # 01.12: опрос цен каждые LOOP_S с (новая свеча не ждёт минуту)
 
 
 if __name__ == "__main__":

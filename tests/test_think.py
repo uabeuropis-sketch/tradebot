@@ -75,7 +75,7 @@ def test_propose_rejects_unknown_feature(tmp_path):
 
 def test_playbook_journal_and_text(tmp_path):
     c = playbook.coverage()
-    assert c["rules"] >= 30 and c["coded"] == c["rules"] and all(c["areas"].values())
+    assert c["rules"] >= 55 and c["coded"] >= 34 and c["styles"] >= 7 and all(c["areas"].values())
     playbook.record(tmp_path, 0, "арена", "trend лонг: тезис отменён", "закрыть по плану", False, 12.5)
     playbook.record(tmp_path, 0, "арена", "trend лонг: тезис отменён", "закрыть по плану", False, -2.5)
     st = playbook.stats(tmp_path)

@@ -500,6 +500,28 @@ def d_live_brain(tmp):
     return "ok", "закрытая сделка → урок и испытание в ту же минуту, память похожих сделок пополнена сразу"
 
 
+def d_crowd(tmp):
+    """Фильтр толпы: копия с crowd_filter при фандинге +45% годовых и росте открытого интереса не входит в лонг."""
+    from . import crowd
+    e = _engine(tmp, persist=False)
+    bot = next(b for b in e.bots if b.name == "trend")
+    bot.crowd_filter = True
+    coin = bot.coins[0]
+    saved = (dict(crowd._snap), {k: list(v) for k, v in crowd._oi_hist.items()})
+    try:
+        crowd._snap.clear(); crowd._oi_hist.clear()
+        now = e.now or 0
+        crowd.update({coin: {"funding_ann": 0.45, "oi_usd": 100.0}}, now - 22 * 3600)
+        crowd.update({coin: {"funding_ann": 0.45, "oi_usd": 120.0}}, now)
+        px = e.prices[coin]
+        e.account.fill("trend", coin, 0.05 * e.account.sleeves["trend"].equity(e.prices) / px, px, False, "учебная тревога")
+        if e.account.sleeves["trend"].pos(coin).qty:
+            return "fail", "толпа в лонгах и набегает, а копия с фильтром всё равно купила"
+        return "ok", "фандинг +45% и открытый интерес +20% — вход в лонг за толпой отклонён"
+    finally:
+        crowd._snap.clear(); crowd._snap.update(saved[0]); crowd._oi_hist.clear(); crowd._oi_hist.update(saved[1])
+
+
 def d_golden_stop(tmp):
     """Золотое правило: у позиции без стопа бота (сетка, GRID_STOP=0) мозг всё равно ставит стоп и закрывает её."""
     from . import pilot
@@ -543,6 +565,7 @@ SIGNALS = [
     ("капсула платформы −7,5% от пика", "Мозг платформы", "выключить капсулу на 7 дней", d_pod_stop),
     ("бот повторно теряет в одной обстановке", "Мозг (быстрый цикл)", "испытать ×0.5 на арене сразу, подтвердить или откатить", d_fast_loop),
     ("позиция идёт против плана сделки", "Мозг (ведущий позиции)", "закрыть по плану (копии *_pilot), на основном — в тени", d_pilot),
+    ("толпа в лонгах: высокий фандинг и рост открытого интереса", "Мозг (фильтр толпы)", "копии *_crowd: вход за толпой отклонён, размер вдвое", d_crowd),
     ("позиция без стопа бота ушла в убыток", "Мозг (золотой стоп)", "закрыть при убытке 2% капитала бота, пауза 24 ч", d_golden_stop),
     ("сделка закрылась", "Мозг (учитель)", "урок, испытание и память похожих — в ту же минуту", d_live_brain),
     ("5-й убыток подряд", "Мозг", "перекрыть входы в ту же секунду", d_streak_guard),

@@ -605,6 +605,11 @@ SHADOWS: dict[str, tuple[str, str, dict]] = {
     "fastbo_nochase": ("fastbo", "быстрый пробой, не догонять после 3 ATR за сутки", {"no_chase_atr": 3.0, "trail_r": 1.0}),
     "trend_nochase": ("trend", "тренд, не догонять после 3 ATR за сутки", {"no_chase_atr": 3.0}),
     "breakout_nochase": ("breakout", "пробой, не догонять после 3 ATR за сутки", {"no_chase_atr": 3.0}),
+    # 01.12 фильтр толпы по фандингу (решение Станислава, crowd.py): копии рядом с контрольными orig_* / fastbo
+    "trend_crowd": ("trend", "тренд, фильтр толпы по фандингу", {"crowd_filter": True}),
+    "breakout_crowd": ("breakout", "пробой, фильтр толпы по фандингу", {"crowd_filter": True}),
+    "grid_crowd": ("grid", "сетка, фильтр толпы по фандингу", {"crowd_filter": True}),
+    "fastbo_crowd": ("fastbo", "быстрый пробой, фильтр толпы по фандингу", {"crowd_filter": True, "trail_r": 1.0}),
     "dca_nochase": ("dca", "DCA-лесенка, не начинать после 3 ATR за сутки", {"no_chase_atr": 3.0}),
     # 01.12 «монеты не похожие на биткоин»: книга пар на возврат к среднему и лимит зависимости от BTC (бета)
     "pairs_rev": ("pairs", "пары: отставшие в лонг, ушедшие вперёд в шорт", {"mode": -1}),

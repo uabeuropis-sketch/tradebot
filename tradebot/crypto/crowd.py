@@ -1,0 +1,71 @@
+"""Фильтр толпы по фандингу (01.12.2026, решение Станислава: «фильтр толпы по фандингу я бы включил»).
+
+Идея (крипто-фонды, базисные и маркет-мейкеры): когда ставка финансирования фьючерса высокая, лонги платят
+шортам — толпа уже в лонгах, и откат «выбивает» их каскадом. Покупать в этот момент — покупать на верхах.
+Зеркально для шортов при сильно отрицательном фандинге.
+
+Правило (только для ботов с атрибутом crowd_filter, сейчас — копии *_crowd на арене рядом с контрольными):
+  • лонг, фандинг ≥ HI годовых → размер вдвое; если ещё и открытый интерес за ~сутки вырос ≥ OI_JUMP → не входим;
+  • шорт, фандинг ≤ −LO годовых → то же зеркально.
+Данные: Hyperliquid (derivs.hyperliquid), раз в час, только в живом цикле. В прогонах истории фильтр молчит
+(исторического фандинга по монетам у нас нет) — честно: проверка только вживую на арене.
+"""
+from __future__ import annotations
+
+import os
+import time
+
+HI = float(os.getenv("CROWD_FUND_HI", "0.30"))       # +30% годовых ≈ втрое выше обычного фона
+LO = float(os.getenv("CROWD_FUND_LO", "0.10"))       # −10% годовых — шорты уже платят
+OI_JUMP = float(os.getenv("CROWD_OI_JUMP", "0.10"))  # открытый интерес +10% за сутки
+REFRESH_S = 3600
+
+_snap: dict = {}
+_oi_hist: dict = {}       # монета → [(время, oi_usd)]
+_t = 0.0
+
+
+def update(data: dict, now: float) -> None:
+    """data: {монета: {funding_ann, oi_usd}} (формат derivs.parse_hyperliquid)."""
+    global _snap, _t
+    _snap, _t = dict(data), now
+    for c, d in data.items():
+        h = _oi_hist.setdefault(c, [])
+        h.append((now, float(d.get("oi_usd") or 0)))
+        del h[:-48]
+
+
+def refresh(now: float | None = None) -> None:
+    now = now or time.time()
+    if now - _t < REFRESH_S or os.getenv("CROWD_LIVE", "on").lower() == "off":
+        return
+    try:
+        from . import derivs
+        update(derivs.hyperliquid(), now)
+    except Exception as e:  # noqa: BLE001 — нет данных: фильтр молчит, торговлю не держим
+        print(f"crowd refresh failed: {type(e).__name__}: {e}", flush=True)
+
+
+def oi_change(coin: str, now: float) -> float | None:
+    h = _oi_hist.get(coin) or []
+    old = [v for t, v in h if now - t >= 20 * 3600]
+    if not old or not h or old[-1] <= 0:
+        return None
+    return h[-1][1] / old[-1] - 1
+
+
+def verdict(coin: str, side: int, now: float) -> tuple[float, str]:
+    """Множитель размера (1 — без изменений, 0.5 — вдвое, 0 — не входим) и объяснение."""
+    d = _snap.get(coin)
+    if not d:
+        return 1.0, ""
+    f = float(d.get("funding_ann") or 0)
+    crowded = (side > 0 and f >= HI) or (side < 0 and f <= -LO)
+    if not crowded:
+        return 1.0, ""
+    oi = oi_change(coin, now)
+    who = "лонги платят шортам" if f > 0 else "шорты платят лонгам"
+    if oi is not None and oi >= OI_JUMP:
+        return 0.0, (f"толпа: фандинг {coin} {f:+.0%} годовых ({who}) и открытый интерес +{oi:.0%} за сутки — "
+                     f"в {'лонг' if side > 0 else 'шорт'} за толпой не входим")
+    return 0.5, f"толпа: фандинг {coin} {f:+.0%} годовых ({who}) — размер вдвое"

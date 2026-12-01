@@ -220,6 +220,15 @@ class Brain:
             if run is not None and run * (1 if q > 0 else -1) >= nc:
                 return 0.0, "отклонено", (f"не догоняю: {coin} за сутки уже прошла {abs(run):.1f} часовых диапазона "
                                           f"в сторону сделки (порог {nc:g})")
+        crowd_mult, crowd_why = 1.0, ""
+        if getattr(bobj0, "crowd_filter", False) and acc.sleeves[bot].pos(coin).qty * q >= 0:
+            # 01.12 фильтр толпы по фандингу (решение Станислава), только копии *_crowd на арене: crowd.py
+            from . import crowd
+            if getattr(e, "persist", False):
+                crowd.refresh(e.now or None)
+            crowd_mult, crowd_why = crowd.verdict(coin, 1 if q > 0 else -1, e.now or 0)
+            if crowd_mult <= 0:
+                return 0.0, "отклонено", crowd_why
         if getattr(bobj0, "no_add_against", False) and acc.sleeves[bot].pos(coin).qty * q > 0:
             # 1.12 надзор (сделка А-8667: 6 доборов шорта ARB на росте всего рынка): добор — это рост риска,
             # и когда BTC и 60%+ монет идут против позиции, мозг добор не пускает. Стоп и выходы бота не трогаем.
@@ -314,6 +323,8 @@ class Brain:
             room_b = scenarios.beta_room(e, book, coin, sign, bobj.beta_cap * base)
             if room_b is not None:
                 caps["зависимость от BTC (бета)"] = room_b
+        if crowd_mult < 1:
+            caps[crowd_why] = usd * crowd_mult
         name, room = min(caps.items(), key=lambda kv: kv[1])
         if room >= usd:
             return q, "одобрено", (f"в пределах всех лимитов: ${usd:,.0f}, ближе всего к краю «{name}» — "

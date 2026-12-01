@@ -71,3 +71,15 @@ def test_side_ban_after_proven_losses_against_market(tmp_path):
     assert q == 0 and "выключена мозгом" in why
     q, verdict, why = e.brain._check_open("grid", "SOL", 1.0, 100.0, False, maker=True)
     assert "выключена мозгом" not in why
+
+
+def test_no_chase_blocks_entry_after_big_run(tmp_path):
+    """01.12: копия «не догонять» не входит в лонг, если монета за сутки уже прошла ≥3 часовых диапазона вверх."""
+    e = _eng(tmp_path)
+    e.hist["SOL"] = [Bar(T0 - (30 - i) * 3600, 100 + i, 101 + i, 99 + i, 100 + i) for i in range(30)]   # +24 за сутки, ATR≈2
+    bot = next(b for b in e.bots if b.name == "trend")
+    bot.no_chase_atr = 3.0
+    q, _, why = e.brain._check_open("trend", "SOL", 1.0, 129.0, False, maker=True)
+    assert q == 0 and "не догоняю" in why
+    q, _, why = e.brain._check_open("trend", "SOL", -1.0, 129.0, False, maker=True)
+    assert "не догоняю" not in why                                      # шорт после роста — не «догоняем»

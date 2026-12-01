@@ -30,6 +30,13 @@ def main() -> int:
                              restart=(lambda: False) if a.dry_run else sentinel.restart_service)
     print("сторож:", "; ".join(msgs) if msgs else "всё в порядке")
     remote = os.getenv("REPORTS_REPO", "").strip()
+    if not a.dry_run and remote:                 # новый вызов Центра — сразу, без ожидания пульса
+        key = Path(os.getenv("REPORTS_KEY", Path.home() / ".ssh" / "reports_key"))
+        try:
+            print(sentinel.push_call(Path.home() / "tradebot-calls", remote, key if key.exists() else None,
+                                     cfg.state_dir))
+        except Exception as e:  # noqa: BLE001
+            print(f"вызов не отправлен: {type(e).__name__}")
     if not a.dry_run and remote and time.gmtime().tm_min % 5 == 0:
         key = Path(os.getenv("REPORTS_KEY", Path.home() / ".ssh" / "reports_key"))
         try:

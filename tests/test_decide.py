@@ -53,3 +53,11 @@ def test_directives_lifecycle(tmp_path):
 def test_directive_lines_parse():
     adds, dels = dr.parse("Пояснение\n!directive основной trend * half 12 отдаём прибыль на откатах\n!undirective арена Ц-3")
     assert adds == [("основной", "trend", "*", "half", "12", "отдаём прибыль на откатах")] and dels == [("арена", "Ц-3")]
+
+
+def test_law_voices_cap_but_do_not_refuse():
+    vs = [("a", 1, "x"), ("b", 1, "y"), ("c", 1, "z")]
+    d = dc.decide(ctx(vs, laws=[("закон Т-3", -1, "Т-3 не догонять — размер вдвое")], cap_half="Т-3 не догонять",
+                      time_stop="бот обычно доходит до результата за ~6 ч"))
+    assert d["choice"] == dc.HALF and "закон Т-3" in d["text"] and "по времени (В-3)" in d["text"]
+    assert not dc.quality(d["text"])

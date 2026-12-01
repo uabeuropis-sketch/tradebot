@@ -23,7 +23,9 @@ def test_tick_alerts_once(tmp_path):
     for i, c in enumerate(["SOL", "BTC"]):
         e.prices[c] = e.hist[c][-1].close
     eq = e.account.equity(e.prices)
+    g, e.account.gate = e.account.gate, None   # проверяем риск-офис на крупной позиции: мозг (Т-3 «не догонять») её бы урезал
     e.account.fill("trend", "BTC", eq * 0.6 / e.prices["BTC"], e.prices["BTC"], True, "вход")
+    e.account.gate = g
     ro = riskoffice.RiskOffice(tmp_path)
     msg = ro.tick([(e, "основной"), (None, "арена")], 10_000)
     assert msg and "больше дневного лимита" in msg
@@ -39,7 +41,9 @@ def test_training_fills_after_24h(tmp_path):
     for c in ("SOL", "BTC"):
         e.prices[c] = e.hist[c][-1].close
     eq = e.account.equity(e.prices)
+    g, e.account.gate = e.account.gate, None   # проверяем риск-офис на крупной позиции: мозг (Т-3 «не догонять») её бы урезал
     e.account.fill("trend", "BTC", eq * 0.6 / e.prices["BTC"], e.prices["BTC"], True, "вход")
+    e.account.gate = g
     ro = riskoffice.RiskOffice(tmp_path)
     t = 1_764_000_000
     for h in range(26):

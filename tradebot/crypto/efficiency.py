@@ -103,7 +103,7 @@ def grade(rec: dict, post: dict | None = None, stage: str = "при закрыт
             "left_usd": round(left * size, 2), "pnl": _f(rec.get("pnl")), "usd": size,
             "post_best": None if post_best is None else round(post_best, 5),
             "post_last": None if post_last is None else round(post_last, 5),
-            "verdict": v, "fix": FIX[v], "lesson": LESSON[v]}
+            "verdict": v, "fix": FIX[v], "lesson": LESSON[v], "hold_h": _f(rec.get("hold_h"))}
 
 
 def _pct(x) -> str:
@@ -272,7 +272,7 @@ class Book:
     def add(self, rec: dict, now: float, scope: str = "основной") -> dict:
         g = grade(rec)
         keep = {k: rec.get(k) for k in ("id", "bot", "base", "coin", "side", "avg_entry", "exit_price", "pnl", "pnl_pct",
-                                         "usd_max", "inside", "context", "close_utc")}
+                                         "usd_max", "inside", "context", "close_utc", "hold_h")}
         self.pending[str(rec.get("id"))] = {"rec": keep, "t_out": _ts(rec.get("close_utc")) or now, "done": [],
                                             "verdict": g["verdict"], "scope": scope}
         self._learn(now, g, scope)
@@ -321,6 +321,11 @@ class Book:
                 "left_usd": sum(g["left_usd"] for g in rows), "left_atr": sum(g["left_atr"] for g in rows) / len(rows),
                 "verdicts": c, "early": c["вышли рано"] / len(rows), "late": c["отдали прибыль"] / len(rows),
                 "wrong": c["не надо было входить"] / len(rows)}
+
+    def hold(self, base: str) -> float | None:
+        """Сколько бот обычно держит прибыльную сделку до результата, ч (медиана, нужно 5+)."""
+        hs = sorted(g.get("hold_h") or 0 for g in self.rows(base) if g.get("pnl", 0) > 0 and g.get("hold_h"))
+        return hs[len(hs) // 2] if len(hs) >= 5 else None
 
     def trail(self, base: str, default: float = TRAIL) -> float:
         """Ширина скользящего стопа, которой мозг ведёт этого бота: учится на «вышли рано» / «отдали прибыль».

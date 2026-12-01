@@ -12,6 +12,8 @@
                 основного портфеля и держится так ≥ TURN_HOLD минут;
   * blocked   — мозг отклонил переворот тренда («конфликт»): быстрый бот хотел развернуться, ему не дали;
   * day_loss  — дневной убыток дошёл до 2/3 дневного лимита (−2% из −3%).
+  * big_loss  — закрытая сделка стоила дороже 1% счёта, или ошибка того же вида повторилась (errcost.py);
+  * bot_day   — один бот за сутки потерял больше 2% счёта.
 Сам дозор ничего не торгует и не закрывает. Права действовать сам он получит только после проверки на арене.
 Tick (своё сообщение и вызов через call_center) оставлен для запуска без надзора.
 Журнал: <state_dir>/lookout.csv.
@@ -42,6 +44,7 @@ class Lookout:
         self.sent: dict = {}
         self.turn_since: dict = {}
         self.seen_blocked: set = set()
+        self.seen_cost: set = set()
         self.n = 0
 
     # ---------- признаки ----------
@@ -89,9 +92,35 @@ class Lookout:
                 if k not in self.seen_blocked:
                     self.seen_blocked.add(k)
                     out.append((f"blocked:{coin}", f"мозг не дал тренду перевернуться по {coin} ({why})"))
+        out += self._cost(eng, now)
         ds = getattr(eng, "day_start_equity", None)
         if ds and eq / ds - 1 <= -DAY_WARN:
             out.append(("day_loss", f"убыток за день {eq / ds - 1:+.1%} (лимит −3%)"))
+        return out
+
+    def _cost(self, eng, now: float) -> list[tuple[str, str]]:
+        """Цена ошибки (1.12): дорогая сделка или повтор — событие, отдаём один раз; бот за сутки > 2% — держится."""
+        from . import errcost
+        out = []
+        since = datetime.fromtimestamp(now - 86400, timezone.utc).isoformat(timespec="seconds")
+        day = [x for x in errcost.losses(self.state_dir) if x["time"] > since]
+        for x in day:
+            k = (x["time"], x["bot"], x["coin"])
+            if k in self.seen_cost:
+                continue
+            self.seen_cost.add(k)
+            if x["pct"] < -errcost.TRADE_LIMIT:
+                out.append((f"big_loss:{x['bot']}:{x['coin']}", f"сделка {x['bot']} {x['coin']} стоила {x['pct']:+.2%} "
+                                                               f"счёта (больше 1%): {x['reason'][:60]}"))
+            elif x["repeats"] >= 2:
+                out.append((f"repeat:{x['kind'][:40]}", f"ошибка повторилась {x['repeats'] + 1}-й раз за неделю: "
+                                                        f"{x['kind']} ({x['coin']} {x['pct']:+.2%})"))
+        by: dict = {}
+        for x in day:
+            by[x["bot"]] = by.get(x["bot"], 0.0) + x["pct"]
+        for b, v in by.items():
+            if v < -errcost.BOT_DAY_LIMIT:
+                out.append((f"bot_day:{b}", f"бот {b} за сутки потерял {v:+.2%} счёта (больше 2%)"))
         return out
 
     def extra(self, eng, now: float) -> list[tuple]:

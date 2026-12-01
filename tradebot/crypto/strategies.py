@@ -83,6 +83,7 @@ class Bot:
     reg_fast: tuple | None = None          # (средняя, наклон) в свечах своего таймфрейма, например (72, 24)
     flip_close: bool = False
     breadth_key = None                     # своя корзина ширины рынка (скорость), None — смотреть только на монету
+    loss_cap: float = 0.0                  # предохранитель позиции, доля счёта (engine._loss_cap), 0 — выкл
 
     def _fast_regime(self, hist, coin=None) -> int:
         """Режим монеты по быстрой средней; если вся корзина с BTC во главе повернула — режим рынка главнее."""

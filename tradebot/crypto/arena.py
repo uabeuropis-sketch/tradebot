@@ -408,6 +408,11 @@ SHADOWS: dict[str, tuple[str, str, dict]] = {
     "ladder_tight": ("ladder", "лесенка шаг 1.5%", {"step": 0.015}),
     # 1.12 (разбор 30.11): лесенка не добирает в импульс против себя (> 2 средних часовых диапазонов за 4 ч)
     "ladder_brake": ("ladder", "лесенка с тормозом доборов в импульс", {"add_brake": 2.0}),
+    # 1.12 «цена ошибки — капля в море»: та же логика, но позиция не теряет больше 1% своего счёта (предохранитель)
+    "ladder_cap": ("ladder", "лесенка с предохранителем 1% на позицию", {"loss_cap": 0.01}),
+    "grid_cap": ("grid", "сетка с предохранителем 1% на позицию", {"loss_cap": 0.01}),
+    "breakout_cap": ("breakout", "пробой с предохранителем 1% на позицию", {"loss_cap": 0.01}),
+    "trend_cap": ("trend", "тренд с предохранителем 1% на позицию", {"loss_cap": 0.01}),
 }
 # 29.11.2026 «больше сделок» (просьба Станислава): быстрые копии на 15- и 5-минутных свечах. Бот тот же, но его
 # «часовая» логика получает 15-минутную (5-минутную) историю вместо часовой. Риск на сделку прежний. В базе знаний
@@ -721,6 +726,7 @@ class ArenaEngine(Engine):
         self.capital_each = capital_each
         self.names = ARENA_NAMES
         self.bot_peak: dict[str, float] = {}
+        self.loss_cap_sleeve = True                 # предохранитель позиции считает от своих $10 000 бота
         self.bot_stop_dd = float(os.getenv("ARENA_BOT_STOP_DD", "0.35"))   # тормоз бота: всё закрыть и пауза
         self.bot_half_dd = float(os.getenv("ARENA_BOT_HALF_DD", "0.20"))   # защита прибыли: риск вдвое
         self.bot_base = {n: getattr(ARENA_BOTS[n], "base", n) for n in self.arena_names}   # для лимитов мозга

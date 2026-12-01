@@ -34,6 +34,7 @@ VARIANTS: dict[str, tuple[str, dict]] = {
     "base": ("как сейчас", {}),
     "A": ("без запрета «конфликт»", {"no_conflict": False}),
     "V": ("лимит перекоса 1.0 (как до Р-2)", {"net_cap": 1.0}),
+    "G": ("предохранитель: позиция теряет не больше 1% счёта", {"loss_cap": 0.01}),
 }
 
 
@@ -75,6 +76,8 @@ def replay(folder, start_ts: int, variant: dict, warm_h: int = WARM_H, end_ts: i
             e.seed_history(c, [data[c][t] for t in warm])
         for b in e.bots:
             b.close_all(e._ctx(), "старт двойника")
+            if "loss_cap" in variant:
+                b.loss_cap = float(variant["loss_cap"])
         for s in e.account.sleeves.values():
             s.realized = s.fees = s.funding = 0.0
             s.wins = s.losses = 0

@@ -296,6 +296,7 @@ class Engine:
             for bot in self.bots:
                 if coin in bot.coins:
                     self._safe(bot, "on_bar", coin, bar)
+            self._loss_cap(coin, bar)
             hb = self.cur[coin]
             hstart = bar.t - bar.t % 3600
             if hb is not None and hb.t != hstart:   # пропущены минуты на стыке часов: закрываем прошлый час
@@ -308,6 +309,32 @@ class Engine:
             self.cur[coin] = hb
             if self.now % 3600 == 0:              # час закрылся
                 self._close_hour(coin, hb)
+
+    # 1.12.2026 «цена ошибки должна быть малой» (Станислав): предохранитель позиции. Если убыток одной позиции бота
+    # дошёл до loss_cap счёта, позиция закрывается на этом уровне, что бы ни думал сам бот. По умолчанию выключен
+    # (loss_cap=0): основной портфель не меняется до «да» Станислава. Арена меряет копии с предохранителем.
+    loss_cap_sleeve = False          # True на арене: «счёт» — свои $10 000 бота, а не весь портфель
+
+    def _loss_cap(self, coin: str, bar: Bar) -> None:
+        for bot in self.bots:
+            cap = getattr(bot, "loss_cap", 0.0)
+            if not cap or coin not in bot.coins:
+                continue
+            sl = self.account.sleeves.get(bot.name)
+            p = sl.pos(coin) if sl else None
+            if not p or not p.qty:
+                continue
+            base = sl.equity(self.prices) if self.loss_cap_sleeve else self.account.equity(self.prices)
+            if base <= 0:
+                continue
+            level = p.avg - cap * base / p.qty                 # цена, где убыток позиции = cap счёта
+            worst = bar.low if p.qty > 0 else bar.high
+            if (worst - level) * p.qty > 0:
+                continue
+            px = min(max(level, bar.low), bar.high)            # гэп за уровень — по худшей цене свечи
+            self.account.close(bot.name, coin, px, f"предохранитель: убыток позиции дошёл до {cap:.1%} счёта")
+            if isinstance(getattr(bot, "st", None), dict):
+                bot.st[coin] = {}
 
     def _close_hour(self, coin: str, hb: Bar) -> None:
         h = self.hist[coin]

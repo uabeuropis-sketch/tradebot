@@ -37,7 +37,8 @@ def run(e, bars, a=1400, b=1900):
 
 def test_each_bot_has_own_10k_account(tmp_path):
     e = ArenaEngine(cfg(tmp_path), persist=False)
-    assert set(e.account.sleeves) == set(ARENA_BOTS)
+    from tradebot.crypto.arena import retired
+    assert set(e.account.sleeves) == set(ARENA_BOTS) - retired()   # 1.12: снятые копии не запускаются
     assert all(s.capital == pytest.approx(10_000) for s in e.account.sleeves.values())
     assert e.cfg.state_dir == tmp_path / "arena"
     assert e.cfg.no_conflict is False          # это разные счета, встречные позиции между ними не конфликт

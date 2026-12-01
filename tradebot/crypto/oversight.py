@@ -44,7 +44,7 @@ STUCK_H = {"основной": 12, "арена": 24}                 # пози�
 STUCK_MOVE = {"основной": 0.02, "арена": 0.04}          # …и цена ушла против неё больше этой доли
 STUCK_CALL_H = 24                                        # основной: застряла на сутки — вызов
 ONE_SIDE_SHARE, ONE_SIDE_MIN, ONE_SIDE_BTC = 0.8, 4, 0.02
-LIMIT_HITS = 10                                          # отказов мозга по лимитам за час
+LIMIT_HITS = 5                                           # разных заявок (бот×монета×сторона), упёршихся в лимит за час
 LIMIT_WORDS = ("нет места", "перекос", "лимит на одну монету", "общий лимит", "размер одной сделки")
 DAY_CALL = -0.02                                         # основной: −2% за день — вызов (бот сам встаёт на −3%)
 CALL_REPEAT_H = 12                                       # та же беда в течение 12 ч — без нового звонка
@@ -247,13 +247,15 @@ class Oversight:
 
         # 4. мозг упирается в лимиты
         hits: dict[str, int] = {}
+        uniq = set()           # одна и та же заявка, повторённая каждую минуту, считается один раз
         for r in getattr(eng.brain, "recent", []):
             if r[6] in ("урезано", "отклонено") and _ts(r[0]) >= (eng.now or now) - 3600:
                 why = r[7]
                 if why.startswith("дневной лимит"):
                     hits["дневной лимит"] = hits.get("дневной лимит", 0) + 1
                 for wd in LIMIT_WORDS:
-                    if wd in why:
+                    if wd in why and (r[1], r[2], r[3], wd) not in uniq:
+                        uniq.add((r[1], r[2], r[3], wd))
                         hits[wd] = hits.get(wd, 0) + 1
                         break
         if hits.get("дневной лимит"):

@@ -353,6 +353,8 @@ def main() -> None:
     # Арена агрессивных ботов: свои счета $10 000 на каждого, тот же мозг, те же цены. ARENA=off выключает.
     arena = ArenaEngine(cfg) if os.getenv("ARENA", "on").lower() not in ("off", "no", "0") else None
     eng.arena = arena
+    if arena:
+        arena.main = eng                           # для сравнения адаптивного портфеля с основным (1.12)
     mkt = CoinbaseMarket()
     panel = CryptoPanel(eng)
     now = int(time.time())

@@ -1,0 +1,185 @@
+"""Двойники основного портфеля («развилка», идея Станислава 1.12.2026).
+
+Зачем. Мозг иногда сомневается и отказывает (например, правило «конфликт» 30.11 не дало тренду перевернуть DOGE
+в лонг). Виртуальная сделка по одному отказу (virtual.py) не видит последствий: позиция заняла бы место в лимитах,
+другой бот не вошёл бы, стоп сработал бы иначе. Поэтому сравниваем не сделки, а целые портфели: тот же код всех
+четырёх ботов и мозга, те же монеты, те же $10 000, и в каждом двойнике изменено ровно одно правило.
+
+Как. Каждую ночь (вместе с отделом развития, отдельным процессом с низким приоритетом) все варианты прогоняются
+на часовых свечах Coinbase одним и тем же симулятором:
+  * «с начала бумаги» (TWINS_SINCE, по умолчанию 27.11.2026) — живой рынок, который мы реально прожили;
+  * на году истории с нескольких дат старта — чтобы вывод не держался на одном удачном окне.
+Вариант «как сейчас» прогоняется тем же способом, поэтому сравнение честное (минутная торговля сервера и часовой
+прогон немного расходятся, но расходятся одинаково для всех вариантов).
+
+Правило выбора записано заранее, до результатов: двойник предлагается вместо основного правила, только если к итогу
+заморозки (28.12) он лучше по деньгам И просадка не хуже больше чем на DD_SLACK — и на живом отрезке, и в
+большинстве окон истории. Решение всё равно за Станиславом (Р-7 и др.), сам двойник ничего не торгует.
+"""
+from __future__ import annotations
+
+import csv
+import json
+import os
+import shutil
+import tempfile
+from datetime import datetime, timezone
+from pathlib import Path
+
+SINCE = os.getenv("TWINS_SINCE", "2026-11-27")
+WARM_H = 1400
+WINDOWS = 4                     # дат старта на годе истории
+DD_SLACK = 0.03
+VARIANTS: dict[str, tuple[str, dict]] = {
+    "base": ("как сейчас", {}),
+    "A": ("без запрета «конфликт»", {"no_conflict": False}),
+    "V": ("лимит перекоса 1.0 (как до Р-2)", {"net_cap": 1.0}),
+}
+
+
+def _load(folder: Path, coin: str) -> dict:
+    from .market import Bar
+    out = {}
+    with (folder / f"{coin}.csv").open() as fh:
+        for r in csv.reader(fh):
+            if r and r[0].isdigit():
+                out[int(r[0])] = Bar(int(r[0]), *map(float, r[1:5]))
+    return out
+
+
+def replay(folder, start_ts: int, variant: dict, warm_h: int = WARM_H, end_ts: int | None = None) -> dict:
+    """Прогон основного портфеля с одним изменённым правилом от start_ts. Окружение возвращает как было."""
+    from dataclasses import replace
+
+    from . import brain
+    from .config import CryptoConfig
+    from .engine import Engine
+    folder = Path(folder)
+    saved = brain.NET_CAP
+    cfg_dir = None
+    try:
+        if "net_cap" in variant:
+            brain.NET_CAP = float(variant["net_cap"])
+        cfg_dir = Path(tempfile.mkdtemp(prefix="twin_"))
+        cfg = CryptoConfig(state_dir=cfg_dir)
+        if "no_conflict" in variant:
+            cfg = replace(cfg, no_conflict=bool(variant["no_conflict"]))
+        e = Engine(cfg, persist=False)
+        data = {c: _load(folder, c) for c in e.all_coins}
+        ts = sorted(set.intersection(*[set(v) for v in data.values()]))
+        live = [t for t in ts if t >= start_ts and (end_ts is None or t < end_ts)]
+        warm = [t for t in ts if t < start_ts][-warm_h:]
+        if len(warm) < warm_h // 2 or not live:
+            return {"error": "мало свечей"}
+        for c in e.all_coins:
+            e.seed_history(c, [data[c][t] for t in warm])
+        for b in e.bots:
+            b.close_all(e._ctx(), "старт двойника")
+        for s in e.account.sleeves.values():
+            s.realized = s.fees = s.funding = 0.0
+            s.wins = s.losses = 0
+        eq0 = e.account.equity(e.prices)
+        pk, dd, v = eq0, 0.0, eq0
+        for t in live:
+            for c in e.all_coins:
+                e.on_bar(c, data[c][t], 3600)
+            e.end_of_slice(1.0)
+            e.events.clear()
+            v = e.account.equity(e.prices)
+            pk = max(pk, v)
+            dd = min(dd, v / pk - 1)
+        days = len(live) / 24
+        return {"ret": v / eq0 - 1, "dd": dd, "days": days,
+                "month": (max(v, 1.0) / eq0) ** (30.4 / max(days, 1.0)) - 1,
+                "bots": {b: round(s.realized - s.fees, 2) for b, s in e.account.sleeves.items()},
+                "trades": sum(s.wins + s.losses for s in e.account.sleeves.values())}
+    finally:
+        brain.NET_CAP = saved
+        if cfg_dir is not None:
+            shutil.rmtree(cfg_dir, ignore_errors=True)
+
+
+def _since_ts(since: str) -> int:
+    return int(datetime.fromisoformat(since).replace(tzinfo=timezone.utc).timestamp())
+
+
+def run(folder, since: str = SINCE, windows: int = WINDOWS, variants=None) -> dict:
+    variants = variants or VARIANTS
+    folder = Path(folder)
+    btc = sorted(_load(folder, "BTC"))
+    out = {"since": since, "live": {}, "windows": [], "variants": {k: v[0] for k, v in variants.items()}}
+    s0 = _since_ts(since)
+    for k, (_, kw) in variants.items():
+        out["live"][k] = replay(folder, s0, kw)
+    # окна истории: равные доли года до начала бумаги (бумагу не смешиваем с историей)
+    hist = [t for t in btc if t < s0]
+    if len(hist) > WARM_H + 24 * 30 and windows:
+        usable = hist[WARM_H:]
+        step = len(usable) // windows
+        for i in range(windows):
+            st = usable[i * step]
+            row = {"start": datetime.fromtimestamp(st, timezone.utc).strftime("%Y-%m-%d")}
+            for k, (_, kw) in variants.items():
+                row[k] = replay(folder, st, kw, end_ts=s0)
+            out["windows"].append(row)
+    return out
+
+
+def verdict(res: dict, key: str) -> str:
+    """Заранее записанное правило: лучше по деньгам и просадка не хуже больше чем на DD_SLACK — на живом отрезке
+    и в большинстве окон истории."""
+    b, v = res["live"].get("base", {}), res["live"].get(key, {})
+    if "ret" not in b or "ret" not in v:
+        return "нет данных"
+    live_ok = v["ret"] > b["ret"] and v["dd"] >= b["dd"] - DD_SLACK
+    wins = [w for w in res["windows"] if "month" in w.get(key, {}) and "month" in w.get("base", {})]
+    hist_ok = sum(w[key]["month"] > w["base"]["month"] and w[key]["dd"] >= w["base"]["dd"] - DD_SLACK
+                  for w in wins)
+    need = len(wins) // 2 + 1 if wins else 0
+    if live_ok and hist_ok >= need:
+        return f"✅ лучше и вживую, и в {hist_ok} из {len(wins)} окон истории"
+    if live_ok:
+        return f"⏳ вживую лучше, на истории только {hist_ok} из {len(wins)} окон"
+    return f"❌ вживую не лучше (история: {hist_ok} из {len(wins)})"
+
+
+def text(res: dict) -> str:
+    lines = [f"👥 Двойники основного портфеля (тот же код, одно правило изменено), с {res['since']}:"]
+    base = res["live"].get("base", {})
+    for k, label in res["variants"].items():
+        r = res["live"].get(k, {})
+        if "ret" not in r:
+            lines.append(f"• {label}: {r.get('error', 'нет данных')}")
+            continue
+        diff = "" if k == "base" or "ret" not in base else f", разница {r['ret'] - base['ret']:+.1%}"
+        tail = "" if k == "base" else f" · {verdict(res, k)}"
+        lines.append(f"• {label}: {r['ret']:+.1%} за {r['days']:.0f} дн., просадка {r['dd']:.0%}{diff}{tail}")
+    return "\n".join(lines)
+
+
+def markdown(res: dict) -> str:
+    md = [f"# Двойники основного портфеля\n", text(res), "\n## Окна истории (до начала бумаги), %/мес и просадка\n"]
+    keys = list(res["variants"])
+    md.append("| старт | " + " | ".join(res["variants"][k] for k in keys) + " |")
+    md.append("|---" * (len(keys) + 1) + "|")
+    for w in res["windows"]:
+        cells = []
+        for k in keys:
+            r = w.get(k, {})
+            cells.append(f"{r['month']:+.1%} / {r['dd']:.0%}" if "month" in r else "—")
+        md.append(f"| {w['start']} | " + " | ".join(cells) + " |")
+    md.append("\nПравило выбора (записано заранее): лучше по деньгам и просадка не хуже больше чем на "
+              f"{DD_SLACK:.0%} — и вживую с {res['since']}, и в большинстве окон. Решение по основному портфелю — "
+              "только «да» Станислава.")
+    return "\n".join(md)
+
+
+def nightly(folder, arena_dir: Path, now: float | None = None, since: str = SINCE, windows: int = WINDOWS) -> str:
+    res = run(folder, since=since, windows=windows)
+    d = Path(arena_dir) / "lab"
+    d.mkdir(parents=True, exist_ok=True)
+    day = datetime.fromtimestamp(now or datetime.now(timezone.utc).timestamp(), timezone.utc).strftime("%Y-%m-%d")
+    res["day"] = day
+    (d / "twins.json").write_text(json.dumps(res, ensure_ascii=False, indent=1))
+    (d / "twins.md").write_text(markdown(res))
+    return text(res)

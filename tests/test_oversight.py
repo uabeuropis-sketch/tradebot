@@ -131,3 +131,20 @@ def test_main_cooldown_live_by_default_since_freeze_lifted(tmp_path, monkeypatch
                                       for i in range(6)])
     msg = oversight.Oversight(tmp_path).tick([(e, "основной")], 10_000)
     assert "Новые входы на паузе" in msg and e.cooldown.get("grid", 0) > 10_000
+
+
+def test_idle_bot_and_low_deposit_use_are_flagged(tmp_path):
+    """01.12: на обучении работать должен весь депозит — простой бота и недогрузка видны в сводке."""
+    e, t0 = _eng(tmp_path)
+    e.prices.update({c: e.hist[c][-1].close for c in e.hist})
+    ov = oversight.Oversight(tmp_path)
+    ov.tick([(e, "основной")], 10_000)                                  # первый взгляд: отсчёт простоя пошёл
+    ov.tick([(e, "основной")], 10_000 + 13 * 3600)
+    texts = [i["text"] for i in ov.report["items"]]
+    assert any("простой" in x for x in texts) and any("депозит работает" in x for x in texts)
+    assert ov.report["books"]["основной"]["idle_bots"]
+    # пауза по решению Центра — не простой
+    for b in e.account.sleeves:
+        ov.mem["cooldown"][f"основной|{b}"] = 10_000 + 20 * 3600
+    ov.tick([(e, "основной")], 10_000 + 14 * 3600)
+    assert not any("простой" in i["text"] for i in ov.report["items"])

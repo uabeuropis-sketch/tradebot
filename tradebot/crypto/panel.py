@@ -410,6 +410,8 @@ def handle(eng: Engine, text: str, state: dict, viewer: bool = False) -> str:
         for e_ in (eng, getattr(eng, "arena", None)):         # 01.12 стоп-кран риск-офиса (crane.py)
             if e_ is not None and getattr(e_, "crane", None) is not None:
                 out += "\n\n" + e_.crane.text(e_)
+                from . import budget
+                out += "\n" + budget.text(e_)
         return out
     if cmd == "/center":
         ov = getattr(eng, "oversight", None)

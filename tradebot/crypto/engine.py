@@ -877,6 +877,19 @@ class Engine:
                     print(f"crane error: {type(e).__name__}: {e}", flush=True)
             if not self.equity_log or self.now - self.equity_log[-1][0] >= 3600:
                 self.equity_log.append((self.now, round(eq, 2)))
+                if self.persist:                  # 01.12 снимок бюджета волатильности капсул (budget.py, Д-56)
+                    try:
+                        from . import budget
+                        budget.snapshot(self, self.cfg.state_dir)
+                    except Exception as e:  # noqa: BLE001
+                        print(f"budget snapshot error: {type(e).__name__}: {e}", flush=True)
+                    try:                          # 01.12 ежечасная сверка счёта с журналом исполнений (recon.py, Д-57)
+                        from .recon import Recon
+                        if getattr(self, "recon", None) is None:
+                            self.recon = Recon(self.cfg.state_dir)
+                        self.events += self.recon.run(self, float(self.now))[1]
+                    except Exception as e:  # noqa: BLE001
+                        print(f"recon error: {type(e).__name__}: {e}", flush=True)
                 self._tradedb_after()
                 if getattr(self, "virtual", None) is not None:
                     try:

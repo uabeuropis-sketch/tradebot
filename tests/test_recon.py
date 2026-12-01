@@ -1,0 +1,25 @@
+"""Ежечасная сверка счёта с журналом исполнений (Д-57, 01.12)."""
+from tradebot.crypto import alertq
+from tradebot.crypto.config import CryptoConfig
+from tradebot.crypto.engine import Engine
+from tradebot.crypto.recon import Recon
+from tests.test_crane import prep
+
+
+def test_recon_catches_new_mismatch_only(tmp_path):
+    e = prep(Engine(CryptoConfig(coins=["SOL", "ETH"], trend_coins=["SOL", "ETH"], state_dir=tmp_path), persist=True))
+    px = e.prices["SOL"]
+    e.account.sleeves["grid"].pos("ETH").qty = 0.5          # старое расхождение до запуска сверки — не наказываем
+    r = Recon(tmp_path)
+    res, ev = r.run(e, 1.0)
+    assert res["ok"] and not ev
+    e.account.fill("trend", "SOL", 3.0, px, False, "тест")
+    e.account.fill("trend", "SOL", -1.0, px * 1.01, False, "тест")
+    res, ev = Recon(tmp_path).run(e, 2.0)                   # с диска, читает журнал с места прошлой сверки
+    assert res["ok"], res
+    e.account.sleeves["trend"].pos("SOL").qty += 0.7         # позиция изменилась мимо журнала
+    res, ev = Recon(tmp_path).run(e, 3.0)
+    assert not res["ok"] and "trend SOL" in res["detail"] and ev
+    assert "С1" in alertq.capture(tmp_path, ev[0], 3.0)
+    res, ev2 = Recon(tmp_path).run(e, 4.0)
+    assert not ev2                                          # одна и та же тревога — один раз

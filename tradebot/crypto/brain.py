@@ -328,6 +328,8 @@ class Brain:
         cr = getattr(e, "crane", None)
         if cr is not None and cr.mult(bot) < 1:   # 01.12 стоп-кран риск-офиса: капсула ниже −5% от пика — вдвое
             caps["стоп-кран риск-офиса: капсула ниже −5% от пика"] = usd * cr.mult(bot)
+        from . import budget                     # 01.12 бюджет волатильности капсулы и лимит ликвидности (Д-56)
+        caps.update(budget.caps(e, bot, coin, sign, price))
         name, room = min(caps.items(), key=lambda kv: kv[1])
         if room >= usd:
             return q, "одобрено", (f"в пределах всех лимитов: ${usd:,.0f}, ближе всего к краю «{name}» — "

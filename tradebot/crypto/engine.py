@@ -40,10 +40,15 @@ class Engine:
         # v2, быстрая ступень (01.12, вопрос Станислава «что, ждать сутки?»): поворот по ширине рынка против режима
         # держится FAST_GUARD_H часов → позиции против рынка вдвое, новых против рынка нет. Переворот — через сутки.
         self.fast_guard_h = int(os.getenv("FAST_GUARD_H", "12")) if self.v2 else 0
+        self.fast_guard_base = self.fast_guard_h
         self.fast_n = 0
         self.fast_side = 0
         self.fast_cut_on = os.getenv("FAST_GUARD_CUT", "off").lower() not in ("off", "no", "0")
         self.fast_cut: list = []
+        self.shadows = None
+        if self.v2:
+            from .turnshadow import TurnShadows        # тени разворота: ветки реакций, прогноз риск-офиса, подстройка
+            self.shadows = TurnShadows(cfg.state_dir if persist else None)
         self.target_w = self._target_weights()
         caps = {b: cfg.paper_capital * self.target_w[b] for b in self.target_w}
         self.account = PaperAccount(caps, cfg.maker_fee, cfg.taker_fee, cfg.slippage,
@@ -567,7 +572,24 @@ class Engine:
         for b in self.bots:
             if b.desk is not None:
                 b.desk = self.desk.state
+        if self.shadows is not None:
+            rec = self.shadows.recommend_h() if self.fast_guard_base else None
+            if os.getenv("FAST_GUARD_AUTO", "on").lower() in ("off", "no", "0"):
+                rec = None
+            want = rec or self.fast_guard_base
+            if want != self.fast_guard_h:
+                self.events.append(f"👥 Быстрая ступень теперь через {want} ч (было {self.fast_guard_h} ч): "
+                                   + ("так говорит статистика теней разворота." if rec else
+                                      "статистика теней больше не подтверждает другое время, вернул настройку."))
+                self.fast_guard_h = want
         self._fast_guard()
+        if self.shadows is not None:
+            try:
+                msg = self.shadows.tick(self)
+                if msg:
+                    self.events.append(msg)
+            except Exception as e:  # noqa: BLE001 — тени не должны мешать торговле
+                print(f"turn shadows error: {type(e).__name__}: {e}", flush=True)
 
     def _fast_guard(self) -> None:
         if not self.fast_guard_h:

@@ -865,6 +865,23 @@ ARENA_EXTRA_DEFAULT = ("XRP,ADA,AVAX,LINK,LTC,SUI,"            # с 28.11
                        "TRX,XMR,QNT,SKY,PAXG,JASMY,COMP,GRT,KAS,STX,DASH,ZEC,POL,XTZ,HYPE,ONDO")
 
 
+# ---------- 01.12.2026 «Дежурство»: простаивающий бот не держит депозит без дела ----------
+# Просьба Станислава: «на обучении работать должен весь депозит; рынок падает — работаем на падение, растёт — на рост».
+# Бот арены, у которого нет позиций STANDBY_H часов (ждёт свой редкий сигнал), берёт дежурные позиции по стороне
+# рынка (быстрый режим BTC, ADAPT_REG) на STANDBY_COINS: риск 1% его счёта на каждую, стоп 3%, цель 6%, безубыток
+# после +3%. Рынок повернул — дежурная позиция закрывается, через час открывается в новую сторону. Пока позиция
+# дежурная, её монета изъята у бота (его правила её не трогают); после закрытия монета возвращается боту.
+# Не дежурят: контроли (монетка, orig_*), пары (их пересмотр закрыл бы чужие позиции) и страховщики.
+# Сделки дежурства подписаны «дежурство», их видно отдельно в журнале. ARENA_STANDBY=off выключает.
+STANDBY_H = float(os.getenv("ARENA_STANDBY_H", "6"))
+STANDBY_COINS = [c.strip().upper() for c in os.getenv("ARENA_STANDBY_COINS", "BTC,ETH,SOL").split(",") if c.strip()]
+STANDBY_RISK, STANDBY_STOP, STANDBY_TAKE = 0.01, 0.03, 0.06
+
+
+def standby_on() -> bool:
+    return os.getenv("ARENA_STANDBY", "on").lower() not in ("off", "no", "0")
+
+
 class ArenaEngine(Engine):
     """Тот же движок и мозг, но: у каждого бота свой счёт, нет ребаланса, нет запрета встречных позиций
     между ботами (это разные счета), тормоз у каждого бота свой (−50% от своего пика → закрыть и пауза)."""
@@ -907,8 +924,13 @@ class ArenaEngine(Engine):
         super().__init__(cfg, persist)
         self.adapt = False                          # 01.12: адаптация основного портфеля на арене не действует (orig_* — «как было»)
         self.account.levels_fn = self._levels       # стоп и цель на картинке сделки в Telegram (В-2)
+        self.standby: dict[str, dict] = {}          # бот -> {монета: дежурная позиция}
+        self.flat_since: dict[str, float] = {}      # бот -> с какого момента без позиций
 
     def _levels(self, bot: str, coin: str) -> dict:
+        sb = self.standby.get(bot, {}).get(coin)
+        if sb:
+            return {"stop": sb["stop"], "target": sb["take"]}
         b = next((x for x in self.bots if x.name == bot), None)
         st = getattr(b, "st", {}).get(coin, {}) if b else {}
         out = {}
@@ -929,6 +951,117 @@ class ArenaEngine(Engine):
             cs = self.cfg.trend_coins if base == "trend" else self.cfg.coins if base in MAIN_BOTS else coins
             out.append(ARENA_BOTS[n](list(cs)))
         return out
+
+    # ---------- дежурство (01.12) ----------
+    def _standby_ok(self, b) -> bool:
+        n = b.name
+        return not (n == "coin" or n.startswith("orig_") or isinstance(b, (PairsBot, HedgeBot, CoinFlipBot))
+                    or getattr(ARENA_BOTS.get(n), "base", None) in ("pairs", "hedge", "coin"))
+
+    def _sb_release(self, b, coin: str) -> None:
+        self.standby.get(b.name, {}).pop(coin, None)
+        if coin not in b.coins:
+            b.coins.append(coin)
+        if isinstance(getattr(b, "st", None), dict):
+            b.st[coin] = {}
+
+    def _sb_close(self, b, coin: str, px: float, why: str) -> None:
+        self.account.close(b.name, coin, px, f"дежурство: {why}")
+        self._sb_release(b, coin)
+
+    def on_bar(self, coin: str, bar: Bar, seconds: int) -> None:
+        super().on_bar(coin, bar, seconds)
+        if not self.standby:
+            return
+        with self.lock:
+            for b in self.bots:
+                sb = self.standby.get(b.name, {}).get(coin)
+                if not sb:
+                    continue
+                q = self.account.sleeves[b.name].pos(coin).qty
+                if not q:                                 # закрыл кто-то другой (мозг, предохранитель, сторож)
+                    self._sb_release(b, coin)
+                    continue
+                d = sb["d"]
+                for x, y in path(bar):
+                    if (y <= sb["stop"]) if d > 0 else (y >= sb["stop"]):
+                        px = min(sb["stop"], x) if d > 0 else max(sb["stop"], x)
+                        self._sb_close(b, coin, px, "СТОП" + (" (безубыток)" if sb.get("be") else ""))
+                        break
+                    if (y >= sb["take"]) if d > 0 else (y <= sb["take"]):
+                        self._sb_close(b, coin, sb["take"], "ЦЕЛЬ")
+                        break
+                    if not sb.get("be") and d * (y / sb["entry"] - 1) >= STANDBY_STOP:
+                        sb["be"], sb["stop"] = True, sb["entry"] * (1 + d * 0.002)
+                        b.st[coin] = {"stop": sb["stop"]}
+
+    def end_of_slice(self, hours: float) -> None:
+        super().end_of_slice(hours)
+        if self.now % 3600 == 0 and standby_on():
+            with self.lock:
+                try:
+                    self._standby_hour()
+                except Exception as e:  # noqa: BLE001 — дежурство не должно мешать торговле
+                    print(f"standby error: {type(e).__name__}: {e}", flush=True)
+
+    def _standby_hour(self) -> None:
+        """Раз в час: развернуть дежурные позиции против рынка, открыть дежурство ботам, которые простаивают."""
+        h = self.hist.get("BTC") or []
+        side = market_regime(h, *ADAPT_REG) if len(h) > ADAPT_REG[0] + ADAPT_REG[1] else 0
+        first = not self.flat_since and not self.standby   # первый запуск: кто без позиций — простаивал и раньше
+        acc, p = self.account, self.prices
+        opened = 0
+        for b in self.bots:
+            if not self._standby_ok(b) or b.name not in acc.sleeves:
+                continue
+            sl = acc.sleeves[b.name]
+            mine = self.standby.setdefault(b.name, {})
+            for c in list(mine):
+                if not sl.pos(c).qty:
+                    self._sb_release(b, c)
+                elif side and side != mine[c]["d"] and c in p:
+                    self._sb_close(b, c, p[c], "рынок повернул, закрываю против рынка (через час — в новую сторону)")
+            own = [c for c, x in sl.positions.items() if x.qty and c not in mine]
+            if own or b.name in self.bot_paused:
+                self.flat_since.pop(b.name, None)     # бот работает сам или на паузе — дежурство не нужно
+                continue
+            if mine:
+                continue
+            fs = self.flat_since.setdefault(b.name, self.now - (STANDBY_H * 3600 if first else 0))
+            if not side or self.now - fs < STANDBY_H * 3600:
+                continue
+            ctx = self._ctx(b.name)
+            if not ctx.can_open:
+                continue
+            eq = max(sl.equity(p), 0.0)
+            legs = [c for c in STANDBY_COINS if c in b.coins and c in p and not sl.pos(c).qty]
+            for c in legs:
+                px = p[c]
+                usd = min(STANDBY_RISK * getattr(b, "risk_mult", 1.0) * eq / STANDBY_STOP,
+                          eq * self.mult / max(len(STANDBY_COINS), 1))
+                if usd <= 5:
+                    continue
+                what = "рост" if side > 0 else "падение"
+                fill = acc.fill(b.name, c, side * usd / px, px, False,
+                                f"дежурство: бот без позиций {(self.now - fs) / 3600:.0f} ч, рынок на {what} — "
+                                f"работаю по стороне рынка; стоп {STANDBY_STOP:.0%}, цель {STANDBY_TAKE:.0%}, "
+                                f"риск {STANDBY_RISK:.0%} счёта", edge=STANDBY_TAKE)
+                if not acc.last_filled:
+                    continue
+                mine[c] = {"d": side, "entry": fill, "stop": fill * (1 - side * STANDBY_STOP),
+                           "take": fill * (1 + side * STANDBY_TAKE), "t0": self.now}
+                b.coins.remove(c)                     # правила бота дежурную позицию не трогают
+                b.st[c] = {"stop": mine[c]["stop"]}   # стоп виден сторожу (guard_stop) и золотому правилу
+                opened += 1
+        if opened:
+            self.events.append(f"🛎 Арена, дежурство: открыто {opened} позиций по стороне рынка "
+                               f"({'рост' if side > 0 else 'падение'}) у ботов, которые простаивали {STANDBY_H:g}+ ч.")
+
+    def standby_line(self) -> str:
+        n = {b: len(m) for b, m in self.standby.items() if m}
+        if not n:
+            return ""
+        return f"🛎 Дежурство: {len(n)} простаивающих ботов работают по стороне рынка, позиций {sum(n.values())}"
 
     def _brake(self, dd: float) -> None:
         p = self.prices
@@ -957,7 +1090,8 @@ class ArenaEngine(Engine):
         d = super().to_dict()
         d["arena"] = {"bot_peak": self.bot_peak,
                       "risk_mult": {b.name: getattr(b, "risk_mult", 1.0) for b in self.bots},
-                      "adapt_base": getattr(self, "adapt_base", {})}
+                      "adapt_base": getattr(self, "adapt_base", {}),
+                      "standby": self.standby, "flat_since": self.flat_since}
         return d
 
     def load(self) -> bool:
@@ -967,6 +1101,17 @@ class ArenaEngine(Engine):
             a = json.loads((self.cfg.state_dir / "state.json").read_text()).get("arena", {})
             self.bot_peak = {k: float(v) for k, v in a.get("bot_peak", {}).items()}
             self.adapt_base = {k: float(v) for k, v in a.get("adapt_base", {}).items()}
+            self.flat_since = {k: float(v) for k, v in a.get("flat_since", {}).items()}
+            self.standby = {}
+            byname = {b.name: b for b in self.bots}
+            for bn, mine in a.get("standby", {}).items():
+                b = byname.get(bn)
+                if b is None:
+                    continue
+                for c, sb in mine.items():
+                    self.standby.setdefault(bn, {})[c] = sb
+                    if c in b.coins:                  # монета дежурной позиции снова изъята у бота
+                        b.coins.remove(c)
             for b in self.bots:
                 b.risk_mult = float(a.get("risk_mult", {}).get(b.name, 1.0))
             # 29.11: пауза «слишком частые заявки» была из-за лимита на 5 монет при 12 монетах (ошибка, исправлена) — снимаем
@@ -1008,6 +1153,9 @@ class ArenaEngine(Engine):
                     mark = " ✅ лучше монетки" if eq > coin_eq else " ❌ хуже монетки"
                 pz = f" ⏸ {self.bot_paused[b]}" if b in self.bot_paused else ""
                 lines.append(f"{i}. {r}{mark}{pz}")
+            sbl = self.standby_line()
+            if sbl:
+                lines += ["", sbl]
             ad = self.adapt_lines()
             if ad:
                 lines += ["", *ad]

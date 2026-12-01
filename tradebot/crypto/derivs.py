@@ -97,6 +97,45 @@ def deribit_perp(currency: str = "BTC", session: requests.Session | None = None)
     return _cached(f"dbperp:{currency}", go) or {}
 
 
+_MON = {m: i for i, m in enumerate(("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"), 1)}
+
+
+def parse_deribit_futures(items: list, now: float) -> list[dict]:
+    """Ответ get_book_summary_by_currency(kind=future) → срочные фьючерсы с годовым базисом.
+    Базис = цена фьючерса / индекс − 1, в годовых — на оставшиеся дни (экспирация 08:00 UTC)."""
+    from datetime import datetime, timezone
+    out = []
+    for x in items or []:
+        name = str(x.get("instrument_name") or "")
+        parts = name.split("-")
+        if len(parts) != 2 or parts[1] == "PERPETUAL":
+            continue
+        d = parts[1]
+        try:
+            day, mon, yr = int(d[:-5]), _MON[d[-5:-2]], 2000 + int(d[-2:])
+            exp = datetime(yr, mon, day, 8, tzinfo=timezone.utc).timestamp()
+        except (KeyError, ValueError):
+            continue
+        mark, idx = float(x.get("mark_price") or 0), float(x.get("estimated_delivery_price") or 0)
+        days = (exp - now) / 86400
+        if mark <= 0 or idx <= 0 or days < 1:
+            continue
+        b = mark / idx - 1
+        out.append({"instrument": name, "expiry": exp, "days": days, "basis": b, "basis_ann": b * 365 / days,
+                    "mark": mark, "index": idx})
+    return sorted(out, key=lambda r: r["expiry"])
+
+
+def deribit_futures(currency: str = "BTC", session: requests.Session | None = None) -> list[dict]:
+    s = session or requests
+
+    def go():
+        r = s.get(f"{DERIBIT}/get_book_summary_by_currency", params={"currency": currency, "kind": "future"}, timeout=10)
+        r.raise_for_status()
+        return parse_deribit_futures(r.json()["result"], time.time())
+    return _cached(f"dbfut:{currency}", go) or []
+
+
 def book_stats(book: dict, band: float = 0.005) -> dict:
     """Стакан Coinbase → спред (б.п.) и перекос: (покупки − продажи)/(сумма) в $ в пределах ±band от середины."""
     pb = book.get("pricebook", book)

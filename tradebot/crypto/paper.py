@@ -29,6 +29,7 @@ class Sleeve:
     positions: dict = field(default_factory=dict)  # coin -> Position
     wins: int = 0
     losses: int = 0
+    slip_usd: float = 0.0      # 01.12 потеря на исполнении: |цена исполнения − цена решения| × объём (уже внутри итога)
 
     def pos(self, coin: str) -> Position:
         return self.positions.setdefault(coin, Position())
@@ -82,9 +83,11 @@ class PaperAccount:
         self.last_filled = qty
         if qty == 0:
             return price
+        decided = price
         if not maker:
             price = price * (1 + self.slip) if qty > 0 else price * (1 - self.slip)
         s = self.sleeves[bot]
+        s.slip_usd += abs(qty) * abs(price - decided)
         p = s.pos(coin)
         fee = abs(qty) * price * (self.maker if maker else self.taker)
         s.fees += fee
@@ -184,7 +187,7 @@ class PaperAccount:
     # ---- сохранение ----
     def to_dict(self):
         return {b: {"capital": s.capital, "realized": s.realized, "fees": s.fees, "funding": s.funding,
-                    "wins": s.wins, "losses": s.losses,
+                    "wins": s.wins, "losses": s.losses, "slip_usd": s.slip_usd,
                     "positions": {c: p.to_dict() for c, p in s.positions.items() if p.qty}}
                 for b, s in self.sleeves.items()}
 
@@ -195,4 +198,5 @@ class PaperAccount:
             s = self.sleeves[b]
             s.capital, s.realized, s.fees, s.funding = v["capital"], v["realized"], v["fees"], v["funding"]
             s.wins, s.losses = v.get("wins", 0), v.get("losses", 0)
+            s.slip_usd = v.get("slip_usd", 0.0)
             s.positions = {c: Position(**p) for c, p in v["positions"].items()}

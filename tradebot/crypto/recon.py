@@ -1,0 +1,108 @@
+"""Ежечасная сверка счёта независимым пересчётом (01.12.2026, регламент Mercury по образцу фондов, Д-57).
+
+В фонде и у маркет-мейкера каждый час позиции и деньги своей системы сверяются с биржей и брокером: расхождение —
+инцидент высшего уровня. У нас пока бумага, биржи нет, поэтому сверяем счёт движка с независимым источником —
+журналом исполнений journal.csv (каждая заявка пишется туда в момент исполнения, отдельно от состояния счёта):
+  * позиция по каждому боту и монете = сумма исполнений по журналу;
+  * комиссии и реализованный результат = суммы по журналу.
+Старые расхождения (до запуска сверки) не наказываем: при первом запуске запоминается разница «счёт − журнал»,
+дальше любая НОВАЯ разница — тревога С1 («сверка не сходится») и красная строка в /promises.
+Капсулы с виртуальной книгой (carry, basis) зачисляют фандинг и базис напрямую — их деньги не сверяем, только позиции.
+Журнал читается с места прошлой сверки (не целиком). До живых денег это заменится сверкой с биржей.
+"""
+from __future__ import annotations
+
+import csv
+import json
+from pathlib import Path
+
+TOL_QTY = 1e-6          # относительная точность: журнал пишет 8 значащих цифр
+TOL_USD = 0.05
+VIRTUAL = ("carry", "basis")
+
+
+class Recon:
+    def __init__(self, folder: Path):
+        self.folder = Path(folder)
+        self.st = self._load()
+
+    def _load(self) -> dict:
+        try:
+            return json.loads((self.folder / "recon_state.json").read_text())
+        except (OSError, ValueError):
+            return {"offset": 0, "qty": {}, "fees": {}, "pnl": {}, "base": None, "alerted": ""}
+
+    def _save(self) -> None:
+        (self.folder / "recon_state.json").write_text(json.dumps(self.st, ensure_ascii=False))
+
+    def _read_journal(self) -> None:
+        p = self.folder / "journal.csv"
+        if not p.exists():
+            return
+        size = p.stat().st_size
+        if size < self.st["offset"]:          # журнал заменили — читаем заново, база заново
+            self.st.update(offset=0, qty={}, fees={}, pnl={}, base=None)
+        with p.open(newline="") as f:
+            f.seek(self.st["offset"])
+            head = None
+            if self.st["offset"] == 0:
+                head = next(csv.reader([f.readline()]))
+            else:
+                head = ["time_utc", "bot", "coin", "side", "qty", "price", "notional", "fee", "realized_pnl", "reason"]
+            while True:
+                line = f.readline()
+                if not line:
+                    break
+                if not line.endswith("\n"):   # строка ещё дописывается — дочитаем в следующий раз
+                    f.seek(f.tell() - len(line.encode()))
+                    break
+                try:
+                    r = dict(zip(head, next(csv.reader([line]))))
+                    q = float(r["qty"]) * (1 if r["side"] == "buy" else -1)
+                    fee, pnl = float(r["fee"]), float(r["realized_pnl"])
+                except (KeyError, ValueError, StopIteration):
+                    continue
+                k = f"{r['bot']}|{r['coin']}"
+                self.st["qty"][k] = self.st["qty"].get(k, 0.0) + q
+                self.st["fees"][r["bot"]] = self.st["fees"].get(r["bot"], 0.0) + fee
+                self.st["pnl"][r["bot"]] = self.st["pnl"].get(r["bot"], 0.0) + pnl
+            self.st["offset"] = f.tell()
+
+    def _diff(self, eng) -> dict:
+        d = {}
+        for b, s in eng.account.sleeves.items():
+            for c in set(s.positions) | {k.split("|")[1] for k in self.st["qty"] if k.startswith(b + "|")}:
+                d[f"q|{b}|{c}"] = s.pos(c).qty - self.st["qty"].get(f"{b}|{c}", 0.0)
+            if b.split("_")[0] not in VIRTUAL:
+                d[f"f|{b}"] = s.fees - self.st["fees"].get(b, 0.0)
+                d[f"p|{b}"] = s.realized - self.st["pnl"].get(b, 0.0)
+        return d
+
+    def run(self, eng, now: float) -> tuple[dict, list[str]]:
+        self._read_journal()
+        diff = self._diff(eng)
+        if self.st["base"] is None:
+            self.st["base"] = diff
+        base = self.st["base"]
+        bad = []
+        for k, v in diff.items():
+            dv = v - base.get(k, 0.0)
+            if k.startswith("q|"):
+                b, c = k.split("|")[1:]
+                ref = max(abs(eng.account.sleeves[b].pos(c).qty), 1e-9)
+                if abs(dv) > max(TOL_QTY * ref, 1e-9):
+                    bad.append(f"{b} {c}: позиция по счёту и по журналу расходится на {dv:+.6g}")
+            elif abs(dv) > TOL_USD:
+                b = k.split("|")[1]
+                bad.append(f"{b}: {'комиссии' if k[0] == 'f' else 'реализовано'} расходятся на ${dv:+,.2f}")
+        res = {"t": now, "ok": not bad, "checked": len(diff),
+               "detail": "счёт сходится с журналом исполнений" if not bad else "; ".join(bad[:5])}
+        (self.folder / "recon.json").write_text(json.dumps(res, ensure_ascii=False))
+        ev = []
+        key = "|".join(bad[:5])
+        if bad and key != self.st.get("alerted"):
+            book = "🏟 " if hasattr(eng, "arena_names") else ""
+            ev.append(f"{book}🛡 Риск-офис · сверка не сходится: " + "; ".join(bad[:5]))
+        self.st["alerted"] = key
+        self._save()
+        return res, ev

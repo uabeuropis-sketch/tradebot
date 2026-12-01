@@ -310,6 +310,11 @@ def context_text() -> str:
     out += [f"- {k}: горизонт {v[0]}; зарабатывает на {v[1]}; риск — {v[2]}; у нас — {v[3]}" for k, v in STYLES.items()]
     out.append("\n[подходы]")
     out += [f"- {k}: работает — {v[0]}; проваливается — {v[1]}; у нас — {v[2]} ({v[3]})" for k, v in STRATEGIES.items()]
+    try:                                         # Mercury 2.0: устав всех отделов — мозг думает, зная, кто что может
+        from . import briefing
+        out.append("\n" + briefing.context_text())
+    except Exception:  # noqa: BLE001
+        pass
     try:
         out.append("\n" + tested_text(limit=6))
     except Exception:  # noqa: BLE001

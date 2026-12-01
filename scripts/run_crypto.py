@@ -664,7 +664,9 @@ def main() -> None:
                 rep = heads.build(cfg.state_dir, eng, time.time())
                 heads.save(cfg.state_dir, rep, time.time())
                 if today.tm_hour >= heads_hour and heads.due(cfg.state_dir, time.time()):
-                    panel.send(heads.text(rep) + "\n\n" + eng.checkup.text())
+                    from tradebot.crypto import utilization   # Mercury 2.0: доля капитала в работе
+                    util = utilization.line(cfg.state_dir, "основной") + "\n" + utilization.line(cfg.state_dir / "arena", "арена")
+                    panel.send(heads.text(rep) + "\n\n" + util + "\n\n" + eng.checkup.text())
         except Exception as e:  # noqa: BLE001
             watchdog.note_error("чекап")
             print(f"checkup error: {type(e).__name__}: {e}", flush=True)
@@ -689,6 +691,10 @@ def main() -> None:
             print(f"think drain error: {type(e).__name__}: {e}", flush=True)
         try:                                   # надзор Центра: дёшево раз в 5 минут, вызов Центру только при беде
             from tradebot.crypto import alertq  # очередь тревог: аномалии и строки без ответа > 1 ч — вызов Центра
+            from tradebot.crypto import continuity   # Mercury 2.0: Центр молчит — автопилот по книге первых ответов
+            ap_calls, ap_msgs = continuity.step(cfg.state_dir, time.time())
+            if ap_msgs:
+                panel.send("\n\n".join(ap_msgs))
             with eng.lock:
                 look = eng.lookout.extra(eng, time.time())
             # 01.12 «мозг в моменте»: новая сделка или новая беда дозора — надзор в ту же минуту, иначе раз в 5 минут
@@ -700,7 +706,7 @@ def main() -> None:
                                      extra=oversight.extra_from(eng.watchdog, eng.riskoffice) + look
                                      + getattr(eng, "growth_calls", []) + getattr(eng, "checkup_calls", [])
                                      + [c[:3] for c in getattr(eng, "inquest_calls", [])]
-                                     + alertq.extra(cfg.state_dir, time.time()))
+                                     + alertq.extra(cfg.state_dir, time.time()) + ap_calls)
             if eng.oversight.last != ran_at:            # событие учтено, только когда надзор правда прошёл
                 last_pulse = pulse
             if msg:

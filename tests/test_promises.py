@@ -61,7 +61,7 @@ def test_chat_agreements_of_dec1_have_live_proof(tmp_path):
     (lab / "twins.json").write_text(json.dumps({"live": {"base": {}, "V1": {}}}))
     os.utime(lab / "twins.json", (t, t))
     assert promises.p_twin_v1(c)[0] == "ok"
-    assert promises.p_live_judge(c)[0] == "red"                                 # 04.12, свежие недели не весят
+    assert promises.p_live_judge(c)[0] == "ok"                                  # 01.12: внедрено (learn + validate)
 
 
 def test_capsules_list_rows_have_own_proof(tmp_path, monkeypatch):

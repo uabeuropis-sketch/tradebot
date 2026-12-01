@@ -29,6 +29,8 @@ NET_CAP = float(os.getenv("BRAIN_NET_CAP", "1.00"))     # перекос все�
 FEE_EDGE_MULT = 3.0
 
 
+STARVE_H, STARVE_MIN, STARVE_SHARE = 6, 20, 0.8     # 01.12 чекап: тревога «капитал простаивает»
+
 class Brain:
     def __init__(self, eng):
         self.eng = eng
@@ -220,6 +222,15 @@ class Brain:
             if run is not None and run * (1 if q > 0 else -1) >= nc:
                 return 0.0, "отклонено", (f"не догоняю: {coin} за сутки уже прошла {abs(run):.1f} часовых диапазона "
                                           f"в сторону сделки (порог {nc:g})")
+        crowd_mult, crowd_why = 1.0, ""
+        if getattr(bobj0, "crowd_filter", False) and acc.sleeves[bot].pos(coin).qty * q >= 0:
+            # 01.12 фильтр толпы по фандингу (решение Станислава), только копии *_crowd на арене: crowd.py
+            from . import crowd
+            if getattr(e, "persist", False):
+                crowd.refresh(e.now or None)
+            crowd_mult, crowd_why = crowd.verdict(coin, 1 if q > 0 else -1, e.now or 0)
+            if crowd_mult <= 0:
+                return 0.0, "отклонено", crowd_why
         if getattr(bobj0, "no_add_against", False) and acc.sleeves[bot].pos(coin).qty * q > 0:
             # 1.12 надзор (сделка А-8667: 6 доборов шорта ARB на росте всего рынка): добор — это рост риска,
             # и когда BTC и 60%+ монет идут против позиции, мозг добор не пускает. Стоп и выходы бота не трогаем.
@@ -314,6 +325,16 @@ class Brain:
             room_b = scenarios.beta_room(e, book, coin, sign, bobj.beta_cap * base)
             if room_b is not None:
                 caps["зависимость от BTC (бета)"] = room_b
+        if crowd_mult < 1:
+            caps[crowd_why] = usd * crowd_mult
+        cr = getattr(e, "crane", None)
+        if cr is not None and cr.mult(bot) < 1:   # 01.12 стоп-кран риск-офиса: капсула ниже −5% от пика — вдвое
+            caps["стоп-кран риск-офиса: капсула ниже −5% от пика"] = usd * cr.mult(bot)
+        from . import continuity                 # 01.12 Mercury 2.0: Центр молчит при открытом С1 — входы вдвое
+        if continuity.mult(e) < 1:
+            caps["автопилот: Центр молчит при инциденте С1"] = usd * continuity.mult(e)
+        from . import budget                     # 01.12 бюджет волатильности капсулы и лимит ликвидности (Д-56)
+        caps.update(budget.caps(e, bot, coin, sign, price))
         name, room = min(caps.items(), key=lambda kv: kv[1])
         if room >= usd:
             return q, "одобрено", (f"в пределах всех лимитов: ${usd:,.0f}, ближе всего к краю «{name}» — "
@@ -383,6 +404,16 @@ class Brain:
         self.day[verdict] += 1
         if verdict in ("урезано", "отклонено"):
             self.day_reasons[why.split(":")[0].split(" (")[0]] += 1
+        if verdict in ("одобрено", "урезано", "отклонено"):   # 01.12 чекап: доля отказов по боту за 6 ч (простой капитала)
+            h = int((e.now or 0) // 3600)
+            w = self.__dict__.setdefault("starve", {}).setdefault(bot, {})
+            c = w.setdefault(h, [0, 0, Counter()])
+            c[0] += 1
+            if verdict == "отклонено":
+                c[1] += 1
+                c[2][why.split(":")[0].split(" (")[0]] += 1
+            for k in [k for k in w if k < h - STARVE_H]:
+                del w[k]
         if not e.persist:
             return
         vb = getattr(e, "virtual", None)
@@ -410,6 +441,23 @@ class Brain:
             if new:
                 w.writerow(["time_utc", "bot", "coin", "side", "asked_usd", "approved_usd", "verdict", "why", "bot_basis"])
             w.writerow(row)
+
+    def starved(self) -> list[tuple[str, float, int, str]]:
+        """Боты, которым мозг отказал в ≥ STARVE_SHARE заявок за STARVE_H часов (при ≥ STARVE_MIN заявках):
+        капитал простаивает, части модели противоречат друг другу (01.12: сетка основного — 312 отказов за день,
+        тревоги не было). [(бот, доля отказов, заявок, главная причина)]."""
+        h = int((self.eng.now or 0) // 3600)
+        out = []
+        for bot, w in (getattr(self, "starve", None) or {}).items():
+            n = rej = 0
+            why = Counter()
+            for k, (a, r, c) in w.items():
+                if k > h - STARVE_H:
+                    n, rej = n + a, rej + r
+                    why.update(c)
+            if n >= STARVE_MIN and rej / n >= STARVE_SHARE:
+                out.append((bot, rej / n, n, why.most_common(1)[0][0] if why else ""))
+        return out
 
     def day_summary(self, reset=True) -> str:
         d = self.day

@@ -49,8 +49,9 @@ HELP = """Команды крипто-ботов:
 /risk — риск-офис: весь портфель, перекос, стресс-тест BTC ±10%
 /center — надзор Центра: отклонения, вызовы Claude, паузы мозга
 /desks — отделы: их точность, база знаний, карта «режим рынка → боты», отказы мозга
+/platform — многостратегийная платформа: режим рынка, включённые капсулы и их доли
 /coins — база монет арены: какими торговать, как каждая себя ведёт
-/heads — сводка начальников отделов, /checkup — чекап согласованности, /promises — договорённости и доказательства, /alerts — очередь тревог Центра, /roster — кто на каких правилах
+/heads — сводка начальников отделов, /checkup — чекап согласованности, /promises — договорённости и доказательства, /alerts — очередь тревог Центра и автопилот, /scout — отдел разведки, /roster — кто на каких правилах
 /deputy — мозг-заместитель: карта решений, быстрый цикл обучения, спор отделов, поток ошибок
 /case 123 — дело сделки или решения мозга со всех полок библиотеки
 /inquest — разбор причин убыточных сделок: отдел, обрыв, что надо было сделать; табель ответственности
@@ -79,8 +80,9 @@ PARTNER_HELP = """Ты партнёр: всё видишь и можешь сп�
 /risk — риск-офис: весь портфель, перекос, стресс-тест BTC ±10%
 /center — надзор Центра: отклонения, вызовы Claude, паузы мозга
 /desks — отделы: их точность, база знаний, карта «режим рынка → боты», отказы мозга
+/platform — многостратегийная платформа: режим рынка, включённые капсулы и их доли
 /coins — база монет арены: какими торговать, как каждая себя ведёт
-/heads — сводка начальников отделов, /checkup — чекап согласованности, /promises — договорённости и доказательства, /alerts — очередь тревог Центра, /roster — кто на каких правилах
+/heads — сводка начальников отделов, /checkup — чекап согласованности, /promises — договорённости и доказательства, /alerts — очередь тревог Центра и автопилот, /scout — отдел разведки, /roster — кто на каких правилах
 /deputy — мозг-заместитель: карта решений, быстрый цикл обучения, спор отделов, поток ошибок
 /case 123 — дело сделки или решения мозга со всех полок библиотеки
 /inquest — разбор причин убыточных сделок: отдел, обрыв, что надо было сделать; табель ответственности
@@ -109,8 +111,9 @@ VIEW_HELP = """У тебя доступ только на просмотр. Ко
 /risk — риск-офис: весь портфель, перекос, стресс-тест BTC ±10%
 /center — надзор Центра: отклонения, вызовы Claude, паузы мозга
 /desks — отделы: их точность, база знаний, карта «режим рынка → боты», отказы мозга
+/platform — многостратегийная платформа: режим рынка, включённые капсулы и их доли
 /coins — база монет арены: какими торговать, как каждая себя ведёт
-/heads — сводка начальников отделов, /checkup — чекап согласованности, /promises — договорённости и доказательства, /alerts — очередь тревог Центра, /roster — кто на каких правилах
+/heads — сводка начальников отделов, /checkup — чекап согласованности, /promises — договорённости и доказательства, /alerts — очередь тревог Центра и автопилот, /scout — отдел разведки, /roster — кто на каких правилах
 /deputy — мозг-заместитель: карта решений, быстрый цикл обучения, спор отделов, поток ошибок
 /case 123 — дело сделки или решения мозга со всех полок библиотеки
 /inquest — разбор причин убыточных сделок: отдел, обрыв, что надо было сделать; табель ответственности
@@ -118,7 +121,7 @@ VIEW_HELP = """У тебя доступ только на просмотр. Ко
 /model — как строится модель: что сделано сегодня в каждом отделе и оценка Центра
 Дневные и недельные отчёты и тревоги будут приходить сами."""
 
-VIEW_CMDS = {"/start", "/help", "/status", "/positions", "/trades", "/trade", "/report", "/week", "/brain", "/arena", "/stocks", "/health", "/risk", "/center", "/desks", "/coins", "/exam", "/model", "/intro", "/market", "/ta", "/heads", "/checkup", "/case", "/promises", "/alerts", "/roster", "/deputy", "/inquest"}
+VIEW_CMDS = {"/start", "/help", "/status", "/positions", "/trades", "/trade", "/report", "/week", "/brain", "/arena", "/stocks", "/health", "/risk", "/center", "/desks", "/coins", "/exam", "/model", "/intro", "/market", "/ta", "/heads", "/checkup", "/case", "/promises", "/alerts", "/roster", "/deputy", "/inquest", "/platform", "/scout"}
 
 RELEASE = "v1.14"   # при смене версии бот один раз присылает команде вводное письмо
 
@@ -358,6 +361,10 @@ def handle(eng: Engine, text: str, state: dict, viewer: bool = False) -> str:
             return st.resume(parts[1] if len(parts) > 1 else "")
     if cmd == "/desks":
         return desks_text(eng)
+    if cmd == "/platform":
+        ar = getattr(eng, "arena", None)
+        pf = getattr(ar, "pods", None) if ar is not None else None
+        return pf.text() if pf is not None else "Платформа капсул живёт на арене; арена сейчас не запущена."
     if cmd == "/inquest":
         from . import inquest, tradedb
         ar = getattr(eng, "arena", None)
@@ -392,14 +399,23 @@ def handle(eng: Engine, text: str, state: dict, viewer: bool = False) -> str:
         from . import roster
         return roster.text(roster.build(eng, getattr(eng, "arena", None), now=eng.now or None))
     if cmd == "/alerts":
-        from . import alertq
-        return alertq.text(eng.cfg.state_dir, eng.now or None)
+        from . import alertq, continuity
+        return alertq.text(eng.cfg.state_dir, eng.now or None) + "\n\n" + continuity.text(eng.cfg.state_dir, eng.now or None)
+    if cmd == "/scout":
+        from . import scout
+        return scout.text(eng.cfg.state_dir)
     if cmd == "/case":
         from . import library
         return library.case_text(eng.cfg.state_dir, parts[1] if len(parts) > 1 else "")
     if cmd == "/risk":
         ro = getattr(eng, "riskoffice", None)
-        return ro.status() if ro else "Риск-офис ещё не запущен."
+        out = ro.status() if ro else "Риск-офис ещё не запущен."
+        for e_ in (eng, getattr(eng, "arena", None)):         # 01.12 стоп-кран риск-офиса (crane.py)
+            if e_ is not None and getattr(e_, "crane", None) is not None:
+                out += "\n\n" + e_.crane.text(e_)
+                from . import budget
+                out += "\n" + budget.text(e_)
+        return out
     if cmd == "/center":
         ov = getattr(eng, "oversight", None)
         return ov.status() if ov else "Надзор Центра ещё не запущен."

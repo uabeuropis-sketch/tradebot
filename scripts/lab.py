@@ -31,3 +31,20 @@ if os.getenv("TWINS", "on").lower() not in ("off", "no", "0"):
         print(twins.nightly(folder, CryptoConfig().state_dir / "arena"))
     except Exception as e:  # noqa: BLE001 — двойники не должны ломать ночной отчёт
         print(f"👥 Двойники: прогон не удался ({type(e).__name__}: {e})")
+try:                                  # 01.12 лестница стратегий и распределитель по живым сделкам (только отчёт)
+    import json  # noqa: E402
+
+    from tradebot.crypto import allocator  # noqa: E402
+    ad = CryptoConfig().state_dir / "arena"
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from allocator_report import last_prices  # noqa: E402
+    opened = {}
+    if (ad / "state.json").exists():
+        opened = allocator.open_pnl(json.loads((ad / "state.json").read_text()), last_prices(Path(folder)))
+    md = allocator.report(ad / "journal.csv", opened=opened)
+    (ad / "lab").mkdir(parents=True, exist_ok=True)
+    (ad / "lab" / "allocator.md").write_text(md + "\n")
+    print()
+    print(md.split("\n## ")[0][:1500])
+except Exception as e:  # noqa: BLE001 — отчёт не должен ломать ночной прогон
+    print(f"🪜 Лестница стратегий: расчёт не удался ({type(e).__name__}: {e})")

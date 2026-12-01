@@ -494,6 +494,9 @@ def main() -> None:
     exam_hour = int(os.getenv("EXAM_HOUR_UTC", "4"))            # воскресенье 7:00 Минск
     _lh, _lm = (os.getenv("LESSON_TIME_UTC", "15:00") + ":0").split(":")[:2]
     lesson_at = (int(_lh), int(_lm))                               # воскресенье 18:00 Минск
+    last_pulse = None                                   # надзор: что было на прошлом проходе (сделки, беды дозора)
+    if arena:                                           # память похожих сделок пополняется сразу у обоих мозгов
+        eng.mem_peers, arena.mem_peers = [arena], [eng]
     while True:
         t0 = time.time()
         today = time.gmtime(t0)
@@ -604,10 +607,17 @@ def main() -> None:
             from tradebot.crypto import alertq  # очередь тревог: аномалии и строки без ответа > 1 ч — вызов Центра
             with eng.lock:
                 look = eng.lookout.extra(eng, time.time())
+            # 01.12 «мозг в моменте»: новая сделка или новая беда дозора — надзор в ту же минуту, иначе раз в 5 минут
+            pulse = (getattr(eng, "fills_n", 0) + getattr(arena, "fills_n", 0),
+                     tuple(sorted(oversight._key(t) for _, _, t in look)))
+            hot, ran_at = pulse != last_pulse, eng.oversight.last
             msg = eng.oversight.tick([(eng, "основной"), (arena, "арена")], time.time(),
+                                     every=oversight.REACT_S if hot else oversight.EVERY_S,
                                      extra=oversight.extra_from(eng.watchdog, eng.riskoffice) + look
                                      + getattr(eng, "growth_calls", []) + getattr(eng, "checkup_calls", [])
                                      + alertq.extra(cfg.state_dir, time.time()))
+            if eng.oversight.last != ran_at:            # событие учтено, только когда надзор правда прошёл
+                last_pulse = pulse
             if msg:
                 panel.send(msg)
         except Exception as e:  # noqa: BLE001

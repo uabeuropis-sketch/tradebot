@@ -8,7 +8,7 @@
    «решает сам», «только пишет», «выключено», «решает Центр». Статус читается из настоящих флагов движка,
    а не из документа: выключенное право видно как выключенное (правило «видит — значит действует»).
 
-2. Быстрый цикл обучения (FastLoop, раз в час на арене). Раньше урок проходил путь «ученик ночью → совет ночью →
+2. Быстрый цикл обучения (FastLoop, на каждой закрытой сделке арены, без сделок — раз в час). Раньше урок проходил путь «ученик ночью → совет ночью →
    проверка вне выборки со СЛЕДУЮЩЕГО дня» — минимум сутки-двое, и за 29.11–01.12 совет не включил ни одного правила.
    Теперь каждый час:
      урок (ячейка «бот × обстановка», где бот теряет: t ≤ −2,5 по дням и поправка Бенджамини—Хохберга, learn.find_rules)
@@ -48,6 +48,7 @@ from pathlib import Path
 from . import learn
 
 EVERY_S = 3600
+REACT_S = 60              # 01.12: после закрытой сделки — урок и вердикт в ту же минуту
 OOS_MIN = int(os.getenv("FAST_OOS_MIN", "20"))           # сделок вне выборки для вердикта
 EARLY_N, EARLY_LOSS = 8, -50.0                           # ранний откат: ≥8 сделок и правило уже «стоило» ≥$50
 MAX_TRIALS = int(os.getenv("FAST_MAX_TRIALS", "10"))     # испытаний одновременно
@@ -146,6 +147,7 @@ class FastLoop:
         self.persist = persist and self.dir is not None
         self.path = self.dir / "fast_rules.json" if self.dir else None
         self.st = {"trial": {}, "kept": {}, "rolled": {}, "last": 0.0}
+        self.seen = 0                                    # сколько закрытых сделок арены уже видели
         if self.persist and self.path.exists():
             try:
                 self.st.update(json.loads(self.path.read_text()))
@@ -251,8 +253,15 @@ class FastLoop:
         return msgs
 
     def tick(self, arena, now: float, every: float = EVERY_S) -> list[str]:
-        if arena is None or not _on("FAST_LOOP") or now - float(self.st.get("last") or 0) < every:
+        """01.12 (Станислав: «мозг живёт в торговле, а не раз в сутки»): проход на КАЖДОЙ новой закрытой сделке арены
+        (не чаще раза в REACT_S), а без сделок — раз в час. Вердикт испытанию — в ту же минуту, как набралось 20 сделок."""
+        if arena is None or not _on("FAST_LOOP"):
             return []
+        closed = getattr(arena, "closed_n", 0)
+        gap = now - float(self.st.get("last") or 0)
+        if not (gap >= every or (closed != self.seen and gap >= REACT_S)):
+            return []
+        self.seen = closed
         rows = learn.load_index(Path(arena.cfg.state_dir) / "tradedb")
         msgs = self.step(rows, now)
         arena.fast_rules = self.lookup()
@@ -268,7 +277,7 @@ class FastLoop:
 
     def text(self) -> str:
         s = self.stats()
-        out = [f"⚡ Быстрый цикл обучения (арена, раз в час): испытаний {s['trial']}, подтверждено {s['kept']}, "
+        out = [f"⚡ Быстрый цикл обучения (арена, на каждой закрытой сделке): испытаний {s['trial']}, подтверждено {s['kept']}, "
                f"откатов {s['rolled']}" + (f", от урока до вердикта в среднем {s['median_h']:.0f} ч" if s["median_h"] else "")
                + (f", подтверждённые сберегли {s['gain']:+.0f}$" if s["kept"] else "")
                + (f"; готово к основному: {s['main_ready']}" if s["main_ready"] else "") + "."]
@@ -479,7 +488,7 @@ STAFF = [
     ("Судья спора", "deputy.tally/score", "считает голоса отделов, после сделки — кто прав"),
     ("Ведущий позиции", "pilot.Pilot", "план сделки при открытии и ведение по нему каждую минуту"),
     ("Ремонтник", "brain._anomaly + watchdog + checkup + drills", "странные действия бота → пауза; сбои данных, учебные тревоги"),
-    ("Учитель", "deputy.FastLoop", "урок раз в час → испытание на арене → вердикт → откат"),
+    ("Учитель", "deputy.FastLoop", "урок на каждой закрытой сделке → испытание на арене → вердикт → откат"),
     ("Разбор после сделки", "advisor.check + postmortem", "решение против итога, урок, виновный отдел"),
 ]
 
@@ -492,9 +501,26 @@ def staff_text(main, arena=None) -> str:
 
 
 # ======================= сводка /deputy =======================
+# 01.12 «мозг живёт в торговле»: с какой скоростью мозг видит и действует (честно, по коду)
+CLOCK = [
+    ("каждая заявка бота", "проверка лимитов, справка отделов, спор, критик, решение под номером"),
+    ("каждая минутная свеча", "стопы, план сделки и ведение позиции, серия убытков → перекрыть входы"),
+    ("каждая закрытая сделка", "разбор с уроком, «кто прав» в споре, память похожих сделок, урок и испытание на арене"),
+    ("каждая минута", "дозор: портфель против рынка, ширина рынка, убыток дня"),
+    ("сделка или новая беда", "надзор в ту же минуту: серии, лимиты, паузы; без событий — раз в 5 мин"),
+    ("раз в час", "чекап, риск-офис, свечи «после выхода» в базу; совет и отдел развития — ночью"),
+]
+
+
+def clock_text() -> str:
+    return ("⏱ Скорость мозга (цены приходят минутными свечами — это самый мелкий шаг данных сервера):\n"
+            + "\n".join(f"  • {k}: {v}" for k, v in CLOCK))
+
+
 def text(main, arena=None, repo_root: Path | None = None, now: float | None = None) -> str:
     now = now or datetime.now(timezone.utc).timestamp()
     parts = [map_text(decision_map(main, arena))]
+    parts.append(clock_text())
     parts.append(staff_text(main, arena))
     fl = getattr(main, "fast_loop", None)
     if fl is not None:

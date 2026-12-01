@@ -129,3 +129,35 @@ def test_deputy_text(tmp_path):
     e.fast_loop = deputy.FastLoop(tmp_path / "arena")
     s = deputy.text(e, None, now=deputy._ts("2026-12-01T23:00:00+00:00"))
     assert "Карта решений" in s and "Быстрый цикл" in s and "Поток ошибок" in s and "Рост мозга" in s
+
+
+def test_fast_loop_reacts_to_closed_trade(tmp_path):
+    """01.12: закрытая сделка арены — проход в ту же минуту, без сделок — ждём часа."""
+    from types import SimpleNamespace
+    from tradebot.crypto import deputy
+    fl = deputy.FastLoop(tmp_path)
+    now = 1_760_000_000.0
+    fl.st["last"] = now - 120
+    arena = SimpleNamespace(cfg=SimpleNamespace(state_dir=tmp_path), closed_n=0)
+    fl.tick(arena, now)
+    assert fl.st["last"] == now - 120            # сделок не было, час не прошёл — не ходим
+    arena.closed_n = 1
+    fl.tick(arena, now)
+    assert fl.st["last"] == now                  # новая закрытая сделка — проход сразу
+    fl.tick(arena, now + 30)
+    assert fl.st["last"] == now                  # та же сделка — повторно не ходим
+
+
+def test_memory_add_rec_instant():
+    from tradebot.crypto.advisor import Memory
+    m = Memory()
+    m.add_rec({"base": "grid", "side": "лонг", "pnl_pct": -0.01, "id": "А-1", "close_utc": "2026-12-01T10:00:00+00:00",
+               "context": {"regime": 1, "atr_pct": 0.006, "btc_24h": 0.0}})
+    (k, g), = m.groups.items()
+    assert k[0] == "grid" and g["бумага"] == [-0.01] and m.last[k][0]["id"] == "А-1"
+
+
+def test_drill_live_brain(tmp_path):
+    from tradebot.crypto import drills
+    st, why = drills.d_live_brain(tmp_path)
+    assert st == "ok", why

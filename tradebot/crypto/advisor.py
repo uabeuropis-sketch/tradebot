@@ -63,6 +63,18 @@ class Memory:
         g = self.groups.setdefault((base, side, rg, kind), {"бумага": [], "история": []})
         g[src].append(pnl_pct)
 
+    def add_rec(self, rec: dict) -> None:
+        """Закрытая сделка из tradedb.build — в память сразу при закрытии (01.12: мозг учится в моменте)."""
+        pct, ctx = _f(rec.get("pnl_pct")), rec.get("context") or {}
+        if pct is None or not rec.get("base"):
+            return
+        reg = _f(ctx.get("regime"))
+        side, rg, kind = bucket(rec.get("side", "лонг"), int(reg) if reg is not None else None,
+                                _f(ctx.get("atr_pct")), _f(ctx.get("btc_24h")))
+        self.add(rec["base"], side, rg, kind, pct, "бумага")
+        self.remember(rec["base"], side, rg, kind, {**rec, "brain_in": rec.get("brain_in", "")})
+        self.fresh = getattr(self, "fresh", 0) + 1
+
     def remember(self, base: str, side: str, rg: str, kind: str, r: dict) -> None:
         lst = self.last.setdefault((base, side, rg, kind), [])
         lst.append({"id": r.get("id", ""), "close_utc": r.get("close_utc", ""), "coin": r.get("coin", ""),

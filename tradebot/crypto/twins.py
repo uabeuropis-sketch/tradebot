@@ -33,6 +33,11 @@ DD_SLACK = 0.03
 VARIANTS: dict[str, tuple[str, dict]] = {
     "base": ("как сейчас", {}),
     "Z": ("как было до 01.12 (без подстройки под рынок)", {"adapt": False}),
+    # 1.12 Р-7: чистый отрезок v2, рядом двойник v1 целиком (те же настройки, что в scripts/compare_strategies.py).
+    # Z отличается от base только adapt — при MAIN_STRATEGY=v2 это не v1. Контрольная точка 8.12, при нехватке сделок 15.12.
+    "V1": ("стратегия v1 как до 01.12 (лесенка, без отдела режима и дневного стопа, тормоз 30/50%)",
+           {"env": {"MAIN_STRATEGY": "v1", "MAIN_ADAPT": "off", "BRAKE_HALF_DD": "0.30", "BRAKE_STOP_DD": "0.50",
+                    "CRYPTO_NO_CONFLICT": "on"}}),
     "A": ("без запрета «конфликт»", {"no_conflict": False}),
     "V": ("лимит перекоса 1.0 (как до Р-2)", {"net_cap": 1.0}),
     "G": ("предохранитель: позиция теряет не больше 1% счёта", {"loss_cap": 0.01}),
@@ -65,7 +70,9 @@ def replay(folder, start_ts: int, variant: dict, warm_h: int = WARM_H, end_ts: i
     folder = Path(folder)
     saved = brain.NET_CAP
     cfg_dir = None
+    env_saved = {k: os.environ.get(k) for k in (variant.get("env") or {})}
     try:
+        os.environ.update(variant.get("env") or {})      # настройки целой версии стратегии (V1); вернём в finally
         if "net_cap" in variant:
             brain.NET_CAP = float(variant["net_cap"])
         cfg_dir = Path(tempfile.mkdtemp(prefix="twin_"))
@@ -119,6 +126,11 @@ def replay(folder, start_ts: int, variant: dict, warm_h: int = WARM_H, end_ts: i
                 "trades": sum(s.wins + s.losses for s in e.account.sleeves.values())}
     finally:
         brain.NET_CAP = saved
+        for k, v in env_saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
         if cfg_dir is not None:
             shutil.rmtree(cfg_dir, ignore_errors=True)
 

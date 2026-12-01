@@ -198,6 +198,25 @@ class GridBot(Bot):
         s = self.st[coin]
         acc = ctx.account
         lots = s.setdefault("lots", [])
+        if lots:
+            # аудит 01.12: позицию могли закрыть или урезать снаружи (стоп-дублёр, Центр, книга ситуаций, сценарии),
+            # а лоты остались. Тогда продажа «лота» по цели продавала больше, чем есть, и открывала встречную
+            # позицию без стопа (на арене 25 таких сделок). Лоты всегда сверяем с настоящей позицией.
+            held = acc.sleeves[self.name].pos(coin).qty
+            d0 = s.get("side", 1)
+            have = abs(held) if held and (held > 0) == (d0 > 0) else 0.0
+            if have <= 1e-12:
+                lots.clear()
+                s.pop("nb", None)
+            elif sum(x[1] for x in lots) > have * (1 + 1e-9):
+                lots.sort(key=lambda x: x[0] * d0, reverse=True)      # как быстрая ступень: дальние лоты считаем закрытыми
+                keep, left = [], have
+                for bp, q in lots:
+                    if left <= 1e-12:
+                        break
+                    keep.append([bp, min(q, left)])
+                    left -= min(q, left)
+                lots[:] = keep
         if ctx.now < s.get("cool_until", 0) and not lots:
             return
         if not lots and s.get("want", 1) != s.get("side", 1):
@@ -479,12 +498,30 @@ class TrendBot(Bot):
             s.pop("lim", None)
             s.pop("entry", None)
             s.pop("be", None)
-            s.update(sig=sig, stopped=False, atr=atr)
+            s.update(sig=sig, stopped=False, atr=atr, sig_px=px)
+            self._enter(coin, hist, ctx, sig, atr, px, bars4)
+        else:
+            s["atr"] = atr
+            # 01.12 аудит: вход по сигналу мог не случиться (мозг отказал, пауза после серии убытков, дневной стоп,
+            # режим рынка против). Раньше бот молчал до следующего разворота EMA — иногда несколько дней, весь счёт
+            # без позиций. Теперь на закрытии каждой 4ч свечи повторяем вход, пока сигнал жив и цена не ушла от цены
+            # сигнала дальше 1 ATR (не догоняем рынок). После стопа — ждём разворота, как раньше.
+            q = acc.sleeves[self.name].pos(coin).qty
+            if (not q and ctx.can_open and not s.get("stopped") and "lim" not in s and "entry" not in s
+                    and abs(px - s.get("sig_px", px)) <= atr):
+                self._enter(coin, hist, ctx, sig, atr, px, bars4, retry=True)
+
+    def _enter(self, coin, hist, ctx, sig, atr, px, bars4, retry=False):
+        s = self.st[coin]
+        acc = ctx.account
+        if True:
             if ctx.can_open:
                 usd = self.alloc(ctx) * ctx.mult
                 if usd > 1:
                     why = (f"тренд: EMA{self.fast} {'выше' if sig > 0 else 'ниже'} EMA{self.slow} на 4ч, "
                            f"{'лонг' if sig > 0 else 'шорт'}, стоп {self.stop_atr:g} ATR = {self.stop_atr * atr:.6g}")
+                    if retry:
+                        why += "; повтор входа: в момент сигнала вход не состоялся"
                     edge = self.stop_atr * atr / px
                     move = (bars4[-1][2] - bars4[-2][2]) * sig if len(bars4) > 1 else 0.0
                     if move >= self.strong_atr * atr:
@@ -497,8 +534,6 @@ class TrendBot(Bot):
                         # обычный сигнал: лимитная заявка по цене закрытия, ждём до часа, потом по рынку
                         s["lim"] = {"usd": usd, "px": px, "until": hist[-1].t + 3600 + self.limit_wait,
                                     "why": why, "edge": edge}
-        else:
-            s["atr"] = atr
 
     def _work_limit(self, coin, bar, ctx):
         s = self.st[coin]

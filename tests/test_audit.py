@@ -1,0 +1,61 @@
+"""Ревизия сделок: проверяем от сырых данных (исполнения и свечи), а не той же формулой, что у разбора."""
+from tradebot.crypto import audit, tradedb
+from tradebot.crypto.market import Bar
+
+H = 3600
+T0 = 1_796_000_400 - 1_796_000_400 % H
+
+
+def _row(i, h, action, price, usd, fee=0.0, res=0.0, avg=0.0, side="лонг"):
+    from datetime import datetime, timezone
+    return {"id": str(i), "time_utc": datetime.fromtimestamp(T0 + h * H + 600, timezone.utc).isoformat(),
+            "bot": "ladder", "coin": "X", "action": action, "side": side, "usd": f"{usd:.2f}", "price": f"{price:.8g}",
+            "avg_entry": f"{avg:.8g}", "result_usd": f"{res:.2f}", "fee": f"{fee:.4f}", "reason": "тест", "brain": ""}
+
+
+def _ladder():
+    """Лесенка лонг: вход 100, цена падает, доборы 95 и 90, отскок до 94 и выход по стопу 85.
+    От средней на тот момент цена НИ РАЗУ не была в плюсе; от итоговой средней (~93.3) — «была +2.9%»."""
+    bars = [Bar(T0 + i * H, o, hi, lo, c) for i, (o, hi, lo, c) in enumerate(
+        [(100, 100.2, 99, 99), (99, 99, 94.5, 95), (95, 95.5, 89.5, 90), (90, 94, 89.8, 93.5), (93.5, 93.6, 84, 85)])]
+    q1, q2, q3 = 100 / 100, 100 / 95, 100 / 90
+    avg2 = (100 + 100) / (q1 + q2)
+    avg3 = 300 / (q1 + q2 + q3)
+    out = (q1 + q2 + q3) * 85
+    fills = [_row(1, 0, "открыта", 100, 100, 0.05, 0, 100), _row(2, 1, "добор", 95, 100, 0.05, 0, avg2),
+             _row(3, 2, "добор", 90, 100, 0.05, 0, avg3),
+             _row(4, 4, "закрыта", 85, out, 0.1, (q1 + q2 + q3) * (85 - avg3) - 0.1, avg3)]
+    return fills, {"X": bars}
+
+
+def test_false_best_moment_and_false_lesson_caught_from_raw_path():
+    fills, hist = _ladder()
+    rec = tradedb.build("4", "ladder", "ladder", "X", fills, hist, T0 + 5 * H)
+    rec["inside"]["mfe_pct"] = 0.029                     # как считал старый разбор: от итоговой средней
+    r = audit.check(rec, {"tags": "упустили_безубыток", "process": "плохо"})
+    assert r["best"] is not None and r["best"] < 0.001   # по пути от средней на тот час — ни разу не в плюсе
+    assert any(p.startswith("лучший момент") for p in r["problems"])
+    assert any("ложный урок" in p for p in r["problems"])
+
+
+def test_honest_trade_has_no_problems_and_pnl_net_of_all_fees():
+    fills, hist = _ladder()
+    rec = tradedb.build("4", "ladder", "ladder", "X", fills, hist, T0 + 5 * H)
+    r = audit.check(rec, {"tags": "по_правилам"})
+    assert not [p for p in r["problems"] if not p.startswith("лучший")], r["problems"]
+    gross = sum(100 / p for p in (100, 95, 90)) * 85 - 300
+    assert abs(rec["pnl"] - (gross - 0.25)) < 0.05       # все комиссии: три входа и выход
+    assert abs(r["net"] - (gross - 0.25)) < 0.05
+
+
+def test_pnl_mismatch_and_run_writes_files(tmp_path):
+    fills, hist = _ladder()
+    fills[-1]["result_usd"] = "5.00"                     # в журнале итог не сходится с ценами
+    rec = tradedb.build("4", "ladder", "ladder", "X", fills, hist, T0 + 5 * H)
+    assert any(p.startswith("итог") for p in audit.check(rec)["problems"])
+    tradedb.save(tmp_path, rec)
+    res = audit.run(tmp_path, T0 + 6 * H)
+    assert res["books"]["основной"]["trades"] == 1 and res["books"]["основной"]["mismatch"] == 1
+    assert (tmp_path / "audit.csv").exists() and "Ревизия всех сделок" in audit.text(res)
+    ck = audit.check_result(tmp_path, T0 + 6 * H)
+    assert not ck["ok"] and "расхождения" in ck["detail"]

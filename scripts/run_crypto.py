@@ -254,7 +254,18 @@ def notes_loop(panel, state_dir) -> None:
             for name, text in fetch_new(Path.home() / "journal_repo", remote, key if key.exists() else None,
                                         state_dir / "journal_seen.txt"):
                 panel.remember_note(text)
-                if "-act" in name and getattr(panel.eng, "oversight", None):   # быстрое решение Центра (oversight.py)
+                if "-act" in name:                           # быстрое решение Центра (oversight.py)
+                    # 01.12 22:34: после перезапуска журнал читался раньше, чем создан надзор, и act-файл Центра уходил
+                    # обычной заметкой в очередь тревог — !ack и !directive терялись (Т-66). Ждём надзор, не роняем файл.
+                    for _ in range(60):
+                        if getattr(panel.eng, "oversight", None):
+                            break
+                        time.sleep(5)
+                    if not getattr(panel.eng, "oversight", None):
+                        print(f"notes: надзор не готов, act-файл {name} — повтор в следующий раз", flush=True)
+                        seen = state_dir / "journal_seen.txt"   # убрать из прочитанных, чтобы забрать снова
+                        seen.write_text("\n".join(x for x in seen.read_text().split() if x != name) + "\n")
+                        continue
                     from tradebot.crypto.oversight import apply_actions
                     res = apply_actions(panel.eng.oversight, {"основной": panel.eng, "арена": getattr(panel.eng, "arena", None)},
                                         text, time.time())

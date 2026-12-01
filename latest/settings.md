@@ -1,6 +1,6 @@
 # Сервер: версия и настройки
 
-- Стоит версия: 1f65be716d05; отклонённых версий: 10
+- Стоит версия: e9463d704156; отклонённых версий: 13
 - Службы и таймеры из репозитория ставятся сами: да
 - Команда замены ключей tradebot-key: есть
 
@@ -16,7 +16,7 @@
   COUNCIL_AI = on
   CRITIC = off
   CRYPTO_NO_CONFLICT = off
-  MAIN_FREEZE_UNTIL = 2026-12-28
+  MAIN_HALF_DD = on
   MAIN_STRATEGY = v2
   TELEGRAM_GROUP_CHAT_ID = -5316192564
   TELEGRAM_PARTNER_CHAT_IDS = 293180331

@@ -1,6 +1,6 @@
 {
- "time_utc": "2026-12-01T14:46:06+00:00",
- "epoch": 1796136366,
+ "time_utc": "2026-12-01T15:45:16+00:00",
+ "epoch": 1796139916,
  "level": "call",
  "items": [
   {
@@ -48,19 +48,25 @@
   {
    "level": "watch",
    "book": "арена",
-   "text": "арена: серии убытков подряд: Адаптив 5м · Пробой ×8, Тень · быстрый пробой на 15-мин свечах ×5, Адаптив 15м · Пробой ×4",
-   "since": "2026-12-01T14:40:34+00:00"
+   "text": "арена: серии убытков подряд: Адаптив 5м · Пробой ×8, Тень · быстрый пробой на 15-мин свечах ×5, Адаптив 5м · Лесенка ×4, Адаптив 15м · Пробой ×4",
+   "since": "2026-12-01T15:45:16+00:00"
   },
   {
    "level": "watch",
    "book": "арена",
-   "text": "риск-офис: арена: если BTC за час уйдёт на 10% вверх, счёт потеряет 5.1% — больше дневного лимита 3%",
+   "text": "арена: 3 позиций застряли (≥24 ч, против ≥4%), хуже всех Тень · лесенка шаг 1.5% ARB -5.9% за 24 ч",
+   "since": "2026-12-01T15:33:59+00:00"
+  },
+  {
+   "level": "watch",
+   "book": "арена",
+   "text": "риск-офис: арена: если BTC за час уйдёт на 10% вверх, счёт потеряет 4.1% — больше дневного лимита 3%",
    "since": "2026-12-01T04:32:05+00:00"
   },
   {
    "level": "watch",
    "book": "арена",
-   "text": "риск-офис: арена: 856 шортов одновременно — позиции ведут себя как одна большая ставка",
+   "text": "риск-офис: арена: 864 шортов одновременно — позиции ведут себя как одна большая ставка",
    "since": "2026-12-01T04:32:05+00:00"
   }
  ],
@@ -138,84 +144,6 @@
   }
  ],
  "brain_actions": [
-  {
-   "time_utc": "2026-12-01T04:32:05+00:00",
-   "book": "арена",
-   "bot": "breakout_fast",
-   "streak": 8,
-   "loss_usd": -379.93,
-   "live": true,
-   "until": "2026-12-01T08:32:05+00:00"
-  },
-  {
-   "time_utc": "2026-12-01T04:32:05+00:00",
-   "book": "арена",
-   "bot": "fastbo",
-   "streak": 7,
-   "loss_usd": -129.14,
-   "live": true,
-   "until": "2026-12-01T08:32:05+00:00"
-  },
-  {
-   "time_utc": "2026-12-01T04:32:05+00:00",
-   "book": "арена",
-   "bot": "fastbo_n24",
-   "streak": 7,
-   "loss_usd": -179.71,
-   "live": true,
-   "until": "2026-12-01T08:32:05+00:00"
-  },
-  {
-   "time_utc": "2026-12-01T04:32:05+00:00",
-   "book": "арена",
-   "bot": "flush_m15",
-   "streak": 6,
-   "loss_usd": -96.16,
-   "live": true,
-   "until": "2026-12-01T08:32:05+00:00"
-  },
-  {
-   "time_utc": "2026-12-01T04:32:05+00:00",
-   "book": "арена",
-   "bot": "flush3",
-   "streak": 6,
-   "loss_usd": -89.91,
-   "live": true,
-   "until": "2026-12-01T08:32:05+00:00"
-  },
-  {
-   "time_utc": "2026-12-01T05:01:20+00:00",
-   "book": "основной",
-   "bot": "ladder",
-   "by": "Центр",
-   "cmd": "cooldown",
-   "arg": "12",
-   "live": true,
-   "freeze_intervention": true,
-   "why": "🧭 Центр вмешался"
-  },
-  {
-   "time_utc": "2026-12-01T05:01:20+00:00",
-   "book": "основной",
-   "bot": "grid",
-   "by": "Центр",
-   "cmd": "cooldown",
-   "arg": "12",
-   "live": true,
-   "freeze_intervention": true,
-   "why": "🧭 Центр вмешался"
-  },
-  {
-   "time_utc": "2026-12-01T05:01:20+00:00",
-   "book": "основной",
-   "bot": "breakout",
-   "by": "Центр",
-   "cmd": "cooldown",
-   "arg": "12",
-   "live": true,
-   "freeze_intervention": true,
-   "why": "🧭 Центр вмешался"
-  },
   {
    "time_utc": "2026-12-01T05:01:20+00:00",
    "book": "основной",
@@ -325,6 +253,86 @@
    "loss_usd": -140.06,
    "live": true,
    "until": "2026-12-01T18:34:30+00:00"
+  },
+  {
+   "time_utc": "2026-12-01T14:51:53+00:00",
+   "book": "арена",
+   "bot": "fastbo_btcdown",
+   "streak": 17,
+   "loss_usd": -225.2,
+   "live": true,
+   "until": "2026-12-01T18:51:53+00:00"
+  },
+  {
+   "time_utc": "2026-12-01T14:51:53+00:00",
+   "book": "арена",
+   "bot": "fastbo",
+   "streak": 16,
+   "loss_usd": -177.72,
+   "live": true,
+   "until": "2026-12-01T18:51:53+00:00"
+  },
+  {
+   "time_utc": "2026-12-01T15:02:54+00:00",
+   "book": "арена",
+   "bot": "ladder_a1",
+   "streak": 8,
+   "loss_usd": -15.4,
+   "live": true,
+   "until": "2026-12-01T19:02:54+00:00"
+  },
+  {
+   "time_utc": "2026-12-01T15:09:23+00:00",
+   "book": "основной",
+   "bot": "ladder",
+   "by": "Центр",
+   "cmd": "cooldown",
+   "arg": "9",
+   "live": true,
+   "freeze_intervention": true,
+   "why": "🧭 Центр вмешался"
+  },
+  {
+   "time_utc": "2026-12-01T15:09:23+00:00",
+   "book": "основной",
+   "bot": "grid",
+   "by": "Центр",
+   "cmd": "cooldown",
+   "arg": "9",
+   "live": true,
+   "freeze_intervention": true,
+   "why": "🧭 Центр вмешался"
+  },
+  {
+   "time_utc": "2026-12-01T15:09:23+00:00",
+   "book": "основной",
+   "bot": "breakout",
+   "by": "Центр",
+   "cmd": "cooldown",
+   "arg": "9",
+   "live": true,
+   "freeze_intervention": true,
+   "why": "🧭 Центр вмешался"
+  },
+  {
+   "time_utc": "2026-12-01T15:09:23+00:00",
+   "book": "основной",
+   "bot": "trend",
+   "by": "Центр",
+   "cmd": "cooldown",
+   "arg": "9",
+   "live": true,
+   "freeze_intervention": true,
+   "why": "🧭 Центр вмешался"
+  },
+  {
+   "time_utc": "2026-12-01T15:39:03+00:00",
+   "book": "арена",
+   "bot": "dca24",
+   "streak": 9,
+   "loss_usd": -161.04,
+   "live": true,
+   "until": "2026-12-01T19:39:03+00:00"
   }
  ],
  "books": {
@@ -333,14 +341,14 @@
    "day_pct": -3.98,
    "n_long": 0,
    "n_short": 0,
-   "btc_24h_pct": 2.42,
+   "btc_24h_pct": 3.4,
    "paused": "",
    "bots_paused": {},
    "cooldown": {
-    "ladder": "2026-12-01T17:01:20+00:00",
-    "grid": "2026-12-01T17:01:20+00:00",
-    "breakout": "2026-12-01T17:01:20+00:00",
-    "trend": "2026-12-01T17:01:20+00:00"
+    "ladder": "2026-12-02T00:09:23+00:00",
+    "grid": "2026-12-02T00:09:23+00:00",
+    "breakout": "2026-12-02T00:09:23+00:00",
+    "trend": "2026-12-02T00:09:23+00:00"
    },
    "worst_positions": [],
    "streaks": {
@@ -349,11 +357,11 @@
    }
   },
   "арена": {
-   "equity": 739285.77,
+   "equity": 777477.7,
    "day_pct": 0.0,
-   "n_long": 293,
-   "n_short": 852,
-   "btc_24h_pct": 2.42,
+   "n_long": 290,
+   "n_short": 864,
+   "btc_24h_pct": 3.4,
    "paused": "",
    "bots_paused": {},
    "cooldown": {
@@ -362,94 +370,98 @@
     "breakout_a5": "2026-12-01T17:17:20+00:00",
     "trend_sc": "2026-12-01T18:02:02+00:00",
     "trend_brain": "2026-12-01T18:02:02+00:00",
-    "breakout_a15": "2026-12-01T18:34:30+00:00"
+    "breakout_a15": "2026-12-01T18:34:30+00:00",
+    "fastbo_btcdown": "2026-12-01T18:51:53+00:00",
+    "fastbo": "2026-12-01T18:51:53+00:00",
+    "ladder_a1": "2026-12-01T19:02:54+00:00",
+    "dca24": "2026-12-01T19:39:03+00:00"
    },
    "worst_positions": [
-    {
-     "bot": "orig_trend",
-     "coin": "OP",
-     "side": "шорт",
-     "usd": 1142,
-     "move_pct": -5.43,
-     "age_h": 10.2,
-     "upnl": -58.8
-    },
-    {
-     "bot": "ladder_tight",
-     "coin": "NEAR",
-     "side": "шорт",
-     "usd": 2613,
-     "move_pct": -4.86,
-     "age_h": 19.0,
-     "upnl": -120.99
-    },
     {
      "bot": "ladder_tight",
      "coin": "ARB",
      "side": "шорт",
-     "usd": 2594,
-     "move_pct": -4.42,
-     "age_h": 23.2,
-     "upnl": -109.72
+     "usd": 2630,
+     "move_pct": -5.86,
+     "age_h": 24.2,
+     "upnl": -145.69
+    },
+    {
+     "bot": "breakout_fast",
+     "coin": "FET",
+     "side": "шорт",
+     "usd": 1181,
+     "move_pct": -5.56,
+     "age_h": 24.3,
+     "upnl": -62.19
     },
     {
      "bot": "grid_sc",
      "coin": "PEPE",
      "side": "лонг",
      "usd": 46,
-     "move_pct": -4.4,
-     "age_h": 8.8,
-     "upnl": -2.14
+     "move_pct": -4.94,
+     "age_h": 9.8,
+     "upnl": -2.4
     },
     {
      "bot": "grid_situ",
      "coin": "PEPE",
      "side": "лонг",
      "usd": 46,
-     "move_pct": -4.4,
-     "age_h": 8.8,
-     "upnl": -2.14
+     "move_pct": -4.94,
+     "age_h": 9.8,
+     "upnl": -2.4
     },
     {
      "bot": "grid_vol",
      "coin": "PEPE",
      "side": "лонг",
      "usd": 46,
-     "move_pct": -4.4,
-     "age_h": 8.8,
-     "upnl": -2.14
+     "move_pct": -4.94,
+     "age_h": 9.8,
+     "upnl": -2.4
     },
     {
      "bot": "grid_corr",
      "coin": "PEPE",
      "side": "лонг",
      "usd": 46,
-     "move_pct": -4.4,
-     "age_h": 8.8,
-     "upnl": -2.14
+     "move_pct": -4.94,
+     "age_h": 9.8,
+     "upnl": -2.4
     },
     {
-     "bot": "breakout_fast",
-     "coin": "FET",
+     "bot": "ladder_tight",
+     "coin": "NEAR",
      "side": "шорт",
-     "usd": 1167,
-     "move_pct": -4.27,
-     "age_h": 23.3,
-     "upnl": -47.8
+     "usd": 2614,
+     "move_pct": -4.91,
+     "age_h": 20.0,
+     "upnl": -122.29
+    },
+    {
+     "bot": "orig_grid",
+     "coin": "ARB",
+     "side": "шорт",
+     "usd": 254,
+     "move_pct": -4.75,
+     "age_h": 22.6,
+     "upnl": -11.5
     }
    ],
    "streaks": {
-    "fastbo_m15": 5,
     "fastbo_m5": 15,
-    "orig_breakout": 2,
-    "coin_stall": 2,
+    "fastbo_m15": 5,
+    "orig_trend": 2,
     "coin": 2,
-    "flush": 3,
-    "trend_fast": 2,
+    "coin_stall": 2,
     "pyramid120": 2,
-    "ladder_a5": 2,
+    "trend_fast": 2,
+    "flush": 3,
+    "ladder_a1": 2,
+    "ladder_a5": 4,
     "breakout_a5": 8,
-    "grid_a5": 3,
     "breakout_a15": 4
    }
   }

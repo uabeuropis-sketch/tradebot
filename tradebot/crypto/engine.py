@@ -461,6 +461,7 @@ class Engine:
     ADAPT_SHARE = 0.6
     ADAPT_TRAIL = 3.0
     ADAPT_DD_HALF = 0.04
+    ADAPT_CONFIRM_H = 24
 
     def market_turn(self, upto: int = 0) -> tuple[int, str]:
         """Ширина рынка: BTC и не меньше 60% монет в одну сторону по быстрому режиму. upto=1 — час назад."""
@@ -494,8 +495,9 @@ class Engine:
             if not getattr(b, "trail_atr", 0):
                 b.trail_atr = self.ADAPT_TRAIL
         now_s, why = self.market_turn()
-        prev_s, _ = self.market_turn(1)
-        s = now_s if now_s and now_s == prev_s else 0
+        # 01.12 вечер: подтверждение 2 часа на истории давало пилу на боковике (хуже в 5 из 6 окон) — до стратегии v2
+        # поворот считается подтверждённым, только если держится ADAPT_CONFIRM_H часов подряд
+        s = now_s if now_s and all(self.market_turn(k)[0] == now_s for k in range(1, self.ADAPT_CONFIRM_H)) else 0
         if s != self.mkt:
             self.events.append(("🧭 Рынок повернул: " + why + f". Боты берут сторону {'лонг' if s > 0 else 'шорт'}, "
                                 "позиции против рынка закрываю.") if s else

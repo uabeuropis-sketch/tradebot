@@ -20,7 +20,7 @@ def _seed(e, up_from=None, hours=200):
 def test_market_turn_closes_against_and_blocks(tmp_path):
     e = Engine(CryptoConfig(state_dir=tmp_path), persist=False)
     assert e.adapt
-    _seed(e, up_from=150)                                   # долго падали, последние 50 часов все растут
+    _seed(e, up_from=150)                                   # долго падали, последние 50 часов все растут (подтверждение 24 ч)
     assert e.market_turn()[0] == 1 and e.market_turn(1)[0] == 1
     bot = e.bots[0]
     coin = bot.coins[0]

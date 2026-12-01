@@ -305,3 +305,9 @@
 2026-12-01T11:58:56+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 29min 47.735s CPU time, 248.0M memory peak, 0B memory swap peak.
 2026-12-01T11:58:56+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
 2026-12-01T12:00:12+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[62931]: быстрые копии арены: история свечей [1, 5, 15] мин загружена
+2026-12-01T13:03:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
+2026-12-01T13:03:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
+2026-12-01T13:03:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
+2026-12-01T13:03:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 7min 22.778s CPU time.
+2026-12-01T13:03:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
+2026-12-01T13:04:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[63879]: быстрые копии арены: история свечей [1, 5, 15] мин загружена

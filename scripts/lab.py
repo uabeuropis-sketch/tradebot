@@ -18,3 +18,10 @@ folder = sys.argv[1] if len(sys.argv) > 1 else str(Path(os.getenv("REPORTS_DIR",
 if not (Path(folder) / "BTC.csv").exists():
     sys.exit(f"нет свечей в {folder}")
 print(lab.nightly(folder, CryptoConfig().state_dir / "arena"))
+if os.getenv("TWINS", "on").lower() not in ("off", "no", "0"):
+    try:                              # двойники основного портфеля (twins.py): одно правило изменено, итог — в тот же отчёт
+        from tradebot.crypto import twins  # noqa: E402
+        print()
+        print(twins.nightly(folder, CryptoConfig().state_dir / "arena"))
+    except Exception as e:  # noqa: BLE001 — двойники не должны ломать ночной отчёт
+        print(f"👥 Двойники: прогон не удался ({type(e).__name__}: {e})")

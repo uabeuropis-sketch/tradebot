@@ -53,7 +53,8 @@ def gold_risk(eng, bot: str) -> float:
         return GOLD_RISK
 PART_ATR, PART_SHARE, TRAIL_ATR = 2.0, 0.5, 1.5   # +2 диап. → зафиксировать половину, остаток — скользящий стоп
 NO_PART = ("grid", "ladder", "dca")                # у сетки и лесенки лоты: частичное закрытие ломает учёт лотов
-PROMO_N, PROMO_WIN = 30, 0.55                      # правило ведения переходит на основной сам: 30+ проверок на арене
+PROMO_N, PROMO_WIN = 30, 0.55
+SCHOOL_MIN = 10                                    # 10+ живых проверок против — мозг перестаёт делать это сам                      # правило ведения переходит на основной сам: 30+ проверок на арене
 # 01.12 год истории (scripts/exit_variants.py, 7 668 сделок тренажёра, проверка на последней трети): насколько правило
 # ведения меняет средний итог сделки против выхода бота, п.п. Минус — правило этому боту вредит, мозг его не применяет,
 # пока живые тени арены не покажут обратное. Нет строки — правило не проверено на истории, решают живые тени.
@@ -227,14 +228,27 @@ class Pilot:
         return {r for r, x in src.items()
                 if x.get("n", 0) >= PROMO_N and x.get("value", 0) > 0 and x.get("helped", 0) / x["n"] >= PROMO_WIN}
 
+    def school(self, base: str, rule: str) -> dict:
+        """Запрос в Центр обучения перед каждым решением в сделке: живой опыт «бот × правило» (свой и арены)
+        и история. Опыт обновляется в момент закрытия сделки — следующее решение уже его видит."""
+        n = helped = 0
+        val = 0.0
+        for src in (self.stats.get("rules", {}),) + ((self.peer.stats.get("rules", {}),) if self.peer is not None else ()):
+            x = src.get(f"{base}|{rule}")
+            if x:
+                n, helped, val = n + x["n"], helped + x["helped"], val + x["value"]
+        return {"n": n, "helped": helped, "value": round(val, 2), "prior": prior(base, rule)}
+
     def _acts(self, eng, p: dict, rule: str) -> bool:
-        """Мозг выбирает правило под бота: история против — не применяет (пока тени арены не докажут обратное)."""
+        """Мозг решает через Центр обучения: доказанное тенями — делать; опыт или история против — не делать."""
         base = self._base(eng, p["bot"]).split("·")[0]
-        key = f"{base}|{rule}"
-        if key in self.promoted():
+        sc = self.school(base, rule)
+        p.setdefault("school", {})[rule] = sc
+        if f"{base}|{rule}" in self.promoted():
             return True                                   # живые тени арены доказали пользу — главнее истории
-        pr = prior(base, rule)
-        if pr is not None and pr < 0:
+        if sc["n"] >= SCHOOL_MIN and sc["value"] < 0 and sc["helped"] / sc["n"] < 0.5:
+            return False                                  # свой живой опыт против — урок применён сразу
+        if sc["prior"] is not None and sc["prior"] < 0 and sc["n"] < PROMO_N:
             return False
         return bool(p["act"])
 
@@ -344,6 +358,7 @@ class Pilot:
             keep["cool_until"] = max(keep.get("cool_until", 0), (eng.now or 0) + GOLD_PAUSE_H * 3600)
             bobj.st[p["coin"]] = keep
         self._fork(eng, p, "золотой стоп", px, q0, True)
+        self.report(eng, p, px, "золотой стоп мозга")
         self.stats["golden"] = self.stats.get("golden", 0) + 1
         self.log(eng.now, p, "золотой стоп", px, True, note=f"убыток {r:.1%} капитала бота, пауза {GOLD_PAUSE_H:g} ч")
         if eng.persist and not hasattr(eng, "arena_names"):
@@ -466,6 +481,7 @@ class Pilot:
                     bobj.st[coin] = {}
                 self.stats["acted"] += 1
                 self.log(eng.now, p, fire[0], bar.close, True, note=fire[1])
+                self.report(eng, p, bar.close, f"закрыл мозг: {fire[0]}")
                 if eng.persist and not hasattr(eng, "arena_names"):
                     eng.events.append(f"🧭 Мозг закрыл {p['bot']} {coin} по плану {p['id']}: {fire[0]} — {fire[1]}.")
                 del self.plans[k]
@@ -487,8 +503,52 @@ class Pilot:
         if changed:
             self.save()
 
+    def report(self, eng, p: dict, px: float, how: str, shadow: dict | None = None) -> dict:
+        """Отчёт мозга о своих решениях по закрытой сделке → Центр обучения (brain_reports.csv, летопись, журнал опыта).
+        Что решил на каждой развилке, что показали тени, что надо было. Опыт уже в учёте — следующее решение его видит."""
+        import time as _t
+        t0 = _t.perf_counter()
+        s, e, a = p["side"], p["entry"], p["atr"] or 1e-12
+        res = (px - e) * s / a
+        shadow = shadow or {}
+        best = max(shadow.items(), key=lambda kv: kv[1]) if shadow else None
+        need = (f"надо было: {best[0]} ({best[1]:+.2f}$)" if best and best[1] > 0
+                else "решения мозга верны: теневые альтернативы не лучше")
+        decided = [f"{ev}: {'сделал' if f.get('acted') or p['act'] else 'в тени'}" for ev, f in p["fired"].items()]
+        rep = {"time_utc": _iso(eng.now or 0), "plan": p["id"], "bot": p["bot"], "base": self._base(eng, p["bot"]),
+               "coin": p["coin"], "side": "лонг" if s > 0 else "шорт", "entry": f"{e:.6g}", "exit": f"{px:.6g}",
+               "result_atr": round(res, 2), "best_atr": round(p.get("best", 0.0), 2),
+               "hours": round(((eng.now or 0) - p["opened"]) / 3600, 1), "how": how,
+               "critic": "; ".join(p.get("critic") or []) or "нет", "situations": ", ".join(p.get("sit_seen", {})) or "обычная",
+               "decisions": "; ".join(decided) or "вёл по плану без срабатываний",
+               "shadows": "; ".join(f"{k} {v:+.2f}$" for k, v in shadow.items()) or "нет", "lesson": need}
+        if self.persist:
+            from . import playbook
+            f = self.dir / "brain_reports.csv"
+            try:
+                new = not f.exists()
+                with f.open("a", newline="") as fh:
+                    w = csv.DictWriter(fh, fieldnames=list(rep))
+                    if new:
+                        w.writeheader()
+                    w.writerow(rep)
+            except OSError as ex:
+                print(f"brain_reports write failed: {ex}", flush=True)
+            playbook.note(self.dir, eng.now or 0, "Мозг → Центр обучения", f"отчёт по сделке {p['id']}",
+                          f"{rep['bot']} {rep['coin']} {rep['side']}: {how}, итог {res:+.1f} диап.; {need}")
+            if not hasattr(eng, "arena_names"):
+                eng.events.append(f"📝 Отчёт мозга по сделке {p['id']} ({rep['bot']} {rep['coin']} {rep['side']}): {how}, "
+                                  f"итог {res:+.1f} диап., лучший ход +{rep['best_atr']:.1f}; решения: {rep['decisions']}; "
+                                  f"{need}. Сдано в Центр обучения.")
+        lat = self.stats.setdefault("learn_ms", [])
+        lat.append(round((_t.perf_counter() - t0) * 1000, 2))
+        del lat[:-200]
+        self.stats["reports"] = self.stats.get("reports", 0) + 1
+        return rep
+
     def _finish(self, eng, p: dict, px: float) -> None:
-        """Бот закрыл позицию сам: считаем, помогли бы теневые действия мозга (в $)."""
+        """Бот закрыл позицию сам: считаем, помогли бы теневые действия мозга (в $), и сдаём отчёт."""
+        shadow = {}
         for ev, f in p["fired"].items():
             if ev == "безубыток" or "qty" not in f or f.get("acted"):
                 continue
@@ -506,6 +566,8 @@ class Pilot:
             r["helped"] += v > 0
             r["value"] = round(r["value"] + v, 2)
             self.log(eng.now, p, f"итог: {ev}", px, False, v, "помогло бы" if v > 0 else "навредило бы")
+            shadow[ev] = round(v, 2)
+        self.report(eng, p, px, "закрыл бот", shadow)
 
     def text(self, label: str = "") -> str:
         st = self.stats
@@ -514,6 +576,9 @@ class Pilot:
                 f"в тени сработал {st['shadow']} раз" + (f"; проверено {n}: помогло бы {st['helped']}, "
                 f"навредило бы {st['hurt']}, итог {st['value']:+,.0f}$" if n else "")
                 + f"; золотых стопов {st.get('golden', 0)}, взял под контроль позиций без плана {st.get('adopted', 0)}."
+                + (f"\n   отчётов в Центр обучения {st.get('reports', 0)}; урок попадает в учёт за "
+                   f"{sorted(st['learn_ms'])[len(st['learn_ms']) // 2]:.1f} мс — следующее решение уже с ним"
+                   if st.get("learn_ms") else "")
                 + "".join(f"\n   {r}: {x['n']} проверок, правы {x['helped']}, {x['value']:+,.0f}$"
                           for r, x in sorted(st.get("rules", {}).items(), key=lambda kv: -kv[1]["n"]))
                 + "".join(f"\n   развилка «{k.split('|')[0]}» через {k.split('|')[1]} ч: {x['n']} раз, выход был прав "

@@ -556,7 +556,12 @@ def clock_text(lags=None) -> str:
 
 def text(main, arena=None, repo_root: Path | None = None, now: float | None = None) -> str:
     now = now or datetime.now(timezone.utc).timestamp()
-    parts = [map_text(decision_map(main, arena))]
+    from . import goal
+    try:
+        parts = [goal.text(main, arena)]
+    except Exception as ex:  # noqa: BLE001
+        parts = [f"🎯 Цель 10%/мес: расчёт не удался ({type(ex).__name__})"]
+    parts.append(map_text(decision_map(main, arena)))
     parts.append(clock_text(getattr(main, "lags", None)))
     from . import playbook
     parts.append(playbook.text(main.cfg.state_dir if getattr(main, "persist", False) else None))

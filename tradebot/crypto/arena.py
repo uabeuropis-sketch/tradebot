@@ -380,19 +380,25 @@ class PairsBot(RiskBot):
 
     def on_hour(self, coin, hist, ctx):
         hour = ctx.now // 3600
-        if self.last_hour is not None and hour != self.last_hour:
-            self._rebalance(ctx, hour)
-        self.last_hour = hour
+        if self.last_rebal is None:
+            # 01.12: после перезапуска (сервер обновляется из main до 6 раз в час) счётчик часов терялся, и бот,
+            # ждавший смены часа внутри одного процесса, не торговал ни разу. Время пересмотра берём из открытых ног.
+            t0 = [s.get("t0") for s in self.st.values() if s and s.get("t0")]
+            if t0:
+                self.last_rebal = max(t0) // 3600
         if len(hist) > self.lookback and hist[-1 - self.lookback].close > 0:
             self.score[coin] = (hour, hist[-1].close / hist[-1 - self.lookback].close - 1)
+        if hour != self.last_hour or self.last_rebal is None:
+            self._rebalance(ctx, hour)
+        self.last_hour = hour
 
     def _rebalance(self, ctx, hour):
         if self.last_rebal is not None and hour - self.last_rebal < self.every:
             return
         fresh = {c: v for c, (h, v) in self.score.items() if hour - h <= 2 and c in ctx.prices}
-        if len(fresh) < 2 * self.k + 2:
-            print(f"{self.name}: пересмотр отложен — свежих монет {len(fresh)} < {2 * self.k + 2}", flush=True)
-            return
+        need = max(2 * self.k + 2, int(0.8 * sum(1 for c in self.coins if c in ctx.prices)))
+        if len(fresh) < need:
+            return                                 # монеты часа ещё подходят; пересмотр на следующей
         order = sorted(fresh, key=lambda c: fresh[c], reverse=self.mode > 0)
         want = {c: 1 for c in order[:self.k]}
         want.update({c: -1 for c in order[-self.k:]})
@@ -406,7 +412,8 @@ class PairsBot(RiskBot):
                     self.st[c] = {}
         if not ctx.can_open:
             # 01.12: раньше пересмотр помечался сделанным и при закрытых входах — бот ждал ещё сутки и стоял без дела
-            print(f"{self.name}: входы закрыты (пауза/лимит арены), пересмотр повторю через час", flush=True)
+            if self.last_hour != hour:
+                print(f"{self.name}: входы закрыты (пауза/лимит арены), пересмотр повторю через час", flush=True)
             return
         self.last_rebal = hour
         eq = max(sl.equity(ctx.prices), 0.0)

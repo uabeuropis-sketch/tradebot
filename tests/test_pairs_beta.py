@@ -77,3 +77,24 @@ def test_pairs_retries_next_hour_when_entries_closed():
             b.on_hour(c, _hist(drifts[c]), ctx)
     # пересмотр в T0+1ч был при закрытых входах; в T0+2ч бот повторил его сразу, а не через сутки
     assert sum(1 for c in COINS if acc.sleeves[b.name].pos(c).qty) == 6
+
+
+def test_pairs_trades_in_first_hour_after_restart_and_keeps_schedule():
+    """01.12: сервер перезапускается до 6 раз в час (обновления из main); бот, ждавший смены часа внутри одного
+    процесса, не открыл ни одной ноги за день. Теперь пересмотр — как только оценены почти все монеты, а время
+    прошлого пересмотра после перезапуска берётся из открытых ног."""
+    b = ARENA_BOTS["pairs"](COINS)
+    acc = PaperAccount({b.name: 10_000.0}, 0.0, 0.0, 0.0)
+    drifts = dict(zip(COINS, [0.003, 0.002, 0.001, 0.0, -0.0005, -0.001, -0.002, -0.003]))
+    prices = {c: _hist(d)[-1].close for c, d in drifts.items()}
+    ctx = SimpleNamespace(account=acc, prices=prices, mult=1, can_open=True, now=T0)
+    for c in COINS:
+        b.on_hour(c, _hist(drifts[c]), ctx)
+    assert sum(1 for c in COINS if acc.sleeves[b.name].pos(c).qty) == 6      # в первый же час, без ожидания
+    b2 = ARENA_BOTS["pairs"](COINS)                                            # «перезапуск»: память ног из st
+    b2.st = b.st
+    flipped = dict(zip(COINS, reversed(list(drifts.values()))))
+    ctx2 = SimpleNamespace(account=acc, prices=prices, mult=1, can_open=True, now=T0 + 5 * 3600)
+    for c in COINS:
+        b2.on_hour(c, _hist(flipped[c]), ctx2)
+    assert acc.sleeves[b.name].pos("A").qty > 0                                # сутки не прошли — книгу не трогает

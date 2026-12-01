@@ -116,6 +116,23 @@ def loss_streaks(rows: list[dict], since: dict | None = None) -> dict[str, tuple
     return out
 
 
+def late_opens(rows: list[dict], bot: str, lim: int, since: float = 0.0) -> int:
+    """Сколько новых входов бот открыл ПОСЛЕ lim-го убытка текущей серии (должно быть 0: мозг перекрывает сразу)."""
+    closes = [r for r in rows if r.get("bot") == bot and r.get("action") == "закрыта" and _ts(r["time_utc"]) > since]
+    streak = []
+    for r in reversed(closes):
+        try:
+            if float(r["result_usd"] or 0) >= 0:
+                break
+        except ValueError:
+            break
+        streak.append(r)
+    if len(streak) < lim:
+        return 0
+    t_lim = _ts(streak[::-1][lim - 1]["time_utc"])
+    return sum(1 for r in rows if r.get("bot") == bot and r.get("action") == "открыта" and _ts(r["time_utc"]) > t_lim)
+
+
 def open_times(rows: list[dict]) -> dict[tuple[str, str], float]:
     """Когда открыта текущая позиция бота по монете (последняя строка «открыта» в trades.csv)."""
     out = {}
@@ -200,7 +217,8 @@ class Oversight:
             elif n >= w_lvl:
                 long_ones.append(f"{nm(bot)} ×{n}")
             if n >= COOLDOWN_STREAK:
-                acts += self._cooldown(eng, book, bot, n, s, now, _ts(last))
+                late = late_opens(rows, bot, COOLDOWN_STREAK, since.get(bot, 0))
+                acts += self._cooldown(eng, book, bot, n, s, now, _ts(last), late)
         if book != "основной" and _on("OVERSIGHT_SIDE_BAN", "on"):
             acts += self._side_ban(eng, book, rows, now)
         if long_ones:
@@ -297,7 +315,7 @@ class Oversight:
                 "streaks": {b: v[0] for b, v in streaks.items() if v[0] >= 2}}
         return items, summ, acts
 
-    def _cooldown(self, eng, book, bot, n, s, now, last_t: float = 0.0) -> list[str]:
+    def _cooldown(self, eng, book, bot, n, s, now, last_t: float = 0.0, late: int = 0) -> list[str]:
         """Право мозга: пауза новых входов после серии убытков. Арена — сразу; основной — тень, пока заморожен."""
         k = f"{book}|{bot}"
         shadow = self.mem.setdefault("shadow", {})
@@ -315,9 +333,20 @@ class Oversight:
             if cd is None:
                 eng.cooldown = cd = {}
             cd[bot] = until
+            lr = getattr(eng, "loss_run", None)
+            if isinstance(lr, dict):
+                lr[bot] = 0                      # новая серия считается после паузы
+            if n > COOLDOWN_STREAK and not late:
+                extra = (f" Входы перекрыты сразу на {COOLDOWN_STREAK}-м убытке; ещё {n - COOLDOWN_STREAK} — "
+                         f"открытые до паузы позиции, закрытые по своим стопам.")
+            elif late:
+                extra = (f" ⚠️ После {COOLDOWN_STREAK}-го убытка бот успел открыть ещё {late} — защита опоздала, "
+                         f"Центр разбирает.")
+            else:
+                extra = ""
             text = (f"🧠⏸ Мозг ({book}): «{nm}» {n} убытков подряд (убыток ${-s:,.0f}). Новые входы на паузе "
-                    f"{COOLDOWN_H:g} ч, открытые позиции и стопы работают. Пропущенные входы пишу виртуальными — "
-                    f"проверим, помогает ли пауза.")
+                    f"{COOLDOWN_H:g} ч, открытые позиции и стопы работают.{extra} Пропущенные входы пишу "
+                    f"виртуальными — проверим, помогает ли пауза.")
         else:
             text = (f"🧠👻 Мозг ({book}, в тени): «{nm}» {n} убытков подряд — поставил бы новые входы на паузу "
                     f"{COOLDOWN_H:g} ч. Основной портфель заморожен, только записываю.")

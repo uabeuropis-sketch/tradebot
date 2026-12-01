@@ -259,6 +259,57 @@ def d_half_dd(tmp):
                                       else f"−5% от пика, а сделка ${got:,.0f} — размер не урезан")
 
 
+def d_streak_guard(tmp):
+    """01.12: пауза пришла на 9-м убытке при пороге 5 — надзор смотрит раз в 5 минут. Мозг перекрывает входы сразу."""
+    from . import oversight
+    if not oversight._on("OVERSIGHT_COOLDOWN_MAIN", "on"):
+        return "off", "OVERSIGHT_COOLDOWN_MAIN=off: на основном пауза только «в тени»"
+    e = _engine(tmp)
+    e.loss_run = {"grid": oversight.COOLDOWN_STREAK}
+    coin = e.all_coins[0]
+    px = e.prices[coin]
+    got = e.brain.review("grid", coin, 50 / px, px, True, "учебная тревога")
+    ok = got == 0
+    return ("ok" if ok else "fail"), (f"{oversight.COOLDOWN_STREAK}-й убыток — мозг перекрыл вход в ту же секунду" if ok
+                                      else f"после {oversight.COOLDOWN_STREAK} убытков подряд мозг пропустил новый вход")
+
+
+def d_alert_queue(tmp):
+    """01.12: тревогу в Telegram первым увидел Станислав. Каждая тревога — номер, отдел, ответ Центра за час."""
+    from . import alertq
+    t = 1_765_000_000.0
+    out = alertq.capture(tmp, "🧠⏸ Мозг (арена): «Пробой» 9 убытков подряд (убыток $40). Новые входы на паузе 4 ч.", t)
+    q = alertq.load(tmp)
+    row = q["rows"][-1] if q["rows"] else {}
+    if "Т-1" not in out or not row.get("anomaly"):
+        return "fail", "пауза позже порога ушла в Telegram без номера и без пометки «противоречит договорённости»"
+    if not any("противоречит" in x[2] for x in alertq.extra(tmp, t + 60)):
+        return "fail", "противоречие договорённости не вызвало Центр"
+    if not alertq.overdue(alertq.load(tmp), t + 2 * 3600) or alertq.check_result(tmp, t + 2 * 3600)["ok"]:
+        return "fail", "тревога без ответа 2 ч не стала провалом чекапа"
+    alertq.apply_acks(tmp, "!ack Т-1 проверили: входы перекрыты на 5-м", t + 300)
+    if alertq.load(tmp)["rows"][-1]["status"] != "closed":
+        return "fail", "ответ Центра «!ack» не закрыл тревогу"
+    return "ok", "тревога получила номер и отдел, противоречие вызвало Центр, ответ закрыл строку, просрочка видна"
+
+
+def d_roster(tmp):
+    """01.12: «что-то на старой, что-то на новой». Копия v2 ушла с общего отдела режима — опись это видит."""
+    from . import roster
+    from .arena import ArenaEngine
+    e = _engine(tmp)
+    if not e.v2:
+        return "off", "основной счёт не на v2"
+    a = ArenaEngine(CryptoConfig(state_dir=tmp), persist=False, bots=["orig_grid", "v1_grid"])
+    a.main = e
+    if not roster.check(roster.build(e, a))["ok"]:
+        return "fail", "опись видит расхождение там, где его нет"
+    a.bots[0].desk = None
+    if roster.check(roster.build(e, a))["ok"]:
+        return "fail", "контроль v2 торгует без общего отдела режима, а опись молчит"
+    return "ok", "копия v2 без общего отдела режима — расхождение в описи и провал чекапа"
+
+
 # сигнал → владелец → действие → тревога. Новый сигнал без тревоги не пройдёт tests/test_drills.py
 SIGNALS = [
     ("вход по сигналу не состоялся", "Тренд", "повторить вход, пока сигнал жив", d_trend_retry),
@@ -274,6 +325,9 @@ SIGNALS = [
     ("ложный урок в разборе", "Разборы сделок (ревизия)", "поймать и вызвать Центр", d_audit),
     ("сделка в плюсе отдаёт прибыль", "Мозг / тренд", "стоп в безубыток", d_trend_be),
     ("счёт ниже −4% от пика", "Мозг", "новые сделки вполовину", d_half_dd),
+    ("5-й убыток подряд", "Мозг", "перекрыть входы в ту же секунду", d_streak_guard),
+    ("тревога ушла в Telegram", "Центр", "номер, отдел, ответ за час; противоречие — вызов сразу", d_alert_queue),
+    ("бот на старых правилах", "Центр", "опись: расхождение → провал чекапа", d_roster),
 ]
 
 

@@ -50,7 +50,7 @@ HELP = """Команды крипто-ботов:
 /center — надзор Центра: отклонения, вызовы Claude, паузы мозга
 /desks — отделы: их точность, база знаний, карта «режим рынка → боты», отказы мозга
 /coins — база монет арены: какими торговать, как каждая себя ведёт
-/heads — сводка начальников отделов, /checkup — чекап согласованности, /promises — договорённости и доказательства
+/heads — сводка начальников отделов, /checkup — чекап согласованности, /promises — договорённости и доказательства, /alerts — очередь тревог Центра, /roster — кто на каких правилах
 /case 123 — дело сделки или решения мозга со всех полок библиотеки
 /exam — воскресный экзамен ботов на кризисах прошлых лет
 /model — как строится модель: что сделано сегодня в каждом отделе и оценка Центра
@@ -78,7 +78,7 @@ PARTNER_HELP = """Ты партнёр: всё видишь и можешь сп�
 /center — надзор Центра: отклонения, вызовы Claude, паузы мозга
 /desks — отделы: их точность, база знаний, карта «режим рынка → боты», отказы мозга
 /coins — база монет арены: какими торговать, как каждая себя ведёт
-/heads — сводка начальников отделов, /checkup — чекап согласованности, /promises — договорённости и доказательства
+/heads — сводка начальников отделов, /checkup — чекап согласованности, /promises — договорённости и доказательства, /alerts — очередь тревог Центра, /roster — кто на каких правилах
 /case 123 — дело сделки или решения мозга со всех полок библиотеки
 /exam — воскресный экзамен ботов на кризисах прошлых лет
 /model — как строится модель: что сделано сегодня в каждом отделе и оценка Центра
@@ -106,13 +106,13 @@ VIEW_HELP = """У тебя доступ только на просмотр. Ко
 /center — надзор Центра: отклонения, вызовы Claude, паузы мозга
 /desks — отделы: их точность, база знаний, карта «режим рынка → боты», отказы мозга
 /coins — база монет арены: какими торговать, как каждая себя ведёт
-/heads — сводка начальников отделов, /checkup — чекап согласованности, /promises — договорённости и доказательства
+/heads — сводка начальников отделов, /checkup — чекап согласованности, /promises — договорённости и доказательства, /alerts — очередь тревог Центра, /roster — кто на каких правилах
 /case 123 — дело сделки или решения мозга со всех полок библиотеки
 /exam — воскресный экзамен ботов на кризисах прошлых лет
 /model — как строится модель: что сделано сегодня в каждом отделе и оценка Центра
 Дневные и недельные отчёты и тревоги будут приходить сами."""
 
-VIEW_CMDS = {"/start", "/help", "/status", "/positions", "/trades", "/trade", "/report", "/week", "/brain", "/arena", "/stocks", "/health", "/risk", "/center", "/desks", "/coins", "/exam", "/model", "/intro", "/market", "/ta", "/heads", "/checkup", "/case", "/promises"}
+VIEW_CMDS = {"/start", "/help", "/status", "/positions", "/trades", "/trade", "/report", "/week", "/brain", "/arena", "/stocks", "/health", "/risk", "/center", "/desks", "/coins", "/exam", "/model", "/intro", "/market", "/ta", "/heads", "/checkup", "/case", "/promises", "/alerts", "/roster"}
 
 RELEASE = "v1.14"   # при смене версии бот один раз присылает команде вводное письмо
 
@@ -374,6 +374,12 @@ def handle(eng: Engine, text: str, state: dict, viewer: bool = False) -> str:
     if cmd == "/promises":
         from . import promises
         return promises.text(promises.run(eng.cfg.state_dir, eng, getattr(eng, "arena", None), eng.now or None))
+    if cmd == "/roster":
+        from . import roster
+        return roster.text(roster.build(eng, getattr(eng, "arena", None), now=eng.now or None))
+    if cmd == "/alerts":
+        from . import alertq
+        return alertq.text(eng.cfg.state_dir, eng.now or None)
     if cmd == "/case":
         from . import library
         return library.case_text(eng.cfg.state_dir, parts[1] if len(parts) > 1 else "")
@@ -496,7 +502,14 @@ class CryptoPanel:
         return ok
 
     def send(self, text: str) -> None:
-        """Отчёты и тревоги: в общую группу (или владельцу и партнёрам лично) и зрителям."""
+        """Отчёты и тревоги: в общую группу (или владельцу и партнёрам лично) и зрителям.
+        01.12: каждая тревога получает номер Т-N и отдел в очереди Центра (alertq.py) — ни одна не остаётся без ответа."""
+        if getattr(self.eng, "persist", False):
+            try:
+                from . import alertq
+                text = alertq.capture(self.eng.cfg.state_dir, text)
+            except Exception as e:  # noqa: BLE001 — очередь не должна мешать отправке
+                print(f"alert queue error: {type(e).__name__}: {e}", flush=True)
         if not self.enabled:
             print(text, flush=True)
             return

@@ -1,0 +1,73 @@
+"""01.12: тревоги в Telegram не остаются без ответа; пауза мозга — ровно на 5-м убытке."""
+import csv
+import time
+
+from tradebot.crypto import alertq, drills, oversight
+
+
+
+
+def test_capture_anomaly_ack_and_overdue(tmp_path):
+    t = time.time()
+    out = alertq.capture(tmp_path, "№А-5 Арена · закрыта по стопу\n\n🧠⏸ Мозг (арена): «Пробой» 9 убытков подряд. "
+                                   "Новые входы на паузе 4 ч.\n\nсчёт за день −4,2% (наш дневной лимит −3%)", t)
+    q = alertq.load(tmp_path)
+    assert [r["id"] for r in q["rows"]] == ["Т-1", "Т-2"]          # сделка без номера, две тревоги с номерами
+    assert q["rows"][0]["owner"] == "Мозг" and q["rows"][0]["book"] == "арена" and q["rows"][0]["anomaly"]
+    assert q["rows"][1]["owner"] == "Риск-офис" and "−3%" in q["rows"][1]["anomaly"]
+    assert out.startswith("№А-5") and "📥 Т-1 → Мозг" in out and "Противоречит договорённости" in out
+    calls = alertq.extra(tmp_path, t + 60)
+    assert sum("противоречит" in c[2] for c in calls) == 2
+    assert not any("противоречит" in c[2] for c in alertq.extra(tmp_path, t + 120))   # вызов один раз
+    assert not alertq.check_result(tmp_path, t + 120)["ok"]
+    res = alertq.apply_acks(tmp_path, "Разобрал.\n!ack Т-1..Т-2 входы перекрываются на 5-м, дневной стоп проверен", t + 200)
+    assert res and "Т-1, Т-2 принято" in res[0]
+    assert alertq.check_result(tmp_path, t + 7200)["ok"]
+
+
+def test_normal_pause_at_threshold_is_not_anomaly(tmp_path):
+    assert alertq.anomaly("🧠⏸ Мозг: «Сетка» 5 убытков подряд. Новые входы на паузе 4 ч.") == ""
+    assert alertq.anomaly("«Сетка» 8 убытков подряд. Новые входы на паузе 4 ч. Входы перекрыты сразу на 5-м "
+                          "убытке; ещё 3 — открытые до паузы позиции") == ""
+    assert alertq.classify("📊 Отчёт за день: всё спокойно") is None
+
+
+def test_engine_counts_streak_and_brain_blocks_on_fifth(tmp_path):
+    e = drills._engine(tmp_path)
+    coin = e.all_coins[0]
+    px = e.prices[coin]
+    assert e.brain.review("grid", coin, 50 / px, px, True, "тест") > 0       # без серии вход проходит
+    e.loss_run = {"grid": 4}
+    assert e.brain.review("grid", coin, 50 / px, px, True, "тест") > 0
+    e.loss_run = {"grid": 5}
+    assert e.brain.review("grid", coin, 50 / px, px, True, "тест") == 0
+
+
+def _rows(path, times_results, opens=()):
+    with path.open("w", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(["id", "time_utc", "bot", "coin", "action", "side", "usd", "price", "avg_entry", "result_usd",
+                    "fee", "reason", "brain"])
+        rows = [(t, "закрыта", r) for t, r in times_results] + [(t, "открыта", 0) for t in opens]
+        for i, (t, a, r) in enumerate(sorted(rows)):
+            w.writerow([i, f"2026-12-01T{t:02d}:00:00+00:00", "grid", "SOL", a, "лонг", 100, 1, 1, r, 0, "", ""])
+
+
+def test_pause_text_honest_about_late_entries(tmp_path):
+    e = drills._engine(tmp_path)
+    _rows(tmp_path / "trades.csv", [(h, -10) for h in range(1, 9)])          # 8 убытков, входов после 5-го нет
+    e.loss_run = {"grid": 8}
+    ov = oversight.Oversight(tmp_path)
+    acts = []
+    ov.send = lambda m: acts.append(m)
+    msg = ov.tick([(e, "основной")], time.mktime((2026, 12, 1, 10, 0, 0, 0, 0, 0)) - time.timezone) or ""
+    act = [a for a in ov.mem["actions"] if a.get("bot") == "grid"]
+    assert act and e.loss_run["grid"] == 0
+    assert "открытые до паузы" in msg and not alertq.anomaly(msg.split("\n\n")[0] if msg else "")
+    rows = [dict(zip(["id", "time_utc", "bot", "coin", "action", "side", "usd", "price", "avg_entry", "result_usd"], r))
+            for r in csv.reader((tmp_path / "trades.csv").open())][1:]
+    assert oversight.late_opens(rows, "grid", 5) == 0
+    _rows(tmp_path / "t2.csv", [(h, -10) for h in range(1, 9)], opens=[6])   # вход после 5-го убытка — опоздали
+    rows = [dict(zip(["id", "time_utc", "bot", "coin", "action", "side", "usd", "price", "avg_entry", "result_usd"], r))
+            for r in csv.reader((tmp_path / "t2.csv").open())][1:]
+    assert oversight.late_opens(rows, "grid", 5) == 1

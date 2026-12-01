@@ -58,3 +58,14 @@ def test_fund_capsules_trade_and_stay_in_risk():
         sl = acc.sleeves[bot.name]
         assert sl.fees > 0, f"{bot.name} не торговал"
         assert sl.equity({c: h[-1].close for c, h in hist.items()}) > 5_000
+
+
+def test_duplicate_pods_halved(tmp_path):
+    from tradebot.crypto import pods
+    p = pods.Platform(tmp_path)
+    days = [f"2026-12-{i:02d}" for i in range(1, 9)]
+    xs = [0.01, -0.02, 0.015, -0.005, 0.02, -0.01, 0.005, 0.01]
+    p.daily["relval"] = dict(zip(days, xs))
+    p.daily["pairs"] = dict(zip(days, [x * 1.1 + 0.001 for x in xs]))     # та же ставка, чуть лучше
+    p.daily["orig_grid"] = dict(zip(days, [0.01, 0.01, -0.01, 0.0, -0.02, 0.03, -0.01, 0.0]))
+    assert p.duplicates(["relval", "pairs", "orig_grid"]) == ["relval"]

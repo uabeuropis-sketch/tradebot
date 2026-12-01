@@ -65,6 +65,7 @@ BOOK: dict[int, list[tuple[str, str]]] = {
 SHOCK_MULT = 0.5           # шок (резкий ход BTC): все веса вдвое — капитал частично в кэше
 POD_HALF, POD_STOP, POD_COOL_D = -0.05, -0.075, 7
 MIN_DAYS_FOR_ALLOC = 3
+DUP_CORR = 0.8            # капсулы с дневной связью ≥ 0,8 — одна ставка дважды: слабейшей вес вдвое
 
 
 def _now_iso(t: float) -> str:
@@ -119,6 +120,19 @@ class Platform:
         dm = {d: r * allocator.CAPITAL for d, r in self.daily.get(name, {}).items()}
         return allocator.stats(dm, [], last_day) if dm else {"days": 0}
 
+    def duplicates(self, pods: list) -> list[str]:
+        """Конфликт капсул «одна идея дважды» (например, relval и pairs — обе на силе монет за неделю): если дневные
+        итоги двух включённых капсул связаны на ≥ DUP_CORR за ≥ 5 общих дней, у той, что слабее по сумме, вес вдвое."""
+        out = set()
+        for i, a in enumerate(pods):
+            for b in pods[i + 1:]:
+                da, db = self.daily.get(a, {}), self.daily.get(b, {})
+                days = sorted(set(da) & set(db))
+                r = allocator.corr([da[d] for d in days], [db[d] for d in days])
+                if r is not None and r >= DUP_CORR:
+                    out.add(a if sum(da.values()) < sum(db.values()) else b)
+        return sorted(out)
+
     def tick(self, now: float, hist: dict, coins: list, equity: dict, paused: set = frozenset()) -> list[str]:
         """now — время (сек), hist — часовые свечи монет, equity — {капсула: equity сейчас}. Возвращает события."""
         events = []
@@ -170,6 +184,8 @@ class Platform:
         w = allocator.allocate({n: st[n] for n in enough}, rp, str(reg)) if len(enough) >= 2 else {}
         if not w and pods:
             w = {n: 1 / len(pods) for n in pods}
+        for n in self.duplicates(list(w)):
+            cut[n] = cut.get(n, 1.0) * 0.5
         w = {n: x * cut.get(n, 1.0) * (SHOCK_MULT if self.desk.shock_until > now else 1.0) for n, x in w.items()}
         if changed or set(w) != set(self.weights):
             events.append(f"🧩 Платформа: режим «{NAMES[reg]}» → капсулы: "

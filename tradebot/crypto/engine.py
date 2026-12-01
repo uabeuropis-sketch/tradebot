@@ -117,6 +117,9 @@ class Engine:
         # 01.12 ведущий позиции (pilot.py): план каждой новой сделки и ведение по нему; копии *_pilot действуют, остальные — в тени
         from .pilot import Pilot
         self.pilot = Pilot(cfg.state_dir if persist else None, persist) if os.getenv("PILOT", "on").lower() not in ("off", "no", "0") else None
+        # 01.12 веер вариантов на живом рынке (fan.py): на каждый вход 10 теневых вариантов, живая база fan.csv
+        from .fan import Fan
+        self.fan = Fan(cfg.state_dir if persist else None, "основной", persist)
         self.account.gate = self.brain.review
         from .virtual import VirtualBook          # несыгранные сделки по отказам мозга — для обучения (virtual.py)
         self.virtual = VirtualBook(cfg.state_dir) if persist else None
@@ -518,6 +521,11 @@ class Engine:
                     self.pilot.on_bar(self, coin, bar)
                 except Exception as e:  # noqa: BLE001 — ведущий не должен мешать торговле
                     print(f"pilot error: {type(e).__name__}: {e}", flush=True)
+            if getattr(self, "fan", None) is not None:
+                try:
+                    self.fan.on_bar(self, coin, bar)
+                except Exception as e:  # noqa: BLE001 — веер вариантов не мешает торговле
+                    print(f"fan error: {type(e).__name__}: {e}", flush=True)
             hb = self.cur[coin]
             hstart = bar.t - bar.t % 3600
             if hb is not None and hb.t != hstart:   # пропущены минуты на стыке часов: закрываем прошлый час
@@ -1069,7 +1077,8 @@ class Engine:
                     since = datetime.fromtimestamp(self.now - 86400, timezone.utc).isoformat(timespec="seconds")
                     self._card_or_text("📊 Дневной отчёт", "day",
                                        self.report(daily=True) + "\n\n" + day_trades_text(self.cfg.state_dir, since)
-                                       + "\n\n" + self.brain.day_summary() + book_txt + self._stocks_block())
+                                       + "\n\n" + self.brain.day_summary() + book_txt + self._stocks_block()
+                                       + self._fan_block())
                     self.review_due = True
                 self.last_report_day = day
                 self.day_start_equity = eq
@@ -1082,6 +1091,20 @@ class Engine:
                                        {b: (s.wins, s.losses) for b, s in self.account.sleeves.items()})
             if self.persist:
                 self.save()
+
+    def _fan_block(self) -> str:
+        """Сводка веера вариантов (fan.py) за живую базу основного и арены — в дневной отчёт."""
+        try:
+            from . import fan
+            out = []
+            for d, label in ((self.cfg.state_dir, "основной"), (self.cfg.state_dir / "arena", "арена")):
+                rows = fan.load(d)
+                if rows:
+                    out.append(fan.summary(rows, self.now, label)[0])
+            return ("\n\n" + "\n\n".join(out)) if out else ""
+        except Exception as e:  # noqa: BLE001 — сводка не мешает отчёту
+            print(f"fan summary error: {type(e).__name__}: {e}", flush=True)
+            return ""
 
     def _brake(self, dd: float) -> None:
         c = self.cfg
@@ -1305,6 +1328,8 @@ class Engine:
         tmp = d / "state.json.tmp"
         tmp.write_text(json.dumps(self.to_dict()))
         tmp.replace(d / "state.json")
+        if getattr(self, "fan", None) is not None:
+            self.fan.save()
         from . import sentinel                    # позиции и стопы для стоп-дублёра (отдельный процесс-сторож)
         sentinel.write_snapshot(self)
 

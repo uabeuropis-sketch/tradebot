@@ -9,6 +9,7 @@
   переоценка  — изменение результата открытых позиций;
   комиссии    — заплачено за сутки (минус);
   фандинг     — получено/заплачено за удержание;
+  исполнение  — потеря на проскальзывании: цена исполнения против цены решения (уже внутри итога);
   рынок/отбор — сколько дал общий ход BTC позициям на начало суток (по бете монеты, как фонды снимают бету
                 с команд) и сколько — наш отбор монет и тайминг.
 Строки пишутся в <state_dir>/pnl_book.csv, снимок — pnl_snap.json, текст — в дневной отчёт.
@@ -21,14 +22,15 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
-HEADER = ["day", "book", "bot", "pnl", "trades", "mark", "fees", "funding", "market", "selection", "pct_of_book", "share"]
+HEADER = ["day", "book", "bot", "pnl", "trades", "mark", "fees", "funding", "market", "selection", "exec_loss",
+          "pct_of_book", "share"]
 BTC = "BTC"
 
 
 def _snap(eng) -> dict:
     p = eng.prices
     return {b: {"realized": s.realized, "unreal": s.unrealized(p), "fees": s.fees, "funding": s.funding,
-                "equity": s.equity(p), "pos": {c: x.qty for c, x in s.positions.items() if x.qty}}
+                "equity": s.equity(p), "slip": getattr(s, "slip_usd", 0.0), "pos": {c: x.qty for c, x in s.positions.items() if x.qty}}
             for b, s in eng.account.sleeves.items()}
 
 
@@ -70,7 +72,7 @@ def close_day(eng, book: str, prev: dict | None, folder: Path | None, now: float
             mkt = (sum(q * px0.get(c, 0.0) * bet.get(c, 1.0) for c, q in (o.get("pos") or {}).items()) * r_btc
                    if r_btc is not None else 0.0)
             rows.append({"bot": b, "pnl": pnl, "trades": tr, "mark": mk, "fees": fe, "funding": fu,
-                         "market": mkt, "selection": pnl - mkt})
+                         "market": mkt, "selection": pnl - mkt, "exec_loss": -(c["slip"] - o.get("slip", c["slip"]))})
         total = sum(r["pnl"] for r in rows)
         gross = sum(abs(r["pnl"]) for r in rows) or 1.0
         day = datetime.fromtimestamp(now, timezone.utc).strftime("%Y-%m-%d")
@@ -98,10 +100,12 @@ def text(rows: list[dict], names: dict | None = None, top: int = 8) -> str:
     if not rows:
         return "📒 Книга прибыли: первый снимок сделан, разбор «откуда каждый доллар» — со следующего отчёта."
     names = names or {}
-    tot = {k: sum(r.get(k, 0.0) for r in rows) for k in ("pnl", "trades", "mark", "fees", "funding", "market", "selection")}
+    tot = {k: sum(r.get(k, 0.0) for r in rows) for k in ("pnl", "trades", "mark", "fees", "funding", "market", "selection", "exec_loss")}
     lines = [f"📒 Книга прибыли за сутки: {tot['pnl']:+,.0f}$ = сделки {tot['trades']:+,.0f} · переоценка "
              f"{tot['mark']:+,.0f} · комиссии {tot['fees']:+,.0f} · фандинг {tot['funding']:+,.0f}",
-             f"Откуда: общий ход рынка (бета к BTC) {tot['market']:+,.0f}$ · наш отбор и тайминг {tot['selection']:+,.0f}$"]
+             f"Откуда: общий ход рынка (бета к BTC) {tot['market']:+,.0f}$ · наш отбор и тайминг {tot['selection']:+,.0f}$",
+             f"Исполнение: проскальзывание {tot['exec_loss']:+,.0f}$ + комиссии {tot['fees']:+,.0f}$ "
+             f"(уже внутри итога)"]
     srt = sorted(rows, key=lambda r: -r["pnl"])
     feed = [r for r in srt if r["pnl"] > 0][:top // 2]
     eat = [r for r in reversed(srt) if r["pnl"] < 0][:top // 2]

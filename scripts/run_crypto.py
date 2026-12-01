@@ -486,7 +486,18 @@ def main() -> None:
         threading.Thread(target=seed_fast_history, args=(arena, mkt, hour, [c for c in feed if c in arena.all_coins]),
                          daemon=True).start()
     panel_note = f"🏟 Арена: монеты без свечей на Coinbase пропущены: {', '.join(dead)}" if dead else ""
-    last = {c: eng.now - 60 for c in feed}
+    # 01.12: прогон после перезапуска — с самой ранней сохранённой минуты двух счетов, но каждому счёту только
+    # свечи после его собственного сохранения (иначе счёт с более свежим state.json исполнил бы те же минуты второй раз)
+    done_t = {"main": eng.now, "arena": arena.now if arena else eng.now}
+    last = {c: min(done_t.values()) - 60 for c in feed}
+    # 01.12 ошибка: перезапуск (самообновление) посреди прохода цен убивал процесс после записи сделок в журнал, но до
+    # сохранения состояния — сделки дублировались. Теперь SIGTERM только ставит флаг: проход доводим, сохраняем, выходим.
+    import signal
+    stop_sig: dict = {}
+
+    def _on_term(signum, _frame):
+        stop_sig["sig"] = signum
+    signal.signal(signal.SIGTERM, _on_term)
     from tradebot.crypto.insight import INSIGHT, Insight
     eng.insight = Insight(eng) if INSIGHT else None   # /market, /ta и база признаков features.csv (29.11)
     if eng.insight:
@@ -546,6 +557,13 @@ def main() -> None:
     if arena:                                           # память похожих сделок пополняется сразу у обоих мозгов
         eng.mem_peers, arena.mem_peers = [arena], [eng]
     while True:
+        if stop_sig:
+            for e in (eng, arena):
+                if e is not None and e.persist:
+                    with e.lock:
+                        e.save()
+            print(f"остановка по сигналу {stop_sig['sig']}: проход цен доведён, состояние сохранено", flush=True)
+            os._exit(0)                                  # фоновые потоки (Telegram, отчёты) не держат остановку
         t0 = time.time()
         today = time.gmtime(t0)
         if (os.getenv("LAB", "on").lower() not in ("off", "no", "0") and today.tm_hour == lab_hour
@@ -572,9 +590,9 @@ def main() -> None:
                     continue
                 for bar in new_bars:
                     lag_feed = time.time() - (bar.t + 60)   # 01.12: от закрытия свечи до того, как мозг её увидел
-                    if c in eng.all_coins:
+                    if c in eng.all_coins and bar.t + 60 > done_t["main"]:
                         eng.on_bar(c, bar, 60)
-                    if arena and c in arena.all_coins:
+                    if arena and c in arena.all_coins and bar.t + 60 > done_t["arena"]:
                         arena.on_bar(c, bar, 60)
                     last[c] = bar.t
                     fresh += 1

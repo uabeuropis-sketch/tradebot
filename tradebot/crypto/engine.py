@@ -1198,6 +1198,9 @@ class Engine:
         self.paused, self.bot_paused, self.blocked = d["paused"], d.get("bot_paused", {}), d.get("blocked", {})
         self.brake_level = d["brake_level"]
         self.account.load(d["account"])
+        # сделки, которые попали в журнал после этого сохранения, при прогоне тех же минут не пишем второй раз
+        self.account.load_replay(datetime.fromtimestamp(max((self.now or 0) - 60, 0), timezone.utc)
+                                 .isoformat(timespec="seconds"))
         for b in self.bots:
             b.load(d["bots"].get(b.name, {}))
         for b in self.bots:

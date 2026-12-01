@@ -54,6 +54,12 @@ class PaperAccount:
         self.cur_edge = None
         self.last_filled = 0.0    # сколько реально исполнено последней заявкой (0 = мозг отклонил)
         self.on_fill = None       # колбэк после каждой сделки (микроотчёт в Telegram), см. Engine._on_fill
+        # 01.12 ошибка: перезапуск сервера посреди прохода цен (журнал уже записан, state.json ещё нет) — после запуска
+        # те же минуты прогоняются снова, и сделки попадали в journal.csv/trades.csv/Telegram второй раз (итог в базе ×2).
+        # replay — строки журнала, записанные после сохранённого состояния: такую сделку исполняем (состояние должно
+        # её получить), но второй раз не пишем и не отчитываемся.
+        self.replay: dict = {}
+        self.replaying = False
         self.levels_fn = None     # (bot, coin) -> {"stop": цена, "target": цена} для картинки сделки, если бот их знает
 
     # ---- исполнение ----
@@ -102,6 +108,11 @@ class PaperAccount:
                     s.losses += 1
             if rest:
                 p.qty, p.avg = rest, price
+        key = self._key(bot, coin, qty, price)
+        self.replaying = bool(self.replay.get(key))
+        if self.replaying:
+            self.replay[key] -= 1
+            return price
         self._log(bot, coin, qty, price, fee, pnl, reason)
         if self.on_fill is not None:
             try:
@@ -135,6 +146,28 @@ class PaperAccount:
 
     def notional(self, prices: dict) -> float:
         return sum(s.notional(prices) for s in self.sleeves.values())
+
+    def _key(self, bot, coin, qty, price) -> tuple:
+        return (self.clock().isoformat(timespec="seconds"), bot, coin, "buy" if qty > 0 else "sell",
+                f"{abs(qty):.8g}", f"{price:.8g}")
+
+    def load_replay(self, since_iso: str) -> int:
+        """Строки журнала со временем ≥ since_iso (записаны после сохранённого состояния) — их прогон не дублируем."""
+        self.replay = {}
+        if not self.journal or not self.journal.exists():
+            return 0
+        n = 0
+        try:
+            with self.journal.open(newline="") as f:
+                for r in csv.DictReader(f):
+                    if (r.get("time_utc") or "") >= since_iso:
+                        k = (r["time_utc"], r["bot"], r["coin"], r["side"], r["qty"], r["price"])
+                        self.replay[k] = self.replay.get(k, 0) + 1
+                        n += 1
+        except (OSError, KeyError, csv.Error):
+            self.replay = {}
+            return 0
+        return n
 
     def _log(self, bot, coin, qty, price, fee, pnl, reason):
         if not self.journal:

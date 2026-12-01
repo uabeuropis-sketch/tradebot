@@ -339,3 +339,29 @@ def test_ask_without_key_is_polite(monkeypatch):
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     assert "ANTHROPIC_API_KEY" in ask("как дела", "")
     assert transcribe(b"x") is None
+
+
+def test_replay_after_restart_does_not_duplicate_journal(tmp_path):
+    """01.12: перезапуск посреди прохода цен — сделка уже в журнале, а состояние сохранено до неё. Прогон тех же минут
+    исполняет её в счёте снова (иначе счёт её потеряет), но второй строки в journal.csv и второго отчёта нет."""
+    from datetime import datetime, timezone
+    j = tmp_path / "journal.csv"
+    now = {"t": T0}
+    clock = lambda: datetime.fromtimestamp(now["t"], timezone.utc)  # noqa: E731
+    a = PaperAccount({"x": 1000.0}, 0.0, 0.001, 0.0, journal=j, clock=clock)
+    saved = a.to_dict()                              # состояние сохранено ДО сделки
+    now["t"] = T0 + 120
+    a.fill("x", "SOL", 1.0, 100.0, False, "вход")    # сделка записана в журнал, затем процесс убит
+    rows = j.read_text().splitlines()
+    assert len(rows) == 2
+    b = PaperAccount({"x": 1000.0}, 0.0, 0.001, 0.0, journal=j, clock=clock)
+    b.load(saved)
+    assert b.load_replay(datetime.fromtimestamp(T0 - 60, timezone.utc).isoformat(timespec="seconds")) == 1
+    seen = []
+    b.on_fill = seen.append
+    b.fill("x", "SOL", 1.0, 100.0, False, "вход")    # прогон той же минуты
+    assert b.sleeves["x"].pos("SOL").qty == pytest.approx(1.0)   # в счёте сделка есть
+    assert len(j.read_text().splitlines()) == 2 and not seen     # в журнале и отчётах — один раз
+    now["t"] = T0 + 180
+    b.fill("x", "SOL", -1.0, 101.0, False, "выход")  # новая сделка пишется как обычно
+    assert len(j.read_text().splitlines()) == 3 and len(seen) == 1

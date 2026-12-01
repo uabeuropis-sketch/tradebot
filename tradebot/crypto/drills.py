@@ -284,6 +284,28 @@ def d_fast_loop(tmp):
                                       else "правило быстрого цикла есть, а мозг вход не урезал")
 
 
+def d_pilot(tmp):
+    """План сделки: цена ушла против на 1+ диапазон и рынок против — ведущий (копия *_pilot) закрывает сам."""
+    from .pilot import Pilot
+    e = _engine(tmp, persist=True)
+    if getattr(e, "pilot", None) is None:
+        return "off", "PILOT=off: планов сделок нет, мозг не ведёт позиции"
+    bot = next(b for b in e.bots if b.name in ("trend", "breakout"))
+    bot.pilot = True
+    coin = bot.coins[0]
+    px = e.prices[coin]
+    e.account.fill(bot.name, coin, 100 / px, px, True, "учебная тревога")
+    p = e.pilot.plans.get(Pilot.key(bot.name, coin))
+    if not p:
+        return "fail", "новая позиция открыта без плана сделки"
+    e.brain._breadth = lambda: (-1, "учебная тревога: рынок падает")
+    lo = px - 1.2 * p["atr"]
+    e.pilot.on_bar(e, coin, Bar(int(e.now), px, px, lo, lo))
+    ok = e.account.sleeves[bot.name].pos(coin).qty == 0
+    return ("ok" if ok else "fail"), ("тезис отменён — мозг закрыл позицию по плану" if ok
+                                      else "план видел отмену тезиса, а позиция осталась открытой")
+
+
 SIGNALS = [
     ("вход по сигналу не состоялся", "Тренд", "повторить вход, пока сигнал жив", d_trend_retry),
     ("позицию урезали снаружи", "Сетка", "сверить лоты, не продавать лишнее", d_grid_lots),
@@ -298,6 +320,7 @@ SIGNALS = [
     ("сделка в плюсе отдаёт прибыль", "Мозг / тренд", "стоп в безубыток", d_trend_be),
     ("счёт ниже −4% от пика", "Мозг", "новые сделки вполовину", d_half_dd),
     ("бот повторно теряет в одной обстановке", "Мозг (быстрый цикл)", "испытать ×0.5 на арене за час, подтвердить или откатить", d_fast_loop),
+    ("позиция идёт против плана сделки", "Мозг (ведущий позиции)", "закрыть по плану (копии *_pilot), на основном — в тени", d_pilot),
 ]
 
 

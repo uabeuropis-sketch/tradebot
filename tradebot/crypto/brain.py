@@ -75,6 +75,16 @@ class Brain:
         self._log(bot, coin, open_part, price, approved, verdict, why, reason)
         if approved:
             self.opens.setdefault(bot, deque()).append(e.now)
+            pl = getattr(e, "pilot", None)
+            if pl is not None and p.qty == 0:            # новая позиция — план сделки (pilot.py)
+                try:
+                    from .pilot import critic
+                    sign = 1 if approved > 0 else -1
+                    did = (self.last_decision.get((bot, coin)) or {}).get("id") or f"план-{bot}-{coin}-{int(e.now or 0)}"
+                    pl.open(e, did, bot, coin, sign, price, reason,
+                            critic(e, coin, sign, price, getattr(self, "_last_votes", None)))
+                except Exception as ex:  # noqa: BLE001
+                    print(f"plan error: {type(ex).__name__}: {ex}", flush=True)
         return close_part + approved
 
     def _learned(self, bot, coin, q, verdict, why):
@@ -126,6 +136,7 @@ class Brain:
             try:                                   # спор отделов (deputy.py): каждый со своим доводом, веса равные
                 from . import deputy
                 vs = deputy.votes(e, self, bot, coin, sign, learn, risk)
+                self._last_votes = vs
                 side, line = deputy.tally(vs)
                 full += f". {line}: {deputy.votes_text(vs)}"
                 short += f"\n      🗣 {line}"

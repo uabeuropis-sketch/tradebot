@@ -279,7 +279,7 @@ class FastLoop:
 
 
 # ======================= 3. спор отделов =======================
-VOICES = ("обучение", "книга ситуаций", "сценарии", "режим рынка", "ширина рынка", "тренд монеты")
+VOICES = ("обучение", "книга ситуаций", "сценарии", "режим рынка", "ширина рынка", "тренд монеты", "критик")
 
 
 def votes(eng, brain, bot: str, coin: str, sign: int, learn_rep: dict, risk: dict | None) -> list[tuple[str, int, str]]:
@@ -327,6 +327,13 @@ def votes(eng, brain, bot: str, coin: str, sign: int, learn_rep: dict, risk: dic
         reg = 0
     out.append(("тренд монеты", (1 if reg * sign > 0 else -1) if reg else 0,
                 {1: f"{coin} в росте", -1: f"{coin} в падении"}.get(reg, f"{coin} без тренда")))
+    try:                                   # критик-скептик (pilot.py): ищет доводы против, его тоже проверяем итогом
+        from .pilot import critic, critic_vote
+        px = eng.prices.get(coin) or 0.0
+        v, w = critic_vote(critic(eng, coin, sign, px, out))
+        out.append(("критик", v, w))
+    except Exception:  # noqa: BLE001
+        out.append(("критик", 0, "нет данных"))
     return out
 
 
@@ -461,13 +468,40 @@ def flow_text(f: dict) -> str:
     return "\n".join(out)
 
 
+# ======================= штат мозга =======================
+# Мозг — не один шаблон, а штат специалистов (просьба Станислава 01.12, по образцу фондов: портфельный управляющий,
+# риск-менеджер, «красная команда», трейдинг-деск, разбор после сделки). Каждый — свой код и своя метрика.
+STAFF = [
+    ("Контролёр лимитов", "brain._check_open", "лимиты, цена, частота, дневной стоп, против рынка — решает сам"),
+    ("Аналитик входа", "advisor.learning", "похожие сделки: за / против, урезать или отказать"),
+    ("Риск-специалист", "advisor.risk + scenarios", "книга ситуаций, худшие 5% сценариев"),
+    ("Критик-скептик", "pilot.critic", "ищет доводы против: отделы против, догоняем, высокая волатильность"),
+    ("Судья спора", "deputy.tally/score", "считает голоса отделов, после сделки — кто прав"),
+    ("Ведущий позиции", "pilot.Pilot", "план сделки при открытии и ведение по нему каждую минуту"),
+    ("Ремонтник", "brain._anomaly + watchdog + checkup + drills", "странные действия бота → пауза; сбои данных, учебные тревоги"),
+    ("Учитель", "deputy.FastLoop", "урок раз в час → испытание на арене → вердикт → откат"),
+    ("Разбор после сделки", "advisor.check + postmortem", "решение против итога, урок, виновный отдел"),
+]
+
+
+def staff_text(main, arena=None) -> str:
+    out = ["👥 Штат мозга:"]
+    for name, code, job in STAFF:
+        out.append(f"• {name} — {job}")
+    return "\n".join(out)
+
+
 # ======================= сводка /deputy =======================
 def text(main, arena=None, repo_root: Path | None = None, now: float | None = None) -> str:
     now = now or datetime.now(timezone.utc).timestamp()
     parts = [map_text(decision_map(main, arena))]
+    parts.append(staff_text(main, arena))
     fl = getattr(main, "fast_loop", None)
     if fl is not None:
         parts.append(fl.text())
+    for e, lb in ((main, " · основной"), (arena, " · арена")):
+        if e is not None and getattr(e, "pilot", None) is not None:
+            parts.append(e.pilot.text(lb))
     trust = getattr(getattr(main.brain, "advisor", None), "trust", None)
     if trust is None:
         from .advisor import Trust

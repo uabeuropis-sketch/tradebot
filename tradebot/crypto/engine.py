@@ -110,6 +110,9 @@ class Engine:
         self.mkt = 0                             # направление рынка по ширине (+1/−1), 0 — рынок не повернул
         self.mkt_why = ""
         self.brain = Brain(self)
+        # 01.12 ведущий позиции (pilot.py): план каждой новой сделки и ведение по нему; копии *_pilot действуют, остальные — в тени
+        from .pilot import Pilot
+        self.pilot = Pilot(cfg.state_dir if persist else None, persist) if os.getenv("PILOT", "on").lower() not in ("off", "no", "0") else None
         self.account.gate = self.brain.review
         from .virtual import VirtualBook          # несыгранные сделки по отказам мозга — для обучения (virtual.py)
         self.virtual = VirtualBook(cfg.state_dir) if persist else None
@@ -383,6 +386,11 @@ class Engine:
                     self._safe(bot, "on_bar", coin, bar)
             self._loss_cap(coin, bar)
             self._trail(coin, bar)
+            if getattr(self, "pilot", None) is not None:
+                try:
+                    self.pilot.on_bar(self, coin, bar)
+                except Exception as e:  # noqa: BLE001 — ведущий не должен мешать торговле
+                    print(f"pilot error: {type(e).__name__}: {e}", flush=True)
             hb = self.cur[coin]
             hstart = bar.t - bar.t % 3600
             if hb is not None and hb.t != hstart:   # пропущены минуты на стыке часов: закрываем прошлый час

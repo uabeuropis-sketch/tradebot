@@ -38,6 +38,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 EVERY_S = 300
+REACT_S = 60                                            # 01.12: на событии (сделка, беда дозора) — каждую минуту
 # пороги: (наблюдать, вызов); None — не бывает
 STREAK = {"основной": (2, 3), "арена": (4, None)}
 STUCK_H = {"основной": 12, "арена": 24}                 # позиция открыта дольше…

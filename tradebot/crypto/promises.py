@@ -220,6 +220,31 @@ def p_postmortem(c):
     return ("red" if bad else "ok"), "; ".join(out)
 
 
+def p_inquest(c):
+    """Разбор причин КАЖДОЙ закрытой сделки (01.12): разборов за сутки не меньше закрытых, у каждого убытка — отдел."""
+    import csv
+    since = datetime.fromtimestamp(c["now"] - 86400, timezone.utc).isoformat(timespec="seconds")
+    out, bad, any_closed = [], False, False
+    for name, d in (("осн.", c["sd"]), ("арена", c["sd"] / "arena")):
+        def rows(f, d=d):
+            try:
+                with (d / "tradedb" / f).open(newline="", errors="replace") as fh:
+                    return [r for r in csv.DictReader(fh) if (r.get("close_utc") or "") >= since]
+            except OSError:
+                return []
+        closed = {r.get("id") for r in rows("index.csv")}
+        iq = rows("inquest.csv")
+        done = {r.get("id") for r in iq}
+        no_dept = sum(1 for r in iq if float(r.get("pnl") or 0) < 0 and not r.get("dept"))
+        any_closed = any_closed or bool(closed)
+        out.append(f"{name}: закрыто {len(closed)}, разобрано причин {len(done & closed)}"
+                   + (f", без отдела {no_dept}" if no_dept else ""))
+        bad = bad or len(done & closed) < len(closed) * 0.95 or no_dept > 0
+    if not any_closed and _day(c["now"]) < "2026-12-03":
+        return "wait", "разбор причин включён 01.12 — ждёт первых закрытых сделок"
+    return ("red" if bad else "ok"), "; ".join(out)
+
+
 def p_audit(c):
     from .audit import check_result
     if _day(c["now"]) < "2026-12-02" and not (c["sd"] / "audit.json").exists():
@@ -265,6 +290,29 @@ def p_arena(c):
         return ("ok" if n else "red"), f"на арене копий ботов: {n}"
     n = len(getattr(a, "all_coins", []))
     return ("ok" if n >= 34 else "red"), f"на арене монет: {n} (договорились 34)"
+
+
+def p_fast_loop(c):
+    if not _env_on("FAST_LOOP", "on"):
+        return "red", "быстрый цикл обучения выключен (FAST_LOOP=off)"
+    return _fresh(c["sd"] / "arena" / "fast_rules.json", c["now"], 2, "быстрый цикл обучения мозга (на каждой сделке)")
+
+
+def p_live_brain(c):
+    if not _env_on("FAST_LOOP", "on"):
+        return "red", "быстрый цикл выключен (FAST_LOOP=off): мозг учится раз в сутки"
+    return _fresh(c["sd"] / "arena" / "fast_rules.json", c["now"], 2,
+                  "мозг в торговле: урок на каждой закрытой сделке, надзор на событии")
+
+
+def p_debate(c):
+    return _fresh(c["sd"] / "debate.csv", c["now"], 24, "спор отделов на входах основного счёта")
+
+
+def p_pilot(c):
+    if not _env_on("PILOT", "on"):
+        return "red", "планы сделок выключены (PILOT=off)"
+    return _fresh(c["sd"] / "plans.json", c["now"], 24, "планы сделок и ведение позиций мозгом")
 
 
 def p_lab(c):
@@ -460,6 +508,8 @@ PROMISES = [
     ("Д-16", "ежедневный бэкап таблиц и баз", "01.12", "Отдел данных", p_backup),
     ("Д-17", "разбор КАЖДОЙ закрытой сделки с уроком", "29.11", "Разборы сделок", p_postmortem),
     ("Д-18", "ревизия ВСЕХ сделок за сутки независимым пересчётом", "01.12", "Разборы сделок", p_audit),
+    ("Д-40", "разбор причин каждой убыточной сделки: шанс на плюс, отдел, обрыв, «надо было», табель", "01.12",
+     "Разборы сделок", p_inquest),
     ("Д-19", "учебные тревоги: видит — значит действует", "01.12", "Дежурная часть", p_drills),
     ("Д-20", "надзор Центра раз в 5 минут", "01.12", "Дежурная часть", p_oversight),
     ("Д-21", "сторож и стоп-дублёр раз в минуту", "30.11", "Дежурная часть", p_sentinel),
@@ -470,6 +520,11 @@ PROMISES = [
     ("Д-26", "отдел развития ночью: кандидаты", "30.11", "Отдел развития", p_lab),
     ("Д-27", "воскресный экзамен на кризисах", "30.11", "Экзаменационная комиссия", p_exam),
     ("Д-28", "безубыток тренда на основном", "01.12 (ждёт «да»)", "Мозг", p_trend_be),
+    ("Д-29", "мозг учится внутри дня: урок → испытание на арене → вердикт за часы, откат", "01.12 вечер", "Мозг (учитель)", p_fast_loop),
+    ("Д-30", "отделы спорят на каждом входе, мозг записывает, кто прав", "01.12 вечер", "Мозг (судья спора)", p_debate),
+    ("Д-31", "у каждой сделки план «если X — делаем Y», мозг ведёт позицию по плану", "01.12 вечер", "Мозг (ведущий позиции)", p_pilot),
+    ("Д-32", "мозг живёт в торговле: каждая минута цены, урок на каждой закрытой сделке, надзор на событии",
+     "01.12 вечер", "Мозг", p_live_brain),
     ("Д-33", "v2 без смены правил (только ошибки и защита), итог 8.12, при малом числе сделок 15.12", "01.12 (Р-7)",
      "Центр", p_v2_term),
     ("Д-34", "двойник v1 рядом с v2 для сравнения", "01.12 (Р-7, PR #83)", "Отдел развития", p_twin_v1),

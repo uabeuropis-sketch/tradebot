@@ -23,6 +23,9 @@ EPS = 0.01
 TARGET = {
     ("Мозг", "одобренные входы в плюс"): (0.5, True),
     ("Мозг", "верные отказы (виртуальные сделки)"): (0.5, True),
+    ("Мозг", "верные урезания"): (0.5, True),
+    ("Мозг", "спор отделов: большинство право"): (0.55, True),
+    ("Мозг", "быстрый цикл: подтверждено правил"): (None, True),
     ("Центр обучения", "прогноз похожих сделок верен"): (0.55, True),
     ("Центр обучения", "подтверждено гипотез"): (None, True),
     ("Центр обучения", "режимов в карте солдата"): (6, True),
@@ -143,6 +146,15 @@ def snapshot(state_dir: Path) -> list[tuple[str, str, float, int]]:
 
     add("Мозг", "одобренные входы в плюс", lambda: trust("решения мозга"))
     add("Мозг", "верные отказы (виртуальные сделки)", virt)
+    add("Мозг", "верные урезания", lambda: trust("урезания мозга"))
+    add("Мозг", "спор отделов: большинство право", lambda: trust("спор: большинство"))
+
+    def fast():
+        d = _json(ar / "fast_rules.json")
+        if not d:
+            return None
+        return len(d.get("kept") or {}), len(d.get("kept") or {}) + len(d.get("rolled") or {})
+    add("Мозг", "быстрый цикл: подтверждено правил", fast)
     add("Центр обучения", "прогноз похожих сделок верен", lambda: trust("обучение"))
     add("Центр обучения", "подтверждено гипотез", hyp)
     add("Центр обучения", "режимов в карте солдата", soldier)
@@ -222,7 +234,7 @@ def _fmt(v: float, metric: str) -> str:
         return f"{v:.3%}"
     return f"{v:.0%}" if 0 <= v <= 1 and ("доля" in metric or "верн" in metric or "плюс" in metric
                                          or "пробит" in metric or "точность" in metric or "повтор" in metric
-                                         or "выполн" in metric) else f"{v:g}"
+                                         or "выполн" in metric or "право" in metric) else f"{v:g}"
 
 
 def text(ass: list[dict]) -> str:

@@ -45,7 +45,7 @@ def test_trade_micro_reports(tmp_path):
     e.account.fill("trend", "ETH", -0.1, 3000.0, False, "тренд вниз")
     assert len(e.events) == n                                     # открытие не шлём в режиме close
     e.account.fill("trend", "ETH", 0.1, 3100.0, False, "стоп тренда")
-    assert e.events[-1].startswith("№5 🔴 Закрыта: Тренд 4ч ETH шорт") and "🎓 урок:" in e.events[-1]
+    assert e.events[-1].startswith("№5 🔴 Закрыта: Тренд 4ч ETH шорт") and "🔍 разбор мозга:" in e.events[-1]
 
 
 def test_no_trade_reports_in_history_runs(tmp_path):

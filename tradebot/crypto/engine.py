@@ -110,6 +110,9 @@ class Engine:
         self.mkt = 0                             # направление рынка по ширине (+1/−1), 0 — рынок не повернул
         self.mkt_why = ""
         self.brain = Brain(self)
+        # 01.12 ведущий позиции (pilot.py): план каждой новой сделки и ведение по нему; копии *_pilot действуют, остальные — в тени
+        from .pilot import Pilot
+        self.pilot = Pilot(cfg.state_dir if persist else None, persist) if os.getenv("PILOT", "on").lower() not in ("off", "no", "0") else None
         self.account.gate = self.brain.review
         from .virtual import VirtualBook          # несыгранные сделки по отказам мозга — для обучения (virtual.py)
         self.virtual = VirtualBook(cfg.state_dir) if persist else None
@@ -163,6 +166,7 @@ class Engine:
 
     def _on_fill(self, f: dict) -> None:
         """Каждая сделка получает номер и строку в базе trades.csv; в Telegram уходит микроотчёт."""
+        self.fills_n = getattr(self, "fills_n", 0) + 1     # 01.12: мозг реагирует на событие (надзор в ту же минуту)
         if not self.persist:
             return
         import csv
@@ -203,6 +207,7 @@ class Engine:
         if kind == "закрыта":                    # 01.12: серия убытков бота считается сразу, мозг перекрывает входы на 5-м
             lr = self.__dict__.setdefault("loss_run", {})
             lr[f["bot"]] = lr.get(f["bot"], 0) + 1 if f["pnl"] - f["fee"] < 0 else 0
+            self.closed_n = getattr(self, "closed_n", 0) + 1   # 01.12: урок и испытание — на каждой закрытой сделке
         les = self._tradedb(f, tid) if kind == "закрыта" else None
         if self.trade_alerts == "off" or (self.trade_alerts == "close" and not closing):
             return
@@ -214,7 +219,15 @@ class Engine:
             text = head + (f" · {label(role(self, bo, 'арена'))}" if bo is not None else "") + ("\n" + rest if rest else "")
         if les:                                  # разбор с уроком вместо общего «вывода» (правило 29.11)
             from .postmortem import caption_lines
-            text = text.split("\n   вывод:")[0] + caption_lines(les)
+            iq = les.get("inquest")
+            if iq and float(iq.get("pnl") or 0) < 0:   # убыток: разбор причин мозгом вместо урока (правило 01.12)
+                from .inquest import caption as iq_caption
+                text = text.split("\n   вывод:")[0] + iq_caption(iq)
+            else:
+                text = text.split("\n   вывод:")[0] + caption_lines(les)
+                if iq:
+                    from .inquest import caption as iq_caption
+                    text += iq_caption(iq)
             if les.get("brain"):
                 from .desks import caption_line
                 text += caption_line(les["brain"])
@@ -237,7 +250,28 @@ class Engine:
             rec = tradedb.build(tid, f["bot"], base, f["coin"], fills, self.hist, int(self.now or 0),
                                 {"stop": f.get("stop"), "target": f.get("target")})
             les = postmortem.instant(rec)
-            rec["lesson"] = les
+            try:                                 # разбор причин мозгом: шанс на плюс, отдел, обрыв, что надо было (01.12)
+                from pathlib import Path
+
+                from . import inquest
+                arena = hasattr(self, "arena_names")
+                sd = Path(self.cfg.state_dir)
+                try:
+                    eq = self.account.equity(self.prices)
+                except Exception:  # noqa: BLE001
+                    eq = None
+                iq = inquest.analyse(rec, self.hist, [sd] + ([sd.parent] if arena else []), eq,
+                                     "арена" if arena else "основной")
+                rec["inquest"] = iq
+                les = inquest.merge(les, iq)
+                if self.persist:
+                    inquest.save(tradedb.folder(sd), iq)
+                if getattr(self, "inquest_book", None) is None:
+                    self.inquest_book = inquest.Book(tradedb.folder(sd), "арена" if arena else "основной")
+                self.inquest_book.add(iq, float(self.now or 0))
+            except Exception as e:  # noqa: BLE001
+                print(f"inquest error: {type(e).__name__}: {e}", flush=True)
+            rec["lesson"] = {k: v for k, v in les.items() if k != "inquest"}
             try:                                 # журнал сделки → все отделы → сводка мозга (desks.py)
                 from . import desks
                 if getattr(self, "desks", None) is None:
@@ -258,6 +292,10 @@ class Engine:
             except Exception as e:  # noqa: BLE001
                 print(f"decision check error: {type(e).__name__}: {e}", flush=True)
             p = tradedb.save(self.cfg.state_dir, rec)
+            for e in [self] + list(getattr(self, "mem_peers", [])):   # 01.12: память похожих сделок — сразу, не раз в час
+                adv = getattr(getattr(e, "brain", None), "advisor", None)
+                if adv is not None and adv.mem is not None:
+                    adv.mem.add_rec(rec)
             if self.persist:
                 postmortem.save(tradedb.folder(self.cfg.state_dir), rec, les)
             if p:
@@ -390,6 +428,11 @@ class Engine:
                     self._safe(bot, "on_bar", coin, bar)
             self._loss_cap(coin, bar)
             self._trail(coin, bar)
+            if getattr(self, "pilot", None) is not None:
+                try:
+                    self.pilot.on_bar(self, coin, bar)
+                except Exception as e:  # noqa: BLE001 — ведущий не должен мешать торговле
+                    print(f"pilot error: {type(e).__name__}: {e}", flush=True)
             hb = self.cur[coin]
             hstart = bar.t - bar.t % 3600
             if hb is not None and hb.t != hstart:   # пропущены минуты на стыке часов: закрываем прошлый час

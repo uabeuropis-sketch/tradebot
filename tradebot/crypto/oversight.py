@@ -50,6 +50,13 @@ DAY_CALL = -0.02                                         # основной: −
 CALL_REPEAT_H = 12                                       # та же беда в течение 12 ч — без нового звонка
 COOLDOWN_STREAK = int(os.getenv("OVERSIGHT_COOLDOWN_STREAK", "5"))
 COOLDOWN_H = float(os.getenv("OVERSIGHT_COOLDOWN_H", "4"))
+# 01.12 (тень dca24: 9 шортов подряд в убыток на растущем рынке): если сторона бота против рынка за неделю дала не
+# меньше SIDE_N закрытых сделок, в сумме минус и убыточных ≥ SIDE_LOSS_SHARE, мозг выключает эту сторону, пока рынок
+# против неё (проверка раз в 5 мин, срок SIDE_BAN_H, продлевается). Только арена: на основном v2 и так не входит против рынка.
+SIDE_N = int(os.getenv("OVERSIGHT_SIDE_N", "6"))
+SIDE_LOSS_SHARE = 0.6
+SIDE_DAYS = 7
+SIDE_BAN_H = float(os.getenv("OVERSIGHT_SIDE_BAN_H", "12"))
 
 
 def _on(name: str, default: str) -> bool:
@@ -194,6 +201,8 @@ class Oversight:
                 long_ones.append(f"{nm(bot)} ×{n}")
             if n >= COOLDOWN_STREAK:
                 acts += self._cooldown(eng, book, bot, n, s, now, _ts(last))
+        if book != "основной" and _on("OVERSIGHT_SIDE_BAN", "on"):
+            acts += self._side_ban(eng, book, rows, now)
         if long_ones:
             add("watch", f"серии убытков подряд: {', '.join(long_ones[:8])}" + (" и др." if len(long_ones) > 8 else ""))
 
@@ -317,6 +326,49 @@ class Oversight:
                                                        "until": _iso(until)}])[-200:]
         return [text]
 
+    def _side_ban(self, eng, book, rows, now) -> list[str]:
+        """Право мозга: выключить у бота сторону, которая доказанно проигрывает против текущего рынка."""
+        try:
+            mkt, why = eng.market_turn()
+        except Exception:  # noqa: BLE001 — нет истории, нет и запрета
+            return []
+        if not mkt:
+            return []
+        against = "шорт" if mkt > 0 else "лонг"
+        stats: dict[str, list[float]] = {}
+        for r in rows:
+            if r.get("action") != "закрыта" or r.get("side") != against or _ts(r["time_utc"]) < now - SIDE_DAYS * 86400:
+                continue
+            try:
+                stats.setdefault(r["bot"], []).append(float(r["result_usd"] or 0))
+            except ValueError:
+                continue
+        bans = self.mem.setdefault("side_ban", {})
+        cur = getattr(eng, "side_ban", None)
+        if cur is None:
+            eng.side_ban = cur = {}
+        out = []
+        sign = 1 if against == "лонг" else -1
+        for bot, res in stats.items():
+            losses = sum(1 for x in res if x < 0)
+            if len(res) < SIDE_N or sum(res) >= 0 or losses < SIDE_LOSS_SHARE * len(res):
+                continue
+            k = f"{book}|{bot}"
+            was = bans.get(k)
+            reason = f"{against} против рынка за {SIDE_DAYS} дн: {losses} из {len(res)} в убыток, итог ${sum(res):,.0f}"
+            until = now + SIDE_BAN_H * 3600
+            bans[k] = [sign, until, reason]
+            cur[bot] = (sign, until, reason)
+            if was and was[1] > now:
+                continue                              # уже выключено — только продлили, без нового сообщения
+            nm = getattr(eng, "names", {}).get(bot, bot)
+            out.append(f"🧠🚫 Мозг ({book}): у «{nm}» выключил {against}ы, пока рынок против них ({why}). "
+                       f"Причина: {reason}. Открытые позиции и стопы работают, вторая сторона торгует.")
+            self.mem["actions"] = (self.mem["actions"] + [{"time_utc": _iso(now), "book": book, "bot": bot,
+                                                           "side_ban": against, "reason": reason,
+                                                           "until": _iso(until)}])[-200:]
+        return out
+
     def restore(self, books: list[tuple], now: float) -> None:
         """После перезапуска вернуть движкам действующие паузы мозга."""
         for eng, book in books:
@@ -324,6 +376,8 @@ class Oversight:
                 continue
             eng.cooldown = {k.split("|", 1)[1]: v for k, v in self.mem["cooldown"].items()
                             if k.startswith(book + "|") and v > now}
+            eng.side_ban = {k.split("|", 1)[1]: tuple(v) for k, v in self.mem.get("side_ban", {}).items()
+                            if k.startswith(book + "|") and v[1] > now}
 
     # ---------- память, вызовы, файлы ----------
     def _update(self, items: list[dict], books: dict, now: float, acts: list[str]) -> str | None:

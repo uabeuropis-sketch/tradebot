@@ -178,6 +178,14 @@ class Brain:
             side, why = self._breadth()
             if side and side * q < 0:
                 return 0.0, "отклонено", f"добор против рынка не пускаю: {why}"
+        ban = (getattr(e, "side_ban", None) or {}).get(bot)
+        if ban and ban[1] > (e.now or 0) and ban[0] * q > 0:
+            # 01.12 право мозга (oversight._side_ban): эта сторона у бота доказанно проигрывает против текущего рынка —
+            # пока рынок идёт против неё, новых входов и доборов в неё нет. Выходы и стопы бота не трогаем.
+            side, why = self._breadth()
+            if side and side * q < 0:
+                return 0.0, "отклонено", (f"сторона «{'лонг' if q > 0 else 'шорт'}» выключена мозгом: {ban[2]}; "
+                                          f"рынок против неё ({why})")
         if e.cfg.no_conflict and not mkt:          # разворот по рынку «конфликт» не блокирует (Р-8, 01.12)
             others = sum(sl.pos(coin).qty for b, sl in acc.sleeves.items() if b != bot)
             if others * (1 if q > 0 else -1) < 0:

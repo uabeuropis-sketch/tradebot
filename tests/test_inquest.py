@@ -184,3 +184,19 @@ def test_hard_rule_cause_not_proposed_as_shadow(monkeypatch):
     assert "уже жёсткое" in txt and "тень" not in txt
     monkeypatch.setenv("MARKET_SIDE_GUARD", "off")
     assert "тень" in inquest.proposal_text(rep, chk, "арена")
+
+
+def test_backfill_analyses_trades_closed_before_inquest(tmp_path):
+    """01.12 обход 22:04: 15 сделок основного закрыты до включения разбора — «разобрано 0 из 15» весь день."""
+    path = [(100, 100.3, 99.8, 100.2), (100.2, 103, 100.1, 102.8), (102.8, 103.5, 102, 103), (103, 103, 99, 99.2),
+            (99.2, 99.5, 96, 96.5)]
+    for i in range(3):
+        rec = _rec(path, [_row(1, 0, "открыта", 100, 100, 100), _row(2, 4, "закрыта", 96.5, 96.5, 100, -3.5)])
+        rec["id"] = f"b{i}"
+        tradedb.save(tmp_path, rec)
+    now = T0 + 10 * H
+    assert inquest.backfill(tmp_path, None, 10_000, "основной", now, cap=2) == 2
+    assert inquest.backfill(tmp_path, None, 10_000, "основной", now) == 1                  # остаток, уже разобранные не трогает
+    assert inquest.backfill(tmp_path, None, 10_000, "основной", now) == 0
+    assert {r["id"] for r in inquest.load(tmp_path / "tradedb")} == {"b0", "b1", "b2"}
+    assert inquest.backfill(tmp_path, None, 10_000, "основной", now + 5 * 86400) == 0     # старше 2 суток — не трогаем

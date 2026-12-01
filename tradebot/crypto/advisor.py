@@ -235,6 +235,12 @@ def risk_report(eng, bot: str, coin: str, sign: int, qty: float, price: float, k
         row = (book or {}).get(kind or "")
         if kind:
             out["situation"] = row["title"] if row else situations.NAMES.get(kind, (kind, 0))[0]
+            # 01.12 (обход Центра 22:04): направление ситуации знаем и без строки книги — по названию. Раньше шорт BNB
+            # при «ширина рынка повернула вверх» шёл с голосом «вход не против движения», потому что книга советовала
+            # не «закрыть», а «держать». Факт «против движения» — отдельно от совета книги.
+            d = (row or {}).get("dir") or situations.NAMES.get(kind, ("", 0))[1]
+            out["dir"] = d
+            out["contra"] = bool(d) and d * sign < 0
         if row and row.get("dir"):
             # заявка против движения рынка, а книга по опыту советует такие позиции закрывать или разворачивать
             out["against"] = row["dir"] * sign < 0 and row.get("best") in ("закрыть", "развернуть")

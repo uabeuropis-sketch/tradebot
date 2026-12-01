@@ -38,7 +38,7 @@ def test_pick_requires_both_halves_and_profit():
 def test_nightly_writes_candidates_and_council_reads(tmp_path):
     _market(tmp_path / "m")
     arena = tmp_path / "arena"
-    text = lab.nightly(str(tmp_path / "m"), arena, bases=("flush",), grid=[{"trail_r": 1.0}])
+    text = lab.nightly(str(tmp_path / "m"), arena, bases=("flush",), grid=[{"trail_r": 1.0}], trainer=False)
     assert "испробовано вариантов 1" in text
     d = json.loads((arena / "lab" / "candidates.json").read_text())
     assert d["tried"] == 1 and isinstance(d["candidates"], list)

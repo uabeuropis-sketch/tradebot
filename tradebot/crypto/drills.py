@@ -329,6 +329,101 @@ def d_roster(tmp):
 
 
 # сигнал → владелец → действие → тревога. Новый сигнал без тревоги не пройдёт tests/test_drills.py
+def _fast_rows(n_days: int, t0: float, bad: float = -0.01) -> list[dict]:
+    from datetime import datetime, timezone
+    rows = []
+    for d in range(n_days):
+        for i in range(6):
+            t = datetime.fromtimestamp(t0 + d * 86400 + i * 3600, timezone.utc).isoformat()
+            base = {"bot": "fastbo", "side": "лонг", "regime": "1", "btc_24h": "0.0", "close_utc": t}
+            rows.append({**base, "atr_pct": "0.008", "pnl_pct": f"{bad - 0.001 * (i % 3) - 0.0005 * (d % 4)}", "pnl": f"{bad * 1000:.2f}"})
+            rows.append({**base, "atr_pct": "0.003", "pnl_pct": "0.01", "pnl": "10"})
+    return rows
+
+
+def d_fast_loop(tmp):
+    """Урок → испытание на арене сразу → вердикт по сделкам после рождения → мозг урезает по правилу."""
+    from . import deputy
+    if not deputy._on("FAST_LOOP"):
+        return "off", "FAST_LOOP=off: быстрый цикл обучения выключен, уроки ждут совета раз в сутки"
+    t0 = 1_760_000_000
+    fl = deputy.FastLoop(tmp)
+    rows = _fast_rows(8, t0)
+    now = t0 + 8 * 86400
+    fl.step(rows, now)
+    k = "fastbo|волатильность|средняя"
+    if k not in fl.st["trial"]:
+        return "fail", "убыточная ячейка не стала испытанием за час"
+    later = _fast_rows(4, now + 60)
+    fl.step(rows + later, now + 5 * 86400)
+    if k not in fl.st["kept"]:
+        return "fail", "после 20+ убыточных сделок вне выборки правило не подтверждено"
+    e = _engine(tmp)
+    bot = next(b for b in e.bots if b.name in ("trend", "breakout", "grid"))
+    coin = bot.coins[0]
+    from .council import entry_buckets
+    cell = entry_buckets(e, coin, 1.0)[0]
+    e.fast_rules = {bot.name: {cell}}
+    q, v, _ = e.brain._learned(bot.name, coin, 1.0, "одобрено", "")
+    ok = abs(q - 0.5) < 1e-9 and v == "урезано"
+    return ("ok" if ok else "fail"), ("урок за час стал правилом арены, подтверждён, мозг урезает вход ×0.5" if ok
+                                      else "правило быстрого цикла есть, а мозг вход не урезал")
+
+
+def d_pilot(tmp):
+    """План сделки: цена ушла против на 1+ диапазон и рынок против — ведущий (копия *_pilot) закрывает сам."""
+    from .pilot import Pilot
+    e = _engine(tmp, persist=True)
+    if getattr(e, "pilot", None) is None:
+        return "off", "PILOT=off: планов сделок нет, мозг не ведёт позиции"
+    bot = next(b for b in e.bots if b.name in ("trend", "breakout"))
+    bot.pilot = True
+    coin = bot.coins[0]
+    px = e.prices[coin]
+    e.account.fill(bot.name, coin, 100 / px, px, True, "учебная тревога")
+    p = e.pilot.plans.get(Pilot.key(bot.name, coin))
+    if not p:
+        return "fail", "новая позиция открыта без плана сделки"
+    e.brain._breadth = lambda: (-1, "учебная тревога: рынок падает")
+    lo = px - 1.2 * p["atr"]
+    e.pilot.on_bar(e, coin, Bar(int(e.now), px, px, lo, lo))
+    ok = e.account.sleeves[bot.name].pos(coin).qty == 0
+    return ("ok" if ok else "fail"), ("тезис отменён — мозг закрыл позицию по плану" if ok
+                                      else "план видел отмену тезиса, а позиция осталась открытой")
+
+
+def d_live_brain(tmp):
+    """Мозг живёт в торговле: закрытая сделка → урок и испытание в ту же минуту (не через час),
+    и память похожих сделок видит её сразу."""
+    from types import SimpleNamespace
+    from . import deputy
+    from .advisor import Memory
+    if not deputy._on("FAST_LOOP"):
+        return "off", "FAST_LOOP=off: быстрый цикл обучения выключен"
+    t0 = 1_760_000_000
+    fl = deputy.FastLoop(tmp)
+    now = t0 + 8 * 86400
+    fl.st["last"] = now - 120                       # прошлый проход 2 минуты назад — по часам ещё рано
+    arena = SimpleNamespace(cfg=SimpleNamespace(state_dir=tmp), closed_n=1)
+    db = tmp / "tradedb"
+    db.mkdir(parents=True, exist_ok=True)
+    rows = _fast_rows(8, t0)
+    import csv
+    with (db / "index.csv").open("w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows(rows)
+    fl.tick(arena, now)
+    if "fastbo|волатильность|средняя" not in fl.st["trial"]:
+        return "fail", "сделка закрылась, а урок ждёт часового прохода"
+    m = Memory()
+    m.add_rec({"base": "grid", "side": "лонг", "pnl_pct": -0.01,
+               "context": {"regime": 1, "atr_pct": 0.006, "btc_24h": 0.0}})
+    if not m.groups:
+        return "fail", "память похожих сделок не видит только что закрытую сделку"
+    return "ok", "закрытая сделка → урок и испытание в ту же минуту, память похожих сделок пополнена сразу"
+
+
 SIGNALS = [
     ("вход по сигналу не состоялся", "Тренд", "повторить вход, пока сигнал жив", d_trend_retry),
     ("позицию урезали снаружи", "Сетка", "сверить лоты, не продавать лишнее", d_grid_lots),
@@ -344,6 +439,9 @@ SIGNALS = [
     ("ложный урок в разборе", "Разборы сделок (ревизия)", "поймать и вызвать Центр", d_audit),
     ("сделка в плюсе отдаёт прибыль", "Мозг / тренд", "стоп в безубыток", d_trend_be),
     ("счёт ниже −4% от пика", "Мозг", "новые сделки вполовину", d_half_dd),
+    ("бот повторно теряет в одной обстановке", "Мозг (быстрый цикл)", "испытать ×0.5 на арене сразу, подтвердить или откатить", d_fast_loop),
+    ("позиция идёт против плана сделки", "Мозг (ведущий позиции)", "закрыть по плану (копии *_pilot), на основном — в тени", d_pilot),
+    ("сделка закрылась", "Мозг (учитель)", "урок, испытание и память похожих — в ту же минуту", d_live_brain),
     ("5-й убыток подряд", "Мозг", "перекрыть входы в ту же секунду", d_streak_guard),
     ("тревога ушла в Telegram", "Центр", "номер, отдел, ответ за час; противоречие — вызов сразу", d_alert_queue),
     ("бот на старых правилах", "Центр", "опись: расхождение → провал чекапа", d_roster),

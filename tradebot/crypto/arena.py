@@ -28,7 +28,7 @@ from .market import Bar
 from .strategies import BREADTH, Bot, BreakoutBot, Ctx, GridBot, LadderBot, TrendBot, market_regime, path
 
 ARENA_NAMES = {"pyramid": "Пирамида", "fastbo": "Быстрый пробой", "dca": "DCA-лесенка",
-               "flush": "Пролив", "coin": "Монетка (контроль)"}
+               "flush": "Пролив", "coin": "Монетка (контроль)", "pairs": "Пары (рыночно-нейтральные)"}
 
 
 def atr4(hist: list[Bar], n: int = 14) -> float:
@@ -364,7 +364,77 @@ class CoinFlipBot(RiskBot):
                    f"монетка: случайный {'лонг' if d > 0 else 'шорт'} (контроль для сравнения)")
 
 
-ARENA_BOTS = {"pyramid": PyramidBot, "fastbo": FastBreakoutBot, "dca": DCABot, "flush": FlushBot, "coin": CoinFlipBot}
+class PairsBot(RiskBot):
+    """Рыночно-нейтральная книга (01.12, просьба Станислава «монеты не похожие на биткоин»): раз в every_h часов
+    сравнивает монеты по ходу за lookback_h часов и берёт k самых сильных в лонг и k самых слабых в шорт на равные
+    доллары (mode=+1 — продолжение силы; mode=−1 — возврат к среднему). Рынок целиком вверх или вниз почти не
+    влияет: лонги и шорты гасят друг друга, зарабатываем только на разнице монет. Стоп каждой ноги stop от входа."""
+    name = "pairs"
+
+    def __init__(self, coins, k=3, lookback_h=168, every_h=24, stop=0.06, gross=1.0, mode=1):
+        super().__init__(coins)
+        self.k, self.lookback, self.every, self.stop, self.gross, self.mode = k, lookback_h, every_h, stop, gross, mode
+        self.score: dict = {}
+        self.last_hour = None
+        self.last_rebal = None
+
+    def on_hour(self, coin, hist, ctx):
+        hour = ctx.now // 3600
+        if self.last_hour is not None and hour != self.last_hour:
+            self._rebalance(ctx, hour)
+        self.last_hour = hour
+        if len(hist) > self.lookback and hist[-1 - self.lookback].close > 0:
+            self.score[coin] = (hour, hist[-1].close / hist[-1 - self.lookback].close - 1)
+
+    def _rebalance(self, ctx, hour):
+        if self.last_rebal is not None and hour - self.last_rebal < self.every:
+            return
+        fresh = {c: v for c, (h, v) in self.score.items() if hour - h <= 2 and c in ctx.prices}
+        if len(fresh) < 2 * self.k + 2:
+            return
+        self.last_rebal = hour
+        order = sorted(fresh, key=lambda c: fresh[c], reverse=self.mode > 0)
+        want = {c: 1 for c in order[:self.k]}
+        want.update({c: -1 for c in order[-self.k:]})
+        acc = ctx.account
+        sl = acc.sleeves[self.name]
+        for c in list(sl.positions):
+            q = sl.pos(c).qty
+            if q and want.get(c, 0) * q <= 0:
+                acc.close(self.name, c, ctx.prices[c], f"пары: {c} выпала из выбора (пересмотр раз в {self.every} ч)")
+                if c in self.st:
+                    self.st[c] = {}
+        if not ctx.can_open:
+            return
+        eq = max(sl.equity(ctx.prices), 0.0)
+        leg = eq * self.gross / (2 * self.k)
+        what = "сильнейшие в лонг, слабейшие в шорт" if self.mode > 0 else "отставшие в лонг, ушедшие вперёд в шорт"
+        for c, d in want.items():
+            if sl.pos(c).qty or c not in self.st:
+                continue
+            px = ctx.prices[c]
+            fill = acc.fill(self.name, c, d * leg / px, px, False,
+                            f"пары ({what}): {c} {fresh[c]:+.1%} за {self.lookback // 24} дн; стоп {self.stop:.0%} от входа; "
+                            f"вторая сторона книги гасит общий ход рынка", edge=self.stop)
+            if acc.last_filled:
+                self.st[c] = {"d": d, "entry": fill, "stop": fill * (1 - d * self.stop), "t0": ctx.now}
+
+    def on_bar(self, coin, bar, ctx):
+        s = self.st[coin]
+        q = ctx.account.sleeves[self.name].pos(coin).qty
+        if not q:
+            if s:
+                self.st[coin] = {}
+            return
+        stop = s.get("stop")
+        if stop and ((bar.low <= stop) if q > 0 else (bar.high >= stop)):
+            px = min(stop, bar.open) if q > 0 else max(stop, bar.open)
+            ctx.account.close(self.name, coin, px, f"пары: СТОП ноги {coin} ({self.stop:.0%} от входа)")
+            self.st[coin] = {}
+
+
+ARENA_BOTS = {"pyramid": PyramidBot, "fastbo": FastBreakoutBot, "dca": DCABot, "flush": FlushBot, "coin": CoinFlipBot,
+              "pairs": PairsBot}
 
 # ---------- тени (v1.14) ----------
 # Улучшение бота сначала работает «тенью» на арене рядом со старой версией, а не вместо неё:
@@ -396,6 +466,12 @@ SHADOWS: dict[str, tuple[str, str, dict]] = {
     "dca_noadd": ("dca", "DCA-лесенка без доборов против рынка", {"no_add_against": True}),
     "grid_noadd": ("grid", "сетка без доборов против рынка", {"no_add_against": True}),
     "trend_guard": ("trend", "тренд: после +2 диапазонов стоп в безубыток", {"guard_be": 2.0}),
+    # 01.12 «монеты не похожие на биткоин»: книга пар на возврат к среднему и лимит зависимости от BTC (бета)
+    "pairs_rev": ("pairs", "пары: отставшие в лонг, ушедшие вперёд в шорт", {"mode": -1}),
+    "grid_beta": ("grid", "сетка, лимит зависимости от BTC (бета ≤ 1 счёта)", {"beta_cap": 1.0}),
+    "trend_beta": ("trend", "тренд, лимит зависимости от BTC (бета ≤ 1 счёта)", {"beta_cap": 1.0}),
+    "breakout_beta": ("breakout", "пробой, лимит зависимости от BTC (бета ≤ 1 счёта)", {"beta_cap": 1.0}),
+    "fastbo_beta": ("fastbo", "быстрый пробой, лимит зависимости от BTC (бета ≤ 1 счёта)", {"beta_cap": 1.0, "trail_r": 1.0}),
     "fastbo_btcdown": ("fastbo", "быстрый пробой только при падающем BTC + трейлинг 1R", {"btc_gate": -1, "trail_r": 1.0}),
     "flush3": ("flush", "пролив от 3%", {"move": 0.03, "trail_r": 1.0}),
     "flush6": ("flush", "пролив от 6%", {"move": 0.06, "trail_r": 1.0}),
@@ -731,16 +807,15 @@ def shadow_names() -> list[str]:
     return out
 
 
-# 29.11.2026 (просьба Станислава «расширь монетный фонд гораздо больше»): 28 монет сверх основных 6, итого 34.
+# 29.11.2026 (просьба Станислава «расширь монетный фонд гораздо больше»): 28 монет сверх основных 6, итого 34;
+# 01.12 ещё 15 малосвязанных с BTC — до 49.
 # Только крупные ликвидные монеты Coinbase с парой к USD и непрерывными часовыми свечами; мемкоины-однодневки не берём.
 # Монета, которой нет на бирже, при запуске пропускается (run_crypto.py), сбой одной монеты не останавливает остальные.
 ARENA_EXTRA_DEFAULT = ("XRP,ADA,AVAX,LINK,LTC,SUI,"            # с 28.11
                        "DOT,BCH,NEAR,APT,UNI,AAVE,ATOM,ARB,OP,FIL,ICP,ETC,HBAR,XLM,INJ,TIA,RENDER,ALGO,CRV,SHIB,SEI,FET,"
-                       # 01.12: монеты, НЕ похожие на BTC (у 34 монет выше связь с BTC 0.63–0.95, /coins):
-                       # PAXG — токен золота; ZEC, XMR — приватные монеты со своими циклами; HYPE — своя биржа и выкуп;
-                       # TRX — платёжная сеть стейблкоинов; ONDO — токены реальных активов. Монет, которых нет на
-                       # Coinbase, движок пропускает сам при запуске; /coins покажет их связь с BTC через 2 недели.
-                       "PAXG,ZEC,XMR,HYPE,TRX,ONDO")
+                       # 01.12 «монеты не похожие на биткоин»: связь с BTC за 90 дней 0.09–0.60 (у ETH 0.89, SOL 0.86),
+                       # оборот от $6 млн в сутки. Каких нет на Coinbase — сервер пропустит при запуске.
+                       "TRX,XMR,QNT,SKY,PAXG,JASMY,COMP,GRT,KAS,STX,DASH,ZEC,POL,XTZ,HYPE,ONDO")
 
 
 class ArenaEngine(Engine):

@@ -248,6 +248,16 @@ class Brain:
                                               bobj.corr_units)
                 if room_g is not None:
                     caps["связанные монеты: группа в одну сторону"] = room_g
+        if bobj is not None and getattr(bobj, "beta_cap", 0):
+            # 01.12 лимит зависимости от BTC (арена): почти все монеты в обвал идут за BTC, поэтому считаем не число
+            # позиций, а сколько всего книга «стоит на BTC» — доллары × бета монеты, лонги минус шорты.
+            from . import scenarios
+            sl = acc.sleeves[bot]
+            base = sl.equity(prices) if getattr(e, "loss_cap_sleeve", False) else eq
+            book = {c_: (p_.qty, prices.get(c_, 0.0)) for c_, p_ in sl.positions.items()}
+            room_b = scenarios.beta_room(e, book, coin, sign, bobj.beta_cap * base)
+            if room_b is not None:
+                caps["зависимость от BTC (бета)"] = room_b
         name, room = min(caps.items(), key=lambda kv: kv[1])
         if room >= usd:
             return q, "одобрено", (f"в пределах всех лимитов: ${usd:,.0f}, ближе всего к краю «{name}» — "

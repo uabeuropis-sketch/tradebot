@@ -641,3 +641,23 @@ PROMISES += [
     ("Д-51", "пилоты на акциях: «Откат в тренде» 1x/2x и «Ротация фондов» (золото, облигации, доллар, сырьё)",
      "01.12", "Отдел развития", p_stock_pilots),
 ]
+
+
+def p_stock_options(c):
+    st = _json(c["sd"] / "stocks" / "state.json") or {}
+    sl = (st.get("sleeves") or {}).get("opt_wheel")
+    if sl is None:
+        if not _env_on("STOCK_OPTIONS", "off"):
+            return "wait", "капсула опционов готова, включается STOCK_OPTIONS=on по «да» Станислава"
+        if _day(c["now"]) < "2026-12-03":
+            return "wait", "капсула опционов стартует с новой версией сервера"
+        return "red", "капсулы опционов opt_wheel нет на сервере"
+    n = sum(1 for k in (sl.get("pos") or {}) if len(k) > 12)
+    return "ok", f"капсула опционов работает: счёт ${sl.get('capital', 0):,.0f}, проданных опционов {n}" + (
+        f", ПАУЗА: {sl['paused']}" if sl.get("paused") else "")
+
+
+PROMISES += [
+    ("Д-52", "продажа опционов на бумаге: только с покрытием, при спокойном рынке, без отчётностей, стоп 3× премии, "
+     "пауза при убытке месяца больше премий", "01.12 (ждёт «да»)", "Капсула опционов", p_stock_options),
+]

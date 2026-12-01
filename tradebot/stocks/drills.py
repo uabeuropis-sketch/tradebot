@@ -100,3 +100,58 @@ SIGNALS = [
     ("акции: исчерпан лимит дневных сделок", "Мозг акций", "пропустить внутридневной вход", d_stock_pdt),
     ("акции: сделка закрыта", "Разборы сделок", "разбор, цена ошибки, тень", d_stock_review),
 ]
+
+
+# ---------------- капсула опционов (01.12) ----------------
+def _wheel(calm=True):
+    from . import earnings, options
+
+    class _O(_API):
+        def __init__(self):
+            super().__init__()
+            self.quotes, self.calm = {}, calm
+            self.px["XLF"] = 50.0
+
+        def daily_bars(self, symbols, days=90):
+            st = 0.002 if self.calm else 0.04
+            return {s: [(_ts(1, 16, 0) - (60 - i) * 86400, 1, 1, 1, 100 * (1 + (st if i % 2 else -st))) for i in range(60)]
+                    for s in symbols}
+
+        def option_chain(self, u, kind, a, b):
+            return [{"symbol": "XLF261211P00048000", "strike": 48.0, "exp": "2026-12-11", "kind": "put", "delta": -0.25,
+                     "bid": 0.5, "ask": 0.54}] if kind == "put" else []
+
+        def option_quotes(self, syms):
+            return {s: self.quotes[s] for s in syms if s in self.quotes}
+
+        def option_order(self, sym, n, limit, tag, wait_s=0):
+            self.orders.append((sym, n))
+            self.pos[sym] = self.pos.get(sym, 0) + n
+            return n, limit
+    earnings._cache.update(t=1e18, dates={})
+    api = _O()
+    e = StockEngine(api, "/nonexistent", bots=[options.WheelBot(symbols=["XLF"])], persist=False)
+    e.start()
+    return api, e
+
+
+def d_opt_calm(tmp):
+    api, e = _wheel(calm=False)
+    e.step(_ts(1, 10, 30))
+    ok = not api.orders
+    return ("ok" if ok else "fail"), ("рынок неспокоен — опционы не продаются" if ok else "продал опцион в бурю")
+
+
+def d_opt_stop(tmp):
+    api, e = _wheel()
+    e.step(_ts(1, 10, 30))
+    api.quotes["XLF261211P00048000"] = (1.6, 1.7)
+    e.step(_ts(1, 10, 40))
+    ok = "XLF261211P00048000" not in e.sleeves["opt_wheel"].pos and len(api.orders) == 2
+    return ("ok" if ok else "fail"), ("опцион подорожал в 3 раза — откуплен по стопу" if ok else "стоп опциона не сработал")
+
+
+SIGNALS += [
+    ("опционы: рынок неспокоен", "Капсула опционов / мозг", "новых продаж нет", d_opt_calm),
+    ("опционы: проданный опцион подорожал до 3× премии", "Капсула опционов", "откупить (стоп)", d_opt_stop),
+]

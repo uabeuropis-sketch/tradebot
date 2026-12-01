@@ -174,6 +174,11 @@ class Engine:
     def _on_fill(self, f: dict) -> None:
         """Каждая сделка получает номер и строку в базе trades.csv; в Telegram уходит микроотчёт."""
         self.fills_n = getattr(self, "fills_n", 0) + 1     # 01.12: мозг реагирует на событие (надзор в ту же минуту)
+        try:                                               # 01.12 свод законов: стоп-день бота и «без мести»
+            from . import codex
+            codex.on_close(self, f)
+        except Exception as ex:  # noqa: BLE001 — учёт законов не должен мешать исполнению
+            print(f"codex error: {type(ex).__name__}: {ex}", flush=True)
         if not self.persist:
             return
         import csv

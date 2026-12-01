@@ -229,6 +229,9 @@ def trade_lines(con) -> list[str]:
 
 # ---------- итог цикла ----------
 LESSON_PROMPT = """Ты руководитель отдела обучения торгового мозга (бумажный счёт: крипто-фьючерсы до 4x и акции США).
+Твоя опора — свод законов трейдинга (поле codex, полный текст docs/CODEX_RU.md). Законы с пометкой «азбука» не гипотезы:
+их не проверяют тенями, их соблюдают; нарушение азбуки в сделках — это ошибка, ищи её и называй номер закона.
+Тени и копии предлагай только для спорного (пометка «спорно» или то, чего в своде нет).
 Цель — стабильные 10%+ в месяц за счёт взвешенных решений на математике, теханализе и данных. Перед тобой доклады за сутки:
 совет отделов, ученик, реестр гипотез (что подтвердилось/отклонилось), математика входов (какие признаки отличают
 прибыльные входы, модель «качество входа»), разборы каждой закрытой сделки с уроком (trade_lessons: что повторяется,
@@ -237,6 +240,16 @@ LESSON_PROMPT = """Ты руководитель отдела обучения �
 {"found": "что выяснили (факты с цифрами)", "understood": "что поняли (причины, закономерности)",
  "apply": "что применяем (только то, что уже прошло проверку, или «пока ничего»)",
  "next": "что проверяем дальше (1–3 конкретные гипотезы)", "missing": "каких данных/сделок/подключений не хватает"}"""
+
+
+def _codex_text() -> str:
+    """Свод законов трейдинга для отдела обучения: короткий список законов и свежий раздел о рынке 2025–2026."""
+    from . import codex
+    try:
+        full = (Path(__file__).resolve().parents[2] / "docs" / "CODEX_RU.md").read_text(encoding="utf-8")
+    except OSError:
+        full = ""
+    return codex.brief() + ("\n\n" + full[:12000] if full else "")
 
 
 def ai_lesson(pack: dict) -> dict | None:
@@ -301,7 +314,7 @@ def run(state_dir: Path, arena=None, stocks_text: str = "", council_text: str = 
                 "math": {k: v for k, v in math_.items() if k != "model"} | (
                     {"model": {k: math_["model"][k] for k in ("train", "test", "base_win", "top_half_win")}}
                     if math_.get("model") else {}),
-                "stocks": stocks_text[:2000], "past_lessons": past,
+                "stocks": stocks_text[:2000], "past_lessons": past, "codex": _codex_text(),
                 "trade_lessons": trade_pack(con, today)}
         les = (ai_lesson(pack) if use_ai else None)
         who = "ИИ" if les else "правила"

@@ -54,7 +54,8 @@ def test_thought_closes_position_and_proposes_rule(tmp_path):
     assert (tmp_path / "think.csv").exists() and (tmp_path / "chronicle.csv").exists()
 
 
-def test_loss_case_never_closes_new_position(tmp_path):
+def test_loss_case_never_closes_new_position(tmp_path, monkeypatch):
+    monkeypatch.setenv("CODEX_HARD", "off")     # проверяем другой механизм на искусственном рынке; свод — tests/test_codex.py
     e = drills._engine(tmp_path, persist=True)
     coin = next(b for b in e.bots if b.name == "trend").coins[0]
     px = e.prices[coin]

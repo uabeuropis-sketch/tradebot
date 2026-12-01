@@ -391,8 +391,8 @@ class PairsBot(RiskBot):
             return
         fresh = {c: v for c, (h, v) in self.score.items() if hour - h <= 2 and c in ctx.prices}
         if len(fresh) < 2 * self.k + 2:
+            print(f"{self.name}: пересмотр отложен — свежих монет {len(fresh)} < {2 * self.k + 2}", flush=True)
             return
-        self.last_rebal = hour
         order = sorted(fresh, key=lambda c: fresh[c], reverse=self.mode > 0)
         want = {c: 1 for c in order[:self.k]}
         want.update({c: -1 for c in order[-self.k:]})
@@ -405,7 +405,10 @@ class PairsBot(RiskBot):
                 if c in self.st:
                     self.st[c] = {}
         if not ctx.can_open:
+            # 01.12: раньше пересмотр помечался сделанным и при закрытых входах — бот ждал ещё сутки и стоял без дела
+            print(f"{self.name}: входы закрыты (пауза/лимит арены), пересмотр повторю через час", flush=True)
             return
+        self.last_rebal = hour
         eq = max(sl.equity(ctx.prices), 0.0)
         leg = eq * self.gross / (2 * self.k)
         what = "сильнейшие в лонг, слабейшие в шорт" if self.mode > 0 else "отставшие в лонг, ушедшие вперёд в шорт"

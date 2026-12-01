@@ -37,6 +37,13 @@ class Engine:
         self.dstop_day = None                    # UTC-сутки, с начала которых считаем дневной стоп
         self.dstop_eq = None
         self.v2_migrated = False
+        # v2, быстрая ступень (01.12, вопрос Станислава «что, ждать сутки?»): поворот по ширине рынка против режима
+        # держится FAST_GUARD_H часов → позиции против рынка вдвое, новых против рынка нет. Переворот — через сутки.
+        self.fast_guard_h = int(os.getenv("FAST_GUARD_H", "12")) if self.v2 else 0
+        self.fast_n = 0
+        self.fast_side = 0
+        self.fast_cut_on = os.getenv("FAST_GUARD_CUT", "off").lower() not in ("off", "no", "0")
+        self.fast_cut: list = []
         self.target_w = self._target_weights()
         caps = {b: cfg.paper_capital * self.target_w[b] for b in self.target_w}
         self.account = PaperAccount(caps, cfg.maker_fee, cfg.taker_fee, cfg.slippage,
@@ -560,6 +567,51 @@ class Engine:
         for b in self.bots:
             if b.desk is not None:
                 b.desk = self.desk.state
+        self._fast_guard()
+
+    def _fast_guard(self) -> None:
+        if not self.fast_guard_h:
+            return
+        s, why = self.market_turn()
+        if s and s != self.desk.state:
+            self.fast_n = self.fast_n + 1 if s == self.fast_side else 1
+        else:
+            self.fast_n = 0
+        self.fast_side = s
+        on = s if self.fast_n >= self.fast_guard_h else 0
+        if on and not self.mkt:
+            self.events.append(f"⚡ Быстрая ступень: {why}, {self.fast_n} ч подряд, а режим портфеля — "
+                               f"{['падение', 'боковик', 'рост'][self.desk.state + 1]}. Позиции против рынка урезаю "
+                               f"вдвое, новых против рынка не открываю. Полный переворот — после суток подтверждения.")
+        elif self.mkt and not on:
+            self.events.append("⚡ Быстрая ступень снята: " + ("режим портфеля догнал рынок." if self.desk.state == self.mkt
+                                                               else "поворот рынка не подтвердился."))
+            self.fast_cut = []
+        self.mkt, self.mkt_why = on, (why if on else "")
+        if not on or not self.fast_cut_on:
+            return
+        for b in self.bots:
+            sl = self.account.sleeves.get(b.name)
+            for c, p in list(sl.positions.items()) if sl else []:
+                px = self.prices.get(c)
+                key = f"{b.name}:{c}"
+                if not (p.qty and px and (p.qty > 0) != (on > 0)) or key in self.fast_cut:
+                    continue
+                self.fast_cut.append(key)
+                st = b.st.get(c, {}) if isinstance(getattr(b, "st", None), dict) else {}
+                lots = st.get("lots")
+                if lots:                       # сетка: закрываем дальнюю половину лотов, учёт лотов не ломается
+                    d = 1 if p.qty > 0 else -1
+                    lots.sort(key=lambda x: x[0] * d)          # худшие (самые дальние от рынка) — первыми
+                    k = (len(lots) + 1) // 2
+                    q = sum(x[1] for x in lots[:k])
+                    del lots[:k]
+                    q = min(q, abs(p.qty))
+                    self.account.fill(b.name, c, -d * q, px, False, f"быстрая ступень ({why}): половина лотов против рынка")
+                    if not lots:
+                        st.pop("nb", None)
+                else:
+                    self.account.fill(b.name, c, -p.qty / 2, px, False, f"быстрая ступень ({why}): половина позиции против рынка")
 
     def _v2_migrate(self) -> None:
         self.v2_migrated = True
@@ -912,7 +964,8 @@ class Engine:
                 "last_report_day": self.last_report_day, "last_rebalance": self.last_rebalance,
                 "day_start_equity": self.day_start_equity, "week_start": self.week_start,
                 "strategy": self.strategy, "desk": self.desk.to_dict(), "v2_migrated": self.v2_migrated,
-                "dstop": [self.dstop_day, self.dstop_eq]}
+                "dstop": [self.dstop_day, self.dstop_eq],
+                "fast": [self.fast_n, self.fast_side, self.mkt, self.mkt_why, self.fast_cut]}
 
     def save(self):
         d = self.cfg.state_dir
@@ -948,4 +1001,6 @@ class Engine:
         self.desk.load(d.get("desk"))
         self.v2_migrated = bool(d.get("v2_migrated")) and d.get("strategy") == "v2"
         self.dstop_day, self.dstop_eq = (d.get("dstop") or [None, None])[:2]
+        if self.v2 and d.get("fast"):
+            self.fast_n, self.fast_side, self.mkt, self.mkt_why, self.fast_cut = d["fast"]
         return True

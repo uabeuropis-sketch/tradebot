@@ -154,7 +154,7 @@ class Brain:
             if edge < FEE_EDGE_MULT * cost:
                 return 0.0, "отклонено", (f"комиссия съест прибыль: ждём движения {edge:.2%}, "
                                           f"а вход и выход стоят {cost:.2%}")
-        mkt = getattr(e, "mkt", 0) if getattr(e, "adapt", False) else 0
+        mkt = getattr(e, "mkt", 0) if (getattr(e, "adapt", False) or getattr(e, "v2", False)) else 0
         if mkt and (q > 0) != (mkt > 0):
             # 01.12 решение Станислава: рынок повернул — против рынка не входим
             return 0.0, "отклонено", f"против рынка: {e.mkt_why}"

@@ -117,7 +117,8 @@ class Thinker:
     def _system(self) -> str:
         from . import playbook
         from .deputy import FastLoop
-        return SYSTEM.format(book=playbook.context_text(), features=list(FastLoop.VOCAB),
+        from . import actions
+        return SYSTEM.format(book=playbook.context_text() + "\n\n" + actions.context_text(), features=list(FastLoop.VOCAB),
                              vocab=json.dumps(FastLoop.VOCAB, ensure_ascii=False))
 
     def _claude(self, system: str, user: str) -> tuple[str, float]:

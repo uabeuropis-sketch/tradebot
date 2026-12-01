@@ -128,14 +128,15 @@ def test_adopts_position_without_plan(tmp_path):
 def test_main_promotes_rule_from_arena_shadows(tmp_path):
     e, bot, coin, px = _open(tmp_path, False)
     peer = pilot.Pilot(None)
-    peer.stats["rules"] = {"тезис отменён": {"n": 40, "helped": 30, "value": 250.0},
-                           "застой": {"n": 40, "helped": 10, "value": -90.0}}
+    base = e.pilot._base(e, bot.name)
+    peer.stats["rules"] = {f"{base}|тезис отменён": {"n": 40, "helped": 30, "value": 250.0},
+                           f"{base}|застой": {"n": 40, "helped": 10, "value": -90.0}}
     e.pilot.peer = peer
-    assert e.pilot.promoted() == {"тезис отменён"}
+    assert e.pilot.promoted() == {f"{base}|тезис отменён"}
     p = e.pilot.plans[pilot.Pilot.key(bot.name, coin)]
     e.pilot.on_bar(e, coin, _against(e, coin, px, p))
     assert e.account.sleeves[bot.name].pos(coin).qty == 0           # мозг сам включил доказанное правило
-    peer.stats["rules"]["тезис отменён"]["value"] = -10.0
+    peer.stats["rules"][f"{base}|тезис отменён"]["value"] = -10.0
     assert e.pilot.promoted() == set()                              # и сам снял, когда польза пропала
 
 
@@ -156,3 +157,14 @@ def test_fork_shadow_resolves_and_learns(tmp_path):
     e.pilot.on_bar(e, coin, Bar(int(e.now), lower, lower, lower, lower))
     assert not e.pilot.forks
     assert any("развилка" in x["situation"] for x in playbook.stats(tmp_path))
+
+
+
+def test_history_prior_blocks_harmful_rule(tmp_path):
+    """Тезис на истории вредит fastbo (−0.09 п.п.) — мозг не закрывает по нему, даже у копии *_pilot."""
+    e, bot, coin, px = _open(tmp_path, True)
+    e.bot_base = {**getattr(e, "bot_base", {}), bot.name: "fastbo"}
+    p = e.pilot.plans[pilot.Pilot.key(bot.name, coin)]
+    e.pilot.on_bar(e, coin, _against(e, coin, px, p))
+    assert e.account.sleeves[bot.name].pos(coin).qty > 0 and "тезис отменён" in p["fired"]
+    assert pilot.prior("fastbo·15м", "скользящий стоп") > 0

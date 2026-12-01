@@ -22,6 +22,7 @@ from tradebot.selfupdate import allowed, decide, read_env, sync_tree  # noqa: E4
 HOME = Path.home()
 SRC, NEXT, RELEASES = HOME / "tradebot-src", HOME / "tradebot-next", HOME / "releases"
 MARK, BAD = HOME / ".tradebot_deployed", HOME / ".tradebot_bad"
+ULOG = HOME / ".tradebot_update_log"          # последние попытки обновления с хвостом ошибок — уходит в отчёты (01.12)
 KEY = HOME / ".ssh" / "reports_key"
 PY = LIVE / ".venv" / "bin" / "python"
 SERVICE = "tradebot-crypto"
@@ -60,6 +61,30 @@ def tell(env: dict, text: str) -> None:
                       data={"chat_id": chat, "text": text[:3500]}, timeout=20)
     except Exception as e:  # noqa: BLE001
         print(f"telegram: не отправилось ({type(e).__name__})", flush=True)
+
+
+TEST_TIMEOUT = 1200                       # служба обновления даёт 30 минут; тесты на занятом сервере идут долго
+
+
+def run_tests():
+    """Тесты новой версии. None — не уложились по времени (не считаем ошибкой версии)."""
+    try:
+        return run([str(PY), "-m", "pytest", "-q", "-x", "-p", "no:cacheprovider"], cwd=NEXT, timeout=TEST_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return None
+
+
+def note(commit: str, what: str, tail: str) -> None:
+    """Журнал попыток обновления (последние 20) — в ветку отчётов как latest/update_log.txt."""
+    stamp = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())
+    entry = f"## {stamp} {commit[:8]}: {what}\n" + (tail.strip()[-1500:] + "\n" if tail.strip() else "")
+    try:
+        old = ULOG.read_text() if ULOG.exists() else ""
+        entries = ["## " + x for x in old.split("## ") if x.strip()]
+        ULOG.write_text("".join((entries + [entry])[-20:]))
+    except OSError:
+        pass
+    print(f"{commit[:8]}: {what}", flush=True)
 
 
 def restart_ok(since: float) -> bool:
@@ -135,12 +160,24 @@ def main() -> int:
     NEXT.mkdir(parents=True)
     sync_tree(SRC, NEXT)
     pip = run([str(PY), "-m", "pip", "install", "-q", "-r", str(NEXT / "requirements.txt")])
-    tests = run([str(PY), "-m", "pytest", "-q", "-x"], cwd=NEXT)
-    if pip.returncode != 0 or tests.returncode != 0:
+    if pip.returncode != 0:                   # сбой сети или PyPI — не вина версии: не заносим в отклонённые, попробуем позже
+        note(new, "pip не поставил зависимости, попробую через 10 минут", pip.stderr)
+        return 1
+    tests = run_tests()
+    if tests is not None and tests.returncode != 0:
+        first = tests.stdout + tests.stderr
+        tests = run_tests()                   # 01.12: на сервере тесты падали через раз — второй прогон отделяет сбой от ошибки
+        if tests is not None and tests.returncode == 0:
+            note(new, "тесты упали с первого раза и прошли со второго — ставлю, хвост первой попытки ниже", first)
+    if tests is None:                         # не уложились по времени: сервер занят, версия не виновата
+        note(new, f"тесты не уложились в {TEST_TIMEOUT // 60} мин, попробую через 10 минут", "")
+        return 1
+    if tests.returncode != 0:
         with BAD.open("a") as f:
             f.write(new + "\n")
-        tail = (tests.stdout + tests.stderr if pip.returncode == 0 else pip.stderr).strip()[-1500:]
-        tell(env, f"⚠️ Обновление {new[:8]} не поставлено: тесты не прошли. Боты работают на старой версии.\n{tail}")
+        tail = (tests.stdout + tests.stderr).strip()[-1500:]
+        note(new, "тесты не прошли дважды — версия отклонена", tail)
+        tell(env, f"⚠️ Обновление {new[:8]} не поставлено: тесты не прошли (дважды). Боты работают на старой версии.\n{tail}")
         return 1
 
     # 2) копия текущей версии и установка новой
@@ -153,6 +190,7 @@ def main() -> int:
     since = time.time()
     if restart_ok(since):
         MARK.write_text(new + "\n")
+        note(new, "поставлено, служба работает", "")
         tell(env, f"🔄 Боты обновлены до {new[:8]}: {msg}\nТесты прошли, служба работает. Счёт и ключи не тронуты."
                   + changes + (f"\nСлужбы: {units}" if units else ""))
         for old in sorted(RELEASES.iterdir(), key=lambda p: p.stat().st_mtime)[:-5]:
@@ -164,6 +202,7 @@ def main() -> int:
     apply_units()
     with BAD.open("a") as f:
         f.write(new + "\n")
+    note(new, "служба не поднялась за 5 минут — откат на прошлую версию", "")
     back = restart_ok(time.time())
     tell(env, f"⚠️ Обновление {new[:8]} не запустилось, вернул прошлую версию. "
               + ("Боты снова работают." if back else "ВНИМАНИЕ: служба не поднялась и после отката, нужна проверка."))

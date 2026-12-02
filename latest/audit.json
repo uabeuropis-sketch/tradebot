@@ -1,11 +1,11 @@
 {
- "time_utc": "2026-12-02T08:38:40+00:00",
+ "time_utc": "2026-12-02T09:02:30+00:00",
  "hours": 24,
  "books": {
   "основной": {
-   "trades": 10,
+   "trades": 12,
    "losers": 2,
-   "net": 12.8,
+   "net": 14.64,
    "mismatch": 0,
    "examples": [],
    "loss_kinds": [
@@ -24,10 +24,10 @@
    "was_green_lost": 0
   },
   "арена": {
-   "trades": 4201,
-   "losers": 1378,
-   "net": -11890.91,
-   "mismatch": 25,
+   "trades": 4197,
+   "losers": 1377,
+   "net": -11915.32,
+   "mismatch": 26,
    "examples": [
     {
      "id": "А-11668",

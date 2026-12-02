@@ -214,3 +214,22 @@ def test_dossier_day_move_in_ranges_not_percent(tmp_path):
     txt = think.dossier(e, "grid", "SOL")
     line = next(ln for ln in txt.splitlines() if "ход за сутки" in ln)
     assert "+2.9 часовых диапазона" in line and "%" not in line
+
+
+def test_ai_side_ban_needs_where_capital_goes(tmp_path):
+    """02.12 Станислав: мозг запрещает сторону, только если одновременно говорит, куда идёт капитал."""
+    from tradebot.crypto import directives
+    e = drills._engine(tmp_path, persist=True)
+    e.brain._btc_side = lambda coin: (0, "")
+    bot = next((b.name for b in e.bots if think.open_sides(e, b.name) >= {1, -1}
+                and not e.brain._range_exempt(b.name)), None)
+    if bot is None:
+        return
+    for inst, want in (("", "half"), ("в шорты от верхнего края коридора", "no_long")):
+        th = Thinker(tmp_path, persist=False, call=lambda s, u, i=inst: (_ans2(directive={
+            "bot": bot, "coin": "*", "kind": "no_long", "hours": 2, "why": "перекос в лонг", "instead": i}), 0.01))
+        th.ask("план режима", f"p-{want}", "план", e.now, {"book": "основной"}, prio=1)
+        _wait2(th)
+        th.drain(e)
+        act = [d for d in directives.get(e).active(e.now) if d["why"].startswith("ИИ-мозг") and d["bot"] == bot]
+        assert act and act[-1]["kind"] == want

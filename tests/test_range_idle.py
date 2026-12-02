@@ -124,3 +124,21 @@ def test_ai_side_ban_on_range_grid_becomes_half(tmp_path, monkeypatch):
 def test_brain_prompt_knows_range_grid_is_neutral():
     from tradebot.crypto import think
     assert "рыночно-нейтральны" in think.SYSTEM and "куда идёт капитал" in think.SYSTEM
+
+
+def test_scout_pool_scan_ranks_independent_swing(tmp_path):
+    """02.12: разведка каждый час — монеты с качелями и слабой связью с BTC выше в карте пула."""
+    import random
+    from types import SimpleNamespace as B
+    from tradebot.crypto import scout
+    rnd = random.Random(1)
+    btc, ind, twin = [100.0], [10.0], [50.0]
+    for _ in range(400):
+        m = rnd.gauss(0, 0.005)
+        btc.append(btc[-1] * (1 + m))
+        twin.append(twin[-1] * (1 + m * 1.01))
+        ind.append(ind[-1] * (1 + rnd.gauss(0, 0.015)))
+    bars = lambda xs, w: [B(close=x, high=x * (1 + w), low=x * (1 - w)) for x in xs]
+    rows = scout.pool_scan({"BTC": bars(btc, .004), "IND": bars(ind, .015), "TWIN": bars(twin, .004)}, 1.0, tmp_path)
+    assert rows[0]["coin"] == "IND" and rows[0]["corr"] < 0.3 < rows[1]["corr"]
+    assert (tmp_path / "scout" / "pool.json").exists() and "IND" in scout.pool_text(rows)

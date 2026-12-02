@@ -63,7 +63,8 @@ SYSTEM = """Ты — мозг торговой модели (бумажный с
  "rule": null или {{"feature": один из {features}, "value": допустимое значение этого признака}},
  "entries": [{{"n": номер входа, "verdict": "согласен|урезать|закрыть", "why": "довод одной фразой"}}] — только для пачки входов,
  "directive": null или {{"bot": имя бота или "*", "coin": монета или "*", "kind": "half|no_long|no_short|no_add",
-               "hours": 1..4, "why": "причина"}} — только снижение риска, когда видишь угрозу
+               "hours": 1..4, "why": "причина", "instead": "куда идёт капитал вместо запрещённой стороны"}}
+               — только снижение риска, когда видишь угрозу; no_long/no_short без "instead" не принимаются
 }}
 Допустимые значения признаков: {vocab}.
 rule — только если урок можно проверить как «урезать вход бота в такой обстановке»; иначе null.
@@ -465,6 +466,12 @@ class Thinker:
                 if bot == "*" or bot in eng.account.sleeves:
                     from . import directives
                     kind, note = vet_directive(eng, bot, dv["kind"])
+                    inst = re.sub(r"\s+", " ", str(dv.get("instead") or "")).strip()
+                    if kind in ("no_long", "no_short") and len(inst) < 5:
+                        # 02.12 Станислав: «мозг может запретить сторону, только если одновременно говорит, куда идёт капитал»
+                        kind, note = "half", "запрет стороны без замены (куда идёт капитал) не принимается — вместо него размер вдвое"
+                    elif kind in ("no_long", "no_short"):
+                        note = (note + "; " if note else "") + f"капитал: {inst[:80]}"
                     h = dv["hours"]
                     why = re.sub(r"\s+", " ", str(dv["why"])).strip()
                     dup = any(d["why"].startswith("ИИ-мозг") and d["kind"] == kind and d["bot"] == bot
@@ -591,6 +598,9 @@ def plan_case(eng) -> str:
                      + ". Реши, что держит депозит: свою директиву «вдвое/не входить» снять или сократить, если она "
                        "не защищает от реального риска; если держит правило — назови его в обосновании")
         parts.append(line)
+        if getattr(eng, "scout_pool", None):          # 02.12: разведка — куда влить капитал (качели, слабая связь с BTC)
+            from . import scout
+            parts.append("разведка, " + scout.pool_text(eng.scout_pool))
     except Exception:  # noqa: BLE001
         pass
     try:

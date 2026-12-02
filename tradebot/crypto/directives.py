@@ -22,7 +22,7 @@ from pathlib import Path
 KINDS = {"no_long": "не входить в лонг", "no_short": "не входить в шорт", "half": "размер вдвое",
          "no_add": "не доливать в позицию", "trail": "скользящий стоп", "note": "учесть"}
 MAX_H = 72
-ENTRY_KINDS = ("no_long", "no_short", "half")   # правила входа бота: новая директива заменяет старую
+ENTRY_KINDS = ("no_long", "no_short", "half")   # правила входа бота: «вдвое» заменяет запреты, тот же вид — освежает
 DIR_RE = re.compile(r"^!directive\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+([\d.]+)\s+(.+)$", re.I)
 UNDIR_RE = re.compile(r"^!undirective\s+(\S+)\s+(Ц-\d+)\s*$", re.I)
 
@@ -87,6 +87,7 @@ class Book:
         if k in ENTRY_KINDS:
             for o in self.items:
                 if (not o["off"] and o["until"] > now and o["kind"] in ENTRY_KINDS and o["book"] == book
+                        and (k == "half" or o["kind"] == k)   # «вдвое» = снова в работе; запрет лонга и шорта — пара
                         and o["bot"] == bot and o["coin"] == (coin.upper() if coin != "*" else "*")):
                     o["off"] = True
                     gone.append(o["id"])

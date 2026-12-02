@@ -443,3 +443,47 @@ def text(state_dir: Path) -> str:
         return "🕵 Отдел разведки: первый отчёт — сегодня в 9:00 Минск."
     body = files[-1].read_text(encoding="utf-8")
     return body[:3500]
+
+
+# ---------------- 02.12: каждый час — карта пула для основного ----------------
+def pool_scan(hist: dict, now: float, state_dir: Path | None = None, days: int = 14) -> list[dict]:
+    """Станислав 02.12: «почему разведка молчит; ищите монеты, независимые от биткоина, с качелями — мы маркетмейкер».
+    Для каждой монеты пула: связь часовых ходов с BTC за 14 дней, средний ход свечи за 7 дней, место в коридоре 7 дней.
+    Балл качелей = ход свечи × (1 − связь с BTC): чем выше, тем больше проходов сетке и тем меньше одна ставка на BTC."""
+    import math
+    b = [x.close for x in (hist.get("BTC") or [])][-(days * 24 + 1):]
+    rb = [b[i] / b[i - 1] - 1 for i in range(1, len(b)) if b[i - 1]]
+    out = []
+    for c, h in hist.items():
+        if c == "BTC" or len(h) < 200 or len(rb) < 100:
+            continue
+        cl = [x.close for x in h][-(days * 24 + 1):]
+        r = [cl[i] / cl[i - 1] - 1 if cl[i - 1] else 0.0 for i in range(1, len(cl))]
+        n = min(len(r), len(rb))
+        x, y = r[-n:], rb[-n:]
+        mx, my = sum(x) / n, sum(y) / n
+        sx = math.sqrt(sum((q - mx) ** 2 for q in x)) or 1.0
+        sy = math.sqrt(sum((q - my) ** 2 for q in y)) or 1.0
+        corr = sum((q - mx) * (w - my) for q, w in zip(x, y)) / sx / sy
+        w7 = h[-168:]
+        swing = sum((k.high - k.low) / k.close for k in w7 if k.close) / len(w7)
+        hi, lo = max(k.high for k in w7), min(k.low for k in w7)
+        out.append({"coin": c, "corr": round(corr, 2), "swing": round(swing, 4),
+                    "pos7": round((h[-1].close - lo) / (hi - lo), 2) if hi > lo else 0.5,
+                    "score": round(swing * (1 - max(0.0, corr)), 5)})
+    out.sort(key=lambda d: -d["score"])
+    if state_dir is not None:
+        try:
+            f = folder(state_dir)
+            f.mkdir(parents=True, exist_ok=True)
+            (f / "pool.json").write_text(json.dumps({"t": now, "rows": out}, ensure_ascii=False))
+        except OSError:
+            pass
+    return out
+
+
+def pool_text(rows: list[dict], n: int = 6) -> str:
+    if not rows:
+        return "карта пула: мало истории"
+    return "лучшие качели при слабой связи с BTC: " + ", ".join(
+        f"{d['coin']} (связь {d['corr']:.2f}, ход {d['swing']:.1%}/ч, место {d['pos7']:.0%})" for d in rows[:n])

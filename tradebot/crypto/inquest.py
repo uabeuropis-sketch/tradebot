@@ -270,6 +270,33 @@ def journal_fills(dirs: list[Path], rec: dict) -> list[dict]:
 
 
 # ---------- разбор ----------
+def laws_at(hist: dict | None, coin: str, bot: str, sgn: int, t_in: int) -> list[tuple[str, str]]:
+    """Законы свода (codex.py), которые вход нарушал по закрытым часовым свечам на момент входа: Т-1, Т-2, С-1 — азбука,
+    Т-3 «догонял» — спорный. Мозг азбуку не пускает, так что здесь ловятся входы мимо мозга (контроли, сбой) и Т-3."""
+    if not hist or not coin or not t_in:
+        return []
+    from . import codex
+    fam = codex.family(str(bot).split("·")[0])
+    if fam in codex.MARKET_NEUTRAL or fam in codex.CONTROL:
+        return []
+    cut = lambda bs: [b for b in (bs or []) if b.t + 3600 <= t_in]  # noqa: E731 — только закрытые до входа часы
+    h, btc = cut(hist.get(coin)), cut(hist.get("BTC"))
+    out = []
+    bs = codex.side_of(btc)
+    if bs and bs != sgn and coin != "BTC":
+        ma = sum(b.close for b in btc[-codex.MA_H:]) / codex.MA_H
+        if abs(btc[-1].close / ma - 1) >= codex.NEAR_MA:
+            out.append(("Т-1", f"вход против рынка: BTC {'растёт' if bs > 0 else 'падает'}"))
+    cs, run = codex.side_of(h), codex.run_atr(h)
+    if codex.against_trend(fam, cs, run, sgn):
+        out.append(("Т-2", f"против тренда монеты: {coin} {'растёт' if cs > 0 else 'падает'}"))
+    if fam in codex.TREND_FAMILY and cs != sgn and len(h) > codex.MA_H:
+        out.append(("С-1", "трендовый бот без тренда монеты"))
+    if run is not None and run * sgn >= codex.STRONG_ATR:
+        out.append(("Т-3", f"догонял: {coin} уже прошла {abs(run):.1f} диапазона за сутки в сторону входа"))
+    return out
+
+
 def analyse(rec: dict, hist: dict | None = None, dirs: list[Path] | None = None, equity: float | None = None,
             book: str = "основной", idx: dict | None = None) -> dict:
     """Разбор причин одной закрытой сделки. rec — запись tradedb.build (с fills и свечами)."""
@@ -414,6 +441,9 @@ def analyse(rec: dict, hist: dict | None = None, dirs: list[Path] | None = None,
         lv = dos.get("learn_verdict") or ""
         if lv and lv not in ("мало опыта", "—") and ("убыт" in lv or "хуже" in lv or "против" in lv):
             factors.append(f"Центр обучения на входе: «{lv}» (похожих {dos.get('learn_n')})")
+    laws = laws_at(hist, rec.get("coin"), out.get("base") or out.get("bot") or "", sgn, p.t_in)
+    out["laws"] = ", ".join(x for x, _ in laws)
+    factors[:0] = [f"закон {x}: {why}" for x, why in laws]   # 02.12: номер нарушенного закона свода — первым
     out["factors_list"] = factors
 
     if pnl >= 0:

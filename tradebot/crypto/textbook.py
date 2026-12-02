@@ -20,7 +20,11 @@ BREAKOUT = ("breakout", "fastbo")
 MEAN_REV = ("grid", "ladder", "dca")
 NEUTRAL = ("pairs", "hedge", "coin")
 TITLES = {"У-1": "структура", "У-2": "пробой", "У-6": "относительная сила", "У-7": "сессии", "У-9": "режимы",
-          "У-10": "волатильность", "У-11": "добор", "У-15": "дисциплина"}
+          "У-10": "волатильность", "У-11": "добор", "У-15": "дисциплина", "У-5": "деривативы", "У-14": "риск и ожидание",
+          "У-17": "типовые ошибки"}
+CROWD_HI = float(os.getenv("TEXTBOOK_FUND_HI", "0.30"))    # У-5: +30% годовых — толпа в лонгах с плечом
+CROWD_LO = float(os.getenv("TEXTBOOK_FUND_LO", "0.10"))    # −10% годовых — толпа в шортах
+SAME_SIDE_MAX = int(os.getenv("TEXTBOOK_SAME_SIDE", "4"))  # У-17: столько позиций бота в одну сторону — уже одна ставка
 _CACHE: dict = {}
 
 
@@ -156,6 +160,31 @@ def consult(e, bot: str, coin: str, q: float, price: float) -> list[tuple[str, i
         pnl = (price - pos.avg) / pos.avg * sign
         add("У-11", 1 if pnl > 0 else -1, (f"добор к прибыльной позиции ({pnl:+.1%}) — так доливают профессионалы"
                                            if pnl > 0 else f"добор к убыточной позиции ({pnl:+.1%}) — убыток не доливают"))
+    # У-5 деривативы: фандинг (Hyperliquid, раз в час, только в живом цикле; на истории глава молчит)
+    try:
+        from . import crowd
+        f = (crowd._snap.get(coin) or {}).get("funding_ann")
+    except Exception:  # noqa: BLE001 — нет данных: глава молчит
+        f = None
+    if f is not None:
+        f = float(f)
+        if (sign > 0 and f >= CROWD_HI) or (sign < 0 and f <= -CROWD_LO):
+            add("У-5", -1, f"фандинг {coin} {f:+.0%} годовых — толпа уже в {word}ах с плечом, вход за толпой")
+        elif (sign > 0 and f <= -CROWD_LO) or (sign < 0 and f >= CROWD_HI):
+            add("У-5", 1, f"фандинг {coin} {f:+.0%} годовых — толпа на другой стороне, её выбивание толкает цену к нам")
+    # У-14 ожидание, а не доля плюсов: много плюсовых сделок, а итог бота в минусе — редкий убыток съедает тейки
+    if sl is not None:
+        n_tr = int(getattr(sl, "wins", 0) or 0) + int(getattr(sl, "losses", 0) or 0)
+        net = float(getattr(sl, "realized", 0) or 0) - float(getattr(sl, "fees", 0) or 0)
+        if n_tr >= 20 and net < 0 and getattr(sl, "wins", 0) / n_tr >= 0.6:
+            add("У-14", -1, f"у бота {sl.wins} плюсов из {n_tr}, но итог {net:+,.0f}$ — средний убыток съедает тейки, "
+                            "размер меньше, пока ожидание не станет плюсовым")
+    # У-17 типовая ошибка: много позиций по связанным монетам в одну сторону — это одна большая ставка
+    if sl is not None and coin != "BTC":
+        same = sum(1 for c, p in getattr(sl, "positions", {}).items()
+                   if c != coin and getattr(p, "qty", 0) * sign > 0)
+        if same >= SAME_SIDE_MAX:
+            add("У-17", -1, f"у бота уже {same} позиций в {word} по связанным монетам — ещё одна только увеличит ту же ставку")
     # У-15 дисциплина после серии убытков
     lr = (getattr(e, "loss_run", None) or {}).get(bot, 0)
     if lr >= 2:

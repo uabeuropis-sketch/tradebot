@@ -345,7 +345,59 @@ class Brain:
         if len(h) < 26:
             return False
         lim = float(os.getenv("RANGE_EXEMPT_MAX", "0.03"))
-        return abs(h[-1].close / h[-25].close - 1) < lim
+        if abs(h[-1].close / h[-25].close - 1) >= lim:
+            return False
+        return not self.range_break()[0]
+
+    # ---------- 02.12 защита полной загрузки (Станислав: «разработай механизмы защиты заранее и научи мозг») ----------
+    def range_break(self) -> tuple[int, str]:
+        """Пробой коридора BTC: закрытие часа за краем коридора 7 дней (без последних 3 ч) с запасом RANGE_BREAK_PAD.
+        −1 вниз, +1 вверх, 0 — внутри. В пробое сетка и лесенка теряют исключение из фильтра BTC: против пробоя не входят."""
+        h = (getattr(self.eng, "hist", None) or {}).get("BTC") or []
+        if len(h) < 171:
+            return 0, ""
+        w = h[-171:-3]
+        hi, lo = max(b.high for b in w), min(b.low for b in w)
+        pad = float(os.getenv("RANGE_BREAK_PAD", "0.003"))
+        px = h[-1].close
+        if px < lo * (1 - pad):
+            return -1, f"BTC закрыл час ниже коридора 7 дней ${lo:,.0f}"
+        if px > hi * (1 + pad):
+            return 1, f"BTC закрыл час выше коридора 7 дней ${hi:,.0f}"
+        return 0, ""
+
+    def vol_spike(self) -> float:
+        """Всплеск волатильности: ход последнего часа BTC к среднему ходу часа за сутки. ≥ VOL_SPIKE_X (3) — размер вдвое."""
+        h = (getattr(self.eng, "hist", None) or {}).get("BTC") or []
+        if len(h) < 26:
+            return 0.0
+        rng = [(b.high - b.low) / b.close for b in h[-25:-1] if b.close]
+        avg = sum(rng) / len(rng) if rng else 0.0
+        last = (h[-1].high - h[-1].low) / h[-1].close if h[-1].close else 0.0
+        return last / avg if avg > 0 else 0.0
+
+    def corr_cap(self, bot: str, coin: str, q: float, price: float) -> str:
+        """Лимит связанных монет: монеты с связью с BTC ≥ 0.8 (карта разведки) на одной стороне вместе не больше
+        CORR_CAP (60%) капитала основного — пробой коридора не должен бить по всему депозиту сразу."""
+        e = self.eng
+        pool = {d["coin"]: d.get("corr", 0) for d in (getattr(e, "scout_pool", None) or [])}
+        if hasattr(e, "arena_names") or pool.get(coin, 0) < 0.8:
+            return ""
+        p = e.prices or {}
+        eq = e.account.equity(p) or 0.0
+        if eq <= 0:
+            return ""
+        side = 1 if q > 0 else -1
+        same = 0.0
+        for sl in e.account.sleeves.values():
+            for c, pos in sl.positions.items():
+                if pos.qty and (pos.qty > 0) == (side > 0) and pool.get(c, 0) >= 0.8 and p.get(c):
+                    same += abs(pos.qty) * p[c]
+        cap = float(os.getenv("CORR_CAP", "0.6"))
+        if same + abs(q) * price > cap * eq:
+            return (f"лимит связанных монет: {'лонги' if side > 0 else 'шорты'} монет, идущих за BTC (связь ≥ 0.8), "
+                    f"уже ${same:,.0f} из {cap:.0%} капитала — капитал в монеты со слабой связью (карта разведки)")
+        return ""
 
     def _breadth(self) -> tuple[int, str]:
         """Ширина рынка (Engine.market_turn), не чаще раза в час на движок."""
@@ -412,6 +464,13 @@ class Brain:
         if mkt and (q > 0) != (mkt > 0):
             # 01.12 решение Станислава: рынок повернул — против рынка не входим
             return 0.0, "отклонено", f"против рынка: {e.mkt_why}"
+        cc = self.corr_cap(bot, coin, q, price)
+        if cc:
+            return 0.0, "отклонено", cc
+        vs = self.vol_spike() if not hasattr(e, "arena_names") else 0.0
+        if vs >= float(os.getenv("VOL_SPIKE_X", "3")):
+            return q * 0.5, "урезано", (f"всплеск волатильности: час BTC в {vs:.1f} раза шире среднего за сутки — "
+                                        "размер вдвое, пока рынок не успокоится")
         bside, bwhy = self._btc_side(coin)
         if bside and (q > 0) != (bside > 0) and self._range_exempt(bot):
             bside = 0           # 02.12 копии *_range: возврат к среднему в боковике работает от обоих краёв (см. ниже)

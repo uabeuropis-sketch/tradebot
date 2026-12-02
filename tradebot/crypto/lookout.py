@@ -101,6 +101,7 @@ class Lookout:
                     out.append((f"blocked:{coin}", f"мозг не дал тренду перевернуться по {coin} ({why})"))
         out += self._cost(eng, now)
         out += self._idle(eng, now, eq)
+        out += self._break(eng, now)
         ds = getattr(eng, "day_start_equity", None)
         if ds and eq / ds - 1 <= -DAY_WARN:
             out.append(("day_loss", f"убыток за день {eq / ds - 1:+.1%} (лимит −3%)"))
@@ -170,6 +171,46 @@ class Lookout:
         if lifted:
             t += f". Мозг снял свои директивы {', '.join(lifted)}"
         return [("idle", t)]
+
+    def _break(self, eng, now: float) -> list[tuple[str, str]]:
+        """02.12 защита полной загрузки: пробой коридора BTC (закрытие часа за краем 7 дней) — сетка и лесенка основного
+        снимают половину позиций ПРОТИВ пробоя один раз на пробой (выход — всегда можно), новые входы против пробоя мозг
+        уже не пускает (Brain._range_exempt). Капитал остаётся работать в сторону пробоя и в монетах со слабой связью."""
+        if hasattr(eng, "arena_names"):
+            return []
+        try:
+            side, why = eng.brain.range_break()
+        except Exception:  # noqa: BLE001
+            return []
+        if not side:
+            self.break_side = 0
+            return []
+        if getattr(self, "break_side", 0) == side:
+            return []
+        self.break_side = side
+        cut = []
+        p = eng.prices or {}
+        pool = {d["coin"]: d.get("corr", 1.0) for d in (getattr(eng, "scout_pool", None) or [])}
+        for b in getattr(eng, "bots", []):
+            if b.name not in ("grid", "ladder"):
+                continue
+            sl = eng.account.sleeves.get(b.name)
+            for c, pos in list((sl.positions if sl else {}).items()):
+                if pos.qty and (pos.qty > 0) != (side > 0) and p.get(c) and pool.get(c, 1.0) >= 0.5:
+                    lock = getattr(eng, "lock", None)
+                    try:
+                        if lock is not None:
+                            with lock:
+                                eng.account.fill(b.name, c, -pos.qty * 0.5, p[c], False,
+                                                 f"защита: пробой коридора — половина позиции против пробоя ({why})")
+                        else:
+                            eng.account.fill(b.name, c, -pos.qty * 0.5, p[c], False,
+                                             f"защита: пробой коридора — половина позиции против пробоя ({why})")
+                        cut.append(f"{b.name} {c}")
+                    except Exception as e:  # noqa: BLE001
+                        print(f"lookout break cut error: {type(e).__name__}: {e}", flush=True)
+        return [("break", f"пробой коридора: {why}. Снята половина позиций против пробоя: {', '.join(cut) or 'нечего снимать'}; "
+                          "новые входы против пробоя закрыты, сетка/лесенка работают в сторону пробоя")]
 
     def extra(self, eng, now: float) -> list[tuple]:
         """Пункты для надзора: [("call", "основной", текст)]. Признаки держатся, пока беда есть; «заблокированный

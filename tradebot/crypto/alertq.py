@@ -45,6 +45,10 @@ KINDS = [
 SKIP = (r"^(?:🏟 Арена · )?№", r"^✅", r"^📜 Договорённости", r"^🧯 Учебные тревоги", r"^📥 Очередь тревог")
 
 
+# 02.12 Т-140: строка сценариев «🎲 худшие 5% путей за сутки -3.69%» — прогноз, а не убыток; ложный вызов Центра.
+FORECAST = r"🎲|путей|сценари|если |прогноз|BTC [−+-]?\d+% за"
+
+
 def _streak_limit() -> int:
     return int(os.getenv("OVERSIGHT_COOLDOWN_STREAK", "5"))
 
@@ -57,9 +61,12 @@ def anomaly(text: str) -> str:
         if n > lim and re.search(r"пауз|⏸", text) and "открытые до паузы" not in text:
             return (f"пауза после {n} убытков подряд, а договорились на {lim}-м: входы должны перекрываться "
                     f"сразу на {lim}-м убытке")
-    m = re.search(r"за (?:день|сутки) ([−-]\d+(?:[.,]\d+)?)\s?%", text)
-    if m and float(m.group(1).replace("−", "-").replace(",", ".")) <= -3.5:
-        return f"убыток за день {m.group(1)}% глубже дневного стопа −3%: стоп должен был сработать раньше"
+    for line in text.splitlines():
+        if re.search(FORECAST, line):                    # прогноз риск-офиса («худшие 5% путей»), не факт убытка
+            continue
+        m = re.search(r"за (?:день|сутки) ([−-]\d+(?:[.,]\d+)?)\s?%", line)
+        if m and float(m.group(1).replace("−", "-").replace(",", ".")) <= -3.5:
+            return f"убыток за день {m.group(1)}% глубже дневного стопа −3%: стоп должен был сработать раньше"
     return ""
 
 

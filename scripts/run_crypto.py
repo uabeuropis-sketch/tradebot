@@ -746,7 +746,9 @@ def main() -> None:
             watchdog.note_error("быстрый цикл")
             print(f"fast loop error: {type(e).__name__}: {e}", flush=True)
         try:                                   # готовые размышления мозга: закрыть позицию / правило на испытание
-            eng.thinker.tick(eng, time.time())   # 02.12: пачка входов раз в 5 мин и план режима раз в час
+            tk = eng.thinker.tick(eng, time.time())   # 02.12: пачка входов раз в 5 мин, план режима раз в час
+            if tk:
+                panel.alert("\n".join(tk))
             tm = eng.thinker.drain(eng, getattr(eng, "fast_loop", None),
                                    {b.name for b in arena.bots} if arena else None)
             if tm:

@@ -105,3 +105,10 @@ def test_acks_and_new_alerts_from_two_threads_not_lost(tmp_path):
     th.join()
     rows = {r["id"]: r for r in alertq.load(tmp_path)["rows"]}
     assert all(rows[x]["status"] == "closed" for x in ids)
+
+
+def test_forecast_line_is_not_daily_loss():
+    from tradebot.crypto import alertq
+    txt = "🛡 Риск-офис\n🎲 арена: худшие 5% путей за сутки -3.69%, потерять больше 2% — 9%"
+    assert alertq.anomaly(txt) == ""
+    assert "глубже" in alertq.anomaly("🧯 основной: убыток за день -3.8%")

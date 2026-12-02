@@ -113,10 +113,23 @@ def drop_lost_closes(fills: list[dict]) -> list[dict]:
     сохранения состояния — после перезапуска счёт снова видит позицию и закрывает её второй раз. В счёте одно закрытие
     (последнее), а в журнале два — итог сделки удваивался. Оставляем только последнее «закрыта» позиции."""
     idx = [i for i, f in enumerate(fills) if f.get("action") == "закрыта"]
-    if len(idx) < 2:
-        return fills
     lost = set(idx[:-1])
-    return [f for i, f in enumerate(fills) if i not in lost]
+
+    def avg(f):          # тот же SIGKILL теряет и добор: следующая строка снова несёт среднюю цену ДО добора
+        try:
+            return float(f.get("avg_entry") or 0)
+        except ValueError:
+            return 0.0
+    for i, f in enumerate(fills):
+        if f.get("action") != "добор" or i == 0:
+            continue
+        before, after = avg(fills[i - 1]), avg(f)
+        if not before or abs(after - before) <= 1e-9 * before:
+            continue
+        nxt = next((avg(g) for g in fills[i + 1:] if avg(g)), 0.0)
+        if nxt and abs(nxt - before) <= 1e-6 * before and abs(nxt - after) > 1e-6 * before:
+            lost.add(i)
+    return [f for i, f in enumerate(fills) if i not in lost] if lost else fills
 
 
 def pnl_of(fills: list[dict]) -> float:

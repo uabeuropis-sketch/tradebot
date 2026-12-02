@@ -154,3 +154,54 @@ def test_arena_entries_never_touch_positions(tmp_path):
     th.drain(e)
     assert e.account.sleeves[bot].pos(coin).qty == 1.0
     assert th.st["thought"] == 1
+
+
+def test_ai_directive_cannot_freeze_bot(tmp_path):
+    """Ц-5 02.12: «не в лонг» сетке при шортах, закрытых фильтром BTC, заморозило бы сетку — становится «вдвое» со сроком."""
+    from tradebot.crypto import directives
+    e = drills._engine(tmp_path, persist=True)
+    e.brain._btc_side = lambda coin: (1, "BTC растёт")          # шорты закрыты фильтром рынка
+    bot = e.bots[0].name
+    assert think.open_sides(e, bot) <= {1}
+    th = Thinker(tmp_path, persist=False, call=lambda s, u: (_ans2(directive={
+        "bot": bot, "coin": "*", "kind": "no_long", "hours": 3, "why": "пока не появятся шорты, лонги не открывать"}), 0.01))
+    th.ask("план режима", "p1", "план", e.now, {"book": "основной"}, prio=1)
+    _wait2(th)
+    th.drain(e)
+    act = [d for d in directives.get(e).active(e.now) if d["why"].startswith("ИИ-мозг")]
+    assert act and act[0]["kind"] == "half" and "срок 3 ч" in act[0]["why"]
+    assert act[0]["until"] - e.now <= 3 * 3600 + 1
+    q, _, refuse = directives.get(e).apply(e.now, bot, e.bots[0].coins[0], 1.0, False)
+    assert not refuse and q == 0.5                              # бот торгует, половиной
+
+
+def test_ai_directive_side_ban_ok_when_other_side_open(tmp_path):
+    e = drills._engine(tmp_path, persist=True)
+    e.brain._btc_side = lambda coin: (0, "")
+    bot = e.bots[0].name
+    if think.open_sides(e, bot) >= {1, -1}:
+        assert think.vet_directive(e, bot, "no_long") == ("no_long", "")
+
+
+def test_plan_not_repeated_after_restart(tmp_path):
+    e = drills._engine(tmp_path, persist=True)
+    th = Thinker(tmp_path, call=lambda s, u: (_ans2(), 0.01))
+    th.tick(e, e.now)
+    _wait2(th)
+    th.save()
+    th2 = Thinker(tmp_path, call=lambda s, u: (_ans2(), 0.01))
+    th2.tick(e, e.now + 60)
+    assert th2.last_plan == th.last_plan > 0 and not th2.q
+
+
+def test_old_freezing_ai_directive_is_lifted(tmp_path):
+    """Ц-8/Ц-10 02.12: директива ИИ «не в лонг», выданная до проверки, снимается, когда шорт у бота закрыт фильтром."""
+    from tradebot.crypto import directives
+    e = drills._engine(tmp_path, persist=True)
+    e.brain._btc_side = lambda coin: (1, "BTC растёт")
+    bot = e.bots[0].name
+    directives.get(e).add("основной", bot, "*", "no_long", "3", "ИИ-мозг: лонги на паузе до появления шортов", e.now)
+    th = Thinker(tmp_path, persist=False, call=lambda s, u: (_ans2(), 0.0))
+    out = th.tick(e, e.now)
+    assert any("снята" in x for x in out)
+    assert not [d for d in directives.get(e).active(e.now) if d["kind"] == "no_long"]

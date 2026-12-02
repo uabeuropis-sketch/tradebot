@@ -69,7 +69,10 @@ SYSTEM = """Ты — мозг торговой модели (бумажный с
 rule — только если урок можно проверить как «урезать вход бота в такой обстановке»; иначе null.
 Пачка входов: оцени КАЖДЫЙ вход отдельно, как управляющий, которому принесли сделку: тезис, рынок, досье бота и монеты,
 доводы отделов. «урезать» (половина) или «закрыть» — только с конкретным доводом; иначе «согласен». Не повторяй шаблон.
-План режима: проверь, подходит ли расстановка ботов рынку; директиву давай, только если видишь конкретный риск."""
+План режима: проверь, подходит ли расстановка ботов рынку; директиву давай, только если видишь конкретный риск.
+Директива действует ТОЛЬКО срок в часах (1..4) и снимается сама; не пиши условий-событий («пока не появятся шорты»).
+Запрет стороны (no_long/no_short) не давай боту, у которого другая сторона закрыта фильтром рынка или планом режима —
+бот замёрзнет; в таком случае — half."""
 
 
 def _on(name: str, default: str = "on") -> bool:
@@ -110,6 +113,58 @@ def parse(text: str) -> dict | None:
             ok = False
     d["directive"] = dv if ok else None
     return d
+
+
+def open_sides(eng, bot: str) -> set:
+    """Какие стороны у бота сейчас вообще открыты: план книги режимов, рынок (mkt), фильтр BTC, фильтр ширины.
+    Нужна, чтобы директива ИИ не заперла бота с обеих сторон (Ц-5 02.12: «не в лонг» при закрытых фильтром шортах)."""
+    sides = {1, -1}
+    try:
+        from . import regime_book
+        if regime_book.on():
+            bp = regime_book.plan_of(eng).get("bots", {}).get(bot)
+            if bp is not None:
+                sides &= set(bp["sides"]) if bp["on"] else set()
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from .brain import MARKET_NEUTRAL
+        neutral = bot.split("_")[0] in MARKET_NEUTRAL
+    except Exception:  # noqa: BLE001
+        neutral = False
+    mkt = getattr(eng, "mkt", 0) if (getattr(eng, "adapt", False) or getattr(eng, "v2", False)) else 0
+    if mkt:
+        sides &= {1 if mkt > 0 else -1}
+    try:
+        bs, _ = eng.brain._btc_side("BTC")
+        if bs and not neutral:
+            sides &= {bs}
+    except Exception:  # noqa: BLE001
+        pass
+    desk = getattr(eng, "desk", None)
+    gate = float(os.getenv("BREADTH_GATE", "0.7"))
+    if getattr(eng, "v2", False) and desk is not None and getattr(desk, "state", None) == 0 and 0.5 < gate < 1:
+        br = getattr(desk, "breadth", 0.5)
+        if br >= gate:
+            sides.discard(-1)
+        if br <= 1 - gate:
+            sides.discard(1)
+    return sides
+
+
+def vet_directive(eng, bot: str, kind: str) -> tuple[str, str]:
+    """Директива ИИ — только снижение риска и без тупика: запрет стороны, когда другая сторона у бота закрыта
+    фильтрами или книгой режимов, превращается в «размер вдвое» (бот не замерзает). Возвращает (вид, пояснение)."""
+    if kind not in ("no_long", "no_short"):
+        return kind, ""
+    other = -1 if kind == "no_long" else 1
+    bots = [bot] if bot != "*" else [b.name for b in getattr(eng, "bots", [])
+                                     if open_sides(eng, b.name)]
+    frozen = [b for b in bots if open_sides(eng, b) <= {-other}]
+    if not frozen:
+        return kind, ""
+    return "half", (f"«{'не в лонг' if kind == 'no_long' else 'не в шорт'}» заперло бы {', '.join(frozen[:4])}: "
+                    f"{'шорт' if other < 0 else 'лонг'} закрыт фильтрами/планом — вместо запрета размер вдвое")
 
 
 def dossier(eng, bot: str, coin: str) -> str:
@@ -228,8 +283,20 @@ class Thinker:
     def tick(self, eng, now: float) -> list[str]:
         """Раз в минуту из главного цикла: план режима раз в час, пачка входов раз в ENTRY_MIN минут (по темпу бюджета)."""
         out = []
+        try:                                       # директивы ИИ, которые теперь запирают бота (рынок повернул) — снять
+            from . import directives
+            bk = directives.get(eng)
+            for d in bk.active(now):
+                if d["why"].startswith("ИИ-мозг") and d["kind"] in ("no_long", "no_short"):
+                    k, note = vet_directive(eng, d["bot"], d["kind"])
+                    if k != d["kind"]:
+                        with eng.lock:
+                            out.append(bk.cancel(d["id"]) + f" Причина: {note}.")
+        except Exception as e:  # noqa: BLE001
+            print(f"think vet error: {type(e).__name__}: {e}", flush=True)
         if not self.enabled():
             return out
+        self.last_plan = max(self.last_plan, float(self.st.get("last_plan", 0.0)))   # перезапуск не повторяет план
         if now - self.last_plan >= PLAN_EVERY:
             try:
                 case = plan_case(eng)
@@ -238,6 +305,7 @@ class Thinker:
                 print(f"think plan error: {type(e).__name__}: {e}", flush=True)
             if case:
                 self.last_plan = now
+                self.st["last_plan"] = now
                 self.ask("план режима", f"план:{int(now // 3600)}", case, now, {"book": "основной"}, prio=1)
         if self.entries and now - self.last_flush >= ENTRY_MIN * 60 and self.st["spent"] < self.pace(now) \
                 and len(self.q) < MAX_QUEUE:
@@ -382,13 +450,22 @@ class Thinker:
                 bot = str(dv.get("bot") or "*")
                 if bot == "*" or bot in eng.account.sleeves:
                     from . import directives
-                    with eng.lock:
-                        msg = directives.get(eng).add("основной", bot, str(dv.get("coin") or "*"), dv["kind"],
-                                                      str(dv["hours"]), "ИИ-мозг: " + str(dv["why"]), now)
-                    if msg.startswith("🧭"):
-                        self.st["dirs"] = self.st.get("dirs", 0) + 1
-                        did.append("директива " + msg.split("директиву ", 1)[-1].split(" ", 1)[0])
-                        out.append(msg)
+                    kind, note = vet_directive(eng, bot, dv["kind"])
+                    h = dv["hours"]
+                    why = re.sub(r"\s+", " ", str(dv["why"])).strip()
+                    dup = any(d["why"].startswith("ИИ-мозг") and d["kind"] == kind and d["bot"] == bot
+                              for d in directives.get(eng).active(now))
+                    if kind and not dup:
+                        with eng.lock:
+                            msg = directives.get(eng).add(
+                                "основной", bot, str(dv.get("coin") or "*"), kind, str(h),
+                                f"ИИ-мозг: {why[:140]} (срок {h:g} ч, снимется сам{'; ' + note if note else ''})", now)
+                        if msg.startswith("🧭"):
+                            self.st["dirs"] = self.st.get("dirs", 0) + 1
+                            did.append("директива " + msg.split("директиву ", 1)[-1].split(" ", 1)[0])
+                            out.append(msg)
+                    elif note:
+                        did.append("директива отклонена: " + note)
             r = a.get("rule")
             if r and fast_loop is not None and t.get("bot"):
                 bot = t["bot"]

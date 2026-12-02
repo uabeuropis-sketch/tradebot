@@ -226,10 +226,12 @@ def test_deploy_lag_calls_center(tmp_path):
     f = tmp_path / "u.json"
     f.write_text(json.dumps({"main": "a" * 40, "main_ts": 1000, "deployed": "b" * 40, "checked": 4000}))
     assert oversight.deploy_lag(1000 + 20 * 60, f) == []
-    out = oversight.deploy_lag(1000 + 45 * 60, f)
-    assert out and out[0][0] == "call" and "отстаёт от main 45 мин" in out[0][2]
+    assert oversight.deploy_lag(1000 + 60 * 60, f) == []      # 02.12: обновление раз в час — час ожидания норма
+    out = oversight.deploy_lag(1000 + 80 * 60, f)
+    assert out and out[0][0] == "call" and "отстаёт от main 80 мин" in out[0][2]
     f.write_text(json.dumps({"main": "a", "main_ts": 1000, "deployed": "a", "checked": 1000}))
-    assert "не проверяло" in oversight.deploy_lag(1000 + 90 * 60, f)[0][2]
+    assert oversight.deploy_lag(1000 + 90 * 60, f) == []
+    assert "не проверяло" in oversight.deploy_lag(1000 + 160 * 60, f)[0][2]
 
 
 def test_alerts_go_to_center_not_group(tmp_path, monkeypatch):

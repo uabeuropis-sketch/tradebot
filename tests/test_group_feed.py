@@ -179,3 +179,20 @@ def test_evening_report_has_all_sections(tmp_path):
                  "золотой стоп", "Что показали тени", "Веер", "Архив дня", "План на завтра"):
         assert part in text, part
     assert len(rows) == 5
+
+
+def test_arena_risk_office_alert_goes_to_center_queue():
+    from tradebot.crypto import alertq
+    assert alertq.classify("🏟 🛡 Риск-офис · сверка не сходится: pyramid ETH: позиция расходится на +1.98501")
+
+
+def test_recon_takes_new_base_once(tmp_path):
+    import json
+
+    from tradebot.crypto import recon
+    (tmp_path / "recon_state.json").write_text(json.dumps({"offset": 5, "qty": {}, "fees": {}, "pnl": {},
+                                                           "base": {"q|pyramid|ETH": 0.0}, "alerted": "x"}))
+    r = recon.Recon(tmp_path)
+    assert r.st["base"] is None and r.st["rebase"] == recon.REBASE
+    r._save()
+    assert recon.Recon(tmp_path).st["base"] is None and recon.Recon(tmp_path).st["alerted"] == ""

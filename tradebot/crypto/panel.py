@@ -125,7 +125,7 @@ VIEW_HELP = """У тебя доступ только на просмотр. Ко
 /model — как строится модель: что сделано сегодня в каждом отделе и оценка Центра
 Дневные и недельные отчёты и тревоги будут приходить сами."""
 
-VIEW_CMDS = {"/start", "/help", "/status", "/positions", "/trades", "/trade", "/report", "/week", "/brain", "/arena", "/stocks", "/health", "/risk", "/center", "/desks", "/coins", "/exam", "/model", "/intro", "/market", "/ta", "/heads", "/checkup", "/case", "/promises", "/alerts", "/roster", "/deputy", "/inquest", "/platform", "/scout", "/book"}
+VIEW_CMDS = {"/start", "/help", "/status", "/positions", "/trades", "/trade", "/report", "/week", "/brain", "/arena", "/stocks", "/health", "/risk", "/center", "/desks", "/coins", "/exam", "/model", "/intro", "/market", "/ta", "/heads", "/checkup", "/case", "/promises", "/alerts", "/roster", "/deputy", "/inquest", "/platform", "/scout", "/book", "/export"}
 
 RELEASE = "v1.14"   # при смене версии бот один раз присылает команде вводное письмо
 
@@ -328,6 +328,29 @@ def chart_request(text: str) -> str:
         return ""
     raw = m.group(1).replace(" ", "")
     return ("А-" + raw.lstrip("аaАA-")) if raw[0] in "аaАA" else raw
+
+
+def export_trades_csv(state_dir, days: int, now: float) -> tuple[str, bytes]:
+    """Строки trades.csv за последние days дней — как есть (там уже обоснование и решение мозга), с BOM для Excel."""
+    import csv as _csv
+    import io
+    f = Path(state_dir) / "trades.csv"
+    if not f.exists():
+        return "", b""
+    since = time.strftime("%Y-%m-%dT%H:%M", time.gmtime(now - days * 86400))
+    with f.open(newline="") as fh:
+        rows = list(_csv.reader(fh))
+    if not rows:
+        return "", b""
+    head, body = rows[0], [r for r in rows[1:] if len(r) > 1 and r[1][:16] >= since]
+    if not body:
+        return "", b""
+    out = io.StringIO()
+    w = _csv.writer(out)
+    w.writerow(head)
+    w.writerows(body)
+    name = f"mercury_trades_{days}d_{time.strftime('%Y%m%d', time.gmtime(now))}.csv"
+    return name, ("\ufeff" + out.getvalue()).encode("utf-8")
 
 
 def handle(eng: Engine, text: str, state: dict, viewer: bool = False) -> str:
@@ -676,6 +699,35 @@ class CryptoPanel:
                     wait = 5
                 time.sleep(min(max(wait, 1), 40) + 1)
         return ok
+
+    def send_export(self, arg: str, chat: str, reply_to=None) -> str:
+        """/export [дни] [арена]: все сделки за N дней (по умолчанию 5, до 30) одним CSV с обоснованием входа и
+        решением мозга. Ключей и счетов в файле нет — только журнал сделок (02.12, вопрос Сергея В-14)."""
+        parts = (arg or "").lower().split()
+        days = next((int(x) for x in parts if x.isdigit()), 5)
+        days = max(1, min(days, 30))
+        ar = getattr(self.eng, "arena", None)
+        arena = any(x.startswith("арен") or x == "arena" for x in parts) and ar is not None
+        name, data = export_trades_csv((ar if arena else self.eng).cfg.state_dir, days, time.time())
+        if not data:
+            return f"За {days} дн. сделок нет."
+        cap = (f"Сделки {'арены' if arena else 'основного счёта'} за {days} дн.: время, бот, монета, сторона, сумма, "
+               "цена, итог, комиссия, обоснование бота и решение мозга. Открывается в Excel/Google Sheets.")
+        if not self.enabled:
+            print(cap, flush=True)
+            return ""
+        try:
+            d = {"chat_id": chat, "caption": cap[:1024]}
+            if reply_to:
+                d["reply_parameters"] = json.dumps({"message_id": int(reply_to), "allow_sending_without_reply": True})
+            r = requests.post(API.format(token=self.token, method="sendDocument"), data=d,
+                              files={"document": (name, data, "text/csv")}, timeout=120)
+            if r.ok:
+                return ""
+            print(f"telegram sendDocument -> {r.status_code} (чат {chat})", flush=True)
+        except requests.RequestException as e:
+            print(f"telegram sendDocument failed: {type(e).__name__}", flush=True)
+        return "Не получилось отправить файл, попробуй позже."
 
     def send_trade_chart(self, tid: str, chat: str, reply_to=None) -> str:
         """Картинка любой сделки по номеру (основной портфель или арена А-N) в тот чат, где спросили."""
@@ -1276,6 +1328,8 @@ class CryptoPanel:
             return heard + self.insight_reply(text, ctx.get("chat", cid), msg.get("message_id"))
         if _cmd(text)[0] in ("/report", "/model") and role != "viewer":
             return heard + self.report_card(ctx.get("chat", cid), msg.get("message_id"), _cmd(text)[0])
+        if _cmd(text)[0] == "/export" and role != "viewer":   # 02.12 В-14: сделки за N дней файлом CSV
+            return heard + self.send_export(_cmd(text)[1], ctx.get("chat", cid), msg.get("message_id"))
         tid = chart_request(text)
         if tid:                                  # «пришли скрин/график сделки 15» или /chart А-3
             return heard + self.send_trade_chart(tid, ctx.get("chat", cid), msg.get("message_id"))

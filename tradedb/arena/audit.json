@@ -1,11 +1,11 @@
 {
- "time_utc": "2026-12-02T09:02:30+00:00",
+ "time_utc": "2026-12-02T10:11:57+00:00",
  "hours": 24,
  "books": {
   "основной": {
-   "trades": 12,
+   "trades": 14,
    "losers": 2,
-   "net": 14.64,
+   "net": 17.55,
    "mismatch": 0,
    "examples": [],
    "loss_kinds": [
@@ -24,9 +24,9 @@
    "was_green_lost": 0
   },
   "арена": {
-   "trades": 4197,
-   "losers": 1377,
-   "net": -11915.32,
+   "trades": 4270,
+   "losers": 1370,
+   "net": -11612.92,
    "mismatch": 26,
    "examples": [
     {
@@ -111,14 +111,14 @@
    ],
    "loss_kinds": [
     {
-     "kind": "dca24: DCA-лесенка: стоп по времени #ч",
-     "n": 25,
-     "usd": -456.14
-    },
-    {
      "kind": "breakout_a15: breakout exit: #-day low",
      "n": 18,
      "usd": -445.48
+    },
+    {
+     "kind": "dca24: DCA-лесенка: стоп по времени #ч",
+     "n": 24,
+     "usd": -432.88
     },
     {
      "kind": "fastbo_btcdown: Тень · быстрый пробой только при падающем BTC + трейлинг #R:",
@@ -126,14 +126,14 @@
      "usd": -338.44
     },
     {
-     "kind": "fastbo_m15: Тень · быстрый пробой на #-мин свечах: СТОП",
-     "n": 37,
-     "usd": -303.03
-    },
-    {
      "kind": "trend_fast: trend reversal",
      "n": 6,
      "usd": -263.14
+    },
+    {
+     "kind": "fastbo_m15: Тень · быстрый пробой на #-мин свечах: СТОП",
+     "n": 32,
+     "usd": -256.62
     },
     {
      "kind": "fastbo: Быстрый пробой: СТОП",
@@ -151,8 +151,8 @@
      "usd": -200.94
     }
    ],
-   "process_bad": 1078,
-   "was_green_lost": 70
+   "process_bad": 1075,
+   "was_green_lost": 71
   }
  },
  "book": "арена"

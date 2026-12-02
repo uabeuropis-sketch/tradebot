@@ -111,3 +111,20 @@ def test_main_grid_loads_capital(tmp_path, monkeypatch):
     assert g.levels == 10 and g.first_step == 0.0
     from tradebot.crypto.strategies import GridBot
     assert GridBot(["SOL"]).first_step is None and GridBot(["SOL"]).levels == 25      # арена и v1 как раньше
+
+
+def test_main_ladder_range_neutral(tmp_path, monkeypatch):
+    """02.12: в боковике лесенка основного — сильная половина монет лонг, слабая шорт (как нейтральная сетка)."""
+    from tradebot.crypto.market import Bar
+    e = _main(tmp_path, monkeypatch)
+    lb = next(b for b in e.bots if b.name == "ladder")
+    assert lb.range_neutral and lb.desk == 0
+    lb.coins = ["UP", "DN"]
+    lb.st.update({"UP": {}, "DN": {}})
+    up = [Bar(i * 3600, 100 + i, 101 + i, 99 + i, 100 + i) for i in range(80)]
+    dn = [Bar(i * 3600, 200 - i, 201 - i, 199 - i, 200 - i) for i in range(80)]
+    ctx = e._ctx()
+    lb.on_hour("UP", up, ctx)
+    lb.on_hour("DN", dn, ctx)
+    lb.on_hour("UP", up, ctx)
+    assert lb.st["UP"]["dir"] == 1 and lb.st["DN"]["dir"] == -1

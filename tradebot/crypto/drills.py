@@ -972,6 +972,49 @@ def d_textbook(tmp):
                                       if ok else f"учебник промолчал на шорт тренда в росте: {got}")
 
 
+def d_dossier(tmp):
+    """01.12 досье стратегий: у каждого бота есть досье; признаки поломки по живым сделкам — голос «против» и размер вдвое."""
+    from ..desk import dossier
+    from . import decide as dc
+    if not dossier.on():
+        return "off", "DOSSIER_VOICE=off: досье стратегий в решении мозга не голосуют"
+    if len(dossier.load()) < 20:
+        return "fail", "досье docs/STRATEGIES_DOSSIER_RU.md не прочитаны или неполны"
+    e = _engine(tmp)
+    miss = [b.name for b in e.bots if not dossier.find(b.name)]
+    if miss:
+        return "fail", f"боты без досье: {', '.join(miss)}"
+    sl = e.account.sleeves["trend"]
+    sl.wins, sl.losses, sl.realized = 3, 22, -500.0
+    v = dossier.vote("trend", sl.wins + sl.losses, sl.wins, sl.realized - sl.fees - sl.funding)
+    if not v or v[1] >= 0:
+        return "fail", f"досье не увидело поломку тренда (3 из 25 в плюс, −500$): {v}"
+    d = dc.decide({"laws": [v], "bot": "trend", "coin": "BTC", "side": "лонг", "price": 100.0, "atr": 1.0, "usd": 100.0})
+    if d["mult"] >= 1:
+        return "fail", "голос досье «против» не урезал размер"
+    return "ok", f"поломка тренда → {v[0]} против, решение «{d['choice']}»"
+
+
+def d_expectancy(tmp):
+    """02.12 закон С-5: мелкие тейки не покрывают крупные стопы (минус за 7 дней при 20+ закрытиях) — новых входов нет."""
+    from . import codex
+    if codex._off("С-5"):
+        return "off", "С-5 выключен (CODEX_HARD=off или CODEX_OFF)"
+    e = _engine(tmp)
+    for b in e.bots:
+        b.close_all(e._ctx(), "учебная тревога: чистый старт")
+    bot = max(e.account.sleeves, key=lambda b: e.account.sleeves[b].capital)
+    e.account.sleeves[bot].capital *= 100                 # чтобы не сработал стоп-день П-2 раньше С-5
+    for i in range(18):
+        codex.on_close(e, {"bot": bot, "coin": "ETH", "before_qty": 1.0, "qty": -1.0, "after_qty": 0.0, "pnl": 1.0, "fee": 0.1})
+    for i in range(3):
+        codex.on_close(e, {"bot": bot, "coin": "SOL", "before_qty": 1.0, "qty": -1.0, "after_qty": 0.5, "pnl": -15.0, "fee": 0.1})
+    c = next(x for x in e.all_coins if x not in ("ETH", "SOL"))
+    law = codex.check(e.brain, bot, c, 1.0, e.prices[c])
+    ok = bool(law) and law[0] == "С-5"
+    return ("ok" if ok else "fail"), (law[1][:140] if ok else f"минус ожидания не остановил входы: {law}")
+
+
 SIGNALS = [
     ("вход по сигналу не состоялся", "Тренд", "повторить вход, пока сигнал жив", d_trend_retry),
     ("позицию урезали снаружи", "Сетка", "сверить лоты, не продавать лишнее", d_grid_lots),
@@ -988,6 +1031,9 @@ SIGNALS = [
     ("заявка нарушает азбуку (свод законов)", "Мозг (все счета)", "не пускать: против тренда монеты, месть, стоп-день",
      d_codex),
     ("решение мозга без учебника", "Мозг (решение)", "главы учебника голосуют в каждом решении", d_textbook),
+    ("тейки не покрывают стопы (ожидание < 0)", "Мозг (все счета)", "закон С-5: новых входов нет, пока минус в окне 7 дн.",
+     d_expectancy),
+    ("стратегия бота перестала работать (досье)", "Мозг (решение)", "голос досье против — размер вдвое", d_dossier),
     ("монета уже ушла в сторону входа", "Мозг (арена, копии *_nochase)", "не догонять", d_no_chase),
     ("−3% за сутки", "Риск-офис / движок", "закрыть тренд и пробой, пауза до 00:00 UTC", d_day_stop),
     ("режим рынка против позиции", "Отдел режима рынка → пробой", "закрыть позицию против режима", d_breakout_desk),

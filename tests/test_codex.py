@@ -121,3 +121,37 @@ def test_audit_counts_violations(tmp_path):
     b = a["books"]["основной"]
     assert b["entries"] == 1 and b["laws"]["Т-2"]["n"] == 1 and b["laws"]["Т-1"]["n"] == 1
     assert b["bad_usd"] == -1.0 and "Т-2" in ca.text(a)
+
+
+def test_s4_negative_expectancy_blocks_entries(tmp_path, monkeypatch):
+    """С-5 (02.12, аудит): мелкие тейки и крупные стопы дают минус за окно — новых входов нет; выходы не трогаем."""
+    from types import SimpleNamespace
+    from tradebot.crypto import codex
+    from tradebot.crypto.paper import Sleeve
+    monkeypatch.delenv("CODEX_HARD", raising=False)
+    e = SimpleNamespace(now=1_000_000.0, prices={"ETH": 100.0}, hist={}, account=SimpleNamespace(sleeves={"ladder": Sleeve(100000.0)}, journal=None))
+    brain = SimpleNamespace(eng=e)
+    for i in range(18):
+        codex.on_close(e, {"bot": "ladder", "coin": "ETH", "before_qty": 1.0, "qty": -1.0, "after_qty": 0.0, "pnl": 1.0, "fee": 0.1})
+    assert codex.check(brain, "ladder", "ETH", 1.0, 100.0) is None or codex.check(brain, "ladder", "ETH", 1.0, 100.0)[0] != "С-5"
+    e.now += 4000                                  # после месть-паузы
+    for i in range(3):
+        codex.on_close(e, {"bot": "ladder", "coin": "ETH", "before_qty": 1.0, "qty": -1.0, "after_qty": 0.5, "pnl": -15.0, "fee": 0.1})
+    law = codex.check(brain, "ladder", "ETH", 1.0, 100.0)
+    assert law and law[0] == "С-5" and "ожидание отрицательное" in law[1]
+    e.now += 8 * 86400                             # минус ушёл из окна — снова можно
+    assert codex.check(brain, "ladder", "ETH", 1.0, 100.0) is None
+
+
+def test_s4_seeds_from_journal(tmp_path):
+    from types import SimpleNamespace
+    from tradebot.crypto import codex
+    j = tmp_path / "journal.csv"
+    rows = ["time_utc,bot,coin,side,qty,price,notional,fee,realized_pnl,reason"]
+    rows += [f"2026-12-01T10:{i:02d}:00+00:00,grid,ETH,sell,1,100,100,0.1,{'1.00' if i < 15 else '-20.00'},x" for i in range(22)]
+    rows += ["2026-12-01T09:00:00+00:00,grid,ETH,buy,1,100,100,0.1,0.00,вход"]
+    j.write_text("\n".join(rows) + "\n")
+    from datetime import datetime
+    e = SimpleNamespace(now=datetime.fromisoformat("2026-12-02T00:00:00+00:00").timestamp(), account=SimpleNamespace(journal=j))
+    n, net, aw, al = codex.expectancy(e, "grid")
+    assert n == 22 and net < 0 and aw > 0 and al < -19

@@ -161,6 +161,16 @@ class Brain:
             laws += textbook.consult(e, bot, coin, q, price)
         except Exception as ex:  # noqa: BLE001 — справка не должна мешать торговле
             print(f"textbook error: {type(ex).__name__}: {ex}", flush=True)
+        try:                                   # 01.12 досье своей стратегии: главное правило и признаки поломки по живым сделкам
+            from ..desk import dossier
+            base = (getattr(e, "desk_base", {}).get(bot) or getattr(e, "bot_base", {}).get(bot, bot))
+            sl = e.account.sleeves.get(bot) if hasattr(e, "account") else None
+            dv = dossier.vote(base, (sl.wins + sl.losses) if sl else 0, sl.wins if sl else 0,
+                              (sl.realized - sl.fees - sl.funding) if sl else 0.0)
+            if dv:
+                laws.append(dv)
+        except Exception as ex:  # noqa: BLE001 — справка не должна мешать торговле
+            print(f"dossier error: {type(ex).__name__}: {ex}", flush=True)
         from .pilot import atr_of
         d = dc.decide({"laws": laws, "cap_half": cap, "time_stop": tstop,"bot": bot, "coin": coin, "side": side, "price": price, "atr": atr_of(e, coin),
                        "usd": abs(approved or q) * price, "votes": vs, "learn": learn, "risk": risk or {}, "eff": eff,

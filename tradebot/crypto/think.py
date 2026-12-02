@@ -129,7 +129,8 @@ class Thinker:
         from . import actions
         from . import codex                       # 01.12: мозг думает в рамках свода законов (азбука — не спорим)
         from . import textbook                    # 01.12: и учебник трейдера — ремесло, а не только запреты
-        return SYSTEM.format(book=codex.brief() + "\n\n" + textbook.brief() + "\n\n" + playbook.context_text() + "\n\n" + actions.context_text(),
+        from ..desk import dossier                # 01.12: и досье своих стратегий — как профи в том, чем торгуем
+        return SYSTEM.format(book=codex.brief() + "\n\n" + textbook.brief() + "\n\n" + dossier.brief(20000) + "\n\n" + playbook.context_text() + "\n\n" + actions.context_text(),
                              features=list(FastLoop.VOCAB),
                              vocab=json.dumps(FastLoop.VOCAB, ensure_ascii=False))
 

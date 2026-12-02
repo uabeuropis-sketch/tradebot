@@ -250,7 +250,9 @@ def _codex_text() -> str:
     except OSError:
         full = ""
     from . import textbook
-    return codex.brief() + ("\n\n" + full[:12000] if full else "") + "\n\n" + textbook.brief(14000)
+    from ..desk import dossier
+    return (codex.brief() + ("\n\n" + full[:12000] if full else "") + "\n\n" + textbook.brief(14000)
+            + "\n\n" + dossier.brief(20000))
 
 
 def ai_lesson(pack: dict) -> dict | None:

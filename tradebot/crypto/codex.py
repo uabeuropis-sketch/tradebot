@@ -78,7 +78,12 @@ LAWS = [
      "стоп-кран риск-офиса crane.py"),
     ("С-3", "стратегия", "Комиссии не должны съедать сделку: ожидаемый ход ≥3× стоимости входа и выхода", "азбука",
      "мозг, с v1.8"),
+    ("С-5", "стратегия", "Положительное ожидание с учётом комиссий: если за 7 дней 20+ закрытий бота дали минус "
+     "(мелкие тейки не покрывают крупные стопы), новых входов нет, пока минус не уйдёт из окна", "азбука",
+     "мозг, все счета, с 02.12 (аудит: средний плюс $0,75–2,9 против минуса $13,7–30)"),
 ]
+EXP_DAYS = float(os.getenv("CODEX_EXP_DAYS", "7"))       # С-5: окно ожидания
+EXP_MIN_N = int(os.getenv("CODEX_EXP_MIN_N", "20"))      # С-5: меньше закрытий — судить рано
 
 
 def _off(law: str) -> bool:
@@ -124,9 +129,43 @@ def on_close(eng, f: dict) -> None:
     book = eng.__dict__.setdefault("codex_day", {})
     d, v = book.get(f["bot"], ("", 0.0))
     book[f["bot"]] = (_day(now), (v if d == _day(now) else 0.0) + pnl)
+    _exp_book(eng).setdefault(f["bot"], []).append((now, pnl))
     if pnl < 0 and abs(f.get("after_qty", 0.0)) < 1e-12:
         side = 1 if f["before_qty"] > 0 else -1
         eng.__dict__.setdefault("codex_cool", {})[(f["bot"], f["coin"], side)] = now + REVENGE_MIN * 60
+
+
+def _exp_book(eng) -> dict:
+    """С-5: итоги закрытий по ботам [(время, итог за вычетом комиссии)]. После перезапуска — из журнала сделок счёта."""
+    book = eng.__dict__.get("codex_exp")
+    if book is not None:
+        return book
+    book = eng.__dict__["codex_exp"] = {}
+    path = getattr(getattr(eng, "account", None), "journal", None)
+    try:
+        import csv
+        now = float(getattr(eng, "now", 0) or 0) or datetime.now(timezone.utc).timestamp()
+        with open(path, encoding="utf-8") as fh:
+            for r in csv.DictReader(fh):
+                pnl = float(r.get("realized_pnl") or 0)
+                if not pnl:
+                    continue                            # вход или добор: итога нет
+                t = datetime.fromisoformat(r["time_utc"]).timestamp()
+                if now - t <= EXP_DAYS * 86400:
+                    book.setdefault(r["bot"], []).append((t, pnl - float(r.get("fee") or 0)))
+    except (OSError, TypeError, ValueError, KeyError):
+        pass
+    return book
+
+
+def expectancy(eng, bot: str) -> tuple[int, float, float, float]:
+    """С-5 за окно EXP_DAYS: (закрытий, итог $, средний плюс $, средний минус $)."""
+    now = float(getattr(eng, "now", 0) or 0)
+    rows = _exp_book(eng).get(bot, [])
+    rows[:] = [x for x in rows if now - x[0] <= EXP_DAYS * 86400]
+    w = [p for _, p in rows if p > 0]
+    lo = [p for _, p in rows if p <= 0]
+    return len(rows), sum(p for _, p in rows), (sum(w) / len(w) if w else 0.0), (sum(lo) / len(lo) if lo else 0.0)
 
 
 def check(brain, bot: str, coin: str, q: float, price: float) -> tuple[str, str] | None:
@@ -152,6 +191,13 @@ def check(brain, bot: str, coin: str, q: float, price: float) -> tuple[str, str]
         if until > now:
             return "П-1", (f"без мести рынку: {coin} {word} только что закрыт в убыток, "
                            f"повторный вход не раньше чем через {int((until - now) // 60) + 1} мин")
+    # С-5: положительное ожидание с учётом комиссий (контроль-«монетка» — мерило, его не трогаем)
+    if not _off("С-5") and fam not in CONTROL:
+        n, net, aw, al = expectancy(e, bot)
+        if n >= EXP_MIN_N and net < 0:
+            return "С-5", (f"ожидание отрицательное: за {EXP_DAYS:g} дн. {n} закрытий дали {net:+,.0f}$ после комиссий "
+                           f"(средний плюс {aw:+,.2f}$, средний минус {al:+,.2f}$) — мелкие тейки не покрывают стопы, "
+                           "новых входов нет, пока минус не уйдёт из окна")
     if fam in MARKET_NEUTRAL or fam in CONTROL:
         return None
     bars = (getattr(e, "hist", None) or {}).get(coin) or []

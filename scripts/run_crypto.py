@@ -693,6 +693,20 @@ def main() -> None:
         except Exception as e:  # noqa: BLE001
             watchdog.note_error("чекап")
             print(f"checkup error: {type(e).__name__}: {e}", flush=True)
+        try:                                   # 02.12: ожидание каждого бота за сутки и отсев убыточных, раз в час
+            hour = int(time.time() // 3600)
+            if getattr(eng, "exp_hour", None) != hour:
+                eng.exp_hour = hour
+                from tradebot.crypto import expectancy
+                culled = []
+                for e_, bk in ((eng, "основной"), (arena, "арена")):
+                    if e_ is not None:
+                        with e_.lock:
+                            culled += [f"{bk}: {x}" for x in expectancy.cull(e_, bk, time.time())]
+                if culled:
+                    panel.alert("🧮 Отсев по ожиданию (раз в час):\n" + "\n".join(culled), whole=True)
+        except Exception as e:  # noqa: BLE001
+            print(f"expectancy error: {type(e).__name__}: {e}", flush=True)
         try:                                   # разбор причин: повторы → проверка на истории → Центр (01.12)
             inquest_tick(eng, panel, arena)
         except Exception as e:  # noqa: BLE001

@@ -133,8 +133,12 @@ def build(eng, arena, now: float, minutes: int = 30) -> tuple[dict, str]:
                                           "result_usd", "reason", "brain")} for r in main_tr],
         "positions": pos, "asks": n, "rejected": nr, "reject_top": why,
         "equity": round(eng.account.equity(eng.prices), 2) if eng.prices else None}}
+    from . import expectancy                 # 02.12: четыре цифры по каждому боту — первая строка обхода
     lines = [f"# Пакет мозга для Центра · {_iso(now)[:16]} UTC · за {minutes} мин", "",
-             f"## Основной (счёт ${pack['main']['equity'] or 0:,.0f})"]
+             expectancy.report(eng, "основной", now)]
+    if arena is not None:
+        lines.append(expectancy.report(arena, "арена", now))
+    lines += ["", f"## Основной (счёт ${pack['main']['equity'] or 0:,.0f})"]
     if main_tr:
         for r in main_tr:
             res = f" итог ${float(r.get('result_usd') or 0):+,.2f}" if "закрыта" in (r.get("action") or "") else ""

@@ -248,12 +248,20 @@ class Brain:
                         ("выбрал", "не «", "тезис", "директивы Центра: Ц")))
                     self._decision = dec
                     th = getattr(e, "thinker", None)
-                    if (th is not None and approved and not hasattr(e, "arena_names") and e.persist
-                            and (dec["contested"] or abs(approved) * price >= 0.05 * e.account.equity(e.prices))):
-                        th.ask("позиция: спорный вход", f"{did}:вход",
-                               "Мозг только что вошёл в сделку основного счёта. Проверь его решение как управляющий "
-                               "фонда: держать, урезать или закрыть, и почему.\n" + dec["text"],
-                               e.now or 0, {"bot": bot, "coin": coin, "qty": approved}, prio=1)
+                    if th is not None and approved and e.persist:      # 02.12: ИИ обдумывает входы, а не только убытки
+                        arena = hasattr(e, "arena_names")
+                        big = dec["contested"] or abs(approved) * price >= 0.05 * e.account.equity(e.prices)
+                        tgt = {"bot": bot, "coin": coin, "qty": approved}
+                        sent = False
+                        if big and not arena:
+                            from .think import dossier
+                            sent = th.ask("позиция: спорный вход", f"{did}:вход",
+                                          "Мозг только что вошёл в сделку основного счёта. Проверь его решение как "
+                                          "управляющий фонда: держать, урезать или закрыть, и почему.\n" + dec["text"]
+                                          + "\n   досье:\n" + dossier(e, bot, coin),
+                                          e.now or 0, {**tgt, "book": "основной"}, prio=1)
+                        if not sent and (not arena or big):
+                            th.note_entry("арена" if arena else "основной", did, dec["text"], tgt, e.now or 0)
                 except Exception as ex:  # noqa: BLE001
                     print(f"decide error: {type(ex).__name__}: {ex}", flush=True)
                 if e.persist and (e.now or 0) - self._debate_logged.get((bot, coin, sign), -1e18) >= 3600:

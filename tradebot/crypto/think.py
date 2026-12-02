@@ -10,6 +10,17 @@
   • урок и диагноз — в Telegram, летопись и журнал размышлений think.csv.
 Торговлю не ждём: вызов в отдельном потоке, ответ забирается раз в минуту. Сбой ИИ — мозг работает как раньше.
 Потолок расходов в коде: THINK_BUDGET_USD (по умолчанию $4) в сутки UTC; дальше — до полуночи без вызовов.
+
+02.12 (аудит «Найти скрытые ошибки»: за сутки 2 вызова на $0,19 из $4, ни один вход не обдуман ИИ) — мозг думает
+как профи на каждом шаге, а не только после убытка:
+  • КАЖДЫЙ вход основного счёта копится в пачку и раз в THINK_ENTRY_MIN (5) мин уходит одним вызовом: по каждому входу
+    ИИ говорит «согласен / урезать / закрыть» с доводом; урезать/закрыть мозг исполняет сам (только снижение риска);
+  • на арене — крупные (≥5% счёта) и спорные входы в ту же пачку (урок и правило на испытание, позиций не трогает);
+  • план режима (regime_book) раз в час: ИИ проверяет план главного трейдера и может дать директиву снижения риска
+    (половина / не в лонг / не в шорт / не доливать) до 4 ч — она ложится в книгу директив, как директива Центра;
+  • в каждом случае — досье: что бот обычно оставляет на столе, последние сделки бота по монете, ход монеты;
+    в системной части — свод законов, учебник, книга трейдера, инструменты (кэш промпта на час: вызов дешевле в ~10 раз);
+  • бюджет расходуется ровно по суткам (темп): к часу H можно потратить (H+2)/24 от 85% бюджета, 15% — запас срочному.
 """
 from __future__ import annotations
 
@@ -25,9 +36,16 @@ from pathlib import Path
 MODEL = os.getenv("THINK_MODEL", "claude-opus-5-5")
 PRICE_IN = float(os.getenv("THINK_PRICE_IN", "4")) / 1e6     # $ за токен
 PRICE_OUT = float(os.getenv("THINK_PRICE_OUT", "20")) / 1e6
-MAX_QUEUE = 5
-URGENT = ("убыточная сделка", "позиция против плана", "позиция: спорный вход")
-SHARE_LOW = float(os.getenv("THINK_SHARE_LOW", "0.6"))     # разборы — не больше 60% суточного бюджета
+PRICE_CW = float(os.getenv("THINK_PRICE_CACHE_WRITE", "8")) / 1e6   # запись кэша на 1 ч — 2× входа
+PRICE_CR = float(os.getenv("THINK_PRICE_CACHE_READ", "0.2")) / 1e6  # чтение кэша
+MAX_QUEUE = 8
+URGENT = ("убыточная сделка", "позиция против плана", "позиция: спорный вход", "план режима")
+RESERVE = float(os.getenv("THINK_RESERVE", "0.15"))       # запас бюджета срочному
+ENTRY_MIN = float(os.getenv("THINK_ENTRY_MIN", "5"))      # пачка входов — раз в N минут
+ENTRY_MAX = 10                                             # входов в одной пачке
+PLAN_EVERY = float(os.getenv("THINK_PLAN_MIN", "60")) * 60
+DIR_KINDS = ("half", "no_long", "no_short", "no_add")
+DIR_MAX_H = 4
 ACTIONS = ("держать", "закрыть", "урезать", "ничего")
 HEAD = ["time_utc", "kind", "key", "cost_usd", "action", "guilty", "lesson", "rule", "did"]
 
@@ -42,10 +60,16 @@ SYSTEM = """Ты — мозг торговой модели (бумажный с
  "guilty": "какой отдел/звено виновато (вход, ведение, стоп, режим, размер, данные, никто)",
  "lesson": "урок одной фразой",
  "action": "держать|закрыть|урезать|ничего",
- "rule": null или {{"feature": один из {features}, "value": допустимое значение этого признака}}
+ "rule": null или {{"feature": один из {features}, "value": допустимое значение этого признака}},
+ "entries": [{{"n": номер входа, "verdict": "согласен|урезать|закрыть", "why": "довод одной фразой"}}] — только для пачки входов,
+ "directive": null или {{"bot": имя бота или "*", "coin": монета или "*", "kind": "half|no_long|no_short|no_add",
+               "hours": 1..4, "why": "причина"}} — только снижение риска, когда видишь угрозу
 }}
 Допустимые значения признаков: {vocab}.
-rule — только если урок можно проверить как «урезать вход бота в такой обстановке»; иначе null."""
+rule — только если урок можно проверить как «урезать вход бота в такой обстановке»; иначе null.
+Пачка входов: оцени КАЖДЫЙ вход отдельно, как управляющий, которому принесли сделку: тезис, рынок, досье бота и монеты,
+доводы отделов. «урезать» (половина) или «закрыть» — только с конкретным доводом; иначе «согласен». Не повторяй шаблон.
+План режима: проверь, подходит ли расстановка ботов рынку; директиву давай, только если видишь конкретный риск."""
 
 
 def _on(name: str, default: str = "on") -> bool:
@@ -70,7 +94,58 @@ def parse(text: str) -> dict | None:
         d["action"] = "ничего"
     r = d.get("rule")
     d["rule"] = r if isinstance(r, dict) and r.get("feature") and r.get("value") else None
+    ents = []
+    for x in d.get("entries") or []:
+        if isinstance(x, dict) and str(x.get("n", "")).isdigit():
+            v = str(x.get("verdict", "")).strip().lower()
+            ents.append({"n": int(x["n"]), "verdict": v if v in ("согласен", "урезать", "закрыть") else "согласен",
+                         "why": str(x.get("why", ""))[:200]})
+    d["entries"] = ents
+    dv = d.get("directive")
+    ok = (isinstance(dv, dict) and dv.get("kind") in DIR_KINDS and len(str(dv.get("why", "")).strip()) >= 10)
+    if ok:
+        try:
+            dv["hours"] = max(0.5, min(DIR_MAX_H, float(dv.get("hours") or 1)))
+        except (TypeError, ValueError):
+            ok = False
+    d["directive"] = dv if ok else None
     return d
+
+
+def dossier(eng, bot: str, coin: str) -> str:
+    """Досье для ИИ: что бот обычно оставляет на столе, его последние сделки по монете, ход монеты, позиция сейчас."""
+    out = []
+    try:
+        eb = eng.effbook_get() if hasattr(eng, "effbook_get") else None
+        if eb is not None:
+            base = bot.split("_")[0] if bot not in {g.get("base") for g in eb.last.values()} else bot
+            h = eb.hint(base)
+            if h:
+                out.append("эффективность: " + h)
+            rows = sorted((g for g in eb.last.values() if g.get("coin") == coin and g.get("base") in (bot, base)),
+                          key=lambda g: g.get("t", 0))[-3:]
+            for g in rows:
+                out.append(f"прошлая сделка {g.get('bot')} {g.get('side')} {coin}: {g.get('pnl', 0):+.0f}$, «{g.get('verdict')}»,"
+                           f" взяли {g.get('got', 0):+.2%} из достижимых {g.get('reach', 0):+.2%}")
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from .regime_book import _coin_view
+        tr, run = _coin_view(eng, coin)
+        out.append(f"монета {coin}: тренд {'вверх' if tr > 0 else 'вниз' if tr < 0 else 'нет'}"
+                   + (f", ход за сутки {run:+.1%}" if run is not None else ""))
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        sl = eng.account.sleeves.get(bot)
+        pos = sl.pos(coin) if sl else None
+        if pos and pos.qty:
+            px = (eng.prices or {}).get(coin, pos.avg)
+            out.append(f"позиция бота сейчас: {'лонг' if pos.qty > 0 else 'шорт'} {abs(pos.qty) * px:,.0f}$ от {pos.avg:.6g},"
+                       f" бот {sl.equity(eng.prices):,.0f}$")
+    except Exception:  # noqa: BLE001
+        pass
+    return "\n".join("   " + x for x in out) or "   досье пусто (сделок по монете ещё нет)"
 
 
 class Thinker:
@@ -84,7 +159,12 @@ class Thinker:
         self.lock = threading.Lock()
         self.busy = False
         self.call = call or self._claude            # подменяется в тестах
-        self.st = {"day": "", "spent": 0.0, "calls": 0, "total": 0.0, "acts": 0, "rules": 0}
+        self.st = {"day": "", "spent": 0.0, "calls": 0, "total": 0.0, "acts": 0, "rules": 0,
+                   "entries": 0, "thought": 0, "missed": 0, "dirs": 0, "kinds": {}}
+        self.entries: list[dict] = []          # входы, ждущие пачки
+        self.last_flush = 0.0
+        self.last_plan = 0.0
+        self._sys = ("", -1e18)
         if self.persist:
             try:
                 self.st.update(json.loads((self.dir / "think.json").read_text()))
@@ -97,22 +177,26 @@ class Thinker:
     def _day(self, now: float) -> None:
         d = _iso(now)[:10]
         if self.st["day"] != d:
-            self.st.update(day=d, spent=0.0, calls=0)
+            self.st.update(day=d, spent=0.0, calls=0, entries=0, thought=0, missed=0, kinds={})
+
+    def pace(self, now: float) -> float:
+        """Сколько можно потратить на несрочное к этому часу: бюджет ровно по суткам, 15% — запас срочному."""
+        frac = (now % 86400) / 86400
+        return self.budget * (1 - RESERVE) * min(1.0, frac + 2 / 24)
 
     def left(self, now: float) -> float:
         self._day(now)
         return self.budget - self.st["spent"]
 
     def ask(self, kind: str, key: str, case: str, now: float, target: dict | None = None, prio: int | None = None) -> bool:
-        """Поставить случай в очередь. target: {"bot", "coin", "qty"} — позиция, которую можно закрыть по ответу.
-        Распределение $4 в сутки (01.12): срочное (убыток, позиция против плана, спорный вход — prio 1) берётся, пока
-        бюджет не кончился; разборы и обоснования (prio 2) — только пока потрачено меньше SHARE_LOW бюджета, чтобы к
-        вечеру деньги на срочное оставались."""
+        """Поставить случай в очередь. target: {"bot", "coin", "qty"} — позиция, которую можно закрыть по ответу,
+        или {"items": [...]} для пачки входов. Распределение $4 в сутки: срочное (убыток, позиция против плана, спорный
+        вход, план режима — prio 1) берётся, пока бюджет не кончился; остальное (пачки входов, разборы) — по темпу pace()."""
         if prio is None:
             prio = 1 if kind in URGENT else 2
         if not self.enabled() or key in self.seen or len(self.q) >= MAX_QUEUE or self.left(now) <= 0.05:
             return False
-        if prio > 1 and self.st["spent"] >= SHARE_LOW * self.budget:
+        if prio > 1 and self.st["spent"] >= self.pace(now):
             return False
         self.seen.add(key)
         if len(self.seen) > 2000:
@@ -123,7 +207,72 @@ class Thinker:
             threading.Thread(target=self._work, daemon=True).start()
         return True
 
-    def _system(self) -> str:
+    # ---------- пачка входов и план режима (02.12) ----------
+    def note_entry(self, book: str, key: str, text: str, target: dict | None, now: float) -> None:
+        """Вход записан — ИИ обдумает его в ближайшей пачке. Основной — каждый вход; арена — крупные и спорные."""
+        if not self.enabled():
+            return
+        self._day(now)
+        with self.lock:
+            if any(x["key"] == key for x in self.entries):
+                return
+            if book != "основной" and sum(1 for x in self.entries if x["book"] != "основной") >= 3:
+                return                                 # арена не вытесняет входы основного
+            self.st["entries"] = self.st.get("entries", 0) + 1
+            self.entries.append({"book": book, "key": key, "text": text[:2500], "target": target, "t": now})
+            if len(self.entries) > 3 * ENTRY_MAX:          # не успели обдумать — старые выпадают, считаем честно
+                drop = len(self.entries) - 3 * ENTRY_MAX
+                self.st["missed"] = self.st.get("missed", 0) + drop
+                del self.entries[:drop]
+
+    def tick(self, eng, now: float) -> list[str]:
+        """Раз в минуту из главного цикла: план режима раз в час, пачка входов раз в ENTRY_MIN минут (по темпу бюджета)."""
+        out = []
+        if not self.enabled():
+            return out
+        if now - self.last_plan >= PLAN_EVERY:
+            try:
+                case = plan_case(eng)
+            except Exception as e:  # noqa: BLE001
+                case = ""
+                print(f"think plan error: {type(e).__name__}: {e}", flush=True)
+            if case:
+                self.last_plan = now
+                self.ask("план режима", f"план:{int(now // 3600)}", case, now, {"book": "основной"}, prio=1)
+        if self.entries and now - self.last_flush >= ENTRY_MIN * 60 and self.st["spent"] < self.pace(now) \
+                and len(self.q) < MAX_QUEUE:
+            with self.lock:
+                batch, self.entries = self.entries[:ENTRY_MAX], self.entries[ENTRY_MAX:]
+            self.last_flush = now
+            case = ["Пачка входов мозга за последние минуты. Оцени каждый вход отдельно (поле entries).", ""]
+            for i, x in enumerate(batch, 1):
+                case.append(f"[{i}] {x['book']}, {x['key']}")
+                case.append(x["text"])
+                t = x.get("target") or {}
+                if t.get("bot") and x["book"] == "основной":
+                    case.append("   досье:\n" + dossier(eng, t["bot"], t["coin"]))
+                case.append("")
+            if self.ask("входы: разбор", f"пачка:{int(now)}", "\n".join(case), now, {"items": batch}, prio=2):
+                self.st["thought"] = self.st.get("thought", 0) + len(batch)
+            else:
+                with self.lock:
+                    self.entries = batch + self.entries
+        return out
+
+    def _system(self, now: float | None = None) -> str:
+        """Системная часть одинакова целый час — тогда её берёт кэш промпта (чтение в 20 раз дешевле входа)."""
+        import time as _t
+        now = _t.time() if now is None else now
+        if self._sys[0] and now - self._sys[1] < 3600:
+            return self._sys[0]
+        try:
+            txt = self._system_build()
+        except Exception:  # noqa: BLE001
+            txt = self._sys[0] or SYSTEM.format(book="", features="[]", vocab="{}")
+        self._sys = (txt, now)
+        return txt
+
+    def _system_build(self) -> str:
         from . import playbook
         from .deputy import FastLoop
         from . import actions
@@ -138,10 +287,14 @@ class Thinker:
         import anthropic
 
         msg = anthropic.Anthropic().beta.messages.create(
-            model=MODEL, max_tokens=1200, betas=["server-side-fallback-2026-07-01"], fallbacks="default",
-            output_config={"effort": "medium"}, system=system, messages=[{"role": "user", "content": user}])
+            model=MODEL, max_tokens=4000, betas=["server-side-fallback-2026-07-01"], fallbacks="default",
+            output_config={"effort": "medium"},
+            system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral", "ttl": "1h"}}],
+            messages=[{"role": "user", "content": user}])
         u = msg.usage
-        cost = (u.input_tokens or 0) * PRICE_IN + (u.output_tokens or 0) * PRICE_OUT
+        cost = ((u.input_tokens or 0) * PRICE_IN + (u.output_tokens or 0) * PRICE_OUT
+                + (getattr(u, "cache_creation_input_tokens", 0) or 0) * PRICE_CW
+                + (getattr(u, "cache_read_input_tokens", 0) or 0) * PRICE_CR)
         if msg.stop_reason == "refusal":
             return "", cost
         return "".join(b.text for b in msg.content if b.type == "text"), cost
@@ -157,7 +310,7 @@ class Thinker:
                 if self.left(job["now"]) <= 0.05:
                     continue
                 try:
-                    text, cost = self.call(self._system(), job["case"])
+                    text, cost = self.call(self._system(job["now"]), job["case"])
                 except Exception as e:  # noqa: BLE001 — сбой ИИ не мешает мозгу
                     print(f"think error: {type(e).__name__}", flush=True)
                     continue
@@ -165,6 +318,9 @@ class Thinker:
                     self.st["spent"] = round(self.st["spent"] + cost, 4)
                     self.st["total"] = round(self.st.get("total", 0.0) + cost, 4)
                     self.st["calls"] += 1
+                    k = self.st.setdefault("kinds", {}).setdefault(job["kind"], [0, 0.0])
+                    k[0] += 1
+                    k[1] = round(k[1] + cost, 4)
                     ans = parse(text)
                     if ans:
                         self.done.append({**job, "ans": ans, "cost": cost})
@@ -207,26 +363,35 @@ class Thinker:
                 if not self.done:
                     break
                 job = self.done.popleft()
-            a, t, did = job["ans"], job.get("target"), []
+            a, t, did = job["ans"], job.get("target") or {}, []
             now = eng.now or job["now"]
-            if a["action"] in ("закрыть", "урезать") and t and job["kind"].startswith("позиция") and _on("THINK_ACT"):
-                sl = eng.account.sleeves.get(t["bot"])
-                pos = sl.pos(t["coin"]) if sl else None
-                if pos and pos.qty and t.get("qty") and (pos.qty > 0) == (t["qty"] > 0):
-                    px = eng.prices.get(t["coin"], pos.avg)
-                    why = f"мозг подумал (Claude): {a.get('lesson', '')[:120]}"
+            if a["action"] in ("закрыть", "урезать") and t.get("bot") and job["kind"].startswith("позиция"):
+                r = self._act(eng, t, a["action"], a.get("lesson", ""))
+                if r:
+                    did.append(r)
+            for x in a.get("entries") or []:              # пачка входов: решение по каждому
+                items = t.get("items") or []
+                if not 1 <= x["n"] <= len(items):
+                    continue
+                it = items[x["n"] - 1]
+                if x["verdict"] in ("урезать", "закрыть") and it["book"] == "основной" and it.get("target"):
+                    r = self._act(eng, it["target"], x["verdict"], x["why"])
+                    if r:
+                        did.append(f"[{x['n']}] {it['target']['bot']} {it['target']['coin']}: {r}")
+            dv = a.get("directive")
+            if dv and t.get("book", "основной") == "основной" and _on("THINK_DIRECT") and not getattr(eng.cfg, "live", False):
+                bot = str(dv.get("bot") or "*")
+                if bot == "*" or bot in eng.account.sleeves:
+                    from . import directives
                     with eng.lock:
-                        if a["action"] == "закрыть":
-                            eng.account.close(t["bot"], t["coin"], px, why)
-                            bobj = next((b for b in eng.bots if b.name == t["bot"]), None)
-                            if isinstance(getattr(bobj, "st", None), dict):
-                                bobj.st[t["coin"]] = {}
-                        else:                          # урезать — закрыть половину (только снижение риска)
-                            eng.account.fill(t["bot"], t["coin"], -pos.qty * 0.5, px, False, why)
-                    self.st["acts"] = self.st.get("acts", 0) + 1
-                    did.append("закрыл позицию" if a["action"] == "закрыть" else "урезал позицию вдвое")
+                        msg = directives.get(eng).add("основной", bot, str(dv.get("coin") or "*"), dv["kind"],
+                                                      str(dv["hours"]), "ИИ-мозг: " + str(dv["why"]), now)
+                    if msg.startswith("🧭"):
+                        self.st["dirs"] = self.st.get("dirs", 0) + 1
+                        did.append("директива " + msg.split("директиву ", 1)[-1].split(" ", 1)[0])
+                        out.append(msg)
             r = a.get("rule")
-            if r and fast_loop is not None and t:
+            if r and fast_loop is not None and t.get("bot"):
                 bot = t["bot"]
                 cand = [b for b in (f"orig_{bot}", bot) if arena_bots is None or b in arena_bots]
                 msg = fast_loop.propose(cand[0], r["feature"], r["value"], now) if cand else None
@@ -238,12 +403,38 @@ class Thinker:
             playbook.note(self.dir, now, "Мозг (размышление, Claude)", job["kind"],
                           f"{job['key']}: {a.get('diagnosis', '')} Урок: {a.get('lesson', '')}. Действие: {a['action']}"
                           + (f"; сделал: {', '.join(did)}" if did else ""))
+            ents = a.get("entries") or []
+            ag = sum(1 for x in ents if x["verdict"] == "согласен")
             out.append(f"🧠 Мозг подумал ({job['kind']}, {job['key']}): {a.get('diagnosis', '')}\n"
-                       f"   виноват: {a.get('guilty', '—')}; урок: {a.get('lesson', '—')}; решение: {a['action']}"
+                       + (f"   входов {len(ents)}: согласен {ag}, против {len(ents) - ag}"
+                          + "".join(f"\n   [{x['n']}] {x['verdict']} — {x['why']}" for x in ents if x["verdict"] != "согласен")
+                          + "\n" if ents else "")
+                       + f"   виноват: {a.get('guilty', '—')}; урок: {a.get('lesson', '—')}; решение: {a['action']}"
                        + (f" — {', '.join(did)}" if did else ""))
         if out:
             self.save()
         return out
+
+    def _act(self, eng, t: dict, action: str, why_txt: str) -> str:
+        """Закрыть или урезать вдвое позицию по ответу ИИ — только снижение риска; THINK_ACT=off — только пишет."""
+        if not _on("THINK_ACT") or not t.get("bot") or not t.get("qty"):
+            return ""
+        sl = eng.account.sleeves.get(t["bot"])
+        pos = sl.pos(t["coin"]) if sl else None
+        if not (pos and pos.qty and (pos.qty > 0) == (t["qty"] > 0)):
+            return ""
+        px = eng.prices.get(t["coin"], pos.avg)
+        why = f"мозг подумал (Claude): {why_txt[:120]}"
+        with eng.lock:
+            if action == "закрыть":
+                eng.account.close(t["bot"], t["coin"], px, why)
+                bobj = next((b for b in eng.bots if b.name == t["bot"]), None)
+                if isinstance(getattr(bobj, "st", None), dict):
+                    bobj.st[t["coin"]] = {}
+            else:                                  # урезать — закрыть половину (только снижение риска)
+                eng.account.fill(t["bot"], t["coin"], -pos.qty * 0.5, px, False, why)
+        self.st["acts"] = self.st.get("acts", 0) + 1
+        return "закрыл позицию" if action == "закрыть" else "урезал позицию вдвое"
 
     def text(self, now: float) -> str:
         if not _on("THINK"):
@@ -251,6 +442,50 @@ class Thinker:
         if not self.enabled():
             return "🧠 Размышления через Claude: нет ключа ANTHROPIC_API_KEY — мозг думает без ИИ."
         left = self.left(now)
-        return (f"🧠 Размышления через Claude: сегодня {self.st['calls']} случаев, ${self.st['spent']:.2f} из "
-                f"${self.budget:.0f}; всего ${self.st.get('total', 0):.2f}, закрыл позиций {self.st.get('acts', 0)}, "
-                f"правил на испытание {self.st.get('rules', 0)}" + ("; лимит дня исчерпан." if left <= 0.05 else "."))
+        n, th = self.st.get("entries", 0), self.st.get("thought", 0)
+        kinds = ", ".join(f"{k} {v[0]} (${v[1]:.2f})" for k, v in sorted((self.st.get("kinds") or {}).items(),
+                                                                       key=lambda kv: -kv[1][1]))
+        return (f"🧠 Размышления через Claude: сегодня {self.st['calls']} вызовов, ${self.st['spent']:.2f} из "
+                f"${self.budget:.0f} (темп ${self.pace(now):.2f}); входов обдумано {th} из {n}"
+                + (f", не успел {self.st.get('missed', 0)}" if self.st.get("missed") else "")
+                + f", ждут {len(self.entries)}; всего ${self.st.get('total', 0):.2f}, закрыл/урезал {self.st.get('acts', 0)},"
+                f" директив {self.st.get('dirs', 0)}, правил на испытание {self.st.get('rules', 0)}"
+                + (f"\n   по видам: {kinds}" if kinds else "") + ("; лимит дня исчерпан." if left <= 0.05 else "."))
+
+
+def plan_case(eng) -> str:
+    """План режима для ИИ раз в час: план главного трейдера, режим, позиции, директивы, эффективность."""
+    from . import regime_book
+    if not regime_book.on():
+        return ""
+    parts = ["План главного трейдера (книга режимов) на ближайший час. Подходит ли расстановка рынку? Где риск?",
+             regime_book.plan_text(eng)]
+    try:
+        sp = regime_book.spread(eng)
+        parts.append(f"разброс: ботов в позициях {sp['bots']}, не в своём режиме {sp['bots_off']} "
+                     f"({sp['usd_off']:,.0f}$ из {sp['usd']:,.0f}$)")
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        p = eng.prices or {}
+        pos = []
+        for b, sl in eng.account.sleeves.items():
+            for c, ps in sl.positions.items():
+                if ps.qty:
+                    px = p.get(c, ps.avg)
+                    pos.append((abs(ps.qty) * px, f"{b} {'лонг' if ps.qty > 0 else 'шорт'} {c} {abs(ps.qty) * px:,.0f}$"
+                                f" ({(px / ps.avg - 1) * (1 if ps.qty > 0 else -1):+.1%})"))
+        pos.sort(reverse=True)
+        parts.append(f"счёт {eng.account.equity(p):,.0f}$; позиции ({len(pos)}): " + ("; ".join(x for _, x in pos[:15]) or "нет"))
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from . import directives
+        parts.append(directives.get(eng).text(eng.now or 0))
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        parts.append(eng.effbook_get().text(now=eng.now))
+    except Exception:  # noqa: BLE001
+        pass
+    return "\n".join(parts)

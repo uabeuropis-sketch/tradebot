@@ -722,6 +722,52 @@ def d_starve(tmp):
     return "ok", f"увидено: {st[0][0]} — {st[0][1]:.0%} отказов, причина «{st[0][3]}»"
 
 
+def d_idle_capital(tmp):
+    """02.12 «весь депозит работает»: основной держит в рынке меньше UTIL_MIN капитала дольше часа — чекап краснеет
+    жёстко и зовёт Центра с причинами отказов (простой 2.12 ~12 ч никто не поднял)."""
+    from . import checkup, utilization
+    e = _engine(tmp, persist=False)
+    for _ in range(5):
+        e.brain._log("grid", "SOL", 1.0, 100.0, 0.0, "отклонено", "против рынка: BTC падает", "учебная тревога")
+    utilization.snapshot(e, tmp)
+    u = json.loads((Path(tmp) / "utilization.json").read_text())
+    u["low_since"] = (e.now or 0) - 2 * 3600
+    (Path(tmp) / "utilization.json").write_text(json.dumps(u))
+    c = checkup.check_utilization(Path(tmp), (e.now or 0))
+    if c["ok"] or c.get("soft") or "против рынка" not in c["detail"]:
+        return "fail", f"депозит стоит 2 ч, а чекап молчит: {c['detail']}"
+    return "ok", "простой 2 ч → жёсткая тревога с причиной «против рынка»"
+
+
+def d_range_exempt(tmp):
+    """02.12: в боковике сетка основного покупает у нижнего края, даже когда фильтр BTC говорит «падает»
+    (договорённость 01.12: сетка в боковике рыночно-нейтральна); тренд против BTC по-прежнему не пускается."""
+    from .brain import _on_env
+    if not _on_env("MARKET_SIDE_GUARD") or os.getenv("MAIN_RANGE_EXEMPT", "on").lower() in ("off", "no", "0"):
+        return "off", "фильтр BTC или исключение сетки в боковике выключены"
+    old = os.environ.get("MAIN_STRATEGY")
+    os.environ["MAIN_STRATEGY"] = "v2"                     # как на сервере: исключение есть только у v2
+    try:
+        e = _engine(tmp, step=0.0)
+    finally:
+        if old is None:
+            os.environ.pop("MAIN_STRATEGY", None)
+        else:
+            os.environ["MAIN_STRATEGY"] = old
+    e.brain._btc_side = lambda coin: (-1, "BTC падает (учебная тревога)")
+    g = next(b for b in e.bots if b.name == "grid")
+    g.desk = 0
+    c = g.coins[0]
+    with _no_codex():
+        q, _, why = e.brain._check_open("grid", c, 0.01, e.prices[c], False, maker=True)
+        qt, _, wt = e.brain._check_open("trend", c, 0.01, e.prices[c], False, maker=True)
+    if "против рынка: BTC" in why:
+        return "fail", f"сетка в боковике заперта фильтром BTC: {why}"
+    if "против рынка" not in wt:
+        return "fail", f"тренд против BTC пропущен: {wt}"
+    return "ok", f"сетка в боковике у края работает ({why or 'одобрено'}), тренд против BTC — нет"
+
+
 def d_golden_stop(tmp):
     """Золотое правило: у позиции без стопа бота (сетка, GRID_STOP=0) мозг всё равно ставит стоп и закрывает её."""
     from . import pilot
@@ -1107,6 +1153,8 @@ def d_think_directive(tmp):
     from . import think
     e = _engine(tmp, persist=True)
     e.brain._btc_side = lambda coin: (1, "BTC растёт")
+    for b in e.bots:                 # 02.12: сетку/лесенку в боковике фильтр BTC больше не запирает — проверяем запертого
+        b.range_exempt = False
     bot = e.bots[0].name
     kind, note = think.vet_directive(e, bot, "no_long")
     if kind != "half" or not note:
@@ -1130,6 +1178,10 @@ SIGNALS = [
      "не дежурить мимо книги режимов и плана мозга", d_standby_book),
     ("добор против сильного хода монеты", "Мозг (все счета)", "не усредняться", d_add_against),
     ("заявка против направления BTC", "Мозг (все счета)", "не пускать вход и добор против рынка", d_btc_side),
+    ("сетка/лесенка в боковике, BTC «падает» внутри коридора", "Мозг (основной, копии *_range)",
+     "пускать обе стороны: возврат к среднему от краёв коридора", d_range_exempt),
+    ("депозит основного простаивает дольше часа", "Центр (чекап, жёсткая)",
+     "вызов Центра с причинами отказов, починка в том же обходе", d_idle_capital),
     ("заявка нарушает азбуку (свод законов)", "Мозг (все счета)", "не пускать: против тренда монеты, месть, стоп-день",
      d_codex),
     ("решение мозга без учебника", "Мозг (решение)", "главы учебника голосуют в каждом решении", d_textbook),

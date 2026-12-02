@@ -1,0 +1,91 @@
+"""02.12 аудит торговли: простой депозита ~12 ч. Исключение сетки/лесенки в боковике из фильтра BTC и жёсткая
+тревога чекапа «весь депозит работает»."""
+import json
+from pathlib import Path
+
+from tradebot.crypto import checkup, drills, utilization
+
+
+def _eng(tmp, monkeypatch):
+    monkeypatch.setenv("MAIN_STRATEGY", "v2")
+    e = drills._engine(tmp, step=0.0)
+    e.brain._btc_side = lambda coin: (-1, "BTC падает")
+    return e
+
+
+def test_main_grid_and_ladder_marked_range_exempt(tmp_path, monkeypatch):
+    e = _eng(tmp_path, monkeypatch)
+    names = {b.name for b in e.bots if getattr(b, "range_exempt", False)}
+    assert "grid" in names
+    assert not any(getattr(b, "range_exempt", False) for b in e.bots if b.name in ("trend", "breakout"))
+
+
+def test_grid_buys_in_range_although_btc_falls(tmp_path, monkeypatch):
+    e = _eng(tmp_path, monkeypatch)
+    g = next(b for b in e.bots if b.name == "grid")
+    g.desk = 0
+    c = g.coins[0]
+    with drills._no_codex():
+        _, _, why = e.brain._check_open("grid", c, 0.01, e.prices[c], False, maker=True)
+    assert "против рынка: BTC" not in why
+
+
+def test_no_exemption_when_desk_has_side_or_btc_moved_far(tmp_path, monkeypatch):
+    e = _eng(tmp_path, monkeypatch)
+    g = next(b for b in e.bots if b.name == "grid")
+    g.desk = -1                                         # отдел режима дал сторону — фильтр работает как раньше
+    assert not e.brain._range_exempt("grid")
+    g.desk = 0
+    monkeypatch.setenv("RANGE_EXEMPT_MAX", "0.0")       # BTC «ушёл» дальше порога за сутки
+    assert not e.brain._range_exempt("grid")
+
+
+def test_main_range_exempt_can_be_switched_off(tmp_path, monkeypatch):
+    monkeypatch.setenv("MAIN_RANGE_EXEMPT", "off")
+    e = _eng(tmp_path, monkeypatch)
+    assert not any(getattr(b, "range_exempt", False) for b in e.bots)
+
+
+def test_idle_capital_hard_alarm_after_hour(tmp_path, monkeypatch):
+    e = _eng(tmp_path, monkeypatch)
+    e.brain._log("grid", "SOL", 1.0, 100.0, 0.0, "отклонено", "против рынка: BTC падает", "x")
+    utilization.snapshot(e, tmp_path)
+    u = json.loads((tmp_path / "utilization.json").read_text())
+    assert u["gross1"] == 0 and u["low_since"] == e.now
+    c = checkup.check_utilization(tmp_path, e.now + 1800)
+    assert c["ok"]                                       # первые полчаса — ещё норма
+    utilization.snapshot(e, tmp_path)                    # low_since сохраняется, не сбрасывается
+    assert json.loads((tmp_path / "utilization.json").read_text())["low_since"] == e.now
+    c = checkup.check_utilization(tmp_path, e.now + 2 * 3600)
+    assert not c["ok"] and not c.get("soft") and "против рынка" in c["detail"]
+
+
+def test_idle_alarm_soft_on_pause(tmp_path):
+    (tmp_path / "utilization.json").write_text(json.dumps({"gross1": 0.0, "low_since": 1, "paused": True}))
+    c = checkup.check_utilization(Path(tmp_path), 10 * 3600)
+    assert not c["ok"] and c["soft"]
+
+
+def test_brain_plan_case_sees_idle_capital(tmp_path, monkeypatch):
+    from tradebot.crypto import think
+    e = _eng(tmp_path, monkeypatch)
+    e.brain._log("grid", "SOL", 1.0, 100.0, 0.0, "отклонено", "против рынка: BTC падает", "x")
+    case = think.plan_case(e)
+    assert "загрузка капитала" in case and "НИЖЕ НОРМЫ" in case and "против рынка" in case
+
+
+def test_lookout_idle_fires_in_30_min_and_brain_lifts_own_directives(tmp_path, monkeypatch):
+    from tradebot.crypto import directives
+    from tradebot.crypto.lookout import Lookout
+    e = _eng(tmp_path, monkeypatch)
+    bk = directives.get(e)
+    bk.items.append({"id": "Ц-90", "book": "основной", "bot": "grid", "coin": "*", "kind": "half", "val": "",
+                     "t": e.now, "until": e.now + 7200, "why": "ИИ-мозг: перекос", "used": 0, "off": False})
+    bk.items.append({"id": "Ц-91", "book": "основной", "bot": "grid", "coin": "SOL", "kind": "no_add", "val": "",
+                     "t": e.now, "until": e.now + 7200, "why": "ИИ-мозг: не усредняться", "used": 0, "off": False})
+    lk = Lookout(tmp_path)
+    assert not [k for k, _ in lk.signals(e, e.now) if k == "idle"]
+    sig = dict(lk.signals(e, e.now + 31 * 60))
+    assert "idle" in sig and "Ц-90" in sig["idle"]
+    act = {d["id"] for d in bk.active(e.now + 31 * 60)}
+    assert "Ц-90" not in act and "Ц-91" in act          # «вдвое» снята, запрет доборов против хода остался

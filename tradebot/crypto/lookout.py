@@ -14,6 +14,10 @@
   * day_loss  — дневной убыток дошёл до 2/3 дневного лимита (−2% из −3%).
   * big_loss  — закрытая сделка стоила дороже 1% счёта, или ошибка того же вида повторилась (errcost.py);
   * bot_day   — один бот за сутки потерял больше 2% счёта.
+  * idle      — (02.12, «весь депозит работает», Станислав: «это трейдинг, какой 1 час?») в рынке меньше UTIL_MIN
+                капитала дольше IDLE_HOLD (30 мин) и нет паузы/тормоза. Мозг реагирует сам в ту же минуту: снимает свои
+                директивы ИИ «вдвое / не в лонг / не в шорт» по основному (риск-лимиты, стопы, запрет доборов против
+                хода и директивы Центра не трогает), Центр получает вызов с причинами отказов.
 Сам дозор ничего не торгует и не закрывает. Права действовать сам он получит только после проверки на арене.
 Tick (своё сообщение и вызов через call_center) оставлен для запуска без надзора.
 Журнал: <state_dir>/lookout.csv.
@@ -30,6 +34,7 @@ NET_WARN = 0.30          # чистый перекос ≥ 30% счёта
 MOVE_WARN = 0.025        # BTC за 4 часа против перекоса ≥ 2.5%
 WINDOW = 4 * 3600
 TURN_HOLD = 30 * 60
+IDLE_HOLD = 30 * 60
 DAY_WARN = 0.02
 COOLDOWN = 6 * 3600
 HEADER = ["time_utc", "kind", "text"]
@@ -45,6 +50,7 @@ class Lookout:
         self.turn_since: dict = {}
         self.seen_blocked: set = set()
         self.seen_cost: set = set()
+        self.idle_since: float | None = None
         self.n = 0
 
     # ---------- признаки ----------
@@ -93,6 +99,7 @@ class Lookout:
                     self.seen_blocked.add(k)
                     out.append((f"blocked:{coin}", f"мозг не дал тренду перевернуться по {coin} ({why})"))
         out += self._cost(eng, now)
+        out += self._idle(eng, now, eq)
         ds = getattr(eng, "day_start_equity", None)
         if ds and eq / ds - 1 <= -DAY_WARN:
             out.append(("day_loss", f"убыток за день {eq / ds - 1:+.1%} (лимит −3%)"))
@@ -122,6 +129,46 @@ class Lookout:
             if v < -errcost.BOT_DAY_LIMIT:
                 out.append((f"bot_day:{b}", f"бот {b} за сутки потерял {v:+.2%} счёта (больше 2%)"))
         return out
+
+    def _idle(self, eng, now: float, eq: float) -> list[tuple[str, str]]:
+        from collections import Counter
+        from . import utilization
+        if hasattr(eng, "arena_names") or eq <= 0:
+            return []
+        g1 = eng.account.notional(eng.prices or {}) / eq
+        if g1 >= utilization.util_min() or getattr(eng, "paused", None) or getattr(eng, "brake_level", 0):
+            self.idle_since = None
+            return []
+        self.idle_since = self.idle_since or now
+        if now - self.idle_since < IDLE_HOLD:
+            return []
+        h = int(now // 3600)
+        why: Counter = Counter()
+        for b, w in (getattr(eng.brain, "starve", None) or {}).items():
+            for k, (_a, _r, c) in w.items():
+                if k >= h - 1:
+                    why.update({f"{b}: {r}": n for r, n in c.items()})
+        lifted = []
+        try:                                   # мозг сам снимает свои тормоза, которые держат депозит
+            from . import directives
+            bk = directives.get(eng)
+            for d in bk.active(now):
+                if d["why"].startswith("ИИ-мозг") and d["kind"] in ("half", "no_long", "no_short"):
+                    lock = getattr(eng, "lock", None)
+                    if lock is not None:
+                        with lock:
+                            bk.cancel(d["id"])
+                    else:
+                        bk.cancel(d["id"])
+                    lifted.append(d["id"])
+        except Exception as e:  # noqa: BLE001
+            print(f"lookout idle lift error: {type(e).__name__}: {e}", flush=True)
+        t = (f"депозит простаивает {(now - self.idle_since) / 60:.0f} мин: в рынке {g1:.0%} (норма ≥ "
+             f"{utilization.util_min():.0%}). Отказы за час: " + ("; ".join(f"{k} ×{v}" for k, v in why.most_common(4))
+                                                                 or "боты не просят входов"))
+        if lifted:
+            t += f". Мозг снял свои директивы {', '.join(lifted)}"
+        return [("idle", t)]
 
     def extra(self, eng, now: float) -> list[tuple]:
         """Пункты для надзора: [("call", "основной", текст)]. Признаки держатся, пока беда есть; «заблокированный

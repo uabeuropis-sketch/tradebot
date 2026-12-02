@@ -137,7 +137,7 @@ def open_sides(eng, bot: str) -> set:
         sides &= {1 if mkt > 0 else -1}
     try:
         bs, _ = eng.brain._btc_side("BTC")
-        if bs and not neutral:
+        if bs and not neutral and not eng.brain._range_exempt(bot):   # 02.12: сетка/лесенка в боковике — обе стороны
             sides &= {bs}
     except Exception:  # noqa: BLE001
         pass
@@ -554,6 +554,30 @@ def plan_case(eng) -> str:
                                 f" ({(px / ps.avg - 1) * (1 if ps.qty > 0 else -1):+.1%})"))
         pos.sort(reverse=True)
         parts.append(f"счёт {eng.account.equity(p):,.0f}$; позиции ({len(pos)}): " + ("; ".join(x for _, x in pos[:15]) or "нет"))
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        # 02.12 (Станислав: «весь депозит должен работать… мозг не видит, что происходит?»): мозг каждый час видит
+        # загрузку капитала и что её держит — и отвечает за неё сам, а не только запрещает.
+        from collections import Counter
+        from . import utilization
+        p = eng.prices or {}
+        eq = eng.account.equity(p) or 1.0
+        g1 = eng.account.notional(p) / eq
+        h = int((eng.now or 0) // 3600)
+        why: Counter = Counter()
+        for b, w in (getattr(eng.brain, "starve", None) or {}).items():
+            for k, (_a, _r, c) in w.items():
+                if k >= h - 2:
+                    why.update({f"{b}: {r}": n for r, n in c.items()})
+        lim = utilization.util_min()
+        line = f"загрузка капитала: в рынке {g1:.0%} (правило Станислава «весь депозит работает», норма ≥ {lim:.0%})"
+        if g1 < lim:
+            line += ("; НИЖЕ НОРМЫ. Главные отказы за 2 ч: " + ("; ".join(f"{k} ×{v}" for k, v in why.most_common(4))
+                                                                  or "боты не просят входов")
+                     + ". Реши, что держит депозит: свою директиву «вдвое/не входить» снять или сократить, если она "
+                       "не защищает от реального риска; если держит правило — назови его в обосновании")
+        parts.append(line)
     except Exception:  # noqa: BLE001
         pass
     try:

@@ -471,6 +471,15 @@ class Brain:
         if vs >= float(os.getenv("VOL_SPIKE_X", "3")):
             return q * 0.5, "урезано", (f"всплеск волатильности: час BTC в {vs:.1f} раза шире среднего за сутки — "
                                         "размер вдвое, пока рынок не успокоится")
+        if not hasattr(e, "arena_names"):
+            from . import events
+            ev = events.window(float(getattr(e, "now", 0) or 0))
+            if ev and ev["mult"] < 1:
+                # 02.12 Станислав: «из-за календаря не становиться на паузу, работать с оглядкой» — без отказа,
+                # меньший размер нового входа в окне новости; открытые позиции, стопы и выходы не трогаются
+                when = f"через {ev['min']} мин" if ev["min"] > 0 else f"{-ev['min']} мин назад"
+                return q * ev["mult"], "урезано", (f"календарь: {ev['name']} {when} — вход {ev['mult']:.0%} размера, "
+                                                   "не пауза; после окна обычный размер")
         bside, bwhy = self._btc_side(coin)
         if bside and (q > 0) != (bside > 0) and self._range_exempt(bot):
             bside = 0           # 02.12 копии *_range: возврат к среднему в боковике работает от обоих краёв (см. ниже)

@@ -213,3 +213,24 @@ def test_vol_spike_and_corr_cap(tmp_path, monkeypatch):
     eq = e.account.equity(e.prices)
     assert e.brain.corr_cap("grid", c, 0.7 * eq / e.prices[c], e.prices[c])
     assert not e.brain.corr_cap("grid", c, 0.1 * eq / e.prices[c], e.prices[c])
+
+
+def test_event_calendar_cuts_size_never_pauses(tmp_path, monkeypatch):
+    """02.12 Станислав: календарь — с оглядкой, без паузы: в окне новости вход меньше, но не отказ."""
+    from datetime import datetime, timezone
+    from tradebot.crypto import events
+    t = datetime(2026, 12, 4, 13, 30, tzinfo=timezone.utc).timestamp()
+    w = events.window(t - 30 * 60)
+    assert w and w["impact"] == "high" and w["mult"] == 0.5 and w["min"] == 30
+    assert events.window(t - 3 * 3600) is None and events.window(t + 2 * 3600) is None
+    assert events.window(datetime(2026, 12, 15, 13, 0, tzinfo=timezone.utc).timestamp())["mult"] == 0.75
+    monkeypatch.setenv("EVENTS", "off")
+    assert events.window(t) is None
+    monkeypatch.delenv("EVENTS")
+    assert events.upcoming(t - 3600, 2) and not events.runs_out(t, 30)
+    e = _eng(tmp_path, monkeypatch)
+    c = next(x for x in e.prices if x != "BTC")
+    q0 = 100 / e.prices[c]
+    e.now = t + 10 * 60
+    q, verdict, why = e.brain._check_open("grid", c, q0, e.prices[c], False)
+    assert verdict == "урезано" and "календарь" in why and abs(q - q0 * 0.5) < 1e-9

@@ -110,15 +110,17 @@ def test_run_once_alerts_once_restarts_and_recovers(tmp_path, monkeypatch):
     e.prices = {"SOL": 100.0}
     sentinel.write_snapshot(e)
     wall = json.loads((tmp_path / "guard.json").read_text())["wall"]
-    sent, restarts = [], []
+    sent, restarts, dumps = [], [], []
     mk = FakeMkt({})
-    assert sentinel.run_once(tmp_path, mk, sent.append, wall + 30) == []
-    m = sentinel.run_once(tmp_path, mk, sent.append, wall + 200, restart=lambda: restarts.append(1) or True)
+    dump = lambda: dumps.append(1) or True                                      # noqa: E731
+    assert sentinel.run_once(tmp_path, mk, sent.append, wall + 30, dump=dump) == []
+    m = sentinel.run_once(tmp_path, mk, sent.append, wall + 200, restart=lambda: restarts.append(1) or True, dump=dump)
     assert m[0].startswith("🚨 Сторож: боты не отвечают 3 мин (служба работает, цикл завис)") and not restarts
-    assert sentinel.run_once(tmp_path, mk, sent.append, wall + 260, restart=lambda: True) == []   # без повторов
-    m = sentinel.run_once(tmp_path, mk, sent.append, wall + 610, restart=lambda: restarts.append(1) or True)
-    assert restarts == [1] and "перезапускаю" in m[0]
-    assert sentinel.run_once(tmp_path, mk, sent.append, wall + 760, restart=lambda: restarts.append(1)) == []   # < 10 мин с перезапуска
+    assert dumps == [1]                                                         # 03.12: снимок стеков при зависании
+    assert sentinel.run_once(tmp_path, mk, sent.append, wall + 230, restart=lambda: True, dump=dump) == []   # без повторов
+    m = sentinel.run_once(tmp_path, mk, sent.append, wall + 250, restart=lambda: restarts.append(1) or True, dump=dump)
+    assert restarts == [1] and "перезапускаю" in m[0] and dumps == [1, 1]       # 03.12: перезапуск через 4 мин, не 10
+    assert sentinel.run_once(tmp_path, mk, sent.append, wall + 400, restart=lambda: restarts.append(1), dump=dump) == []   # < 10 мин с перезапуска
     sentinel.write_snapshot(e)                                                  # бот ожил
     wall2 = json.loads((tmp_path / "guard.json").read_text())["wall"]
     m = sentinel.run_once(tmp_path, mk, sent.append, wall2 + 10)

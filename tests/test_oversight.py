@@ -301,3 +301,19 @@ def test_center_pack_quiet_when_small(tmp_path):
     e.account.fill("grid", "SOL", 1, 100.0, True, "вход")
     e.prices["SOL"] = 99.5
     assert center_pack.danger(e, "основной") == []                     # мелочь — не шум
+
+
+def test_restore_rebuilds_loss_run_from_trades(tmp_path):
+    import csv
+    from types import SimpleNamespace
+    from tradebot.crypto import oversight
+    with (tmp_path / "trades.csv").open("w", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(["id", "time_utc", "bot", "coin", "action", "side", "usd", "price", "avg_entry", "result_usd",
+                    "fee", "reason", "brain"])
+        for i in range(7):
+            w.writerow([i, f"2026-12-02T0{i}:00:00+00:00", "grid_a15", "SOL", "закрыта", "лонг", 10, 1, 1, -1, 0, "", ""])
+    eng = SimpleNamespace(cfg=SimpleNamespace(state_dir=tmp_path))
+    ov = oversight.Oversight(tmp_path / "ov")
+    ov.restore([(eng, "арена")], 1_900_000_000)
+    assert eng.loss_run.get("grid_a15") == 7

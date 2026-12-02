@@ -238,7 +238,8 @@ def copy_tradedb(state_dir: Path, out_dir: Path) -> list[str]:
              ("learn/main", state_dir / "learn"), ("learn/arena", state_dir / "arena" / "learn"),
              ("council", state_dir / "arena" / "council"), ("lab", state_dir / "arena" / "lab"),
              ("exam", state_dir / "arena" / "exam"),    # воскресный экзамен ботов (30.11)
-             ("journal/main", state_dir / "journal"), ("journal/arena", state_dir / "arena" / "journal")]   # обоснования мозга (01.12)
+             ("journal/main", state_dir / "journal"), ("journal/arena", state_dir / "arena" / "journal"),   # обоснования мозга (01.12)
+             ("feed", state_dir / "feed")]   # 02.12 архив дня: сделки и подробные отчёты отделов, ушедшие из группы
     for name, src in pairs:
         if not src.is_dir():
             continue

@@ -32,6 +32,7 @@ HELP = """Команды крипто-ботов:
 /positions — открытые позиции
 /trades — последние сделки с пояснениями (/trades 20 — больше)
 /diary — дневник трейдера за сутки: итог, кривая прибыли, ключевые сделки с обоснованием и уроком
+/find — поиск сделок по меткам: /find сетка минус вчера, /find похожие на 705, /find метки — все метки
 /export 5 — CSV-файл всех сделок за 5 дней с обоснованием входа (для Excel)
 /trade 15 — карточка сделки по её номеру
 /report — отчёт по каждому боту
@@ -74,6 +75,7 @@ PARTNER_HELP = """Ты партнёр: всё видишь и можешь сп�
 /positions — открытые позиции
 /trades — последние сделки с пояснениями (/trades 20 — больше)
 /diary — дневник трейдера за сутки: итог, кривая прибыли, ключевые сделки с обоснованием и уроком
+/find — поиск сделок по меткам: /find сетка минус вчера, /find похожие на 705, /find метки — все метки
 /export 5 — CSV-файл всех сделок за 5 дней с обоснованием входа (для Excel)
 /trade 15 — карточка сделки по её номеру
 /report — отчёт по каждому боту
@@ -109,6 +111,7 @@ VIEW_HELP = """У тебя доступ только на просмотр. Ко
 /positions — открытые позиции
 /trades — последние сделки с пояснениями
 /diary — дневник трейдера за сутки: итог, кривая прибыли, ключевые сделки с обоснованием и уроком
+/find — поиск сделок по меткам: /find сетка минус вчера, /find похожие на 705, /find метки — все метки
 /export 5 — CSV-файл всех сделок за 5 дней с обоснованием входа (для Excel)
 /report — отчёт по каждому боту
 /week — недельный разбор
@@ -131,8 +134,9 @@ VIEW_HELP = """У тебя доступ только на просмотр. Ко
 /model — как строится модель: что сделано сегодня в каждом отделе и оценка Центра
 Дневные и недельные отчёты и тревоги будут приходить сами."""
 
-VIEW_CMDS = {"/start", "/help", "/status", "/positions", "/trades", "/trade", "/report", "/week", "/brain", "/arena", "/stocks", "/health", "/risk", "/center", "/desks", "/coins", "/exam", "/model", "/intro", "/market", "/ta", "/heads", "/checkup", "/case", "/promises", "/alerts", "/roster", "/deputy", "/inquest", "/platform", "/scout", "/book", "/export", "/diary"}
+VIEW_CMDS = {"/start", "/help", "/status", "/positions", "/trades", "/trade", "/report", "/week", "/brain", "/arena", "/stocks", "/health", "/risk", "/center", "/desks", "/coins", "/exam", "/model", "/intro", "/market", "/ta", "/heads", "/checkup", "/case", "/promises", "/alerts", "/roster", "/deputy", "/inquest", "/platform", "/scout", "/book", "/export", "/diary", "/find", "/tags"}
 
+HOT_S = 3600            # 02.12: после вопроса к Claude час забираем ответы из журнала каждые 20 с, а не раз в 5 минут
 RELEASE = "v1.14"   # при смене версии бот один раз присылает команде вводное письмо
 
 # Шаблон идеи (v1.14): по нему Claude проверяет идею на истории за сутки и отвечает на вопрос В-N.
@@ -548,6 +552,7 @@ class CryptoPanel:
     def __init__(self, eng: Engine, token: str | None = None, chat_id: str | None = None,
                  viewer_ids: str | None = None, partner_ids: str | None = None, group_id: str | None = None):
         self.eng = eng
+        self.hot_until = 0.0
         self.token = token or os.getenv("CRYPTO_TELEGRAM_BOT_TOKEN") or os.getenv("TELEGRAM_BOT_TOKEN", "")
         self.chat_id = str(chat_id or os.getenv("TELEGRAM_ALLOWED_CHAT_ID", "")).strip()
         raw_p = os.getenv("TELEGRAM_PARTNER_CHAT_IDS", "") if partner_ids is None else partner_ids
@@ -670,7 +675,40 @@ class CryptoPanel:
         self.last_message_id = mid
         return ok
 
-    def alert(self, text: str, whole: bool = False) -> None:
+    def digest(self, text: str, kind: str = "отчёт") -> None:
+        """Подробный отчёт отдела (02.12, новый формат группы): в архив дня, а не в группу. Самое важное из архива
+        уходит в вечерний «Разбор дня» и в план Claude. GROUP_FEED=off — по-старому, в группу."""
+        from . import feed
+        if not feed.on():
+            self.send(text)
+            return
+        if getattr(self.eng, "persist", False):
+            feed.archive(self.eng.cfg.state_dir, text, kind)
+        print(f"[архив дня · {kind}] {str(text)[:200]}", flush=True)
+
+    def news(self, text: str, hours: float = 6.0) -> None:
+        """Новость модели в ленту группы (обновление, смена режима, изменение правил); одна и та же — не чаще hours."""
+        from . import feed
+        if feed.on() and getattr(self.eng, "persist", False) and not feed.fresh(self.eng.cfg.state_dir, text, hours):
+            return
+        self.alert(text)
+
+    def find_reply(self, arg: str, chat: str, reply_to=None) -> str:
+        """/find — сделки по меткам (tags.py); больше 12 найденных — CSV-файлом следом."""
+        from . import tags
+        sd = self.eng.cfg.state_dir
+        q = (arg or "").strip()
+        if not q or q.lower() in ("метки", "список", "tags", "help", "помощь"):
+            return tags.catalog(sd, time.time())
+        res = tags.search(sd, q, time.time())
+        out = tags.text(res)
+        if len(res["rows"]) > 12:
+            name = "mercury-find-" + time.strftime("%Y%m%d-%H%M", time.gmtime()) + ".csv"
+            self.send_document(chat, name, tags.csv_bytes(res["rows"]), f"Поиск «{q[:200]}»: {len(res['rows'])} сделок с метками",
+                               reply_to)
+        return out
+
+    def alert(self, text: str, whole: bool = False, rest: str = "group") -> None:
         """Тревоги — мозгу и Центру, не в группу (Станислав, 01.12: «в группе мы смотрим за работой механизма и
         получаем отчёты; все тревоги должны приходить мозгу и тебе»). Тревожный абзац получает номер Т-N в очереди
         Центра (alertq), ложится в center_feed.log (раз в час в отчёты, вызовы — сразу через надзор и линию Центра).
@@ -696,7 +734,10 @@ class CryptoPanel:
                     print(f"center feed error: {type(e).__name__}: {e}", flush=True)
             print("→ Центру и мозгу:\n" + body, flush=True)
         if keep:
-            self.send("\n\n".join(keep))
+            if rest == "archive":               # 02.12: нетревожное, но подробное (размышления мозга) — в архив дня
+                self.digest("\n\n".join(keep), "размышления мозга")
+            else:
+                self.send("\n\n".join(keep))
 
     def send_document(self, chat_id: str, name: str, data: bytes, caption: str = "", reply_to=None,
                       mime: str = "text/csv") -> bool:
@@ -1406,6 +1447,8 @@ class CryptoPanel:
             return self.intro_text(who)
         if _cmd(text)[0] == "/diary":   # 02.12 дневник трейдера — всем ролям, только чтение (/export — ниже, #165)
             return heard + self.diary_reply(text, ctx.get("chat", cid), msg.get("message_id"))
+        if _cmd(text)[0] in ("/find", "/tags"):   # 02.12 метки сделок: поиск всем ролям, только чтение
+            return heard + self.find_reply(_cmd(text)[1], ctx.get("chat", cid), msg.get("message_id"))
         if _cmd(text)[0] in ("/market", "/ta"):
             return heard + self.insight_reply(text, ctx.get("chat", cid), msg.get("message_id"))
         if _cmd(text)[0] in ("/report", "/model") and role != "viewer":
@@ -1484,7 +1527,9 @@ class CryptoPanel:
         quoted = reply_quote(msg)                  # «эта сделка» = карточка, на которую ответили (В-4)
         q = f"{text}\n\n(Это ответ на сообщение бота: «{quoted}»)" if quoted else text
         cases = assistant.cases_text(self.eng.cfg.state_dir, q)   # «сделка 11441» → её дело (В-5)
-        extra = "".join("\n\n" + x for x in (cases, hist) if x)
+        from . import tags                         # 02.12 вопросы по меткам: «сетка минус вчера», «похожие на 705»
+        found = tags.maybe(self.eng.cfg.state_dir, text, time.time())
+        extra = "".join("\n\n" + x for x in (found, cases, hist) if x)
         ans = self.ask_fn(q, assistant.context_text(self.eng) + extra, who)
         if assistant.CURATOR_MARK in ans:          # ИИ не нашёл ответа в данных или нужно решение
             why = ans.split(assistant.CURATOR_MARK, 1)[1].strip(" :.\n") or "нужно уточнить"
@@ -1507,8 +1552,9 @@ class CryptoPanel:
                 self.on_decided()
             except Exception as e:  # noqa: BLE001
                 print(f"quick export failed: {type(e).__name__}", flush=True)
-        return (f"📌 Вопрос {qid} записал и передал в Центр принятия решений ({why}). "
-                f"Разберём и ответим сюда, ответом на твоё сообщение.")
+        self.hot_until = time.time() + HOT_S       # 02.12: пока ждём Claude — ответы из журнала забираем каждые 20 с
+        return (f"⏳ Секунду, {who}: тут нужен Claude, Центр принятия решений ({why}). Передал ему вопрос {qid} срочно — "
+                f"он ответит здесь развёрнуто, ответом на твоё сообщение, обычно за 3–7 минут.")
 
     def poll_forever(self) -> None:
         if not self.enabled:

@@ -55,10 +55,13 @@ def legs(f: dict) -> list[tuple[str, str, float]]:
     return out
 
 
-def client_id(bot: str, tid: str, coin: str) -> str:
-    """Метка в номере ордера (видна на бирже и в выгрузке): mrc-<бот>-<№сделки>-<монета>, до 36 знаков."""
-    raw = f"mrc-{bot}-{tid}-{coin}"
-    return re.sub(r"[^A-Za-z0-9._:/-]", "", raw)[:36]
+def client_id(bot: str, tid: str, coin: str, tag: str = "", leg: int = 0) -> str:
+    """Метка в номере ордера (видна на бирже и в выгрузке), до 36 знаков.
+    Без метки: mrc-<бот>-<№сделки>-<монета>. С меткой (02.12, tags.order_tag): mrc-<№сделки>-<монета>-<метка>,
+    например mrc-705-ADA-grd.in.half.flat (сетка, вход, мозг «половиной», боковик). Вторая нога переворота — «.2»."""
+    raw = f"mrc-{tid}-{coin}-{tag}" if tag else f"mrc-{bot}-{tid}-{coin}"
+    raw = re.sub(r"[^A-Za-z0-9._:/-]", "", raw.replace("А-", "A"))
+    return raw[:34] + (f".{leg + 1}" if leg else "") if leg else raw[:36]
 
 
 class Mirror:
@@ -143,10 +146,10 @@ class Mirror:
         self.stat["last_order"] = f"{time.strftime('%m-%d %H:%M', time.gmtime())} {side} {pos_side} {n:g} {symbol} ({cid})"
 
     # ---------- поток ----------
-    def submit(self, f: dict, tid: str) -> None:
-        """Из _on_fill основного счёта: в очередь, без ожидания биржи."""
+    def submit(self, f: dict, tid: str, tag: str = "") -> None:
+        """Из _on_fill основного счёта: в очередь, без ожидания биржи. tag — метка сделки для номера ордера."""
         try:
-            self.q.put_nowait((dict(f), str(tid)))
+            self.q.put_nowait((dict(f, _tag=tag), str(tid)))
         except queue.Full:
             self.stat["skipped"] += 1
 
@@ -165,14 +168,27 @@ class Mirror:
             f, tid = self.q.get()
             try:
                 sym, mult = symbol_of(f["coin"])
-                for side, pos_side, qty in legs(f):
-                    self._order(sym, side, pos_side, qty * self.scale / mult, float(f["price"]) * mult,
-                                client_id(f.get("bot", ""), tid, f["coin"]))
+                for i, (side, pos_side, qty) in enumerate(legs(f)):
+                    cid = client_id(f.get("bot", ""), tid, f["coin"], f.get("_tag", ""), i)
+                    self._order(sym, side, pos_side, qty * self.scale / mult, float(f["price"]) * mult, cid)
+                    self._log(tid, cid, sym, side, pos_side)
             except Exception as e:  # noqa: BLE001 — зеркало никогда не мешает торговле
                 self.stat["errors"] += 1
                 self.stat["last_error"] = f"{time.strftime('%m-%d %H:%M', time.gmtime())} №{tid}: {e}"[:300]
                 print(f"mirror: {self.stat['last_error']}", flush=True)
             self._save()
+
+    def _log(self, tid: str, cid: str, sym: str, side: str, pos_side: str) -> None:
+        """mirror_orders.csv: номер ордера на демо → номер сделки у нас (по нему /find №… даёт все метки)."""
+        try:
+            p = self.sd / "mirror_orders.csv"
+            new = not p.exists()
+            with p.open("a") as fh:
+                if new:
+                    fh.write("time_utc,trade_id,client_order_id,symbol,side,position_side\n")
+                fh.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime())},{tid},{cid},{sym},{side},{pos_side}\n")
+        except OSError:
+            pass
 
     def _save(self) -> None:
         try:

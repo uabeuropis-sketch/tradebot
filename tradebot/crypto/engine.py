@@ -129,7 +129,11 @@ class Engine:
         self.stale_alerted = False               # тревогу в Telegram уже отправили
         # микроотчёт по каждой сделке: all = все, close = только закрытия, off = выкл (в прогонах на истории выкл)
         # у арены по умолчанию только закрытия: у неё 5 частых ботов (ARENA_TRADE_ALERTS=all — все сделки)
-        default_alerts = os.getenv("ARENA_TRADE_ALERTS", "close") if hasattr(self, "arena_names") else os.getenv("TRADE_ALERTS", "all")
+        # 02.12 новый формат группы (feed.py): сделки основного не в группу, а в журнал (архив дня, дневник, /find);
+        # TRADE_ALERTS=all вернёт каждую сделку в группу
+        from . import feed as _feed
+        default_alerts = (os.getenv("ARENA_TRADE_ALERTS", "close") if hasattr(self, "arena_names")
+                          else os.getenv("TRADE_ALERTS", "journal" if _feed.on() else "all"))
         self.trade_alerts = default_alerts.lower() if persist else "off"
         self.account.on_fill = self._on_fill
         self.charts: list[dict] = []             # картинки закрытых сделок, ждут отправки (run_crypto)
@@ -218,7 +222,12 @@ class Engine:
             print(f"trades.csv write failed: {e}", flush=True)
         mr = getattr(self, "mirror", None)       # 02.12: зеркало на демо Binance для дневника TradersDiaries
         if mr is not None and not hasattr(self, "arena_names"):
-            mr.submit(f, tid)
+            try:                                 # 02.12 метка сделки в номере ордера (tags.order_tag)
+                from .tags import order_tag
+                otag = order_tag(f["bot"], kind, brain_full if opening else "", f.get("reason", ""))
+            except Exception:  # noqa: BLE001
+                otag = ""
+            mr.submit(f, tid, otag)
         if kind == "закрыта":                    # 01.12: серия убытков бота считается сразу, мозг перекрывает входы на 5-м
             lr = self.__dict__.setdefault("loss_run", {})
             lr[f["bot"]] = lr.get(f["bot"], 0) + 1 if f["pnl"] - f["fee"] < 0 else 0
@@ -252,6 +261,12 @@ class Engine:
                          f"недобрали ≈{g['left_usd']:,.2f}$ → «{g['verdict']}»")
             elif les.get("decision_check"):
                 text += "\n   🧠 " + les["decision_check"].split(". точность отчётов")[0]
+        if self.trade_alerts == "journal":      # 02.12: сделка — в журнал дня, картинка — в базу сделок, не в группу
+            from . import feed
+            feed.archive(self.cfg.state_dir, text, "сделка", self.now)
+            if kind == "закрыта":
+                self._chart_job(f, tid, text, les, quiet=True)
+            return
         if kind == "закрыта" and self._chart_job(f, tid, text, les):
             return                               # уйдёт картинкой с этой подписью (В-2)
         self.events.append(text)
@@ -370,7 +385,11 @@ class Engine:
             playbook.note(self.cfg.state_dir, self.now or 0, "Мозг (обоснование сделки)", f"№{rec.get('id')}",
                           f"«{g['verdict']}», недобрали {g['left_usd']:.2f}$")
         if not arena and self.persist and why:            # в чат — крупные, крупные минусы, много недобрали, повторы
-            self.events.append(f"({why})\n" + txt)
+            if self.trade_alerts == "journal":            # 02.12: сделки в группу раз в день — разбор в журнал дня
+                from . import feed
+                feed.archive(self.cfg.state_dir, f"({why})\n" + txt, "обоснование сделки", self.now)
+            else:
+                self.events.append(f"({why})\n" + txt)
             th = getattr(self, "thinker", None)
             if th is not None and float(rec.get("pnl") or 0) >= 0:   # убыточные Claude разбирает и так (ниже)
                 th.ask("сделка: обоснование", f"eff0:{rec.get('id')}",
@@ -390,7 +409,11 @@ class Engine:
             efficiency.journal(self.cfg.state_dir, self.now or 0, txt)
             if g["left_usd"] >= float(os.getenv("EFF_CHAT_USD", "20")) or abs(float(rec.get("pnl") or 0)) >= float(
                     os.getenv("EFF_CHAT_USD", "20")):
-                self.events.append(txt)
+                if self.trade_alerts == "journal":
+                    from . import feed
+                    feed.archive(self.cfg.state_dir, txt, "пересмотр сделки", self.now)
+                else:
+                    self.events.append(txt)
             th = getattr(self, "thinker", None)
             if th is not None and g["stage"] == efficiency.STAGES[-1][1] and (
                     g["left_atr"] >= 2 or g["verdict"] in ("не надо было входить", "отдали прибыль")):
@@ -419,7 +442,7 @@ class Engine:
         except Exception as e:  # noqa: BLE001
             print(f"tradedb after error: {type(e).__name__}: {e}", flush=True)
 
-    def _chart_job(self, f: dict, tid: str, text: str, les: dict | None = None) -> bool:
+    def _chart_job(self, f: dict, tid: str, text: str, les: dict | None = None, quiet: bool = False) -> bool:
         """Картинка закрытой сделки: основной портфель всегда, арена — если итог больше ARENA_CHART_SHARE счёта бота.
         Здесь только собираем данные; рисует и отправляет цикл run_crypto (вне замка движка)."""
         from . import charts
@@ -438,7 +461,7 @@ class Engine:
         title = f"№{tid} · {self.names.get(f['bot'], f['bot'])} · {f['coin']} {side}"
         self.charts.append({"bars": bars, "coin": f["coin"], "title": title, "fills": fills, "side": side,
                             "stop": f.get("stop"), "target": f.get("target"), "text": text,
-                            "db": self.tradedb_last.get(tid), "review": les})
+                            "db": self.tradedb_last.get(tid), "review": les, "quiet": quiet})
         return True
 
     # ---------- состав (арена подменяет эти два метода) ----------
@@ -1124,7 +1147,7 @@ class Engine:
                 try:
                     from . import daycouncil
                     if daycouncil.due(float(self.now), self.cfg.state_dir):
-                        self.events.append(daycouncil.run(self.cfg.state_dir, self, float(self.now))[1])
+                        self._digest(daycouncil.run(self.cfg.state_dir, self, float(self.now))[1], "совет модели")
                 except Exception as e:  # noqa: BLE001
                     print(f"day council error: {type(e).__name__}: {e}", flush=True)
             if self.persist and not hasattr(self, "arena_names"):   # Mercury 2.0: отдел разведки, 9:00 Минск (scout.py)
@@ -1136,7 +1159,9 @@ class Engine:
                             "ARENA_EXTRA_COINS", ARENA_EXTRA_DEFAULT).split(",") if c.strip()}
                         ac |= set(scout.arena_coins(self.cfg.state_dir))
                         txt, qs = scout.run(self.cfg.state_dir, __import__("pathlib").Path(__file__).resolve().parents[2], float(self.now), ac)
-                        self.events += [txt] + qs
+                        self._digest(txt, "отдел разведки")
+                        from . import feed as _fd   # 02.12: вопросы разведки — Центру (🧠 → очередь Центра), не людям
+                        self.events += [("🧠 " + q) if _fd.on() else q for q in qs]
                 except Exception as e:  # noqa: BLE001
                     print(f"scout error: {type(e).__name__}: {e}", flush=True)
             if self.now % 86400 >= self.cfg.report_second_utc and self.last_report_day != day:
@@ -1287,9 +1312,21 @@ class Engine:
             return "🛑 Все позиции закрыты, боты на паузе. /resume чтобы продолжить."
 
     # ---------- отчёты ----------
+    def _digest(self, text: str, kind: str) -> None:
+        """Подробный отчёт: в новом формате группы (feed.py) — в архив дня основного счёта, иначе — в группу."""
+        from . import feed
+        if not (feed.on() and self.persist):
+            self.events.append(text)
+            return
+        sd = self.cfg.state_dir.parent if hasattr(self, "arena_names") else self.cfg.state_dir
+        feed.archive(sd, text, kind, self.now)
+
     def _card_or_text(self, title: str, period: str, text: str) -> None:
         """Отчёт картинкой-карточкой (цифры, кривая счёта, боты) и подробным текстом следом; без matplotlib — текст."""
-        from . import cards
+        from . import cards, feed
+        if period == "day" and feed.on() and self.persist:   # 02.12: итог дня — в вечернем «Разборе дня»
+            self._digest(text, title + (" · арена" if hasattr(self, "arena_names") else ""))
+            return
         if cards.CARDS and self.persist and cards.available():
             try:
                 self.cards.append({"data": cards.snapshot(self, title, period), "text": text})

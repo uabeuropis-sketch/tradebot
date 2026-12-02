@@ -53,7 +53,8 @@ KNOWLEDGE_DOCS = [("BOT_KNOWLEDGE_RU.md", 9000), ("CODEX_RU.md", 14000), ("TEXTB
                   ("AGREEMENTS_RU.md", 14000), ("BRAIN_RU.md", 6000), ("DEPUTY_RU.md", 6000),
                   ("CONTINUITY_RU.md", 2500), ("SCOUT_RU.md", 3000), ("BRIEFING_RU.md", 5000),
                   ("STOCKS_RU.md", 6500), ("MARKETS_RU.md", 4000),
-                  ("STRATEGY_PROCESS_RU.md", 5000), ("CENTER_DAILY_RU.md", 6500)]
+                  ("STRATEGY_PROCESS_RU.md", 5000), ("CENTER_DAILY_RU.md", 6500),
+                  ("TELEGRAM_GROUP_RU.md", 4500)]
 HANDOFF_DECISIONS = 15
 KNOWLEDGE_MAX = 118_000          # потолок базы знаний в символах (тест test_knowledge — 120 тыс.)
 _KB_CACHE: dict = {}

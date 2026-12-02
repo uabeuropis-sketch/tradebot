@@ -180,6 +180,10 @@ class GridBot(Bot):
         self.stop, self.cool = stop, cooldown_h * 3600   # v1.10: стоп за самым дальним лотом (0 = нет)
 
     def on_hour(self, coin, hist, ctx):
+        if getattr(self, "tp_atr", 0) and len(hist) > 15:
+            # 02.12 копия grid_tpatr: цель лота — меньшее из шага и tp_atr часовых диапазонов (ATR 14)
+            tr = [max(b.high, p.close) - min(b.low, p.close) for p, b in zip(hist[-15:-1], hist[-14:])]
+            self.st[coin]["atr"] = sum(tr) / len(tr)
         if getattr(self, "mkt_flip_h", 0) and self.st[coin].get("mkt_d"):
             self.st[coin]["want"] = self.st[coin]["mkt_d"]   # 02.12 копия grid_flip: пока фильтр BTC стоит — по нему
         elif self.side:
@@ -294,8 +298,11 @@ class GridBot(Bot):
                         return
             else:
                 keep = []
+                ta = getattr(self, "tp_atr", 0) * s.get("atr", 0.0)
                 for bp, q in lots:
                     tp = bp * (1 + d * st)
+                    if ta > 0:
+                        tp = bp + d * min(st * bp, ta)
                     if (tp * (1 + pen) <= b) if d > 0 else (tp * (1 - pen) >= b):
                         acc.fill(self.name, coin, -d * q, tp, True, f"grid {'sell +' if d > 0 else 'buy −'}{st:.0%}")
                     else:

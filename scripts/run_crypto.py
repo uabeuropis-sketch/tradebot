@@ -3,6 +3,7 @@
 Цикл: раз в минуту берём закрытые минутные свечи по всем монетам → боты → «мозг» → события в Telegram.
 Состояние сохраняется в state/crypto/state.json, после перезапуска продолжаем с того же места.
 """
+import json
 import os
 import sys
 import threading
@@ -120,6 +121,19 @@ def _audit_repair(eng, now: float) -> None:
     цикле она держала торговлю и остановку службы (SIGTERM → SIGKILL без сохранения состояния)."""
     try:
         from tradebot.crypto import audit
+        # 02.12: при перезапусках каждые 15 мин (OOM) ремонт шёл на каждом старте и сам добавлял пик памяти.
+        # Повторный запуск ничего не меняет, поэтому — не чаще раза в REPAIR_EVERY_H часов (метка в папке состояния).
+        mark = Path(eng.cfg.state_dir) / "audit_repair.json"
+        try:
+            last = float(json.loads(mark.read_text()).get("t", 0))
+        except (OSError, ValueError, AttributeError):
+            last = 0.0
+        if now - last < float(os.getenv("REPAIR_EVERY_H", "6")) * 3600:
+            return
+        try:
+            mark.write_text(json.dumps({"t": now}))
+        except OSError:
+            pass
         fx = audit.repair(eng.cfg.state_dir, now, lock=eng.lock)
         if any(any(v.values()) for v in fx.values()):
             print(f"audit repair: {fx}", flush=True)

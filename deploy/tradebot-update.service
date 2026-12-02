@@ -10,3 +10,5 @@ WorkingDirectory=/home/bot/tradebot
 ExecStart=/home/bot/tradebot/.venv/bin/python scripts/self_update.py
 TimeoutStartSec=3600
 Nice=10
+MemoryMax=400M
+CPUQuota=50%

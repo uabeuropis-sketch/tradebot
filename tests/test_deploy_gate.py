@@ -14,3 +14,23 @@ def test_slow_tests_exist_and_gate_only_on_server(monkeypatch):
     assert not conftest.deploy_gate("tradebot")
     monkeypatch.setenv("TRADEBOT_FULL_TESTS", "1")
     assert not conftest.deploy_gate("tradebot-next")
+
+
+def test_gate_tests_yield_to_bots_on_memory(monkeypatch):
+    """02.12 (В-11): тесты ворот не душат ботов — мало памяти или убиты потолком службы → «сервер занят»."""
+    import importlib.util
+    import subprocess
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location("self_update_t", Path(__file__).resolve().parents[1] / "scripts" / "self_update.py")
+    su = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(su)
+    calls = []
+    monkeypatch.setattr(su, "free_mb", lambda: 120.0)
+    monkeypatch.setattr(su, "run", lambda *a, **k: calls.append(a) or subprocess.CompletedProcess(a, 0, "", ""))
+    assert su.run_tests() is None and calls == []                     # памяти мало — тесты не запускаем
+    monkeypatch.setattr(su, "free_mb", lambda: 800.0)
+    monkeypatch.setattr(su, "run", lambda *a, **k: subprocess.CompletedProcess(a, -9, "", ""))
+    assert su.run_tests() is None                                     # убиты потолком памяти — не вина версии
+    monkeypatch.setattr(su, "run", lambda cmd, **k: subprocess.CompletedProcess(cmd, 0, "", ""))
+    r = su.run_tests()
+    assert r.returncode == 0 and r.args[:3] == ["nice", "-n", "19"]

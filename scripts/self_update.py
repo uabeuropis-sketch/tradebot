@@ -66,12 +66,32 @@ def tell(env: dict, text: str) -> None:
 TEST_TIMEOUT = 1200                       # служба обновления даёт 30 минут; тесты на занятом сервере идут долго
 
 
-def run_tests():
-    """Тесты новой версии. None — не уложились по времени (не считаем ошибкой версии)."""
+MIN_FREE_MB = 300                        # 02.12 (В-11): меньше свободной памяти — тесты отложить, боты важнее
+
+
+def free_mb() -> float | None:
     try:
-        return run([str(PY), "-m", "pytest", "-q", "-x", "-p", "no:cacheprovider"], cwd=NEXT, timeout=TEST_TIMEOUT)
+        for line in Path("/proc/meminfo").read_text().splitlines():
+            if line.startswith("MemAvailable:"):
+                return int(line.split()[1]) / 1024
+    except (OSError, ValueError, IndexError):
+        pass
+    return None
+
+
+def run_tests():
+    """Тесты новой версии. None — не уложились по времени, памяти мало или их убил потолок памяти службы
+    обновления (MemoryMax): это занятость сервера, а не ошибка версии.
+    02.12 (В-11): тесты на сервере с 1 ГБ отняли память у ботов — цикл ботов стоял 09:44–10:03."""
+    free = free_mb()
+    if free is not None and free < MIN_FREE_MB:
+        return None
+    try:
+        r = run(["nice", "-n", "19", str(PY), "-m", "pytest", "-q", "-x", "-p", "no:cacheprovider"], cwd=NEXT,
+                timeout=TEST_TIMEOUT)
     except subprocess.TimeoutExpired:
         return None
+    return None if r.returncode < 0 else r
 
 
 SLOW = HOME / ".tradebot_slow_tests"
@@ -202,7 +222,7 @@ def main() -> int:
         if tests is not None and tests.returncode == 0:
             note(new, "тесты упали с первого раза и прошли со второго — ставлю, хвост первой попытки ниже", first)
     if tests is None:                         # не уложились по времени: сервер занят, версия не виновата
-        note(new, f"тесты не уложились в {TEST_TIMEOUT // 60} мин, попробую через 10 минут", "")
+        note(new, f"тесты не уложились в {TEST_TIMEOUT // 60} мин (или серверу не хватило памяти), попробую через 10 минут", "")
         n = slow_count(new)
         if n == 2:                            # 01.12: Mercury 2.0 молча не ставился часами. Тревога — Центру (надзор
             note(new, "тесты дважды не уложились — Центр получит вызов «версия отстаёт»", "")   # видит отставание), не в группу

@@ -271,6 +271,16 @@ def spread(e) -> dict:
     return out
 
 
+def _dossier_ref(name: str) -> str:
+    """Ссылка на досье стратегии бота (docs/STRATEGIES_DOSSIER_RU.md): мозг ведёт бота по его досье."""
+    try:
+        from ..desk import dossier
+        r = dossier.ref(name.split("_m15")[0].split("_m5")[0])
+        return f" · досье {r}" if r else ""
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def plan_text(e, short: bool = False) -> str:
     pl = plan_of(e)
     if not pl.get("regime"):
@@ -283,7 +293,7 @@ def plan_text(e, short: bool = False) -> str:
                 + "; выключены: " + (", ".join(n for n, _ in off) or "—") + ".")
     lines = [f"🧠 План мозга (главный трейдер), режим «{REGIME_NAMES[pl['regime']]}»:"]
     for n, b in on[:25]:
-        lines.append(f"  ✅ {n}: {sd(b)}, монет {len(b['coins'])} — {b['why']}")
+        lines.append(f"  ✅ {n}: {sd(b)}, монет {len(b['coins'])} — {b['why']}" + _dossier_ref(n))
     if len(on) > 25:
         lines.append(f"  … и ещё {len(on) - 25} включённых")
     if off:

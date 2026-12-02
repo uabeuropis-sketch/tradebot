@@ -110,6 +110,19 @@ class Gatekeeper:
                 reasons.append(f"цель даёт {rr:.1f} риска (меньше 1:1) — размер вдвое")
             else:
                 reasons.append(f"прибыль к риску {rr:.1f}:1")
+        try:                                   # 01.12 досье стратегии бота: главное правило и признаки поломки
+            from . import dossier
+            d = dossier.find(a.bot) if dossier.on() else None
+            if d:
+                n, w, net = len(a.recent), sum(1 for x in a.recent if x > 0), sum(a.recent)
+                bad = dossier.broken(d, n, w, net)
+                if bad:
+                    mult *= 0.5
+                    reasons.append(f"досье {d['id']} ({d['title']}): {bad} — размер вдвое")
+                else:
+                    reasons.append(f"досье {d['id']} ({d['title']}): {d['rule']}")
+        except Exception:  # noqa: BLE001 — справка не должна мешать торговле
+            pass
         against = 0
         if a.bench_day is not None and a.bench_day * a.side <= -BENCH_AGAINST:
             critic.append(f"{s.bench} сегодня {a.bench_day:+.1%} — рынок против")

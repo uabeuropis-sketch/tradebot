@@ -35,6 +35,11 @@ def main() -> int:
         from tradebot.crypto.arena import ARENA_EXTRA_DEFAULT      # часовые свечи и монет арены: для тренажёра и базы монет
         extra = [c.strip().upper() for c in os.getenv("ARENA_EXTRA_COINS", ARENA_EXTRA_DEFAULT).split(",") if c.strip()]
         print(update_market(repo, main, hourly_only=[c for c in extra if c not in main]))
+    try:                                   # 02.12: аудит сделок по своду законов раз в час (доля чистых входов)
+        from tradebot.crypto.codex_audit import write_reports
+        print(write_reports(repo / "latest", repo / "market" / "1h"))
+    except Exception as ex:  # noqa: BLE001 — аудит не должен мешать выгрузке
+        print(f"аудит свода не посчитан: {type(ex).__name__}: {ex}")
     if a.dry_run:
         print(f"проверка: файлы лежат в {repo}/latest, на GitHub ничего не отправлено")
         return 0

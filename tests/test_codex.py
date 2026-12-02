@@ -99,11 +99,7 @@ def test_exits_never_blocked_and_switch(tmp_path, monkeypatch):
 
 def test_audit_counts_violations(tmp_path):
     import csv
-    import importlib.util
-    from pathlib import Path
-    spec = importlib.util.spec_from_file_location("ca", Path(__file__).resolve().parents[1] / "scripts/codex_audit.py")
-    ca = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(ca)
+    from tradebot.crypto import codex_audit as ca
     bars = _trend(n=200, start=100.0)
     shift = [Bar(b.t + 200 * 3600, b.open, b.high, b.low, b.close) for b in bars]
     from datetime import datetime, timezone
@@ -121,3 +117,99 @@ def test_audit_counts_violations(tmp_path):
     b = a["books"]["основной"]
     assert b["entries"] == 1 and b["laws"]["Т-2"]["n"] == 1 and b["laws"]["Т-1"]["n"] == 1
     assert b["bad_usd"] == -1.0 and "Т-2" in ca.text(a)
+
+
+def test_s4_negative_expectancy_blocks_entries(tmp_path, monkeypatch):
+    """С-5 (02.12, аудит): мелкие тейки и крупные стопы дают минус за окно — новых входов нет; выходы не трогаем."""
+    from types import SimpleNamespace
+    from tradebot.crypto import codex
+    from tradebot.crypto.paper import Sleeve
+    monkeypatch.delenv("CODEX_HARD", raising=False)
+    e = SimpleNamespace(now=1_000_000.0, prices={"ETH": 100.0}, hist={}, account=SimpleNamespace(sleeves={"ladder": Sleeve(100000.0)}, journal=None))
+    brain = SimpleNamespace(eng=e)
+    for i in range(18):
+        codex.on_close(e, {"bot": "ladder", "coin": "ETH", "before_qty": 1.0, "qty": -1.0, "after_qty": 0.0, "pnl": 1.0, "fee": 0.1})
+    assert codex.check(brain, "ladder", "ETH", 1.0, 100.0) is None or codex.check(brain, "ladder", "ETH", 1.0, 100.0)[0] != "С-5"
+    e.now += 4000                                  # после месть-паузы
+    for i in range(3):
+        codex.on_close(e, {"bot": "ladder", "coin": "ETH", "before_qty": 1.0, "qty": -1.0, "after_qty": 0.5, "pnl": -15.0, "fee": 0.1})
+    law = codex.check(brain, "ladder", "ETH", 1.0, 100.0)
+    assert law and law[0] == "С-5" and "ожидание отрицательное" in law[1]
+    e.now += 8 * 86400                             # минус ушёл из окна — снова можно
+    assert codex.check(brain, "ladder", "ETH", 1.0, 100.0) is None
+
+
+def test_s4_seeds_from_journal(tmp_path):
+    from types import SimpleNamespace
+    from tradebot.crypto import codex
+    j = tmp_path / "journal.csv"
+    rows = ["time_utc,bot,coin,side,qty,price,notional,fee,realized_pnl,reason"]
+    rows += [f"2026-12-01T10:{i:02d}:00+00:00,grid,ETH,sell,1,100,100,0.1,{'1.00' if i < 15 else '-20.00'},x" for i in range(22)]
+    rows += ["2026-12-01T09:00:00+00:00,grid,ETH,buy,1,100,100,0.1,0.00,вход"]
+    j.write_text("\n".join(rows) + "\n")
+    from datetime import datetime
+    e = SimpleNamespace(now=datetime.fromisoformat("2026-12-02T00:00:00+00:00").timestamp(), account=SimpleNamespace(journal=j))
+    n, net, aw, al = codex.expectancy(e, "grid")
+    assert n == 22 and net < 0 and aw > 0 and al < -19
+
+
+def test_audit_btc_boundary_is_noise_and_hourly_report(tmp_path):
+    """02.12: против BTC у самой средней (±0.2%) — шум расхождения часовых свечей и живых цен, не нарушение Т-1."""
+    import csv
+    from datetime import datetime, timezone
+    from tradebot.crypto import codex_audit as ca
+    flat = [Bar(1_700_000_000 + i * 3600, 100, 100.2, 99.8, 100.0 + (0.05 if i % 2 else -0.05) + i * 0.0005)
+            for i in range(200)]
+    mk = tmp_path / "market"
+    mk.mkdir()
+    for c in ("BTC", "ETH"):
+        with (mk / f"{c}.csv").open("w", newline="") as fh:
+            w = csv.writer(fh)
+            w.writerow(["t", "open", "high", "low", "close"])
+            for b in flat:
+                w.writerow([b.t, b.open, b.high, b.low, b.close])
+    latest = tmp_path / "latest"
+    latest.mkdir()
+    t = datetime.fromtimestamp(flat[-1].t + 3600 + 60, timezone.utc).isoformat()
+    with (latest / "trades.csv").open("w", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(["id", "time_utc", "bot", "coin", "action", "side", "usd", "price", "avg_entry", "result_usd", "fee",
+                    "reason", "brain"])
+        w.writerow([1, t, "grid", "ETH", "открыта", "шорт", 100, 100, 100, 0, 0, "", ""])
+    msg = ca.write_reports(latest, mk)
+    import json
+    sm = json.loads((latest / "codex_audit.json").read_text())
+    assert "Т-1" not in sm["day"]["основной"]["violations"]
+    assert sm["day"]["основной"]["clean_pct"] == 1.0 and "чистых 100%" in msg
+    assert (latest / "codex_audit.md").exists()
+
+
+def test_inquest_names_law(tmp_path):
+    from tradebot.crypto import inquest
+    up = _trend(n=200, start=100.0)
+    hist = {"ETH": up, "BTC": up}
+    t_in = up[-1].t + 3600 + 60
+    laws = inquest.laws_at(hist, "ETH", "trend", -1, t_in)
+    ids = [x for x, _ in laws]
+    assert "Т-2" in ids and "Т-1" in ids
+    assert inquest.laws_at(hist, "ETH", "pairs", -1, t_in) == []
+
+
+def test_codex_day_survives_restart(tmp_path):
+    """02.12: после перезапуска стоп-день П-2 и пауза П-1 берут сегодняшние убытки из журнала."""
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+    from tradebot.crypto.paper import Sleeve
+    now = datetime(2026, 12, 2, 5, 0, tzinfo=timezone.utc).timestamp()
+    j = tmp_path / "journal.csv"
+    j.write_text("time_utc,bot,coin,side,qty,price,notional,fee,realized_pnl,reason\n"
+                 "2026-12-02T04:30:00+00:00,grid,ETH,sell,1,100,100,0.1,-30.00,стоп\n")
+    e = SimpleNamespace(now=now, prices={"ETH": 100.0, "SOL": 10.0}, hist={},
+                        account=SimpleNamespace(sleeves={"grid": Sleeve(1000.0)}, journal=j))
+    brain = SimpleNamespace(eng=e)
+    law = codex.check(brain, "grid", "SOL", 1.0, 10.0)
+    assert law and law[0] == "П-2"
+    e2 = SimpleNamespace(now=now, prices={"ETH": 100.0}, hist={},
+                         account=SimpleNamespace(sleeves={"grid": Sleeve(100000.0)}, journal=j))
+    law = codex.check(SimpleNamespace(eng=e2), "grid", "ETH", 1.0, 100.0)
+    assert law and law[0] == "П-1"

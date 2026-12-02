@@ -62,3 +62,21 @@ def test_decision_text_cites_textbook(tmp_path, monkeypatch):
     monkeypatch.setenv("TEXTBOOK_VOICE", "off")
     out = e.brain._decide("trend", "SOL", 1.0, px, 1.0, "одобрено", "", {}, {}, [("режим рынка", 1, "рост")], True)
     assert "учебник" not in out[3]["text"]
+
+
+def test_new_chapters_funding_expectancy_and_same_side(tmp_path, monkeypatch):
+    """02.12: главы У-5 (фандинг), У-14 (ожидание, а не доля плюсов), У-17 (много позиций в одну сторону) голосуют."""
+    from tradebot.crypto import crowd
+    e = _eng(tmp_path)
+    px = e.prices["SOL"]
+    monkeypatch.setattr(crowd, "_snap", {"SOL": {"funding_ann": 0.5}})
+    sl = e.account.sleeves["ladder"]
+    sl.wins, sl.losses, sl.realized = 25, 3, -120.0
+    for c in ("A", "B", "C", "D"):
+        sl.pos(c).qty, sl.pos(c).avg = 1.0, 1.0
+    got = {n.split(" (")[0]: v for n, v, _ in textbook.consult(e, "ladder", "SOL", 1.0, px)}
+    assert got["учебник У-5"] == -1 and got["учебник У-14"] == -1 and got["учебник У-17"] == -1
+    short = {n.split(" (")[0]: v for n, v, _ in textbook.consult(e, "ladder", "SOL", -1.0, px)}
+    assert short["учебник У-5"] == 1 and "учебник У-17" not in short
+    monkeypatch.setattr(crowd, "_snap", {})
+    assert "учебник У-5" not in {n.split(" (")[0] for n, _, _ in textbook.consult(e, "ladder", "SOL", 1.0, px)}

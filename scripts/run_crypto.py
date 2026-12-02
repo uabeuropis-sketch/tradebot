@@ -250,6 +250,38 @@ def lesson_run(panel, state_dir) -> None:
         print(f"lesson error: {type(e).__name__}: {e}", flush=True)
 
 
+def diary_send(panel, text: str, png, files) -> None:
+    """Дневник трейдера (02.12, просьба Сергея): кривая прибыли, запись дня и CSV сделок — в группу."""
+    try:
+        for cid in panel.team_chats():
+            if png is not None:
+                panel.send_photo_to(cid, png, "📔 Дневник трейдера: кривая прибыли закрытых сделок за 30 дней")
+            panel.send_to(cid, text, retry=True)
+            for f in files:
+                panel.send_document(cid, *f)
+    except Exception as e:  # noqa: BLE001
+        print(f"diary error: {type(e).__name__}: {e}", flush=True)
+
+
+def diary_build(eng):
+    """Собрать запись дневника в главном цикле (баланс читаем без гонки с торговлей), отправка — в потоке."""
+    from datetime import datetime, timedelta, timezone
+    from tradebot.crypto import diary
+    text, rows, st = diary.build(eng)
+    month = diary.trades_since(eng.cfg.state_dir, datetime.now(timezone.utc) - timedelta(days=30))
+    png = diary.curve_png(month, "Mercury · основной крипто-счёт · закрытые сделки за 30 дней",
+                          getattr(eng.cfg, "paper_capital", 10000))
+    day = datetime.now(timezone.utc).strftime("%Y%m%d")
+    files = [(f"mercury-crypto-{day}.csv", diary.csv_bytes(rows), f"Сделки за сутки: {len(rows)}, с обоснованием входа")]
+    if st:
+        files.append((f"mercury-stocks-{day}.csv", diary.stock_csv_bytes(st), f"Акции за сутки: {len(st)}"))
+    from tradebot.crypto.panel import DIARY_PAGE_CAPTION, diary_page
+    page = diary_page(eng)
+    if page:
+        files.insert(0, (f"mercury-diary-{day}.html", page, DIARY_PAGE_CAPTION, None, "text/html"))
+    return text, png, files
+
+
 def quick_export() -> None:
     """После решения владельца кнопкой: сразу выгрузить отчёты, чтобы Claude увидел решение без ожидания часа."""
     import subprocess
@@ -512,6 +544,8 @@ def main() -> None:
     if arena:
         arena.main = eng                           # для сравнения адаптивного портфеля с основным (1.12)
     mkt = CoinbaseMarket()
+    from tradebot.crypto import mirror as _mirror     # 02.12: зеркало сделок на демо Binance (TradersDiaries)
+    eng.mirror = _mirror.from_env(cfg.state_dir)
     panel = CryptoPanel(eng)
     now = int(time.time())
     hour = now - now % 3600
@@ -610,6 +644,8 @@ def main() -> None:
     lab_hour = int(os.getenv("LAB_HOUR_UTC", "2"))
     exam_day = lesson_day = None
     exam_hour = int(os.getenv("EXAM_HOUR_UTC", "4"))            # воскресенье 7:00 Минск
+    _dh, _dm = (os.getenv("DIARY_TIME_UTC", "18:30") + ":0").split(":")[:2]
+    diary_at = (int(_dh), int(_dm))                                # дневник трейдера: каждый день 21:30 Минск
     _lh, _lm = (os.getenv("LESSON_TIME_UTC", "15:00") + ":0").split(":")[:2]
     lesson_at = (int(_lh), int(_lm))                               # воскресенье 18:00 Минск
     if arena and getattr(eng, "pilot", None) is not None and getattr(arena, "pilot", None) is not None:
@@ -642,6 +678,14 @@ def main() -> None:
                 and (today.tm_hour, today.tm_min) >= lesson_at and lesson_day != today.tm_yday):
             lesson_day = today.tm_yday          # урок недели по одной реальной сделке
             threading.Thread(target=lesson_run, args=(panel, cfg.state_dir), daemon=True).start()
+        if (os.getenv("DIARY", "on").lower() not in ("off", "no", "0") and (today.tm_hour, today.tm_min) >= diary_at):
+            from tradebot.crypto import diary as _diary
+            if not _diary.sent_today(cfg.state_dir, t0):
+                _diary.remember(cfg.state_dir, t0)      # сначала отметка: сбой отправки не превращается в спам
+                try:
+                    threading.Thread(target=diary_send, args=(panel, *diary_build(eng)), daemon=True).start()
+                except Exception as e:  # noqa: BLE001
+                    print(f"diary build error: {type(e).__name__}: {e}", flush=True)
         try:
             fresh, pass_lag = 0, 0.0
             for c in feed:

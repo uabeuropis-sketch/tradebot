@@ -9,6 +9,7 @@
   tradebot-key openai     ключ OpenAI (OPENAI_API_KEY, голосовые)
   tradebot-key telegram   токен бота Telegram
   tradebot-key alpaca     ключи Alpaca paper (два: Key ID и Secret)
+  tradebot-key binance    ключи ДЕМО-фьючерсов Binance (зеркало сделок для TradersDiaries)
   tradebot-key show       какие ключи заданы (только начало)
 """
 from __future__ import annotations
@@ -32,7 +33,11 @@ KINDS = {
     "openai": ("OpenAI (голосовые)", ["OPENAI_API_KEY"], "https://platform.openai.com/api-keys"),
     "telegram": ("Токен бота Telegram", [None], "в Telegram: @BotFather → /mybots → бот → API Token"),
     "alpaca": ("Alpaca paper", ["ALPACA_API_KEY", "ALPACA_SECRET_KEY"], "https://app.alpaca.markets/paper/dashboard/overview"),
+    # 02.12: демо-счёт Binance фьючерсов — зеркало сделок для дневника TradersDiaries (виртуальные деньги, не живые)
+    "binance": ("Binance ДЕМО фьючерсы (зеркало для TradersDiaries)", ["BINANCE_DEMO_API_KEY", "BINANCE_DEMO_SECRET"],
+                "binance.com → режим Demo Trading → Управление API → создать ключ"),
 }
+BINANCE_DEMO_URLS = ("https://demo-fapi.binance.com", "https://testnet.binancefuture.com")
 FORMAT = {
     "ANTHROPIC_API_KEY": re.compile(r"^sk-ant-[A-Za-z0-9_-]{20,}$"),
     "OPENAI_API_KEY": re.compile(r"^sk-[A-Za-z0-9_-]{20,}$"),
@@ -110,6 +115,8 @@ def check(name: str, values: dict) -> tuple[bool, str]:
             r = requests.get("https://paper-api.alpaca.markets/v2/account", timeout=20,
                              headers={"APCA-API-KEY-ID": values["ALPACA_API_KEY"],
                                       "APCA-API-SECRET-KEY": values["ALPACA_SECRET_KEY"]})
+        elif name == "binance":
+            return check_binance(values)
         else:
             return True, "проверка для этого ключа не предусмотрена"
     except Exception as e:  # noqa: BLE001 — текст ошибки может содержать адрес с токеном, его не печатаем
@@ -117,6 +124,31 @@ def check(name: str, values: dict) -> tuple[bool, str]:
     if r.ok:
         return True, "сервис принял ключ"
     return False, f"сервис ответил {r.status_code} (ключ не принят)"
+
+
+def check_binance(values: dict) -> tuple[bool, str]:
+    """Подписанный запрос баланса демо-фьючерсов. 451/403 — Binance закрыт для страны сервера (США)."""
+    import hashlib
+    import hmac
+    import requests
+    notes = []
+    for base in BINANCE_DEMO_URLS:
+        q = f"timestamp={int(time.time() * 1000)}&recvWindow=10000"
+        sig = hmac.new(values["BINANCE_DEMO_SECRET"].encode(), q.encode(), hashlib.sha256).hexdigest()
+        try:
+            r = requests.get(f"{base}/fapi/v2/balance?{q}&signature={sig}", timeout=20,
+                             headers={"X-MBX-APIKEY": values["BINANCE_DEMO_API_KEY"]})
+        except Exception as e:  # noqa: BLE001
+            notes.append(f"{base.split('//')[1]}: нет связи ({type(e).__name__})")
+            continue
+        if r.ok:
+            usdt = next((b.get("balance") for b in r.json() if b.get("asset") == "USDT"), "?")
+            return True, f"демо-счёт принял ключ ({base.split('//')[1]}), USDT на демо: {usdt}"
+        if r.status_code in (403, 451):
+            notes.append(f"{base.split('//')[1]}: Binance закрыт для страны сервера ({r.status_code})")
+        else:
+            notes.append(f"{base.split('//')[1]}: ответ {r.status_code}")
+    return False, "; ".join(notes)
 
 
 def restart() -> str:
@@ -158,7 +190,7 @@ def main(argv: list[str]) -> int:
                 print(f"  {k}: {preview(env[k])}")
         return 0
     if name not in KINDS and name != "other":
-        print("Не понял. Варианты: claude, openai, telegram, alpaca, other, show")
+        print("Не понял. Варианты: claude, openai, telegram, alpaca, binance, other, show")
         return 1
     if name == "other":
         key = input("Имя строки (например TELEGRAM_GROUP_CHAT_ID): ").strip().upper()

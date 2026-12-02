@@ -18,7 +18,7 @@ import json
 import os
 import re
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 LAG_MIN = 30
@@ -851,4 +851,21 @@ PROMISES += [
      "каждого полного обхода — личный отчёт Станиславу: как идёт торговля, что нравится и нет, что настроил и убрал, "
      "что дал мозгу и отделам; тревоги — мозгу и Центру, не в группу; чекап по 11 зонам docs/CENTER_CHECKUP_RU.md", "01.12 21:18 (Станислав)", "Центр",
      p_center_pass),
+]
+
+
+def p_diary(c):
+    """Д-63: дневник трейдера каждый день 21:30 Минск. Доказательство — отметка отправки diary_sent.json за сегодня
+    (после 18:30 UTC) или вчера (до 18:30 UTC)."""
+    d = _json(c["sd"] / "diary_sent.json") or {}
+    now = datetime.fromtimestamp(c["now"], timezone.utc)
+    want = now.strftime("%Y-%m-%d") if (now.hour, now.minute) >= (18, 45) else (now - timedelta(days=1)).strftime("%Y-%m-%d")
+    return _due(c, "2026-12-03", "дневник трейдера в группу каждый день 21:30 Минск (кривая, ключевые сделки, CSV)",
+                d.get("day", "") >= want, f"последняя запись {d.get('day') or 'ещё не было'}")
+
+
+PROMISES += [
+    ("Д-63", "дневник трейдера для Сергея по образцу TradersDiaries: каждый день 21:30 Минск кривая прибыли, итог дня, "
+     "ключевые сделки с обоснованием и уроком, CSV; /diary и /export N — только чтение", "02.12 17:49 (Станислав)", "Центр",
+     p_diary),
 ]

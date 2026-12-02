@@ -93,11 +93,10 @@ def atr_of(eng, coin: str) -> float:
     return sum(b.high - b.low for b in h) / len(h) if len(h) >= 5 else 0.0
 
 
-def golden_stop(eng, bot: str, qty: float, avg: float) -> float | None:
-    """Золотой стоп: цена, на которой убыток позиции = GOLD_RISK капитала бота. Есть у ЛЮБОЙ позиции.
-    None — только если у бота нет капитала (тогда и входить нельзя)."""
+def gold_budget(eng, bot: str) -> float | None:
+    """Бюджет убытка новой позиции в $: GOLD_RISK капитала бота, поделённый на его открытые позиции."""
     sl = eng.account.sleeves.get(bot)
-    if not sl or not qty or not avg:
+    if not sl:
         return None
     eq = sl.equity(eng.prices)
     if eq <= 0:
@@ -106,12 +105,40 @@ def golden_stop(eng, bot: str, qty: float, avg: float) -> float | None:
     # 4 лонга по $108 получили стоп ~−63% от цены и вместе 2.8% счёта риска, больше лимита бота 2%. Теперь бюджет
     # бота делится на его открытые позиции: все стопы вместе — не больше GOLD_RISK капитала бота.
     n = sum(1 for p in sl.positions.values() if abs(getattr(p, "qty", 0) or 0) > 1e-12)
-    return avg - (1 if qty > 0 else -1) * gold_risk(eng, bot) * eq / max(n, 1) / abs(qty)
+    return gold_risk(eng, bot) * eq / max(n, 1)
+
+
+def plan_budget(eng, bot: str, coin: str) -> float | None:
+    """02.12 (аудит): бюджет золотого стопа ЗАКРЕПЛЯЕТСЯ за позицией при первом расчёте. Раньше он пересчитывался
+    каждую минуту: новый вход бота делил бюджет на большее число позиций и молча подтягивал стопы всех старых —
+    после выкладки #135 в 23:59–00:01 UTC 1–2.12 на арене так закрылось ~475 позиций на −$12,6 тыс. без движения цены.
+    Как у фондов: стоп позиции ставится при входе и сам не сужается; общий риск держат лимиты на новые входы."""
+    pl = getattr(eng, "pilot", None)
+    plans = getattr(pl, "plans", None) or {}
+    p = plans.get(f"{bot}|{coin}")
+    if p is None:
+        return None
+    if not p.get("gold_usd"):
+        b = gold_budget(eng, bot)
+        if b:
+            p["gold_usd"] = b
+    return p.get("gold_usd")
+
+
+def golden_stop(eng, bot: str, qty: float, avg: float, budget: float | None = None) -> float | None:
+    """Золотой стоп: цена, на которой убыток позиции = её бюджет (закреплённый за позицией или текущий по боту).
+    Есть у ЛЮБОЙ позиции. None — только если у бота нет капитала (тогда и входить нельзя)."""
+    if not qty or not avg:
+        return None
+    b = budget or gold_budget(eng, bot)
+    if not b:
+        return None
+    return avg - (1 if qty > 0 else -1) * b / abs(qty)
 
 
 def protective_stop(eng, b, coin: str, qty: float, avg: float) -> tuple[float | None, str]:
     """Ближайший к цене защитный уровень: стоп бота или золотой стоп мозга (для стоп-дублёра и плана)."""
-    g = golden_stop(eng, b.name, qty, avg)
+    g = golden_stop(eng, b.name, qty, avg, plan_budget(eng, b.name, coin))
     try:
         bs = b.guard_stop(coin, qty)
     except Exception:  # noqa: BLE001
@@ -353,7 +380,9 @@ class Pilot:
 
     def _golden(self, eng, p: dict, pos, bar) -> bool:
         """Золотой стоп: действует всегда, на основном и арене, у всех ботов. True — позиция закрыта."""
-        g = golden_stop(eng, p["bot"], pos.qty, pos.avg)
+        if not p.get("gold_usd"):
+            p["gold_usd"] = gold_budget(eng, p["bot"])
+        g = golden_stop(eng, p["bot"], pos.qty, pos.avg, p.get("gold_usd"))
         if g is None:
             return False
         p["stop"] = g

@@ -1,5 +1,5 @@
 {
- "time_utc": "2026-12-02T21:07:56+00:00",
+ "time_utc": "2026-12-02T22:13:36+00:00",
  "rows": [
   {
    "book": "основной",
@@ -352,6 +352,40 @@
    "base": "grid",
    "role": "контроль v2",
    "owner": "Сетка",
+   "paused": false,
+   "influence": "база знаний и совет",
+   "desk": true,
+   "brain": true,
+   "advice": false,
+   "cooldown": true,
+   "day_stop": false,
+   "protect": [],
+   "review": true
+  },
+  {
+   "book": "арена",
+   "bot": "grid_range",
+   "name": "Тень · сетка: в боковике обе стороны, без фильтра BTC",
+   "base": "grid",
+   "role": "кандидат v2",
+   "owner": "Сетка",
+   "paused": false,
+   "influence": "база знаний и совет",
+   "desk": true,
+   "brain": true,
+   "advice": false,
+   "cooldown": true,
+   "day_stop": false,
+   "protect": [],
+   "review": true
+  },
+  {
+   "book": "арена",
+   "bot": "ladder_range",
+   "name": "Тень · лесенка: в боковике от обоих краёв, без фильтра BTC",
+   "base": "ladder",
+   "role": "эксперимент",
+   "owner": "Лесенка",
    "paused": false,
    "influence": "база знаний и совет",
    "desk": true,
@@ -1685,9 +1719,9 @@
  ],
  "count": {
   "основной|боевой v2": 4,
-  "арена|эксперимент": 45,
+  "арена|эксперимент": 46,
   "арена|контроль v2": 4,
-  "арена|кандидат v2": 35,
+  "арена|кандидат v2": 36,
   "арена|кандидат совета": 2,
   "акции|боевой (бумага)": 4,
   "акции|эксперимент": 3

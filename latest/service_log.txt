@@ -1,50 +1,3 @@
-2026-12-02T15:53:17+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[105728]: арена: монета XMR недоступна (HTTPError), пропускаю
-2026-12-02T15:56:07+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Main process exited, code=killed, status=9/KILL
-2026-12-02T15:56:08+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Failed with result 'signal'.
-2026-12-02T15:56:08+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 34.941s CPU time.
-2026-12-02T15:56:21+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-02T15:56:21+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 34.941s CPU time.
-2026-12-02T15:56:21+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-02T15:56:53+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[105765]: арена: монета KAS недоступна (HTTPError), пропускаю
-2026-12-02T15:57:13+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[105765]: арена: монета TRX недоступна (HTTPError), пропускаю
-2026-12-02T15:57:16+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[105765]: арена: монета XMR недоступна (HTTPError), пропускаю
-2026-12-02T16:02:56+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Main process exited, code=killed, status=9/KILL
-2026-12-02T16:02:56+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Failed with result 'signal'.
-2026-12-02T16:02:56+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 51.943s CPU time.
-2026-12-02T16:03:10+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-02T16:03:10+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 51.943s CPU time.
-2026-12-02T16:03:10+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-02T16:03:44+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[105815]: арена: монета KAS недоступна (HTTPError), пропускаю
-2026-12-02T16:04:04+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[105815]: арена: монета TRX недоступна (HTTPError), пропускаю
-2026-12-02T16:04:07+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[105815]: арена: монета XMR недоступна (HTTPError), пропускаю
-2026-12-02T16:13:55+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Main process exited, code=killed, status=9/KILL
-2026-12-02T16:13:55+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Failed with result 'signal'.
-2026-12-02T16:13:55+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 1min 18.794s CPU time.
-2026-12-02T16:14:08+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-02T16:14:08+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 1min 18.794s CPU time.
-2026-12-02T16:14:08+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-02T16:14:40+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[105885]: арена: монета KAS недоступна (HTTPError), пропускаю
-2026-12-02T16:15:01+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[105885]: арена: монета TRX недоступна (HTTPError), пропускаю
-2026-12-02T16:15:04+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[105885]: арена: монета XMR недоступна (HTTPError), пропускаю
-2026-12-02T16:15:17+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[105885]: telegram: отчёт доставлен, message_id 2916 (чат -5316192564)
-2026-12-02T16:16:41+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Main process exited, code=killed, status=9/KILL
-2026-12-02T16:16:41+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Failed with result 'signal'.
-2026-12-02T16:16:41+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 28.147s CPU time.
-2026-12-02T16:17:01+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Scheduled restart job, restart counter is at 1.
-2026-12-02T16:17:01+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-02T16:17:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[105974]: арена: монета KAS недоступна (HTTPError), пропускаю
-2026-12-02T16:17:55+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[105974]: арена: монета TRX недоступна (HTTPError), пропускаю
-2026-12-02T16:17:59+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[105974]: арена: монета XMR недоступна (HTTPError), пропускаю
-2026-12-02T16:22:43+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Main process exited, code=killed, status=9/KILL
-2026-12-02T16:22:43+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Failed with result 'signal'.
-2026-12-02T16:22:43+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 40.982s CPU time.
-2026-12-02T16:22:57+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-02T16:22:57+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 40.982s CPU time.
-2026-12-02T16:22:57+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-02T16:23:29+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[106008]: арена: монета KAS недоступна (HTTPError), пропускаю
-2026-12-02T16:23:50+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[106008]: арена: монета TRX недоступна (HTTPError), пропускаю
-2026-12-02T16:23:54+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[106008]: арена: монета XMR недоступна (HTTPError), пропускаю
-2026-12-02T16:27:31+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Main process exited, code=killed, status=9/KILL
 2026-12-02T16:27:31+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Failed with result 'signal'.
 2026-12-02T16:27:31+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 36.038s CPU time.
 2026-12-02T16:27:51+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Scheduled restart job, restart counter is at 2.
@@ -399,156 +352,203 @@
 2026-12-02T21:09:28+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4695]: 📞 Вызов Центра №201: чекап: «договорённости выполняются на сервере» не выполнено — красные: Д-18 ревизия ВСЕХ сделок за сутки независимым пересчётом — сделок 3674, ревизия 4 ч назад; расхождения: арена 35 (А-11668: итог: в базе +1.42$, пересчёт +0.21$, А-32258: итог: в базе +0.91$, пересчёт -0.11$); Д-19 учебные тревоги: видит — значит действует — сработало 49, выключено 1, 19 ч назад; провал: серия убытков бота (Мозг): серия убытков, мозг молчит; Д-26 отдел развития ночью: кандидаты — отдел развития ночью: candidates.json обновлён 42.9 ч назад (норма ≤ 30 ч); Д-37 каждая тревога в Telegram — номер, отдел, ответ Центра за час; противоречие договорённости — вызов сразу — Т-55 С1: нет разбора за 24 ч; Д-54 инциденты по уровням С1/С2 со сроком разбора + вечерняя книга прибыли: откуда каждый доллар — инциденты без разбора в срок: Т-55 С1 — через 0.3 ч после обновления d6a240e6: проверить, не оно ли виновато; откат — прошлый выпуск в ~/releases
 2026-12-02T21:09:28+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4695]: Центр (Claude) получит его в течение 5–15 минут и ответит здесь, что делаем.
 2026-12-02T21:09:28+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4695]: 📥 Т-316 → Разборы сделок · С1; Центр ответит в течение часа; разбор «причина и исправление» за 24 ч
+2026-12-02T21:27:42+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4695]: → Центру и мозгу:
+2026-12-02T21:27:42+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4695]: 🧭 Мозг принял директиву Ц-24 (основной, grid, все монеты): не входить в лонг до 02.12 23:27 UTC. Причина: ИИ-мозг: BTC и 64% монет ниже средней 72 ч (Ц-23): лонговые доборы сетки по DOGE, AVAX и BNB пойдут против рынка (Т-1, Р-2). Шортовая сторона сетки о (срок 2 ч, снимется сам). Читаю её перед каждым решением.
+2026-12-02T21:27:42+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4695]: 📥 Т-317 → Дозор · С2; Центр ответит в течение часа
+2026-12-02T21:27:42+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4695]: 🧠 Мозг подумал (план режима, план:498957): Расстановка в целом подходит боковику: тренд и пробой выключены, работают сетка и лесенка. Но по Ц-23 BTC и 64% монет ниже средней 72 ч, то есть рынок клонится вниз. Лонговые лоты сетки (DOGE −0,7%, AVAX −0,8%, BNB −0,5%, PEPE −1,4%) — единственная часть книги против этого наклона, и запрет доливать стоит только на PEPE. Лесенка — четыре шорта на 1152$ (≈12% счёта) с беттой альтов к BTC 0,8–1,5: по сути это одна ставка на BTC. Пока она по ходу наклона, но при выходе из боковика вверх стопы сработают разом.
+2026-12-02T21:27:42+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4695]:    виноват: режим; урок: Когда BTC и большинство монет ниже средней 72 ч, а режим ещё «боковик», сетка не должна доливать лонги против наклона — запрет нужен на всю сторону, а не на одну монету.; решение: держать — директива Ц-24
+2026-12-02T21:52:19+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
+2026-12-02T21:57:19+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: State 'stop-sigterm' timed out. Killing.
+2026-12-02T21:57:19+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Killing process 4695 (python) with signal SIGKILL.
+2026-12-02T21:57:19+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Failed to kill control group /system.slice/tradebot-crypto.service, ignoring: Invalid argument
+2026-12-02T21:57:20+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Main process exited, code=killed, status=9/KILL
+2026-12-02T21:57:20+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Failed with result 'timeout'.
+2026-12-02T21:57:20+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
+2026-12-02T21:57:20+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 30min 23.608s CPU time.
+2026-12-02T21:57:20+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
+2026-12-02T21:57:51+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5686]: арена: монета KAS недоступна (HTTPError), пропускаю
+2026-12-02T21:58:11+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5686]: арена: монета TRX недоступна (HTTPError), пропускаю
+2026-12-02T21:58:15+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5686]: арена: монета XMR недоступна (HTTPError), пропускаю
+2026-12-02T21:58:21+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5686]: [архив дня · запуск службы] 🤖 Крипто-боты запущены (продолжение), режим БУМАГА, плечо 4x. /help — команды.
+2026-12-02T21:59:17+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5686]: быстрые копии арены: история свечей [1, 5, 15] мин загружена
+2026-12-02T22:02:40+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5686]: → Центру и мозгу:
+2026-12-02T22:02:40+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5686]: 🛡 Риск-офис: весь портфель
+2026-12-02T22:02:40+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5686]: основной: капитал $9,615; лонги $395 (4), шорты $574 (5); перекос -2%, плечо 0.10x
+2026-12-02T22:02:40+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5686]:    BTC −10% за час → +0.2% счёта, BTC +10% → -0.2%; больше всего теряет AVAX -0.1%
+2026-12-02T22:02:40+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5686]: арена: капитал $875,028; лонги $22,919 (184), шорты $133,755 (604); перекос -13%, плечо 0.18x
+2026-12-02T22:02:40+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5686]:    BTC −10% за час → +1.3% счёта, BTC +10% → -1.3%; больше всего теряет SOL -0.1%
+2026-12-02T22:02:40+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5686]: ⚠️ арена: 604 шортов одновременно — позиции ведут себя как одна большая ставка
+2026-12-02T22:02:40+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5686]: 🎲 Сценарии на сутки (основной): 2000 путей из 60 похожих часов истории.
+2026-12-02T22:02:40+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5686]:    в среднем -0.00% счёта; худшие 5% путей -0.16%; потерять больше 2% — 0% путей
+2026-12-02T22:02:40+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5686]: 🎲 арена: худшие 5% путей за сутки -1.37%, потерять больше 2% — 0%
+2026-12-02T22:02:40+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5686]: 📖 Книга ситуаций: такой ситуации в книге нет.
+2026-12-02T22:02:40+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5686]: 📥 Т-318 → Риск-офис · С2; Центр ответит в течение часа
+2026-12-02T22:02:43+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5686]: inquest backfill арена: 60
+2026-12-02T22:02:44+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5686]: → Центру и мозгу:
+2026-12-02T22:02:44+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5686]: 📞 Вызов Центра №202: основной: простой: «Лесенка» 3 ч не получил ни одного входа — отклонено 6 заявок, чаще всего «закон С-5: ожидание отрицательное: за 7 дн. 52 закрытий дали -183$ после комисси». Проверить, верна ли причина.
+2026-12-02T22:02:44+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5686]: Центр (Claude) получит его в течение 5–15 минут и ответит здесь, что делаем.
+2026-12-02T22:08:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5686]: telegram: отчёт доставлен, message_id 3060 (чат -5316192564)
+2026-12-02T22:13:48+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5686]: → Центру и мозгу:
+2026-12-02T22:13:48+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5686]: 📞 Вызов Центра №203: чекап: «сделки пересчитаны независимо» не выполнено — сделок 3674, ревизия 5 ч назад; расхождения: арена 35 (А-11668: итог: в базе +1.42$, пересчёт +0.21$, А-32258: итог: в базе +0.91$, пересчёт -0.11$) — через 0.2 ч после обновления 630c5c63: проверить, не оно ли виновато; откат — прошлый выпуск в ~/releases
+2026-12-02T22:13:48+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5686]: 📞 Вызов Центра №204: чекап: «учебные тревоги: видит — значит действует» не выполнено — сработало 49, выключено 1, 20 ч назад; провал: серия убытков бота (Мозг): серия убытков, мозг молчит — через 0.2 ч после обновления 630c5c63: проверить, не оно ли виновато; откат — прошлый выпуск в ~/releases
+2026-12-02T22:13:48+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5686]: 📞 Вызов Центра №205: чекап: «изменения правил: одно за раз, у каждого проверка вперёд» не выполнено — в реестре 18 записей, изменений правил 7; PR64 и PR65 влиты с разницей 0 ч — эффект не разделить; PR65 и PR66 влиты с разницей 0 ч — эффект не разделить; PR66 и PR67 влиты с разницей 0 ч — эффект не разделить; PR67 и PR87 влиты с разницей 8 ч — эффект не разделить — через 0.2 ч после обновления 630c5c63: проверить, не оно ли виновато; откат — прошлый выпуск в ~/releases
+2026-12-02T22:13:48+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5686]: 📞 Вызов Центра №206: чекап: «каждая тревога закрыта Центром за час» не выполнено — Т-62 С1: нет разбора за 24 ч — через 0.2 ч после обновления 630c5c63: проверить, не оно ли виновато; откат — прошлый выпуск в ~/releases
+2026-12-02T22:13:48+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5686]: 📞 Вызов Центра №207: чекап: «договорённости выполняются на сервере» не выполнено — красные: Д-18 ревизия ВСЕХ сделок за сутки независимым пересчётом — сделок 3674, ревизия 5 ч назад; расхождения: арена 35 (А-11668: итог: в базе +1.42$, пересчёт +0.21$, А-32258: итог: в базе +0.91$, пересчёт -0.11$); Д-19 учебные тревоги: видит — значит действует — сработало 49, выключено 1, 20 ч назад; провал: серия убытков бота (Мозг): серия убытков, мозг молчит; Д-26 отдел развития ночью: кандидаты — отдел развития ночью: candidates.json обновлён 44.0 ч назад (норма ≤ 30 ч); Д-37 каждая тревога в Telegram — номер, отдел, ответ Центра за час; противоречие договорённости — вызов сразу — Т-62 С1: нет разбора за 24 ч; Д-54 инциденты по уровням С1/С2 со сроком разбора + вечерняя книга прибыли: откуда каждый доллар — инциденты без разбора в срок: Т-62 С1 — через 0.2 ч после обновления 630c5c63: проверить, не оно ли виновато; откат — прошлый выпуск в ~/releases
+2026-12-02T22:13:48+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5686]: Центр (Claude) получит его в течение 5–15 минут и ответит здесь, что делаем.
+2026-12-02T22:13:48+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5686]: 📥 Т-319 → Разборы сделок · С1; Центр ответит в течение часа; разбор «причина и исправление» за 24 ч
+2026-12-02T22:24:25+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5686]: → Центру и мозгу:
+2026-12-02T22:24:25+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5686]: 🛡 Риск-офис · капитал простаивает: мозг отказал «ladder» в 100% заявок за 6 ч (48 заявок, главная причина — закон С-5). Части модели противоречат друг другу, разбор — Центр.
+2026-12-02T22:24:25+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5686]: 📥 Т-320 → Риск-офис · С2; Центр ответит в течение часа
 
 
 ===== tradebot-sentinel (сторож) =====
-2026-12-02T20:58:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4772]: сторож: всё в порядке
-2026-12-02T20:58:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4772]: новых вызовов нет
-2026-12-02T20:58:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-02T20:58:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-02T20:59:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-02T20:59:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4777]: сторож: всё в порядке
-2026-12-02T20:59:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4777]: новых вызовов нет
-2026-12-02T20:59:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-02T20:59:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-02T21:00:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-02T21:00:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4781]: сторож: всё в порядке
-2026-12-02T21:00:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4781]: новых вызовов нет
-2026-12-02T21:00:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4781]: пульс отправлен
-2026-12-02T21:00:37+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-02T21:00:37+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-02T21:01:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-02T21:01:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4797]: сторож: всё в порядке
-2026-12-02T21:01:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4797]: новых вызовов нет
-2026-12-02T21:01:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-02T21:01:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-02T21:02:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-02T21:02:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4801]: сторож: всё в порядке
-2026-12-02T21:02:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4801]: новых вызовов нет
-2026-12-02T21:02:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-02T21:02:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-02T21:03:30+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-02T21:03:30+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4816]: сторож: всё в порядке
-2026-12-02T21:03:30+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4816]: новых вызовов нет
-2026-12-02T21:03:30+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-02T21:03:30+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-02T21:04:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-02T21:04:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4875]: сторож: всё в порядке
-2026-12-02T21:04:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4875]: новых вызовов нет
-2026-12-02T21:04:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-02T21:04:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-02T21:05:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-02T21:05:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4885]: сторож: всё в порядке
-2026-12-02T21:05:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4885]: новых вызовов нет
-2026-12-02T21:05:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4885]: пульс отправлен
-2026-12-02T21:05:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-02T21:05:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-02T21:06:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-02T21:06:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4897]: сторож: всё в порядке
-2026-12-02T21:06:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4897]: новых вызовов нет
-2026-12-02T21:06:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-02T21:06:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-02T21:07:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-02T21:07:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4904]: сторож: всё в порядке
-2026-12-02T21:07:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4904]: новых вызовов нет
-2026-12-02T21:07:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-02T21:07:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-02T21:08:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-02T21:08:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4921]: сторож: всё в порядке
-2026-12-02T21:08:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4921]: новых вызовов нет
-2026-12-02T21:08:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-02T21:08:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-02T21:09:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-02T21:09:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4925]: сторож: всё в порядке
-2026-12-02T21:09:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4925]: вызов №201 отправлен в линию связи
-2026-12-02T21:09:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-02T21:09:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-02T21:10:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-02T21:10:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4939]: сторож: всё в порядке
-2026-12-02T21:10:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4939]: новых вызовов нет
-2026-12-02T21:10:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4939]: пульс отправлен
-2026-12-02T21:10:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-02T21:10:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-02T21:11:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-02T21:11:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4956]: сторож: всё в порядке
-2026-12-02T21:11:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4956]: новых вызовов нет
-2026-12-02T21:11:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-02T21:11:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-02T21:12:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-02T21:12:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4959]: сторож: всё в порядке
-2026-12-02T21:12:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4959]: новых вызовов нет
-2026-12-02T21:12:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-02T21:12:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-02T21:13:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-02T21:13:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4976]: сторож: всё в порядке
-2026-12-02T21:13:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4976]: новых вызовов нет
-2026-12-02T21:13:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-02T21:13:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-02T21:14:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-02T21:14:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4978]: сторож: всё в порядке
-2026-12-02T21:14:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4978]: новых вызовов нет
-2026-12-02T21:14:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-02T21:14:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-02T21:15:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-02T21:15:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4983]: сторож: всё в порядке
-2026-12-02T21:15:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4983]: новых вызовов нет
-2026-12-02T21:15:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4983]: пульс отправлен
-2026-12-02T21:15:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-02T21:15:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-02T21:16:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-02T21:16:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4999]: сторож: всё в порядке
-2026-12-02T21:16:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[4999]: новых вызовов нет
-2026-12-02T21:16:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-02T21:16:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-02T21:17:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-02T21:17:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5006]: сторож: всё в порядке
-2026-12-02T21:17:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5006]: новых вызовов нет
-2026-12-02T21:17:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-02T21:17:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-02T21:18:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-02T21:18:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5020]: сторож: всё в порядке
-2026-12-02T21:18:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5020]: новых вызовов нет
-2026-12-02T21:18:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-02T21:18:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-02T21:19:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-02T21:19:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5023]: сторож: всё в порядке
-2026-12-02T21:19:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5023]: новых вызовов нет
-2026-12-02T21:19:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-02T21:19:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-02T21:20:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-02T21:20:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5027]: сторож: всё в порядке
-2026-12-02T21:20:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5027]: новых вызовов нет
-2026-12-02T21:20:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5027]: пульс отправлен
-2026-12-02T21:20:37+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-02T21:20:37+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-02T21:21:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-02T21:21:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5042]: сторож: всё в порядке
-2026-12-02T21:21:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5042]: новых вызовов нет
-2026-12-02T21:21:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-02T21:21:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-02T21:22:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-02T21:22:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5045]: сторож: всё в порядке
-2026-12-02T21:22:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5045]: новых вызовов нет
-2026-12-02T21:22:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-02T21:22:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-02T21:23:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-02T21:23:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5059]: сторож: всё в порядке
-2026-12-02T21:23:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5059]: новых вызовов нет
-2026-12-02T21:23:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-02T21:23:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-02T21:24:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-02T21:24:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5061]: сторож: всё в порядке
-2026-12-02T21:24:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5061]: новых вызовов нет
-2026-12-02T21:24:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-02T21:24:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-02T21:25:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-02T21:25:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5066]: сторож: всё в порядке
-2026-12-02T21:25:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5066]: новых вызовов нет
-2026-12-02T21:25:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5066]: пульс отправлен
-2026-12-02T21:25:37+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-02T21:25:37+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-02T21:26:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-02T21:26:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5082]: сторож: всё в порядке
-2026-12-02T21:26:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5082]: новых вызовов нет
-2026-12-02T21:26:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-02T21:26:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-02T21:58:30+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5718]: новых вызовов нет
+2026-12-02T21:58:31+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-02T21:58:31+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-02T21:59:30+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-02T21:59:30+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5727]: сторож: всё в порядке
+2026-12-02T21:59:30+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5727]: новых вызовов нет
+2026-12-02T21:59:30+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-02T21:59:30+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-02T22:00:30+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-02T22:00:46+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5737]: сторож: 🚨 Сторож: боты не отвечают 3 мин (служба работает, цикл завис). Стопы открытых позиций держу сам по ценам Coinbase.
+2026-12-02T22:00:46+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5737]: новых вызовов нет
+2026-12-02T22:00:46+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5737]: пульс отправлен
+2026-12-02T22:00:46+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-02T22:00:46+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-02T22:01:30+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-02T22:01:44+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5759]: сторож: всё в порядке
+2026-12-02T22:01:44+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5759]: новых вызовов нет
+2026-12-02T22:01:44+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-02T22:01:44+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-02T22:02:30+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-02T22:02:44+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5768]: сторож: всё в порядке
+2026-12-02T22:02:44+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5768]: новых вызовов нет
+2026-12-02T22:02:44+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-02T22:02:44+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-02T22:03:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-02T22:03:37+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5787]: сторож: ✅ Сторож: боты снова работают, простой 6 мин.
+2026-12-02T22:03:37+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5787]: вызов №202 отправлен в линию связи
+2026-12-02T22:03:37+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-02T22:03:37+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-02T22:04:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-02T22:04:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5800]: сторож: всё в порядке
+2026-12-02T22:04:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5800]: новых вызовов нет
+2026-12-02T22:04:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-02T22:04:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-02T22:05:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-02T22:05:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5805]: сторож: всё в порядке
+2026-12-02T22:05:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5805]: новых вызовов нет
+2026-12-02T22:05:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5805]: пульс отправлен
+2026-12-02T22:05:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-02T22:05:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-02T22:06:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-02T22:06:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5818]: сторож: всё в порядке
+2026-12-02T22:06:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5818]: новых вызовов нет
+2026-12-02T22:06:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-02T22:06:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-02T22:07:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-02T22:07:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5870]: сторож: всё в порядке
+2026-12-02T22:07:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5870]: новых вызовов нет
+2026-12-02T22:07:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-02T22:07:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-02T22:08:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-02T22:08:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5884]: сторож: всё в порядке
+2026-12-02T22:08:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5884]: новых вызовов нет
+2026-12-02T22:08:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-02T22:08:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-02T22:09:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-02T22:09:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5888]: сторож: всё в порядке
+2026-12-02T22:09:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5888]: новых вызовов нет
+2026-12-02T22:09:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-02T22:09:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-02T22:10:30+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-02T22:10:32+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5892]: сторож: всё в порядке
+2026-12-02T22:10:32+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5892]: новых вызовов нет
+2026-12-02T22:10:32+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5892]: пульс отправлен
+2026-12-02T22:10:32+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-02T22:10:32+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-02T22:11:31+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-02T22:11:32+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5906]: сторож: всё в порядке
+2026-12-02T22:11:32+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5906]: новых вызовов нет
+2026-12-02T22:11:32+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-02T22:11:32+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-02T22:12:32+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-02T22:12:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5915]: сторож: всё в порядке
+2026-12-02T22:12:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5915]: новых вызовов нет
+2026-12-02T22:12:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-02T22:12:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-02T22:13:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-02T22:13:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5928]: сторож: всё в порядке
+2026-12-02T22:13:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5928]: новых вызовов нет
+2026-12-02T22:13:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-02T22:13:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-02T22:14:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-02T22:14:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5932]: сторож: всё в порядке
+2026-12-02T22:14:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5932]: вызов №207 отправлен в линию связи
+2026-12-02T22:14:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-02T22:14:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-02T22:15:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-02T22:15:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5949]: сторож: всё в порядке
+2026-12-02T22:15:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5949]: новых вызовов нет
+2026-12-02T22:15:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5949]: пульс отправлен
+2026-12-02T22:15:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-02T22:15:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-02T22:16:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-02T22:16:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5962]: сторож: всё в порядке
+2026-12-02T22:16:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5962]: новых вызовов нет
+2026-12-02T22:16:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-02T22:16:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-02T22:17:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-02T22:17:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5967]: сторож: всё в порядке
+2026-12-02T22:17:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5967]: новых вызовов нет
+2026-12-02T22:17:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-02T22:17:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-02T22:18:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-02T22:18:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5982]: сторож: всё в порядке
+2026-12-02T22:18:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5982]: новых вызовов нет
+2026-12-02T22:18:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-02T22:18:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-02T22:19:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-02T22:19:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5984]: сторож: всё в порядке
+2026-12-02T22:19:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5984]: новых вызовов нет
+2026-12-02T22:19:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-02T22:19:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-02T22:20:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-02T22:20:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5990]: сторож: всё в порядке
+2026-12-02T22:20:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5990]: новых вызовов нет
+2026-12-02T22:20:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[5990]: пульс отправлен
+2026-12-02T22:20:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-02T22:20:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-02T22:21:30+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-02T22:21:31+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[6004]: сторож: всё в порядке
+2026-12-02T22:21:31+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[6004]: новых вызовов нет
+2026-12-02T22:21:31+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-02T22:21:31+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-02T22:22:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-02T22:22:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[6006]: сторож: всё в порядке
+2026-12-02T22:22:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[6006]: новых вызовов нет
+2026-12-02T22:22:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-02T22:22:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-02T22:23:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-02T22:23:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[6017]: сторож: всё в порядке
+2026-12-02T22:23:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[6017]: новых вызовов нет
+2026-12-02T22:23:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-02T22:23:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-02T22:24:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-02T22:24:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[6019]: сторож: всё в порядке
+2026-12-02T22:24:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[6019]: новых вызовов нет
+2026-12-02T22:24:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-02T22:24:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-02T22:25:30+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-02T22:25:32+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[6026]: сторож: всё в порядке
+2026-12-02T22:25:32+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[6026]: новых вызовов нет
+2026-12-02T22:25:32+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[6026]: пульс отправлен
+2026-12-02T22:25:32+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-02T22:25:32+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-02T22:26:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-02T22:26:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[6039]: сторож: всё в порядке
+2026-12-02T22:26:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[6039]: новых вызовов нет
+2026-12-02T22:26:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-02T22:26:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-02T22:27:32+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...

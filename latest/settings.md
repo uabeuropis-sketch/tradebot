@@ -1,6 +1,6 @@
 # Сервер: версия и настройки
 
-- Стоит версия: d6a240e609fe; отклонённых версий: 19
+- Стоит версия: 630c5c63079d; отклонённых версий: 19
 - Службы и таймеры из репозитория ставятся сами: да
 - Команда замены ключей tradebot-key: есть
 
@@ -20,6 +20,7 @@
   CRYPTO_NO_CONFLICT = on
   GOLDEN_RISK = 0.01
   GOLDEN_RISK_GRID = 0.01
+  GROUP_FEED = on
   MAIN_HALF_DD = on
   MAIN_STRATEGY = v2
   OVERSIGHT_SILENCE_H = 4

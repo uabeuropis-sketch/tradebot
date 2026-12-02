@@ -188,13 +188,17 @@ def records(tdir: Path, since: float) -> list[dict]:
 FALSE_TAGS = ("упустили_безубыток", "отдали_прибыль")
 
 
-def repair(state_dir: Path, now: float | None = None, days: float = 2.0) -> dict:
+def repair(state_dir: Path, now: float | None = None, days: float = 2.0, lock=None) -> dict:
     """Пересчёт ложных «лучших моментов» в базе сделок (аудит «сюрпризов» 01.12, пункт 6).
 
     Формулу tradedb исправили 01.12 в 23:09, но записи до этого остались с завышенным «лучшим моментом» (от итоговой
     средней), и на них написаны ложные уроки «упустили безубыток / отдали прибыль». Здесь — тем же независимым
     пересчётом, что и ревизия: mfe_pct и giveback_pct в записи и index.csv ставим по пути от средней на тот час,
-    ложные метки снимаем из lessons.csv (урок помечается «метка снята ревизией»). Повторный запуск ничего не меняет."""
+    ложные метки снимаем из lessons.csv (урок помечается «метка снята ревизией»). Повторный запуск ничего не меняет.
+    lock — замок движка: под ним только перезапись index.csv и lessons.csv (их дописывает торговый цикл), чтобы
+    не потерять строку закрытой в эту секунду сделки. Сам пересчёт идёт без замка."""
+    import contextlib
+    guard = lock if lock is not None else contextlib.nullcontext()
     now = now or time.time()
     since = now - days * 86400
     sd = Path(state_dir)
@@ -230,8 +234,9 @@ def repair(state_dir: Path, now: float | None = None, days: float = 2.0) -> dict
                     continue
                 fixed[str(rec.get("id"))] = ins
         if fixed:
-            _rewrite(tdir / "index.csv", lambda row: fixed.get(row.get("id")),
-                     lambda row, ins: row.update(mfe_pct=ins["mfe_pct"], giveback_pct=ins.get("giveback_pct", "")))
+            with guard:
+                _rewrite(tdir / "index.csv", lambda row: fixed.get(row.get("id")),
+                         lambda row, ins: row.update(mfe_pct=ins["mfe_pct"], giveback_pct=ins.get("giveback_pct", "")))
         n_tag = 0
         if untag:
             def fix_tags(row, _):
@@ -242,7 +247,8 @@ def repair(state_dir: Path, now: float | None = None, days: float = 2.0) -> dict
                     n_tag += 1
                     row["tags"] = ";".join(keep)
                     row["lesson"] = (row.get("lesson") or "") + " [метка снята ревизией: сделка не была в плюсе]"
-            _rewrite(tdir / "lessons.csv", lambda row: row.get("id") in untag or None, fix_tags)
+            with guard:
+                _rewrite(tdir / "lessons.csv", lambda row: row.get("id") in untag or None, fix_tags)
         out[book] = {"mfe": len(fixed), "tags": n_tag}
     return out
 

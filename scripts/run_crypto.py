@@ -99,6 +99,16 @@ def inquest_tick(eng, panel, arena=None) -> None:
                 print(f"inquest backfill {book}: {n}", flush=True)
             inquest.write_day(tradedb.folder(sd), now, " (арена)" if book == "арена" else " (основной)")
     eng.inquest_calls = calls
+    if not getattr(eng, "audit_repaired", False):   # аудит «сюрпризов» 01.12, п.6: старые ложные «лучшие моменты»
+        eng.audit_repaired = True                     # и уроки на них — пересчитать один раз после запуска версии
+        try:
+            from tradebot.crypto import audit
+            fx = audit.repair(eng.cfg.state_dir, now)
+            if any(v["mfe"] or v["tags"] for v in fx.values()):
+                print(f"audit repair: {fx}", flush=True)
+                audit.run(eng.cfg.state_dir, now)     # ревизия видит исправленную базу сразу, а не к вечеру
+        except Exception as e:  # noqa: BLE001
+            print(f"audit repair error: {type(e).__name__}: {e}", flush=True)
 
 
 def learning(eng, panel, arena=None) -> None:

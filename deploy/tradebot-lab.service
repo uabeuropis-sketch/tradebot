@@ -1,0 +1,13 @@
+[Unit]
+Description=tradebot: отдел развития, ночной прогон на истории (своя служба, свой потолок памяти)
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=bot
+WorkingDirectory=/home/bot/tradebot
+ExecStart=/home/bot/tradebot/.venv/bin/python scripts/lab.py
+TimeoutStartSec=4h
+Nice=19
+CPUQuota=60%
+MemoryMax=800M

@@ -13,6 +13,27 @@ try:
     os.nice(19)                       # торговля важнее: процесс отдела — самый низкий приоритет
 except OSError:
     pass
+
+
+class _Tee:
+    """Итог прогона — и в журнал службы, и в lab/last_run.md: бот перешлёт его в Telegram (lab.news)."""
+    def __init__(self, *outs):
+        self.outs = outs
+
+    def write(self, s):
+        for o in self.outs:
+            o.write(s)
+        return len(s)
+
+    def flush(self):
+        for o in self.outs:
+            o.flush()
+
+
+_lab_dir = CryptoConfig().state_dir / "arena" / "lab"
+_lab_dir.mkdir(parents=True, exist_ok=True)
+_out = (_lab_dir / "last_run.md.tmp").open("w")
+sys.stdout = _Tee(sys.__stdout__, _out)
 folder = sys.argv[1] if len(sys.argv) > 1 else str(Path(os.getenv("REPORTS_DIR", Path.home() / "tradebot-reports"))
                                                     / "market" / "1h")
 if not (Path(folder) / "BTC.csv").exists():
@@ -56,3 +77,6 @@ try:                                  # 02.12 Р-10: пробой утра на 
         print(orb_study.nightly(CryptoConfig().state_dir / "arena")[:1500])
 except Exception as e:  # noqa: BLE001 — исследование не должно ломать ночной прогон
     print(f"📈 Р-10 пробой утра: прогон не удался ({type(e).__name__}: {e})")
+sys.stdout.flush()
+_out.close()
+(_lab_dir / "last_run.md.tmp").replace(_lab_dir / "last_run.md")

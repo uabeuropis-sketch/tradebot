@@ -102,3 +102,12 @@ def test_plan_skips_coin_in_strong_run(tmp_path, monkeypatch):
     monkeypatch.setattr(e.brain, "_run_atr", lambda coin: 9.0)
     pl = regime_book.make_plan(e)
     assert pl["bots"]["grid"]["coins"] == [] and not pl["bots"]["grid"]["on"]
+
+
+def test_main_grid_loads_capital(tmp_path, monkeypatch):
+    """02.12 загрузка основного была 0,02x: сетка основного — 10 уровней и стартовый лот у рынка."""
+    e = _main(tmp_path, monkeypatch)
+    g = next(b for b in e.bots if b.name == "grid")
+    assert g.levels == 10 and g.first_step == 0.0
+    from tradebot.crypto.strategies import GridBot
+    assert GridBot(["SOL"]).first_step is None and GridBot(["SOL"]).levels == 25      # арена и v1 как раньше

@@ -573,6 +573,8 @@ def main() -> None:
         eng.pilot.peer_eng = arena                      # книга эффективности арены — опыт ведения, пока своего мало
     from tradebot.crypto.think import Thinker          # мозг думает через Claude над сложными случаями (до $4/сутки)
     eng.thinker = Thinker(cfg.state_dir)
+    if arena:
+        arena.thinker = eng.thinker   # 02.12: крупные и спорные входы арены — в ту же пачку (урок, позиций не трогает)
     last_pulse = None
     held, sent_at = [], 0.0                             # сообщения Telegram копятся до минуты (кроме срочных)
     from collections import deque as _dq
@@ -706,6 +708,7 @@ def main() -> None:
             watchdog.note_error("быстрый цикл")
             print(f"fast loop error: {type(e).__name__}: {e}", flush=True)
         try:                                   # готовые размышления мозга: закрыть позицию / правило на испытание
+            eng.thinker.tick(eng, time.time())   # 02.12: пачка входов раз в 5 мин и план режима раз в час
             tm = eng.thinker.drain(eng, getattr(eng, "fast_loop", None),
                                    {b.name for b in arena.bots} if arena else None)
             if tm:

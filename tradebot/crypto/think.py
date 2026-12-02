@@ -285,6 +285,7 @@ class Thinker:
         out = []
         if not self.enabled():
             return out
+        self.last_plan = max(self.last_plan, float(self.st.get("last_plan", 0.0)))   # перезапуск не повторяет план
         if now - self.last_plan >= PLAN_EVERY:
             try:
                 case = plan_case(eng)
@@ -293,6 +294,7 @@ class Thinker:
                 print(f"think plan error: {type(e).__name__}: {e}", flush=True)
             if case:
                 self.last_plan = now
+                self.st["last_plan"] = now
                 self.ask("план режима", f"план:{int(now // 3600)}", case, now, {"book": "основной"}, prio=1)
         if self.entries and now - self.last_flush >= ENTRY_MIN * 60 and self.st["spent"] < self.pace(now) \
                 and len(self.q) < MAX_QUEUE:

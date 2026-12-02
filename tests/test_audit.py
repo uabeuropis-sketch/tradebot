@@ -70,3 +70,58 @@ def test_brain_acts_on_advisor_on_live_main_only(tmp_path, monkeypatch):
     assert not any(b.learn_gate for b in Engine(cfg(tmp_path / "h"), persist=False).bots)   # история и экзамен
     monkeypatch.setenv("BRAIN_MAIN_GATES", "off")
     assert not any(b.learn_gate for b in Engine(cfg(tmp_path / "o"), persist=True).bots)
+
+
+def test_repair_fixes_false_best_moment_and_lesson(tmp_path):
+    """Сюрприз №6 (01.12): старые записи с завышенным «лучшим моментом» и ложные уроки на них — пересчитать."""
+    import csv
+    import json
+    fills, hist = _ladder()
+    rec = tradedb.build("4", "ladder", "ladder", "X", fills, hist, T0 + 5 * H)
+    rec["inside"]["mfe_pct"] = 0.029
+    tradedb.save(tmp_path, rec)
+    d = tmp_path / "tradedb"
+    with (d / "lessons.csv").open("w", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(["id", "stage", "tags", "lesson"])
+        w.writerow(["4", "сразу", "упустили_безубыток;против_рынка", "была в плюсе"])
+    res = audit.repair(tmp_path, T0 + 6 * H)
+    assert res["основной"] == {"mfe": 1, "tags": 1, "phantom": 0, "lost": 0}
+    p = next(d.glob("*/*.json"))
+    assert json.loads(p.read_text())["inside"]["mfe_pct"] < 0.001
+    with (d / "lessons.csv").open() as fh:
+        row = next(csv.DictReader(fh))
+    assert row["tags"] == "против_рынка" and "метка снята" in row["lesson"]
+    assert not any(audit.repair(tmp_path, T0 + 6 * H)["основной"].values())
+    assert audit.run(tmp_path, T0 + 6 * H)["books"]["основной"]["mismatch"] == 0
+
+
+def test_lost_close_after_sigkill_not_double_counted(tmp_path):
+    """02.12: служба убита после записи закрытия, но до сохранения — позиция закрыта второй раз. Итог не удваиваем,
+    раннюю запись (фантом) убираем из базы."""
+    fills, hist = _ladder()
+    early = tradedb.build("4", "ladder", "ladder", "X", fills, hist, T0 + 5 * H)
+    tradedb.save(tmp_path, early)
+    again = dict(fills[-1], id="5", time_utc=fills[-1]["time_utc"].replace(":10:", ":20:"))
+    rec = tradedb.build("5", "ladder", "ladder", "X", fills + [again], hist, T0 + 5 * H)
+    assert abs(rec["pnl"] - early["pnl"]) < 1e-6                  # одно закрытие, а не два
+    rec["fills"] = fills + [again]                                  # как в старой записи до исправления
+    rec["pnl"] = round(early["pnl"] + float(again["result_usd"]), 2)
+    tradedb.save(tmp_path, rec)
+    res = audit.repair(tmp_path, T0 + 6 * H)
+    assert res["основной"]["phantom"] == 1 and res["основной"]["lost"] == 1
+    import csv
+    with (tmp_path / "tradedb" / "index.csv").open() as fh:
+        rows = list(csv.DictReader(fh))
+    assert [r["id"] for r in rows] == ["5"] and abs(float(rows[0]["pnl"]) - early["pnl"]) < 0.01
+    assert audit.run(tmp_path, T0 + 6 * H)["books"]["основной"]["trades"] == 1
+
+
+def test_lost_add_after_sigkill_dropped():
+    """02.12 (А-32044): добор записан в журнал, состояние потеряно — закрытие идёт со средней до добора."""
+    fills, _ = _ladder()
+    fills = [dict(f, id=str(i)) for i, f in enumerate(fills)]
+    lost = dict(fills[2], id="lost", price="80", avg_entry="88")    # добор, которого счёт не помнит
+    out = tradedb.drop_lost_closes(fills[:3] + [lost] + fills[3:])
+    assert [f["id"] for f in out] == [f["id"] for f in fills]
+    assert tradedb.drop_lost_closes(fills) == fills                 # честная лесенка не трогается

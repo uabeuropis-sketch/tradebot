@@ -99,6 +99,22 @@ def inquest_tick(eng, panel, arena=None) -> None:
                 print(f"inquest backfill {book}: {n}", flush=True)
             inquest.write_day(tradedb.folder(sd), now, " (арена)" if book == "арена" else " (основной)")
     eng.inquest_calls = calls
+    if not getattr(eng, "audit_repaired", False):   # аудит «сюрпризов» 01.12, п.6: старые ложные «лучшие моменты»
+        eng.audit_repaired = True                     # и уроки на них — пересчитать один раз после запуска версии
+        threading.Thread(target=_audit_repair, args=(eng, now), daemon=True, name="audit-repair").start()
+
+
+def _audit_repair(eng, now: float) -> None:
+    """Отдельным потоком (02.12, замечание ветки надзора): ревизия 3000+ сделок арены на 1 vCPU — минуты; в главном
+    цикле она держала торговлю и остановку службы (SIGTERM → SIGKILL без сохранения состояния)."""
+    try:
+        from tradebot.crypto import audit
+        fx = audit.repair(eng.cfg.state_dir, now, lock=eng.lock)
+        if any(any(v.values()) for v in fx.values()):
+            print(f"audit repair: {fx}", flush=True)
+            audit.run(eng.cfg.state_dir, now)         # ревизия видит исправленную базу сразу, а не к вечеру
+    except Exception as e:  # noqa: BLE001
+        print(f"audit repair error: {type(e).__name__}: {e}", flush=True)
 
 
 def learning(eng, panel, arena=None) -> None:
@@ -708,7 +724,9 @@ def main() -> None:
             watchdog.note_error("быстрый цикл")
             print(f"fast loop error: {type(e).__name__}: {e}", flush=True)
         try:                                   # готовые размышления мозга: закрыть позицию / правило на испытание
-            eng.thinker.tick(eng, time.time())   # 02.12: пачка входов раз в 5 мин и план режима раз в час
+            tk = eng.thinker.tick(eng, time.time())   # 02.12: пачка входов раз в 5 мин, план режима раз в час
+            if tk:
+                panel.alert("\n".join(tk))
             tm = eng.thinker.drain(eng, getattr(eng, "fast_loop", None),
                                    {b.name for b in arena.bots} if arena else None)
             if tm:

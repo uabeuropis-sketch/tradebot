@@ -466,7 +466,10 @@ class Engine:
             if os.getenv("MAIN_LADDER", "on").lower() not in ("off", "no", "0"):
                 # 02.12 книга режимов (просьба Станислава): возврат к среднему для боковика — лесенка шаг 1,5%
                 # (лучшая на живой арене: ladder_tight). Капитал получает только в боковике (regime_book.MAIN_W).
-                bots.append(LadderBot(cfg.coins, step=float(os.getenv("MAIN_LADDER_STEP", "0.015")), two_sided=True))
+                lb = LadderBot(cfg.coins, step=float(os.getenv("MAIN_LADDER_STEP", "0.015")), two_sided=True)
+                if os.getenv("MAIN_LADDER_RANGE", "neutral") == "neutral":
+                    lb.range_neutral, lb.desk = True, 0     # 02.12: в боковике сильные — лонг, слабые — шорт
+                bots.append(lb)
             return bots
         return [LadderBot(cfg.coins, two_sided=ts),
                 GridBot(cfg.coins, two_sided=ts and os.getenv("CRYPTO_GRID_SHORT", "on") != "off",
@@ -1166,6 +1169,10 @@ class Engine:
                 rows = fan.load(d)
                 if rows:
                     out.append(fan.summary(rows, self.now, label)[0])
+            from .twins import v1_line
+            v1 = v1_line(self.cfg.state_dir / "arena")
+            if v1:
+                out.append(v1)
             return ("\n\n" + "\n\n".join(out)) if out else ""
         except Exception as e:  # noqa: BLE001 — сводка не мешает отчёту
             print(f"fan summary error: {type(e).__name__}: {e}", flush=True)

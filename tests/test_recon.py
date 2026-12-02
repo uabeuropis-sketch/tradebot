@@ -23,3 +23,13 @@ def test_recon_catches_new_mismatch_only(tmp_path):
     assert "С1" in alertq.capture(tmp_path, ev[0], 3.0)
     res, ev2 = Recon(tmp_path).run(e, 4.0)
     assert not ev2                                          # одна и та же тревога — один раз
+
+
+def test_recon_ignores_dust_after_close(tmp_path):
+    """02.12: закрытие позиции командой Центра оставило по журналу пыль 4e-9 BNB — это не расхождение."""
+    e = prep(Engine(CryptoConfig(coins=["SOL", "ETH"], trend_coins=["SOL", "ETH"], state_dir=tmp_path), persist=True))
+    r = Recon(tmp_path)
+    assert r.run(e, 1.0)[0]["ok"]
+    e.account.sleeves["grid"].pos("SOL").qty += 1e-7         # пыль: доли цента
+    res, ev = Recon(tmp_path).run(e, 2.0)
+    assert res["ok"] and not ev, res

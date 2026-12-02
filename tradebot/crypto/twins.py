@@ -223,3 +223,16 @@ def nightly(folder, arena_dir: Path, now: float | None = None, since: str = SINC
     (d / "twins.json").write_text(json.dumps(res, ensure_ascii=False, indent=1))
     (d / "twins.md").write_text(markdown(res))
     return text(res)
+
+
+def v1_line(arena_dir) -> str:
+    """02.12: версия 1 в отчётах — только одной строкой «v2 против v1» по ночному двойнику (до итога 8.12)."""
+    try:
+        res = json.loads((Path(arena_dir) / "lab" / "twins.json").read_text())
+    except (OSError, ValueError):
+        return ""
+    b, v = res.get("live", {}).get("base", {}), res.get("live", {}).get("V1", {})
+    if "ret" not in b or "ret" not in v:
+        return ""
+    return (f"⚖️ v2 против v1 (ночной двойник с {res.get('since', '?')}): v2 {b['ret']:+.1%}, v1 {v['ret']:+.1%}, "
+            f"разница {b['ret'] - v['ret']:+.1%} в пользу {'v2' if b['ret'] >= v['ret'] else 'v1'}.")

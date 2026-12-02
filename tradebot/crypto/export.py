@@ -94,15 +94,30 @@ def summary(state_dir: Path, now: float | None = None) -> str:
         lines.append(f"- Баланс ${last:,.2f}, пик ${peak:,.2f}, просадка от пика {dd:.1f}%{chg}")
     procs = running_copies()
     if procs is not None:
-        lines.append(f"- Запущено копий ботов: {len(procs)}" + ("  ⚠️ должна быть ровно одна" if len(procs) != 1 else ""))
+        warn = "  ⚠️ должна быть ровно одна" if len(procs) != 1 else ""
+        if not procs and age_min <= 5:            # 02.12 (Р-8): снимок попал на перезапуск службы (обновление)
+            warn = "  (служба перезапускается: состояние свежее, проверю в следующем отчёте)"
+        lines.append(f"- Запущено копий ботов: {len(procs)}" + warn)
     lines.append(f"- Плечо: множитель {d.get('mult')}, цель {d.get('lev_target')}, тормоз уровень {d.get('brake_level')}")
     paused = [k for k, v in (d.get("bot_paused") or {}).items() if v]
     lines.append(f"- Пауза всего: {'да' if d.get('paused') else 'нет'}; боты на паузе: {', '.join(paused) or 'нет'}")
-    lines += ["", "## Боты", "| бот | капитал | закрыто P&L | комиссии | фандинг | плюс/минус | позиции |", "|---|---|---|---|---|---|---|"]
+    if d.get("book_key"):
+        # 02.12 (Р-8): доли основного задаёт книга режимов; стратегия с долей 0 отдаёт свободный капитал подходящим
+        try:
+            from .regime_book import REGIME_NAMES, main_weights
+            w = main_weights(d["book_key"])
+            lines.append(f"- Книга режимов: рынок — {REGIME_NAMES.get(d['book_key'], d['book_key'])}, доли основного: "
+                         + ", ".join(f"{b} {v:.0%}" for b, v in w.items()))
+        except Exception:  # noqa: BLE001 — сводка не должна падать
+            pass
+    # 02.12 (Р-8): «капитал» в state — выданная сумма до прибыли/убытка; деньги бота = выдано + P&L − комиссии − фандинг
+    lines += ["", "## Боты", "| бот | деньги бота (без открытых) | выдано | закрыто P&L | комиссии | фандинг | плюс/минус | позиции |",
+              "|---|---|---|---|---|---|---|---|"]
     for b, s in (d.get("account") or {}).items():
         pos = ", ".join(f"{c} {'лонг' if p['qty'] > 0 else 'шорт'} {abs(p['qty']):.6g} по {p['avg']:.6g}"
                         for c, p in (s.get("positions") or {}).items()) or "—"
-        lines.append(f"| {b} | {s['capital']:,.2f} | {s['realized']:+,.2f} | {s['fees']:,.2f} | {s['funding']:+,.2f} "
+        own = s["capital"] + s["realized"] - s["fees"] - s["funding"]
+        lines.append(f"| {b} | {own:,.2f} | {s['capital']:,.2f} | {s['realized']:+,.2f} | {s['fees']:,.2f} | {s['funding']:+,.2f} "
                      f"| {s.get('wins', 0)}/{s.get('losses', 0)} | {pos} |")
     since = (stamp - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M")
     lines += ["", "## Сутки", "```", digest(state_dir, since), "```"]

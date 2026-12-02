@@ -39,3 +39,15 @@ def test_errors_counted():
     for _ in range(watchdog.ERRORS_ALERT):
         watchdog.note_error("цены", 1000.0)
     assert watchdog.error_issues(1500.0) and not watchdog.error_issues(10_000.0)
+
+
+def test_zero_sleeve_from_regime_book_is_not_negative():
+    """02.12 (Р-8): книга режимов отдала весь свободный капитал тренда — у него ~$0, это не «отрицательный капитал»."""
+    from types import SimpleNamespace
+    from tradebot.crypto import watchdog
+    from tradebot.crypto.paper import Sleeve
+    dust = Sleeve(133.0); dust.realized, dust.fees, dust.funding = -132.0, 6.0, -4.6     # −0.4$
+    neg = Sleeve(10.0); neg.realized = -60.0
+    eng = SimpleNamespace(account=SimpleNamespace(sleeves={"trend": dust, "x": neg}), prices={})
+    out = watchdog.account_issues(eng)
+    assert len(out) == 1 and out[0].startswith("x:")

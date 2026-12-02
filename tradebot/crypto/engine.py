@@ -216,6 +216,9 @@ class Engine:
                 w.writerow(row)
         except OSError as e:
             print(f"trades.csv write failed: {e}", flush=True)
+        mr = getattr(self, "mirror", None)       # 02.12: зеркало на демо Binance для дневника TradersDiaries
+        if mr is not None and not hasattr(self, "arena_names"):
+            mr.submit(f, tid)
         if kind == "закрыта":                    # 01.12: серия убытков бота считается сразу, мозг перекрывает входы на 5-м
             lr = self.__dict__.setdefault("loss_run", {})
             lr[f["bot"]] = lr.get(f["bot"], 0) + 1 if f["pnl"] - f["fee"] < 0 else 0

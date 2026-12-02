@@ -365,6 +365,9 @@ def handle(eng: Engine, text: str, state: dict, viewer: bool = False) -> str:
                 out.append(directives.get(ar).text(now, " · арена"))
         except Exception:  # noqa: BLE001
             pass
+        mr = getattr(eng, "mirror", None)            # 02.12: зеркало на демо Binance для TradersDiaries
+        if mr is not None:
+            out.append(mr.text())
         return "\n\n".join(out)
     if cmd == "/positions":
         return eng.positions_text()

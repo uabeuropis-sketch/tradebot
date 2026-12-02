@@ -541,6 +541,8 @@ def main() -> None:
     if arena:
         arena.main = eng                           # для сравнения адаптивного портфеля с основным (1.12)
     mkt = CoinbaseMarket()
+    from tradebot.crypto import mirror as _mirror     # 02.12: зеркало сделок на демо Binance (TradersDiaries)
+    eng.mirror = _mirror.from_env(cfg.state_dir)
     panel = CryptoPanel(eng)
     now = int(time.time())
     hour = now - now % 3600

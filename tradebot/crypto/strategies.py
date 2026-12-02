@@ -429,12 +429,16 @@ class LadderBot(Bot):
                 if s.get("k") and s.get("d") and s["d"] != d:
                     d = s["d"]                          # открытую лесенку доводим в её сторону
                 s["regime"], s["dir"] = d > 0, d
+                s["why"] = (f"монета в {'сильной' if d > 0 else 'слабой'} половине за 3 дня "
+                            f"({rs[coin]:+.1%}, боковик: рыночно-нейтральная лесенка)")
                 return
         if self.mkt_override:
             s["regime"], s["dir"] = self.mkt_override > 0, self.mkt_override
+            s["why"] = f"сторона от отдела режима рынка ({'рост' if self.mkt_override > 0 else 'падение'})"
         elif len(hist) >= self.ma_hours:
             ma = sum(b.close for b in hist[-self.ma_hours:]) / self.ma_hours
             s["regime"] = hist[-1].close > ma
+            s["why"] = f"цена {'выше' if s['regime'] else 'ниже'} {self.ma_hours // 24}-дневной средней"
             # v1.9: в падении лесенка работает зеркально (шорт, доборы на росте, тейк ниже средней)
             s["dir"] = 1 if s["regime"] else (-1 if self.two_sided and market_regime(hist, self.ma_hours) < 0 else 0)
         else:
@@ -478,8 +482,8 @@ class LadderBot(Bot):
             px = lim
             s.pop("lim", None)
             acc.fill(self.name, coin, d * n0 / px, px, True,
-                     f"лесенка {'лонг' if d > 0 else 'шорт'}: старт лимиткой, цена {px:.6g} "
-                     f"{'выше' if d > 0 else 'ниже'} 50-дневной средней", edge=self.tp)
+                     f"лесенка {'лонг' if d > 0 else 'шорт'}: старт лимиткой, цена {px:.6g}, "
+                     f"{s.get('why') or 'сторона по режиму'}", edge=self.tp)
             if abs(acc.last_filled) <= 0:
                 return
             s.update(k=0, d=d, n0=abs(acc.last_filled) * px, next=px * (1 - d * self.step), last=px)

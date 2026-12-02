@@ -420,3 +420,26 @@ def test_hourly_work_runs_when_pass_ends_after_the_hour(tmp_path):
     e.now = T0 + 3600 * 6 + 180
     e.end_of_slice(1 / 60)                       # тот же час — второй раз не зовём
     assert ran == [T0 + 3600 * 6 + 120]
+
+
+def test_replay_same_minute_with_drifting_size_is_not_duplicated(tmp_path):
+    """02.12 (Т-279): при зависании процесс поднимали 4 раза, минута 16:08 прогонялась снова, а размер входа от капитала
+    чуть плавал ($115.14–115.17) — вход писался 4 раза. Та же минута и цена, объём в пределах 5% — повтор."""
+    from datetime import datetime, timezone
+    j = tmp_path / "journal.csv"
+    now = {"t": T0}
+    clock = lambda: datetime.fromtimestamp(now["t"], timezone.utc)  # noqa: E731
+    a = PaperAccount({"x": 1000.0}, 0.0, 0.001, 0.0, journal=j, clock=clock)
+    saved = a.to_dict()
+    now["t"] = T0 + 120
+    a.fill("x", "AAVE", -1.1972, 96.18, True, "вход")
+    b = PaperAccount({"x": 1000.0}, 0.0, 0.001, 0.0, journal=j, clock=clock)
+    b.load(saved)
+    b.load_replay(datetime.fromtimestamp(T0 - 60, timezone.utc).isoformat(timespec="seconds"))
+    seen = []
+    b.on_fill = seen.append
+    b.fill("x", "AAVE", -1.1975, 96.18, True, "вход")     # тот же вход, объём чуть другой
+    assert b.sleeves["x"].pos("AAVE").qty == pytest.approx(-1.1975)
+    assert len(j.read_text().splitlines()) == 2 and not seen
+    b.fill("x", "AAVE", -1.1975, 96.18, True, "добор")    # вторая сделка в ту же минуту — уже новая
+    assert len(j.read_text().splitlines()) == 3 and len(seen) == 1

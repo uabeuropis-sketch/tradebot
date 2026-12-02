@@ -1,9 +1,9 @@
 [Unit]
-Description=tradebot: проверка обновлений раз в 10 минут
+Description=tradebot: проверка обновлений раз в час (в :45, вне выгрузки :00 и обхода :04)
 
 [Timer]
 OnBootSec=10min
-OnUnitActiveSec=10min
+OnCalendar=*-*-* *:45:00
 RandomizedDelaySec=60
 Persistent=true
 

@@ -1,0 +1,3 @@
+close_utc,id,bot,symbol,side,shadow,armed_utc,shadow_exit,actual_pnl,shadow_pnl,better_usd
+2026-12-02T20:45:55+00:00,САК-5,rsi2_1x,LLY,лонг,безубыток,2026-12-02T14:33:16+00:00,,5.01,5.01,0.00
+2026-12-02T20:45:55+00:00,САК-7,rsi2_2x,LLY,лонг,безубыток,2026-12-02T14:33:16+00:00,,5.01,5.01,0.00

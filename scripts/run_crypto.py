@@ -206,6 +206,15 @@ def learning(eng, panel, arena=None) -> None:
             panel.send("🧐 Недельный независимый критик (вторая модель)\n" + crit)
 
 
+def lab_stale(state_dir, now: float, hours: float = 30) -> bool:
+    """Кандидаты отдела развития старше нормы (30 ч) — прогон пропущен, догоняем."""
+    p = Path(state_dir) / "arena" / "lab" / "candidates.json"
+    try:
+        return now - p.stat().st_mtime > hours * 3600
+    except OSError:
+        return True
+
+
 def lab_run(panel) -> None:
     """Отдел развития: ночной прогон вариантов на истории отдельным процессом (nice 19), итог — в Telegram."""
     import subprocess
@@ -697,8 +706,10 @@ def main() -> None:
             stop_now(eng, arena, stop_sig)
         t0 = time.time()
         today = time.gmtime(t0)
-        if (os.getenv("LAB", "on").lower() not in ("off", "no", "0") and today.tm_hour == lab_hour
-                and lab_day != today.tm_yday):
+        if (os.getenv("LAB", "on").lower() not in ("off", "no", "0") and lab_day != today.tm_yday
+                and (today.tm_hour == lab_hour or lab_stale(cfg.state_dir, t0))):
+            # 02.12: ночной прогон 02.12 не прошёл (44 ч без кандидатов): прогон только «в 2:00 при живом процессе».
+            # Теперь пропущенная ночь догоняется сразу, как только кандидаты старше 30 ч.
             lab_day = today.tm_yday             # отдел развития: раз в сутки ночью
             threading.Thread(target=lab_run, args=(panel,), daemon=True).start()
         if (os.getenv("EXAM", "on").lower() not in ("off", "no", "0") and today.tm_wday == 6

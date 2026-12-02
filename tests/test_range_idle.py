@@ -163,3 +163,53 @@ def test_heads_show_scout_facts(tmp_path):
     (tmp_path / "scout" / "pool.json").write_text(json.dumps({"t": 1.0, "rows": [
         {"coin": "SKY", "corr": 0.22, "swing": 0.021, "pos7": 0.6, "score": 0.016}]}))
     assert "SKY" in heads._scout(tmp_path, 1.0, None)[0]
+
+
+def test_scout_pool_marks_thin_coins(tmp_path, monkeypatch):
+    from types import SimpleNamespace as B
+    from tradebot.crypto import budget, scout
+    monkeypatch.setattr(budget, "vol24", lambda c: 1e6 if c == "THIN" else 5e8)
+    import random
+    rnd = random.Random(3)
+    walk = lambda: [100 * (1 + 0.05 * rnd.random()) for _ in range(400)]
+    bars = lambda xs, w: [B(close=x, high=x * (1 + w), low=x * (1 - w)) for x in xs]
+    rows = scout.pool_scan({"BTC": bars(walk(), .004), "THIN": bars(walk(), .03), "FAT": bars(walk(), .01)}, 1.0)
+    assert rows[0]["coin"] == "FAT" and next(r for r in rows if r["coin"] == "THIN")["thin"]
+    assert "тонкие, не для сетки: THIN" in scout.pool_text(rows)
+
+
+def _btc_bars(e, closes):
+    from types import SimpleNamespace as B
+    e.hist["BTC"] = [B(t=i * 3600, open=c, high=c * 1.002, low=c * 0.998, close=c) for i, c in enumerate(closes)]
+
+
+def test_range_break_ends_exemption_and_lookout_cuts_against(tmp_path, monkeypatch):
+    """02.12 защита полной загрузки: BTC закрыл час под коридором — сетка теряет исключение, половина лонгов снята."""
+    from tradebot.crypto.lookout import Lookout
+    e = _eng(tmp_path, monkeypatch)
+    g = next(b for b in e.bots if b.name == "grid")
+    g.desk = 0
+    _btc_bars(e, [100.0 + (i % 5) * 0.2 for i in range(180)])
+    assert e.brain.range_break()[0] == 0 and e.brain._range_exempt("grid")
+    _btc_bars(e, [100.0 + (i % 5) * 0.2 for i in range(179)] + [98.5])
+    assert e.brain.range_break()[0] == -1 and not e.brain._range_exempt("grid")
+    c = g.coins[0]
+    e.account.sleeves["grid"].pos(c).qty = 2.0
+    e.scout_pool = [{"coin": c, "corr": 0.9}]
+    out = Lookout(tmp_path)._break(e, e.now)
+    assert out and out[0][0] == "break"
+    assert abs(e.account.sleeves["grid"].pos(c).qty - 1.0) < 1e-9
+
+
+def test_vol_spike_and_corr_cap(tmp_path, monkeypatch):
+    from types import SimpleNamespace as B
+    e = _eng(tmp_path, monkeypatch)
+    bars = [B(t=i, open=100, high=100.1, low=99.9, close=100) for i in range(30)]
+    bars[-1] = B(t=30, open=100, high=101, low=99, close=100)
+    e.hist["BTC"] = bars
+    assert e.brain.vol_spike() >= 3
+    c = next(x for x in e.prices if x != "BTC")
+    e.scout_pool = [{"coin": c, "corr": 0.9}]
+    eq = e.account.equity(e.prices)
+    assert e.brain.corr_cap("grid", c, 0.7 * eq / e.prices[c], e.prices[c])
+    assert not e.brain.corr_cap("grid", c, 0.1 * eq / e.prices[c], e.prices[c])

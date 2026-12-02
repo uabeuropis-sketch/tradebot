@@ -392,6 +392,22 @@ def test_replay_close_at_later_minute_is_not_duplicated(tmp_path):
     assert len(j.read_text().splitlines()) == 4 and len(seen) == 1
 
 
+def test_hourly_work_runs_after_restart_when_regime_is_stale(tmp_path):
+    """02.12 (Д-2): после перезапуска в начале часа первый проход только запоминал час — режим старел на 2+ ч.
+    Теперь при запуске со старым режимом часовые дела идут сразу; со свежим — ждём следующий час."""
+    from types import SimpleNamespace
+    e = Engine(cfg(tmp_path), persist=False)
+    e.v2 = True
+    e.now = T0 + 3600 * 10 + 180
+    e.desk = SimpleNamespace(t=T0 + 3600 * 7)
+    assert e.hour_tick() is True
+    e2 = Engine(cfg(tmp_path), persist=False)
+    e2.v2 = True
+    e2.now = T0 + 3600 * 10 + 180
+    e2.desk = SimpleNamespace(t=T0 + 3600 * 9)
+    assert e2.hour_tick() is False
+
+
 def test_hourly_work_runs_when_pass_ends_after_the_hour(tmp_path):
     """Д-2 (01.12): проход цен обрабатывает несколько минут разом и кончается на :01 — часовые дела всё равно идут."""
     e = Engine(cfg(tmp_path), persist=False)

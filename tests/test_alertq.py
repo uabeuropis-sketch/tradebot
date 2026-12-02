@@ -112,3 +112,17 @@ def test_forecast_line_is_not_daily_loss():
     txt = "🛡 Риск-офис\n🎲 арена: худшие 5% путей за сутки -3.69%, потерять больше 2% — 9%"
     assert alertq.anomaly(txt) == ""
     assert "глубже" in alertq.anomaly("🧯 основной: убыток за день -3.8%")
+
+
+def test_closed_sev1_without_review_can_be_completed_by_named_ack(tmp_path):
+    """02.12 вызов №200: С1 закрыт ответом без «причина/исправление» — именной !ack дописывает разбор."""
+    t = time.time()
+    alertq.capture(tmp_path, "📞 чекап: «сделки пересчитаны независимо» — расхождения: арена 35", t)
+    q = alertq.load(tmp_path)
+    assert q["rows"][0]["sev"] == "С1"
+    alertq.apply_acks(tmp_path, "!ack Т-1 старые записи, проверю позже", t + 60)
+    assert not alertq.check_result(tmp_path, t + 25 * 3600)["ok"]          # закрыт, но разбора нет
+    assert not alertq.apply_acks(tmp_path, "!ack все ещё раз", t + 70)[0].startswith("✅")   # «все» закрытые не трогает
+    res = alertq.apply_acks(tmp_path, "!ack Т-1 причина: повторы строк. исправление: дедупликация", t + 90)
+    assert res[0].startswith("✅ Т-1")
+    assert alertq.check_result(tmp_path, t + 25 * 3600)["ok"]

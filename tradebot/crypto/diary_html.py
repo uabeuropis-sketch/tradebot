@@ -73,6 +73,9 @@ def trades(state_dir: Path, days: int, now: float) -> list[dict]:
                            "price": _f(x.get("price")), "usd": _f(x.get("usd")), "fee": _f(x.get("fee")),
                            "result": _f(x.get("result_usd"))} for x in rec.get("fills") or []],
                 "bars": win,
+                "regime": {1: "рост", -1: "падение", 0: "боковик"}.get((rec.get("context") or {}).get("regime"), "н/д"),
+                "decision": rec.get("decision_id", ""),
+                "tags": [t for t in (les.get("tags") or []) if isinstance(t, str)],
             })
     out.sort(key=lambda x: x["close"])
     return out
@@ -129,6 +132,8 @@ header b{font-size:16px}header .mute{margin-left:auto}
 .mute{color:var(--mute);font-size:12px}.up{color:var(--up)}.down{color:var(--down)}
 .tabs button{background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:4px 10px;margin-right:4px;cursor:pointer}
 .tabs button.on{background:var(--acc);border-color:var(--acc)}
+.filters{display:flex;flex-wrap:wrap;gap:8px;padding:10px 16px 0}.filters label{font-size:12px;color:var(--mute);display:flex;gap:4px;align-items:center}
+.filters select{background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:3px 6px}
 .top{display:grid;grid-template-columns:200px 1fr;gap:12px;padding:12px 16px}
 @media(max-width:700px){.top{grid-template-columns:1fr}}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px}
@@ -147,6 +152,7 @@ tr.trade{cursor:pointer}tr.trade:hover td{background:#22273a}
 </style></head><body>
 <header><b>📔 Дневник трейдера Mercury</b><span class="mute">основной крипто-счёт · бумага · только просмотр</span>
 <span class="tabs" id="tabs"></span><span class="mute">обновлено __MADE__</span></header>
+<div class="filters" id="filters"></div>
 <div class="top"><div class="card" id="stats"></div><div class="card"><svg id="curve" viewBox="0 0 800 260" preserveAspectRatio="none" style="height:260px"></svg></div></div>
 <section><h3>Открытые позиции</h3><div class="card scroll" id="pos"></div></section>
 <section><h3>Сделки</h3><div class="card scroll"><table id="tbl"></table></div></section>
@@ -164,7 +170,11 @@ const wk=t=>{const d=new Date((t+TZ)*1000);const w=(d.getUTCDay()+6)%7;const m=n
 const hold=h=>h<1?Math.round(h*60)+' мин':h<48?h.toFixed(1)+' ч':(h/24).toFixed(1)+' дн';
 let period=7;
 function tabs(){$('#tabs').innerHTML=[1,7,30].filter(p=>p<=D.days).map(p=>`<button class="${p==period?'on':''}" onclick="period=${p};draw()">${p==1?'сутки':p+' дн.'}</button>`).join('')}
-function sel(){const s=D.made-period*86400;return D.trades.filter(t=>t.close>=s)}
+const F={bot:'',coin:'',side:'',regime:'',tag:''};
+const FL={bot:'Бот',coin:'Монета',side:'Сторона',regime:'Режим рынка',tag:'Метка разбора'};
+function filters(){const v=k=>[...new Set(D.trades.flatMap(t=>k=='tag'?t.tags:[t[k]]))].filter(Boolean).sort();
+ $('#filters').innerHTML=Object.keys(FL).map(k=>`<label for="f_${k}">${FL[k]}<select id="f_${k}" onchange="F.${k}=this.value;draw()"><option value="">все</option>${v(k).map(x=>`<option${F[k]==x?' selected':''}>${esc(x)}</option>`).join('')}</select></label>`).join('')}
+function sel(){const s=D.made-period*86400;return D.trades.filter(t=>t.close>=s&&(!F.bot||t.bot==F.bot)&&(!F.coin||t.coin==F.coin)&&(!F.side||t.side==F.side)&&(!F.regime||t.regime==F.regime)&&(!F.tag||t.tags.includes(F.tag)))}
 function stats(T){const n=T.length,w=T.filter(t=>t.pnl>0).length,L=T.filter(t=>t.side=='лонг').length;
  const pnl=T.reduce((a,t)=>a+t.pnl,0),fee=T.reduce((a,t)=>a+t.fee,0),turn=T.reduce((a,t)=>a+t.turn,0);
  const from=new Date((D.made-period*86400+TZ)*1000).toISOString().slice(0,10),to=day(D.made);
@@ -219,8 +229,8 @@ function detail(t){const F=t.fills.map(f=>{const buy=(f.side=='лонг')==(f.ac
  return `<div class="det"><div>${candles(t)}</div><div>
   <div class="note"><b>${esc(t.coin)} ${t.side} · ${esc(t.bot)} · №${esc(t.id)}</b> <span class="${cls(t.pnl)}">${fmt(t.pnl)}</span> · ${hold(t.hold_h)} · вход ${dt(t.open)} · выход ${dt(t.close)}</div>
   <div class="scroll"><table><tr><th>Время</th><th></th><th>Действие</th><th>Цена</th><th>Сумма</th><th>Ком.</th><th>Итог</th></tr>${F}</table></div>
-  ${n('Почему вошли',t.reason_in)}${t.brain_in?`<details class="note"><summary><b>Мозг на входе:</b> ${esc(t.brain_in.slice(0,160))}…</summary>${esc(t.brain_in)}</details>`:''}${n('Почему вышли',t.reason_out)}${n('Урок',t.lesson)}${n('Что меняем',t.apply)}${n('Оценка мозга',[t.review,t.review_main].filter(Boolean).join(' — '))}
+  ${n('Метки',[t.bot,t.side,'режим: '+t.regime,t.decision,...t.tags].filter(Boolean).join(' · '))}${n('Почему вошли',t.reason_in)}${t.brain_in?`<details class="note"><summary><b>Мозг на входе:</b> ${esc(t.brain_in.slice(0,160))}…</summary>${esc(t.brain_in)}</details>`:''}${n('Почему вышли',t.reason_out)}${n('Урок',t.lesson)}${n('Что меняем',t.apply)}${n('Оценка мозга',[t.review,t.review_main].filter(Boolean).join(' — '))}
  </div></div>`}
 function draw(){tabs();const T=sel();stats(T);curve(T);table(T)}
-pos();draw();
+filters();pos();draw();
 </script></body></html>"""

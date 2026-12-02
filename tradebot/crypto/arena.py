@@ -25,6 +25,7 @@ from dataclasses import replace
 
 from .config import CryptoConfig
 from .engine import NAMES, Engine
+from . import regime_book
 from .market import Bar
 from .strategies import BREADTH, Bot, BreakoutBot, Ctx, GridBot, LadderBot, TrendBot, market_regime, path
 
@@ -982,6 +983,10 @@ SHADOWS: dict[str, tuple[str, str, dict]] = {
     "ladder_tight": ("ladder", "лесенка шаг 1.5%", {"step": 0.015}),
     # 1.12 (разбор 30.11): лесенка не добирает в импульс против себя (> 2 средних часовых диапазонов за 4 ч)
     "ladder_brake": ("ladder", "лесенка с тормозом доборов в импульс", {"add_brake": 2.0}),
+    # 02.12 (Р-9): тормоз — лучшая лесенка суток (157/6, +$208); место близнецов отдано вариантам тормоза
+    "ladder_brake15": ("ladder", "лесенка, тормоз доборов чувствительнее (1,5 диапазона)", {"add_brake": 1.5}),
+    "ladder_brake3": ("ladder", "лесенка, тормоз доборов мягче (3 диапазона)", {"add_brake": 3.0}),
+    "ladder_brake_tight": ("ladder", "лесенка шаг 1,5% с тормозом доборов", {"add_brake": 2.0, "step": 0.015}),
     # 1.12 «цена ошибки — капля в море»: та же логика, но позиция не теряет больше 1% своего счёта (предохранитель)
     "ladder_cap": ("ladder", "лесенка с предохранителем 1% на позицию", {"loss_cap": 0.01}),
     "grid_cap": ("grid", "сетка с предохранителем 1% на позицию", {"loss_cap": 0.01}),
@@ -1185,7 +1190,11 @@ RETIRED_DEFAULT = ("fastbo_m5,fastbo_take3,fastbo_trail,fastbo_stall,fastbo_n4,"
                    "fastbo,fastbo_m15,fastbo_btcdown,fastbo_n24,fastbo_nochase,fastbo_beta,fastbo_pilot,"
                    "trend_fast,breakout_fast,breakout_a1,breakout_a5,breakout_a15,dca24,pyramid120,"
                    "coin_stall,coin_m15,fastbo_crowd,"
-                   "v1_grid,v1_trend,v1_breakout")    # 02.12: v1 — только ночной двойник (twins.py)
+                   "v1_grid,v1_trend,v1_breakout,"    # 02.12: v1 — только ночной двойник (twins.py)
+                   # 02.12 (Р-9): близнецы — за сутки результат до цента как у оставленной копии того же семейства
+                   "trend_situ,trend_trail3,trend_kb,trend_beta,trend_sc,"
+                   "breakout_situ,breakout_trail3,breakout_kb,breakout_sc,"
+                   "grid_situ,grid_vol,ladder_trail3,ladder_cap")
 
 
 def retired() -> set[str]:
@@ -1371,6 +1380,7 @@ ARENA_EXTRA_DEFAULT = ("XRP,ADA,AVAX,LINK,LTC,SUI,"            # с 28.11
 STANDBY_H = float(os.getenv("ARENA_STANDBY_H", "6"))
 STANDBY_COINS = [c.strip().upper() for c in os.getenv("ARENA_STANDBY_COINS", "BTC,ETH,SOL").split(",") if c.strip()]
 STANDBY_RISK, STANDBY_STOP, STANDBY_TAKE = 0.01, 0.03, 0.06
+STANDBY_FAMILIES = ("trend", "breakout", "momentum")
 
 
 def standby_on() -> bool:
@@ -1474,8 +1484,15 @@ class ArenaEngine(Engine):
     # ---------- дежурство (01.12) ----------
     def _standby_ok(self, b) -> bool:
         n = b.name
-        return not (n == "coin" or n.startswith("orig_") or isinstance(b, (PairsBot, HedgeBot, CoinFlipBot))
-                    or getattr(ARENA_BOTS.get(n), "base", None) in ("pairs", "hedge", "coin"))
+        if n == "coin" or n.startswith("orig_") or isinstance(b, (PairsBot, HedgeBot, CoinFlipBot)) \
+                or getattr(ARENA_BOTS.get(n), "base", None) in ("pairs", "hedge", "coin"):
+            return False
+        # 02.12 (Р-9): дежурство — сделка «по стороне рынка», она только для направленных семей. Нейтральные
+        # (carry, basis, relval…), сетка и лесенка в направленный лонг не превращаются: 01.12 в 22:03 17 разных
+        # ботов открыли одни и те же лонги BTC/ETH/SOL по $3 335 и стали близнецами (−$247 у каждого).
+        if regime_book.on() and regime_book.family(b) not in STANDBY_FAMILIES:
+            return False
+        return True
 
     def _sb_release(self, b, coin: str) -> None:
         self.standby.get(b.name, {}).pop(coin, None)
@@ -1560,6 +1577,8 @@ class ArenaEngine(Engine):
                           eq * self.mult / max(len(STANDBY_COINS), 1))
                 if usd <= 5:
                     continue
+                if regime_book.refuse(self, b.name, c, side * usd / px):
+                    continue                          # 02.12 (Р-9): мозг выключил бота по книге/плану — это не простой
                 what = "рост" if side > 0 else "падение"
                 fill = acc.fill(b.name, c, side * usd / px, px, False,
                                 f"дежурство: бот без позиций {(self.now - fs) / 3600:.0f} ч, рынок на {what} — "

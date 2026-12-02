@@ -461,3 +461,24 @@ def test_checkup_copies_grid_rfast_and_trend_rangeoff():
     assert g.desk == 0 and g.range_mode == "fast" and g._range_side(up) == 1
     t = ARENA_BOTS["trend_rangeoff"](["SOL", "ETH"])
     assert t.desk == 0 and t.range_off
+
+
+def test_standby_obeys_regime_book(tmp_path, monkeypatch):
+    """02.12 (Р-9): дежурство не обходит мозг. Нейтральные/сетка/лесенка не дежурят вовсе; тренд дежурит только
+    если книга и план мозга пускают его вход (01.12 17 разных ботов стали близнецами на одних дежурных лонгах)."""
+    import tradebot.crypto.arena as ar
+    from tradebot.crypto import regime_book
+    monkeypatch.setattr(ar, "STANDBY_COINS", ["BTC", "ETH"])
+    c = CryptoConfig(coins=["BTC", "ETH"], trend_coins=["BTC", "ETH"], state_dir=tmp_path)
+    e = ArenaEngine(c, persist=False, bots=["flush", "carry", "trend_cap"])
+    for b in e.bots:
+        b.on_hour = lambda *a, **k: None
+    assert not e._standby_ok(next(b for b in e.bots if b.name == "flush"))
+    assert not e._standby_ok(next(b for b in e.bots if b.name == "carry"))
+    assert e._standby_ok(next(b for b in e.bots if b.name == "trend_cap"))
+    monkeypatch.setattr(regime_book, "refuse", lambda *a, **k: "книга режимов: боковик")
+    run(e, {"BTC": _trend(1500, 60_000, 1500), "ETH": _trend(1500, 3_000, 1500)}, 1400, 1420)
+    assert not any(e.standby.values())
+    monkeypatch.setattr(regime_book, "refuse", lambda *a, **k: "")
+    run(e, {"BTC": _trend(1500, 60_000, 1500), "ETH": _trend(1500, 3_000, 1500)}, 1420, 1440)
+    assert e.standby.get("trend_cap") and not e.standby.get("flush") and not e.standby.get("carry")

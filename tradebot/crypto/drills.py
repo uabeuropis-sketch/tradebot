@@ -1286,7 +1286,13 @@ def due(state_dir: Path, now: float, hour_utc: int = 2) -> bool:
         last = datetime.fromtimestamp(p.stat().st_mtime, timezone.utc)
     except OSError:
         return True                                   # первый прогон — сразу после установки
-    return t.hour >= hour_utc and last.date() < t.date()
+    if t.hour >= hour_utc and last.date() < t.date():
+        return True
+    try:                                              # 02.12: провал повторяем каждый час — исправленный код не висит красным сутки
+        failed = json.loads(p.read_text()).get("fail", 0) > 0
+    except (OSError, ValueError):
+        failed = False
+    return failed and now - p.stat().st_mtime >= 3600
 
 
 # 01.12: тревоги других рынков (общий каркас, docs/MARKETS_RU.md) — в общем реестре, ночью и в чекапе

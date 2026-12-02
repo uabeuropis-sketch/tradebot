@@ -147,7 +147,25 @@ def _data(sd: Path, now: float, eng) -> list[str]:
             f"бэкап: {bk[-1].name[7:17]}" if bk else "бэкапа ещё нет"]
 
 
-FACTS = {"Отдел данных": _data, "Мозг": _brain, "Отдел режима рынка": _regime, "Риск-офис": _risk, "Центр обучения": _learning,
+def _scout(sd: Path, now: float, eng) -> list[str]:
+    """02.12: разведка молчала целый день — в сводке не было ни строки. Теперь: карта пула (каждый час) и дневной отчёт."""
+    out = []
+    pool = _json(sd / "scout" / "pool.json")
+    if isinstance(pool, dict) and pool.get("rows"):
+        from . import scout
+        age = (now - float(pool.get("t") or 0)) / 3600
+        out.append(scout.pool_text(pool["rows"], 5) + (f" (карта {age:.0f} ч назад — устарела)" if age > 2 else ""))
+    else:
+        out.append("карты пула нет — разведка не работает")
+    last = _json(sd / "scout" / "last.json")
+    if isinstance(last, dict):
+        out.append(f"дневной отчёт {last.get('day')}: сомнений {last.get('doubts', 0)}, гипотез {last.get('hypotheses', 0)}, "
+                   f"на арену {', '.join(last.get('arena_added') or []) or 'никого'}"
+                   + ("" if last.get("market_ok") else "; внешний рынок (Hyperliquid) не ответил"))
+    return out
+
+
+FACTS = {"Отдел разведки": _scout, "Отдел данных": _data, "Мозг": _brain, "Отдел режима рынка": _regime, "Риск-офис": _risk, "Центр обучения": _learning,
          "Отделы-аналитики": _analysts, "Разборы сделок": _postmortem, "Отдел развития": _lab,
          "Экзаменационная комиссия": _exam, "Дежурная часть": _ops, "Отдел исполнения": _execution}
 

@@ -142,3 +142,24 @@ def test_scout_pool_scan_ranks_independent_swing(tmp_path):
     rows = scout.pool_scan({"BTC": bars(btc, .004), "IND": bars(ind, .015), "TWIN": bars(twin, .004)}, 1.0, tmp_path)
     assert rows[0]["coin"] == "IND" and rows[0]["corr"] < 0.3 < rows[1]["corr"]
     assert (tmp_path / "scout" / "pool.json").exists() and "IND" in scout.pool_text(rows)
+
+
+def test_failed_drills_rerun_hourly(tmp_path):
+    import os, time
+    p = tmp_path / "drills.json"
+    p.write_text(json.dumps({"fail": 1}))
+    now = time.time()
+    os.utime(p, (now - 4000, now - 4000))
+    assert drills.due(tmp_path, now, hour_utc=25)
+    p.write_text(json.dumps({"fail": 0}))
+    os.utime(p, (now - 4000, now - 4000))
+    assert not drills.due(tmp_path, now, hour_utc=25)
+
+
+def test_heads_show_scout_facts(tmp_path):
+    from tradebot.crypto import heads
+    assert "не работает" in heads._scout(tmp_path, 1.0, None)[0]
+    (tmp_path / "scout").mkdir()
+    (tmp_path / "scout" / "pool.json").write_text(json.dumps({"t": 1.0, "rows": [
+        {"coin": "SKY", "corr": 0.22, "swing": 0.021, "pos7": 0.6, "score": 0.016}]}))
+    assert "SKY" in heads._scout(tmp_path, 1.0, None)[0]

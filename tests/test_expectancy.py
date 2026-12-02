@@ -34,3 +34,17 @@ def test_cull_keeps_small_samples_and_profitable(tmp_path):
     assert expectancy.cull(e, "основной", now) == []
     _write(tmp_path, "grid", [1.0] * 15 + [-2.0] * 6, now)               # ожидание > 0
     assert expectancy.cull(e, "основной", now) == []
+
+
+def test_double_close_after_sigkill_counted_once(tmp_path):
+    from datetime import datetime, timezone
+    from tradebot.crypto import expectancy
+    now = 1_800_000_000
+    t = datetime.fromtimestamp(now - 600, timezone.utc).isoformat()
+    rows = ["id,time_utc,bot,coin,action,side,usd,price,avg_entry,result_usd,fee,reason,brain",
+            f"А-1,{t},trend,ETH,закрыта,лонг,100,1,1,-40,0,стоп,",
+            f"А-9,{t},trend,ETH,закрыта,лонг,100,1,1,-40,0,стоп,",      # тот же выход второй раз после SIGKILL
+            f"А-2,{t},trend,ETH,закрыта,лонг,100,1,1.2,10,0,цель,"]
+    (tmp_path / "trades.csv").write_text("\n".join(rows) + "\n")
+    s = expectancy.stats(tmp_path, now)["trend"]
+    assert s["n"] == 2 and s["total"] == -30

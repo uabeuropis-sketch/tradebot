@@ -19,6 +19,7 @@ from pathlib import Path
 MIN_N = 20
 HOURS = 24
 TAG = "отсев по ожиданию"
+REPEAT_S = 1200
 
 
 def _ts(s: str) -> float:
@@ -37,13 +38,33 @@ def stats(state_dir: Path, now: float, hours: float = HOURS) -> dict[str, dict]:
     except OSError:
         return {}
     since = now - hours * 3600
+    # 02.12: после SIGKILL позиция закрывалась в журнале второй раз сразу после перезапуска (в счёте — одно, последнее
+    # закрытие); у строк разные номера, позицию узнаём по боту, монете, стороне и средней цене входа. Из двух закрытий
+    # одной позиции в пределах REPEAT_S считаем последнее; закрытия дальше по времени — разные сделки (лесенка).
+    def pos(r):
+        return r.get("bot"), r.get("coin"), r.get("side"), r.get("avg_entry")
+    seen: dict = {}
     for r in rows:
-        if "закрыта" not in (r.get("action") or "") or _ts(r.get("time_utc", "")) < since:
+        if "закрыта" not in (r.get("action") or ""):
+            continue
+        t = _ts(r.get("time_utc", ""))
+        k = pos(r) if (r.get("action") == "закрыта" and r.get("avg_entry")) else None
+        if k is not None:
+            prev = seen.get(k)
+            if prev is not None and t - prev[0] <= REPEAT_S:
+                pt, pbot, pv = prev
+                out[pbot].remove(pv)                 # раннее закрытие — фантом, остаётся последнее
+        if t < since:
             continue
         try:
-            out.setdefault(r.get("bot") or "?", []).append(float(r.get("result_usd") or 0))
+            v = float(r.get("result_usd") or 0)
         except ValueError:
             continue
+        b = r.get("bot") or "?"
+        out.setdefault(b, []).append(v)
+        if k is not None:
+            seen[k] = (t, b, v)
+    out = {b: v for b, v in out.items() if v}
     res = {}
     for bot, v in out.items():
         w = [x for x in v if x > 0]

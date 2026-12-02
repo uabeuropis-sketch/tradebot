@@ -31,3 +31,24 @@ def test_digest_counts_idle_coin_hours(tmp_path):
                             "нет места: перекос в одну сторону", "сетка"])
     text = review.digest(tmp_path, "2026-12-01T00:00")
     assert "2 монет, 2 монето-часов простоя (записей 40)" in text
+
+
+def test_any_refusal_repeats_logged_once_per_half_hour(tmp_path):
+    """2.12: 644 отказа основного за день были 20 заявками, повторёнными каждые 2 минуты. Теперь любой
+    одинаковый отказ пишется раз в 30 минут; новая причина или другая сторона — сразу."""
+    from test_tradedb import _eng
+    e, _ = _eng(tmp_path)
+    f = e.cfg.state_dir / "decisions.csv"
+    before = len(list(csv.DictReader(f.open()))) if f.exists() else 0
+    t0 = (int(e.now or 0) // 3600 + 1) * 3600
+    why = "против рынка: BTC падает (ниже средней за 72 ч), а заявка — лонг"
+    for i in range(15):                               # 30 минут, заявка каждые 2 минуты
+        e.now = t0 + 120 * i
+        e.brain._log("ladder", "BNB", 1.0, 560.0, 0.0, "отклонено", why, "лесенка лонг")
+    e.brain._log("ladder", "BNB", 1.0, 560.0, 0.0, "отклонено", "директива Центра Ц-2: шорты лесенки выключены", "x")
+    e.brain._log("ladder", "BNB", -1.0, 560.0, 0.0, "отклонено", why, "лесенка шорт")
+    e.now = t0 + 1800
+    e.brain._log("ladder", "BNB", 1.0, 560.0, 0.0, "отклонено", why, "лесенка лонг")
+    rows = list(csv.DictReader(f.open()))
+    assert len(rows) - before == 4                    # первая, новая причина, другая сторона, через 30 минут
+    assert e.brain.day["отклонено"] >= 18             # счётчик дня и простой видят все заявки

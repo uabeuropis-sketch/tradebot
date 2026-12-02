@@ -1,11 +1,11 @@
 {
- "time_utc": "2026-12-02T07:17:19+00:00",
+ "time_utc": "2026-12-02T08:38:40+00:00",
  "hours": 24,
  "books": {
   "основной": {
-   "trades": 5,
+   "trades": 10,
    "losers": 2,
-   "net": 4.03,
+   "net": 12.8,
    "mismatch": 0,
    "examples": [],
    "loss_kinds": [
@@ -24,10 +24,10 @@
    "was_green_lost": 0
   },
   "арена": {
-   "trades": 4124,
-   "losers": 1291,
-   "net": -11543.02,
-   "mismatch": 21,
+   "trades": 4201,
+   "losers": 1378,
+   "net": -11890.91,
+   "mismatch": 25,
    "examples": [
     {
      "id": "А-11668",
@@ -127,8 +127,8 @@
     },
     {
      "kind": "fastbo_m15: Тень · быстрый пробой на #-мин свечах: СТОП",
-     "n": 40,
-     "usd": -333.35
+     "n": 37,
+     "usd": -303.03
     },
     {
      "kind": "trend_fast: trend reversal",
@@ -142,8 +142,8 @@
     },
     {
      "kind": "breakout_a1: breakout exit: #-day low",
-     "n": 35,
-     "usd": -226.75
+     "n": 31,
+     "usd": -207.68
     },
     {
      "kind": "dca: мозг: золотой стоп П-dca-NEAR — убыток дошёл до # капитала б",
@@ -151,8 +151,8 @@
      "usd": -200.94
     }
    ],
-   "process_bad": 1042,
-   "was_green_lost": 62
+   "process_bad": 1078,
+   "was_green_lost": 70
   }
  }
 }

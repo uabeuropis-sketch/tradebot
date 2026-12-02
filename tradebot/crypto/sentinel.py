@@ -156,7 +156,7 @@ def service_alive(name: str = "tradebot-crypto") -> bool | None:
         return None
 
 
-RESTART_AFTER_S = int(os.getenv("SENTINEL_RESTART_S", "600"))   # завис дольше — перезапустить службу
+RESTART_AFTER_S = int(os.getenv("SENTINEL_RESTART_S", "240"))   # завис дольше — перезапустить службу (03.12: было 600)
 START_GRACE_S = int(os.getenv("SENTINEL_START_GRACE_S", "900"))  # 02.12: первые 15 мин после старта не трогаем:
 #   на 1 ГБ запуск (история свечей арены) идёт долго, и перезапуск по «тишине» уходил в петлю 13:26–13:58
 
@@ -184,7 +184,25 @@ def restart_service(name: str = "tradebot-crypto") -> bool:
         return False
 
 
-def run_once(state_dir: Path, mkt, send, now: float | None = None, restart=restart_service) -> list[str]:
+def dump_stacks(name: str = "tradebot-crypto") -> bool:
+    """03.12: снимок «где стоит каждый поток» зависшего процесса ботов в журнал службы (faulthandler по SIGUSR1,
+    его включает scripts/run_crypto.py). Без этого зависания 02.12 (22:00, 23:20 UTC) нечем было разобрать."""
+    import signal
+    import subprocess
+    try:
+        r = subprocess.run(["/usr/bin/systemctl", "show", "-p", "MainPID", "--value", name],
+                           capture_output=True, text=True, timeout=10)
+        pid = int(r.stdout.strip() or 0)
+        if pid > 0:
+            os.kill(pid, signal.SIGUSR1)
+            return True
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    return False
+
+
+def run_once(state_dir: Path, mkt, send, now: float | None = None, restart=restart_service,
+             dump=dump_stacks) -> list[str]:
     """Проверка основного портфеля и арены, тревоги один раз на случай простоя. Возвращает отправленное.
     Основной портфель и арена живут в одном процессе, поэтому «завис» решаем по основному: если он свежий,
     а файл арены старый, значит арену выключили, и тревоги нет."""
@@ -213,6 +231,8 @@ def run_once(state_dir: Path, mkt, send, now: float | None = None, restart=resta
             memo["down_since"] = now - age
             alive = service_alive()
             memo["svc_down"] = alive is False
+            if alive:
+                dump()                                   # 03.12: где именно стоит цикл — в журнал службы
             msgs.insert(0, f"🚨 Сторож: боты не отвечают {age / 60:.0f} мин"
                            + (" (служба остановлена)" if alive is False else " (служба работает, цикл завис)" if alive else "")
                            + ". Стопы открытых позиций держу сам по ценам Coinbase.")
@@ -225,6 +245,8 @@ def run_once(state_dir: Path, mkt, send, now: float | None = None, restart=resta
             hung = up is None or up >= START_GRACE_S      # процесс только что стартовал — даём ему загрузиться
         if (memo.get("svc_down") or hung) and now - memo.get("restart_at", 0) >= RESTART_EVERY_S:
             memo["restart_at"] = now
+            if not memo.get("svc_down"):
+                dump()                                   # второй снимок перед перезапуском: стоит ли там же
             ok = restart()
             msgs.append("🔄 Сторож: перезапускаю службу ботов" + ("" if ok else " — не получилось, нужен человек"))
     elif memo.get("down_since"):

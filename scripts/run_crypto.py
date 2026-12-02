@@ -711,6 +711,13 @@ def main() -> None:
     eng.lags = _dq(maxlen=2000)                         # задержка «свеча закрылась → мозг увидел и решил»                                   # надзор: что было на прошлом проходе (сделки, беды дозора)
     if arena:                                           # память похожих сделок пополняется сразу у обоих мозгов
         eng.mem_peers, arena.mem_peers = [arena], [eng]
+    try:                                                # 03.12: сторож шлёт SIGUSR1 зависшему процессу —
+        import faulthandler                             # в журнал службы уходят стеки всех потоков
+        import signal as _signal
+        faulthandler.register(_signal.SIGUSR1, all_threads=True)
+    except (ImportError, AttributeError, ValueError, OSError):
+        pass
+    slow_busy = threading.Event()                       # 03.12: часовые задачи — своим потоком
     while True:
         if stop_sig:
             stop_now(eng, arena, stop_sig)
@@ -797,6 +804,7 @@ def main() -> None:
             print(f"cycle error: {type(e).__name__}: {e}", flush=True)
             if fails == 5:
                 eng.events.append(f"⚠️ 5 ошибок подряд при получении цен ({type(e).__name__}). Продолжаю пытаться.")
+        marks = [("цены", time.time())]
         # пульс цикла и стопы для сторожа: каждую минуту, даже без новых цен
         for e in (eng, arena):
             if e is not None:
@@ -816,6 +824,7 @@ def main() -> None:
             panel.alert("\n\n".join(held))       # стоп мозга и беда — сразу; тревоги — Центру, сделки — в группу
             held, sent_at = [], time.time()
         send_charts(panel, [eng] + ([arena] if arena else []))
+        marks.append(("тревоги и графики", time.time()))
         try:                                   # дежурный по данным и сбоям: раз в час, тревога только при смене
             msg = eng.watchdog.tick([eng, arena])
             if msg:
@@ -825,58 +834,82 @@ def main() -> None:
                 panel.alert(msg, whole=True)
         except Exception as e:  # noqa: BLE001
             print(f"watchdog error: {type(e).__name__}: {e}", flush=True)
-        try:                                   # чекап раз в час; сводка начальников — каждый час в файл, утром в Telegram
-            from tradebot.crypto import drills
-            if drills.due(cfg.state_dir, time.time()):     # учебные тревоги раз в сутки (2:00 UTC), отдельным потоком
-                def _drills():
-                    try:
-                        r = drills.run(cfg.state_dir)
-                        if r["fail"]:
-                            panel.alert(drills.text(r), whole=True)   # провал учебной тревоги — Центру
-                    except Exception as e:  # noqa: BLE001
-                        print(f"drills error: {type(e).__name__}: {e}", flush=True)
-                drills.Path(cfg.state_dir / "drills.json").touch(exist_ok=True)   # не запускать второй поток
-                threading.Thread(target=_drills, daemon=True).start()
-            ck = eng.checkup.tick(eng, arena, time.time())
-            if ck is not None:
-                from tradebot.crypto import library     # бэкап раз в сутки, отдельным потоком — торговлю не держит
-                threading.Thread(target=library.backup, args=(cfg.state_dir,), daemon=True).start()
-                eng.checkup_calls = eng.checkup.calls()
-                rep = heads.build(cfg.state_dir, eng, time.time())
-                heads.save(cfg.state_dir, rep, time.time())
-                if today.tm_hour >= heads_hour and heads.due(cfg.state_dir, time.time()):
-                    from tradebot.crypto import utilization   # Mercury 2.0: доля капитала в работе
-                    util = utilization.line(cfg.state_dir, "основной") + "\n" + utilization.line(cfg.state_dir / "arena", "арена")
-                    panel.digest(heads.text(rep) + "\n\n" + util + "\n\n" + eng.checkup.text(), "сводка начальников")
-        except Exception as e:  # noqa: BLE001
-            watchdog.note_error("чекап")
-            print(f"checkup error: {type(e).__name__}: {e}", flush=True)
-        try:                                   # 02.12: ожидание каждого бота за сутки и отсев убыточных, раз в час
-            hour = int(time.time() // 3600)
-            if getattr(eng, "exp_hour", None) != hour:
-                eng.exp_hour = hour
-                from tradebot.crypto import expectancy
-                culled = []
-                for e_, bk in ((eng, "основной"), (arena, "арена")):
-                    if e_ is not None:
-                        with e_.lock:
-                            culled += [f"{bk}: {x}" for x in expectancy.cull(e_, bk, time.time())]
-                if culled:
-                    panel.alert("🧮 Отсев по ожиданию (раз в час):\n" + "\n".join(culled), whole=True)
-        except Exception as e:  # noqa: BLE001
-            print(f"expectancy error: {type(e).__name__}: {e}", flush=True)
-        try:                                   # разбор причин: повторы → проверка на истории → Центр (01.12)
-            inquest_tick(eng, panel, arena)
-        except Exception as e:  # noqa: BLE001
-            print(f"inquest tick error: {type(e).__name__}: {e}", flush=True)
-        try:                                   # мозг-заместитель: быстрый цикл обучения на арене (раз в час, сам)
-            if arena:
-                fl = eng.fast_loop.tick(arena, time.time())      # читает только базу сделок; правила ставит одним присвоением
-                if fl:
-                    panel.news("\n".join(fl))          # правила на арене поменялись — новость модели
-        except Exception as e:  # noqa: BLE001
-            watchdog.note_error("быстрый цикл")
-            print(f"fast loop error: {type(e).__name__}: {e}", flush=True)
+        marks.append(("дежурный и риск-офис", time.time()))
+        # 03.12: часовые задачи (чекап, сводка начальников, отсев по ожиданию, разбор причин с проверкой на истории,
+        # быстрый цикл обучения) шли прямо в цикле цен. На 20+ монетах и 1 vCPU они тянулись минутами: 02.12 в 22:00 и
+        # 23:20 UTC цикл стоял 3–4 мин, сторож писал «боты не отвечают», стопы держал стоп-дублёр. Теперь они идут
+        # отдельным потоком: цикл цен каждую минуту, второй запуск не стартует, пока не закончился первый;
+        # каждый шаг дольше SLOW_STEP_S пишет в журнал своё имя и время — следующий тормоз виден сразу.
+        def _slow_tasks(today=today):
+            t_all = time.time()
+            try:                                   # чекап раз в час; сводка начальников — каждый час в файл, утром в Telegram
+                from tradebot.crypto import drills
+                if drills.due(cfg.state_dir, time.time()):     # учебные тревоги раз в сутки (2:00 UTC), отдельным потоком
+                    def _drills():
+                        try:
+                            r = drills.run(cfg.state_dir)
+                            if r["fail"]:
+                                panel.alert(drills.text(r), whole=True)   # провал учебной тревоги — Центру
+                        except Exception as e:  # noqa: BLE001
+                            print(f"drills error: {type(e).__name__}: {e}", flush=True)
+                    drills.Path(cfg.state_dir / "drills.json").touch(exist_ok=True)   # не запускать второй поток
+                    threading.Thread(target=_drills, daemon=True).start()
+                ck = eng.checkup.tick(eng, arena, time.time())
+                if ck is not None:
+                    from tradebot.crypto import library     # бэкап раз в сутки, отдельным потоком — торговлю не держит
+                    threading.Thread(target=library.backup, args=(cfg.state_dir,), daemon=True).start()
+                    eng.checkup_calls = eng.checkup.calls()
+                    rep = heads.build(cfg.state_dir, eng, time.time())
+                    heads.save(cfg.state_dir, rep, time.time())
+                    if today.tm_hour >= heads_hour and heads.due(cfg.state_dir, time.time()):
+                        from tradebot.crypto import utilization   # Mercury 2.0: доля капитала в работе
+                        util = utilization.line(cfg.state_dir, "основной") + "\n" + utilization.line(cfg.state_dir / "arena", "арена")
+                        panel.digest(heads.text(rep) + "\n\n" + util + "\n\n" + eng.checkup.text(), "сводка начальников")
+            except Exception as e:  # noqa: BLE001
+                watchdog.note_error("чекап")
+                print(f"checkup error: {type(e).__name__}: {e}", flush=True)
+            try:                                   # 02.12: ожидание каждого бота за сутки и отсев убыточных, раз в час
+                hour = int(time.time() // 3600)
+                if getattr(eng, "exp_hour", None) != hour:
+                    eng.exp_hour = hour
+                    from tradebot.crypto import expectancy
+                    culled = []
+                    for e_, bk in ((eng, "основной"), (arena, "арена")):
+                        if e_ is not None:
+                            with e_.lock:
+                                culled += [f"{bk}: {x}" for x in expectancy.cull(e_, bk, time.time())]
+                    if culled:
+                        panel.alert("🧮 Отсев по ожиданию (раз в час):\n" + "\n".join(culled), whole=True)
+            except Exception as e:  # noqa: BLE001
+                print(f"expectancy error: {type(e).__name__}: {e}", flush=True)
+            try:                                   # разбор причин: повторы → проверка на истории → Центр (01.12)
+                inquest_tick(eng, panel, arena)
+            except Exception as e:  # noqa: BLE001
+                print(f"inquest tick error: {type(e).__name__}: {e}", flush=True)
+            try:                                   # мозг-заместитель: быстрый цикл обучения на арене (раз в час, сам)
+                if arena:
+                    fl = eng.fast_loop.tick(arena, time.time())      # читает только базу сделок; правила ставит одним присвоением
+                    if fl:
+                        panel.news("\n".join(fl))          # правила на арене поменялись — новость модели
+            except Exception as e:  # noqa: BLE001
+                watchdog.note_error("быстрый цикл")
+                print(f"fast loop error: {type(e).__name__}: {e}", flush=True)
+            took = time.time() - t_all
+            if took > float(os.getenv("SLOW_STEP_S", "20")):
+                print(f"медленно: часовые задачи {took:.0f} с (в отдельном потоке, цикл цен не ждал)", flush=True)
+
+        def _slow_run():
+            try:
+                _slow_tasks()
+            finally:
+                slow_busy.clear()
+
+        if os.getenv("SLOW_THREAD", "on").lower() in ("off", "no", "0"):
+            _slow_tasks()
+        elif not slow_busy.is_set():
+            slow_busy.set()
+            threading.Thread(target=_slow_run, daemon=True, name="slow-hourly").start()
+        marks.append(("часовые задачи", time.time()))
         try:                                   # готовые размышления мозга: закрыть позицию / правило на испытание
             tk = eng.thinker.tick(eng, time.time())   # 02.12: пачка входов раз в 5 мин, план режима раз в час
             if tk:
@@ -887,6 +920,7 @@ def main() -> None:
                 panel.alert("\n\n".join(tm), rest="archive")   # размышления мозга: тревожные абзацы — Центру, остальное — в группу
         except Exception as e:  # noqa: BLE001
             print(f"think drain error: {type(e).__name__}: {e}", flush=True)
+        marks.append(("размышления", time.time()))
         try:                                   # надзор Центра: дёшево раз в 5 минут, вызов Центру только при беде
             from tradebot.crypto import alertq  # очередь тревог: аномалии и строки без ответа > 1 ч — вызов Центра
             from tradebot.crypto import continuity   # Mercury 2.0: Центр молчит — автопилот по книге первых ответов
@@ -914,6 +948,7 @@ def main() -> None:
         except Exception as e:  # noqa: BLE001
             watchdog.note_error("надзор")
             print(f"oversight error: {type(e).__name__}: {e}", flush=True)
+        marks.append(("надзор", time.time()))
         try:                                   # мозг сам «стучится» к Центру: пакет сделок раз в 30 мин (center_pack.py)
             center_pack.write(eng, arena, time.time())
         except Exception as e:  # noqa: BLE001
@@ -922,6 +957,15 @@ def main() -> None:
             panel.tick(time.time())            # вечерний вопрос партнёру о выводах дня
         except Exception as e:  # noqa: BLE001
             print(f"panel tick error: {type(e).__name__}: {e}", flush=True)
+        marks.append(("пакет и пульт", time.time()))
+        if marks[-1][1] - t0 > float(os.getenv("SLOW_LOOP_S", "60")):   # 03.12: где именно цикл стоял
+            prev, parts = t0, []
+            for name, t in marks:
+                if t - prev > 5:
+                    parts.append(f"{name} {t - prev:.0f} с")
+                prev = t
+            print(f"медленно: цикл {marks[-1][1] - t0:.0f} с — " + ", ".join(parts), flush=True)
+            watchdog.note_error("медленный цикл")
         time.sleep(max(1.0, LOOP_S - (time.time() - t0)))   # 01.12: опрос цен каждые LOOP_S с (новая свеча не ждёт минуту)
 
 

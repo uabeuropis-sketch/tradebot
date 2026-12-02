@@ -21,6 +21,8 @@ VARIANTS = {
     "v1": ("v1 как было до 01.12", {"MAIN_STRATEGY": "v1", "MAIN_ADAPT": "off"}),
     "v1a": ("v1 + быстрый поворот (утро 01.12)", {"MAIN_STRATEGY": "v1", "MAIN_ADAPT": "on", "ADAPT_CONFIRM_H": "2"}),
     "v2": ("v2 (новая)", {"MAIN_STRATEGY": "v2"}),
+    "v2c14": ("v2, сетка 14 монет (+LTC, DOT, BCH, XLM)", {"MAIN_STRATEGY": "v2", "CRYPTO_GRID_COINS": "SOL,DOGE,PEPE,ETH,BNB,XRP,ADA,LINK,AVAX,SUI,LTC,DOT,BCH,XLM"}),
+    "v2c18": ("v2, сетка 18 монет (+LTC, DOT, BCH, XLM, ATOM, NEAR, UNI, HBAR)", {"MAIN_STRATEGY": "v2", "CRYPTO_GRID_COINS": "SOL,DOGE,PEPE,ETH,BNB,XRP,ADA,LINK,AVAX,SUI,LTC,DOT,BCH,XLM,ATOM,NEAR,UNI,HBAR"}),
     "v2s8": ("v2 + стоп сетки 8%", {"MAIN_STRATEGY": "v2", "GRID_STOP": "0.08"}),
     "v2s12": ("v2 + стоп сетки 12%", {"MAIN_STRATEGY": "v2", "GRID_STOP": "0.12"}),
     "v2c48": ("v2, подтверждение 48 ч", {"MAIN_STRATEGY": "v2", "DESK_CONFIRM_H": "48"}),
@@ -63,7 +65,7 @@ def _job(a):
     folder, var, w, s, e = a
     strict = var.endswith("@strict")
     var = var.removesuffix("@strict")
-    for k in ("FILL_MODE", "FILL_PEN", "MAIN_STRATEGY", "MAIN_ADAPT", "ADAPT_CONFIRM_H", "GRID_STOP", "DESK_CONFIRM_H", "FAST_GUARD_H", "FAST_GUARD_CUT", "GRID_RANGE", "GRID_STEP", "MAIN_TRAIL_ATR", "MAIN_HALF_DD", "MAIN_GUARD_BE_TREND"):
+    for k in ("FILL_MODE", "FILL_PEN", "MAIN_STRATEGY", "MAIN_ADAPT", "ADAPT_CONFIRM_H", "GRID_STOP", "DESK_CONFIRM_H", "FAST_GUARD_H", "FAST_GUARD_CUT", "GRID_RANGE", "GRID_STEP", "MAIN_TRAIL_ATR", "MAIN_HALF_DD", "MAIN_GUARD_BE_TREND", "GRID_LEVELS", "CRYPTO_GRID_COINS", "CRYPTO_COINS"):
         os.environ.pop(k, None)
     os.environ.update(VARIANTS[var][1])
     if strict:                        # 01.12: строгое исполнение — лимитка исполняется, только если цена прошла уровень на 0,1%

@@ -188,7 +188,7 @@ def dossier(eng, bot: str, coin: str) -> str:
         from .regime_book import _coin_view
         tr, run = _coin_view(eng, coin)
         out.append(f"монета {coin}: тренд {'вверх' if tr > 0 else 'вниз' if tr < 0 else 'нет'}"
-                   + (f", ход за сутки {run:+.1%}" if run is not None else ""))
+                   + (f", ход за сутки {run:+.1f} часовых диапазона (ATR)" if run is not None else ""))
     except Exception:  # noqa: BLE001
         pass
     try:

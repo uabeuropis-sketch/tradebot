@@ -80,6 +80,7 @@ class Brain:
             self._log(bot, coin, close_part, price, close_part, "выход", "выходы всегда разрешены", reason)
         if abs(open_part) < 1e-12:
             return qty
+        self._cuts, self._cut_notes = [], []     # 02.12: какие урезания хотели сработать (для сверки с итогом)
         approved, verdict, why = self._check_open(bot, coin, open_part, price, bad_px, maker)
         approved, verdict, why = self._directed(bot, coin, approved, verdict, why, p.qty != 0)
         approved, verdict, why = self._learned(bot, coin, approved, verdict, why)
@@ -181,11 +182,28 @@ class Brain:
         if approved and may_act:
             if miss:
                 return 0.0, "отклонено", "мозг не смог обосновать вход: " + ", ".join(miss), d
-            if d["mult"] < 1:
+            if d["mult"] < 1 and self._cut_allowed("решение мозга", d["mult"]):
                 approved *= d["mult"]
                 verdict = "отклонено" if not approved else "урезано"
                 why = f"решение мозга: «{d['choice']}» — " + d["text"].split("выбрал «", 1)[-1].split("\n")[0].split(": ", 1)[-1]
         return approved, verdict, why, d
+
+    def _cut_allowed(self, src: str, mult: float) -> bool:
+        """02.12 (аудит): урезание применяется, только пока его урезанные сделки выигрывают реже обычных.
+        Сделку запоминаем в любом случае — источник продолжает сдавать экзамен и сам вернётся, когда исправится."""
+        cuts = getattr(self, "_cuts", None)
+        if cuts is not None and src not in cuts:
+            cuts.append(src)
+        adv = getattr(self, "advisor", None)
+        if adv is None:
+            return True
+        from .advisor import cut_useful
+        ok, line = cut_useful(adv.trust, src)
+        if not ok:
+            notes = getattr(self, "_cut_notes", None)
+            if notes is not None:
+                notes.append(f"урезание «{src}» ×{mult:g} пропущено: {line}")
+        return ok
 
     def _learned(self, bot, coin, q, verdict, why):
         """Правила «урезать», выученные на базе сделок и включённые советом (council.py), только арена.
@@ -200,6 +218,8 @@ class Brain:
         if not hit:
             return q, verdict, why
         f, v = hit[0]
+        if not self._cut_allowed("ученик", 0.5):
+            return q, verdict, why
         return q * 0.5, "урезано", f"ученик: при «{f}: {v}» этот бот в убытке, размер ×0.5" + (
             f"; {why}" if verdict == "урезано" else "")
 
@@ -273,7 +293,10 @@ class Brain:
             self.last_decision[(bot, coin)] = {"id": did, "full": full, "short": short,
                                                "decide": (getattr(self, "_decision", None) or {}).get("text")}
             self._decision = None
-            adv.note(did, verdict, learn, risk, vs)
+            if getattr(self, "_cut_notes", None):
+                full += ". " + "; ".join(self._cut_notes)
+                self.last_decision[(bot, coin)]["full"] = full
+            adv.note(did, verdict, learn, risk, vs, cuts=list(getattr(self, "_cuts", None) or []))
             adv.record(bot, coin, q, price, approved, verdict, why, learn, applied, risk, did, full)
         except Exception as ex:  # noqa: BLE001 — справка не должна мешать торговле
             print(f"advisor error: {type(ex).__name__}: {ex}", flush=True)

@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from tradebot.crypto.config import STATE_DIR, CryptoConfig  # noqa: E402  (заодно читает .env)
-from tradebot.crypto.export import build, push, service_log, update_market  # noqa: E402
+from tradebot.crypto.export import build, push, service_logs, update_market  # noqa: E402
 
 
 def main() -> int:
@@ -27,7 +27,7 @@ def main() -> int:
     if not remote and not a.dry_run:
         print("В .env нет строки REPORTS_REPO=git@github.com:ЛОГИН/РЕПО.git, выгрузка выключена.")
         return 0
-    files = build(Path(STATE_DIR), repo, ROOT / ".env", log_text=service_log())
+    files = build(Path(STATE_DIR), repo, ROOT / ".env", log_text=service_logs())
     print("собрано:", ", ".join(files))
     if os.getenv("EXPORT_MARKET", "on").lower() not in ("off", "no", "0"):
         cfg = CryptoConfig()

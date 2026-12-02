@@ -1017,7 +1017,14 @@ class Engine:
         hr = int(self.now or 0) // 3600
         last = self.__dict__.get("_hook_hour")
         self._hook_hour = hr
-        return last is not None and hr != last or (last is None and int(self.now or 0) % 3600 == 0)
+        if last is None:
+            # 02.12 (Д-2 красный 3.4 ч): процесс убивали в первые минуты часа (09:00, 10:02), после запуска первый проход
+            # только запоминал час — отдел режима пропускал 2 часа подряд. Теперь при запуске, если режим старше 2 ч,
+            # часовые дела идут сразу.
+            desk_t = getattr(getattr(self, "desk", None), "t", None)
+            stale = bool(getattr(self, "v2", False)) and desk_t is not None and (self.now or 0) - desk_t > 2 * 3600
+            return int(self.now or 0) % 3600 == 0 or stale
+        return hr != last
 
     def end_of_slice(self, hours: float) -> None:
         with self.lock:

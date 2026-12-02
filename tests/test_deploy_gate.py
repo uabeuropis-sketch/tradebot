@@ -34,3 +34,15 @@ def test_gate_tests_yield_to_bots_on_memory(monkeypatch):
     monkeypatch.setattr(su, "run", lambda cmd, **k: subprocess.CompletedProcess(cmd, 0, "", ""))
     r = su.run_tests()
     assert r.returncode == 0 and r.args[:3] == ["nice", "-n", "19"]
+
+
+def test_bot_service_has_memory_cap():
+    """02.12: без потолка памяти боты вешали всю машину вместе со сторожем и стоп-дублёром."""
+    import re
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1] / "deploy"
+    bots = (root / "tradebot-crypto.service").read_text()
+    upd = (root / "tradebot-update.service").read_text()
+    cap = lambda t: int(re.search(r"^MemoryMax=(\d+)M$", t, re.M).group(1))
+    assert cap(bots) >= 800 and cap(upd) <= 800 and cap(bots) + cap(upd) <= 2048
+    assert "Restart=always" in bots

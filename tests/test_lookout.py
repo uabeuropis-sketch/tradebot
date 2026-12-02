@@ -44,3 +44,11 @@ def test_extra_feeds_oversight_as_calls(tmp_path):
     ov = Oversight(tmp_path)
     msg = ov.tick([], 1_000_300, extra=items)
     assert msg and "дозор" in msg                                 # надзор звонит Центру по признаку дозора
+
+
+def test_scenarios_attached_as_watch_not_call():
+    import inspect
+    from tradebot.crypto import lookout
+    src = inspect.getsource(lookout.Lookout.extra) if hasattr(lookout, "Lookout") else open(lookout.__file__).read()
+    assert '("call", "основной", scenarios.text' not in src
+    assert '("watch", "основной", scenarios.text' in src

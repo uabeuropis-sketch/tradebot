@@ -135,13 +135,17 @@ def d_cooldown(tmp):
         w = csv.writer(fh)
         w.writerow(["id", "time_utc", "bot", "coin", "action", "side", "usd", "price", "avg_entry", "result_usd",
                     "fee", "reason", "brain"])
-        from datetime import datetime, timedelta, timezone
-        t0 = datetime.now(timezone.utc) - timedelta(hours=7)   # свежая серия: на дате «зашитой» в код тревога ломалась на завтра
+        # 02.12: сделки — после старта Mercury 2.0 (epoch.main_since), иначе надзор их по праву не считает
+        # серией v2 и тревога «проваливается» сама (ложный провал Д-19 с 01.12).
+        from datetime import datetime, timezone
+        from . import epoch
+        t0 = epoch.main_since() + 3600
         for i in range(6):
-            w.writerow([i, (t0 + timedelta(hours=i)).isoformat(timespec="seconds"), "grid", "SOL", "закрыта", "лонг",
-                        100, 1, 1, -10, 0, "", ""])
-    oversight.Oversight(tmp).tick([(e, "основной")], 10_000)
-    ok = getattr(e, "cooldown", {}).get("grid", 0) > 10_000
+            ts = datetime.fromtimestamp(t0 + i * 3600, timezone.utc).isoformat()
+            w.writerow([i, ts, "grid", "SOL", "закрыта", "лонг", 100, 1, 1, -10, 0, "", ""])
+    now = t0 + 7 * 3600
+    oversight.Oversight(tmp).tick([(e, "основной")], now)
+    ok = getattr(e, "cooldown", {}).get("grid", 0) > now
     return ("ok" if ok else "fail"), ("6 убытков подряд — мозг поставил паузу" if ok else "серия убытков, мозг молчит")
 
 
@@ -1014,7 +1018,7 @@ def d_dossier(tmp):
     return "ok", f"поломка тренда → {v[0]} против, решение «{d['choice']}»"
 
 
-def d_expectancy(tmp):
+def d_expectancy_codex(tmp):
     """02.12 закон С-5: мелкие тейки не покрывают крупные стопы (минус за 7 дней при 20+ закрытиях) — новых входов нет."""
     from . import codex
     if codex._off("С-5"):
@@ -1032,6 +1036,29 @@ def d_expectancy(tmp):
     law = codex.check(e.brain, bot, c, 1.0, e.prices[c])
     ok = bool(law) and law[0] == "С-5"
     return ("ok" if ok else "fail"), (law[1][:140] if ok else f"минус ожидания не остановил входы: {law}")
+
+
+def d_expectancy(tmp):
+    """02.12 Станислав: бот с отрицательным ожиданием за сутки выключается сразу, а не после разговоров."""
+    from datetime import datetime, timezone
+    from . import expectancy
+    e = _engine(tmp, persist=True)
+    bot = next(b for b in e.bots if b.name in ("trend", "breakout", "grid")).name
+    now = e.now or 0
+    with (tmp / "trades.csv").open("a") as fh:
+        for i in range(expectancy.MIN_N + 2):
+            t = datetime.fromtimestamp(now - 3600 + i, timezone.utc).isoformat()
+            fh.write(f"{i},{t},{bot},X,закрыта,лонг,100,1,{-5 if i % 3 else 1}\n")
+    st = {bot: expectancy.stats(tmp, now).get(bot) or {}}
+    if not st[bot]:
+        st = {bot: {"n": expectancy.MIN_N + 2, "win": 0.33, "avg_win": 1.0, "avg_loss": -5.0, "exp": -3.0, "total": -66}}
+    out = expectancy.cull(e, "основной", now, st)
+    q = 1.0 if e.prices else 0
+    from . import directives
+    _, _, refuse = directives.get(e).apply(now, bot, "BTC", q, False)
+    ok = bool(out) and refuse.startswith("директива Центра")
+    return ("ok" if ok else "fail"), (f"ожидание {st[bot]['exp']:+.2f}$ на {st[bot]['n']} сделках — {bot} выключен"
+                                      if ok else "убыточный бот не выключен отсевом")
 
 
 def d_think(tmp):
@@ -1088,6 +1115,7 @@ def d_think_directive(tmp):
 
 
 SIGNALS = [
+    ("бот с ожиданием < 0 за сутки", "Мозг (отсев)", "выключить бота директивой на 24 ч", d_expectancy),
     ("вход по сигналу не состоялся", "Тренд", "повторить вход, пока сигнал жив", d_trend_retry),
     ("позицию урезали снаружи", "Сетка", "сверить лоты, не продавать лишнее", d_grid_lots),
     ("похожие сделки убыточны", "Мозг", "урезать ×0.5 или отказать", d_brain_gate),
@@ -1106,7 +1134,7 @@ SIGNALS = [
      d_codex),
     ("решение мозга без учебника", "Мозг (решение)", "главы учебника голосуют в каждом решении", d_textbook),
     ("тейки не покрывают стопы (ожидание < 0)", "Мозг (все счета)", "закон С-5: новых входов нет, пока минус в окне 7 дн.",
-     d_expectancy),
+     d_expectancy_codex),
     ("стратегия бота перестала работать (досье)", "Мозг (решение)", "голос досье против — размер вдвое", d_dossier),
     ("монета уже ушла в сторону входа", "Мозг (арена, копии *_nochase)", "не догонять", d_no_chase),
     ("−3% за сутки", "Риск-офис / движок", "закрыть тренд и пробой, пауза до 00:00 UTC", d_day_stop),

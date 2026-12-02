@@ -163,3 +163,22 @@ def test_update_log_keeps_last_20(tmp_path, monkeypatch):
     text = (tmp_path / "ulog").read_text()
     assert text.count("## ") == 20 and "00000024" in text and "00000004" not in text
     assert "FAILED tests/test_x.py" in text
+
+
+def test_git_runs_with_low_memory_packing(monkeypatch, tmp_path):
+    """02.12: OOM торговой службы во время часовой выгрузки — git обязан упаковывать с ограничением памяти."""
+    from tradebot.crypto import export
+    seen = []
+    monkeypatch.setattr(export.subprocess, "run", lambda cmd, **kw: seen.append(cmd) or
+                        __import__("subprocess").CompletedProcess(cmd, 0, "", ""))
+    export._git(tmp_path, "status")
+    cmd = seen[0]
+    assert cmd[0] == "git" and "pack.threads=1" in cmd and "pack.windowMemory=32m" in cmd
+    assert cmd.index("pack.threads=1") < cmd.index("-C")
+
+
+def test_service_logs_include_sentinel(monkeypatch):
+    import tradebot.crypto.export as ex
+    monkeypatch.setattr(ex, "service_log", lambda unit="tradebot-crypto", n=0: f"<{unit}>")
+    out = ex.service_logs()
+    assert "<tradebot-crypto>" in out and "<tradebot-sentinel>" in out and "сторож" in out

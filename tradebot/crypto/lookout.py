@@ -140,7 +140,8 @@ class Lookout:
         if out and ro is not None and getattr(ro, "scen", None):   # к вызову Центра — расчёт сценариев (1.12)
             try:
                 from . import scenarios
-                out.append(("call", "основной", scenarios.text(ro.scen.get("основной"))))
+                # 02.12: справка к вызову, а не отдельный вызов — иначе каждая смена строк сценария = новый номер (№99, №100)
+                out.append(("watch", "основной", scenarios.text(ro.scen.get("основной"))))
             except Exception:  # noqa: BLE001
                 pass
         return out

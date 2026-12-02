@@ -17,7 +17,9 @@ from __future__ import annotations
 
 import json
 import os
+import functools
 import re
+import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -43,6 +45,10 @@ KINDS = [
 SKIP = (r"^(?:🏟 Арена · )?№", r"^✅", r"^📜 Договорённости", r"^🧯 Учебные тревоги", r"^📥 Очередь тревог")
 
 
+# 02.12 Т-140: строка сценариев «🎲 худшие 5% путей за сутки -3.69%» — прогноз, а не убыток; ложный вызов Центра.
+FORECAST = r"🎲|путей|сценари|если |прогноз|BTC [−+-]?\d+% за"
+
+
 def _streak_limit() -> int:
     return int(os.getenv("OVERSIGHT_COOLDOWN_STREAK", "5"))
 
@@ -55,9 +61,12 @@ def anomaly(text: str) -> str:
         if n > lim and re.search(r"пауз|⏸", text) and "открытые до паузы" not in text:
             return (f"пауза после {n} убытков подряд, а договорились на {lim}-м: входы должны перекрываться "
                     f"сразу на {lim}-м убытке")
-    m = re.search(r"за (?:день|сутки) ([−-]\d+(?:[.,]\d+)?)\s?%", text)
-    if m and float(m.group(1).replace("−", "-").replace(",", ".")) <= -3.5:
-        return f"убыток за день {m.group(1)}% глубже дневного стопа −3%: стоп должен был сработать раньше"
+    for line in text.splitlines():
+        if re.search(FORECAST, line):                    # прогноз риск-офиса («худшие 5% путей»), не факт убытка
+            continue
+        m = re.search(r"за (?:день|сутки) ([−-]\d+(?:[.,]\d+)?)\s?%", line)
+        if m and float(m.group(1).replace("−", "-").replace(",", ".")) <= -3.5:
+            return f"убыток за день {m.group(1)}% глубже дневного стопа −3%: стоп должен был сработать раньше"
     return ""
 
 
@@ -110,6 +119,19 @@ def _book(text: str) -> str:
     return "арена" if re.search(r"арен|🏟", text, re.I) else "основной"
 
 
+# 02.12: очередь пишут два потока — главный цикл (capture/extra: новые тревоги) и поток журнала (apply_acks: ответы
+# Центра). Без замка «прочитал → изменил → записал» одного затирал другой: ответы Центра на Т-95…Т-122 пропали.
+_LOCK = threading.RLock()
+
+
+def _locked(fn):
+    @functools.wraps(fn)
+    def wrap(*a, **kw):
+        with _LOCK:
+            return fn(*a, **kw)
+    return wrap
+
+
 def load(state_dir: Path) -> dict:
     try:
         d = json.loads((Path(state_dir) / FILE).read_text())
@@ -139,6 +161,7 @@ def _ts(s: str) -> float:
         return 0.0
 
 
+@_locked
 def capture(state_dir: Path | None, text: str, now: float | None = None) -> str:
     """Перед отправкой в Telegram: тревожные абзацы получают номер и владельца. Возвращает текст с пометками."""
     if state_dir is None:
@@ -177,6 +200,7 @@ def capture(state_dir: Path | None, text: str, now: float | None = None) -> str:
     return "\n\n".join(out)
 
 
+@_locked
 def extra(state_dir: Path, now: float | None = None) -> list[tuple]:
     """Для надзора (oversight.tick extra): аномалии — вызов сразу (один раз), строки без ответа > 1 ч — вызов."""
     now = now or time.time()
@@ -209,6 +233,7 @@ def _num(s: str) -> int:
     return int(re.sub(r"\D", "", s))
 
 
+@_locked
 def apply_acks(state_dir: Path, text: str, now: float | None = None, by: str = "Центр") -> list[str]:
     """Строки `!ack Т-12 что делаем` из быстрого решения Центра закрывают строки очереди."""
     now = now or time.time()

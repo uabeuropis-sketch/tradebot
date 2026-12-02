@@ -181,3 +181,14 @@ def test_ai_directive_side_ban_ok_when_other_side_open(tmp_path):
     bot = e.bots[0].name
     if think.open_sides(e, bot) >= {1, -1}:
         assert think.vet_directive(e, bot, "no_long") == ("no_long", "")
+
+
+def test_plan_not_repeated_after_restart(tmp_path):
+    e = drills._engine(tmp_path, persist=True)
+    th = Thinker(tmp_path, call=lambda s, u: (_ans2(), 0.01))
+    th.tick(e, e.now)
+    _wait2(th)
+    th.save()
+    th2 = Thinker(tmp_path, call=lambda s, u: (_ans2(), 0.01))
+    th2.tick(e, e.now + 60)
+    assert th2.last_plan == th.last_plan > 0 and not th2.q

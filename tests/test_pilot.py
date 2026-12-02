@@ -196,3 +196,21 @@ def test_golden_budget_split_across_bot_positions(tmp_path):
         g = pilot.golden_stop(e, "grid", p.qty, p.avg)
         risk += abs(p.avg - g) * abs(p.qty)
     assert len(coins) >= 2 and abs(risk - pilot.GOLD_RISK * eq) < 1e-6 * eq
+
+
+def test_golden_stop_does_not_tighten_when_bot_opens_more(tmp_path):
+    """02.12 аудит: после #135 новый вход бота делил бюджет и молча подтягивал стопы старых позиций —
+    в 23:59–00:01 UTC арена закрыла ~475 позиций без движения цены. Стоп закреплён за позицией при входе."""
+    e, bot, coin, px = _grid(tmp_path)
+    eq = e.account.sleeves["grid"].equity(e.prices)
+    e.account.fill("grid", coin, 0.05 * eq / px, px, True, "тест: первый лот")
+    e.pilot.on_bar(e, coin, Bar(int(e.now), px, px, px, px))
+    p0 = e.pilot.plans[pilot.Pilot.key("grid", coin)]
+    g0 = p0["stop"]
+    for c in [c for c in bot.coins if c in e.prices and c != coin][:3]:
+        e.account.fill("grid", c, 0.05 * eq / e.prices[c], e.prices[c], True, "тест: ещё монета")
+    e.pilot.on_bar(e, coin, Bar(int(e.now) + 60, px, px, px, px))
+    assert abs(e.pilot.plans[pilot.Pilot.key("grid", coin)]["stop"] - g0) < 1e-9 * px
+    pos = e.account.sleeves["grid"].pos(coin)
+    assert abs(pilot.protective_stop(e, bot, coin, pos.qty, pos.avg)[0] - g0) < 1e-9 * px or \
+        pilot.protective_stop(e, bot, coin, pos.qty, pos.avg)[1] == "стоп бота"

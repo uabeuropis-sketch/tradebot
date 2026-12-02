@@ -446,6 +446,9 @@ def text(state_dir: Path) -> str:
 
 
 # ---------------- 02.12: каждый час — карта пула для основного ----------------
+MIN_VOL = float(os.getenv("SCOUT_MIN_VOL", "20000000"))   # тоньше $20 млн за сутки — сетке не годится (проскальзывание)
+
+
 def pool_scan(hist: dict, now: float, state_dir: Path | None = None, days: int = 14) -> list[dict]:
     """Станислав 02.12: «почему разведка молчит; ищите монеты, независимые от биткоина, с качелями — мы маркетмейкер».
     Для каждой монеты пула: связь часовых ходов с BTC за 14 дней, средний ход свечи за 7 дней, место в коридоре 7 дней.
@@ -468,9 +471,17 @@ def pool_scan(hist: dict, now: float, state_dir: Path | None = None, days: int =
         w7 = h[-168:]
         swing = sum((k.high - k.low) / k.close for k in w7 if k.close) / len(w7)
         hi, lo = max(k.high for k in w7), min(k.low for k in w7)
+        vol = None
+        try:                                   # 02.12: ликвидность — суточный объём фьючерса Hyperliquid (crowd/budget)
+            from . import budget
+            vol = budget.vol24(c)
+        except Exception:  # noqa: BLE001
+            vol = None
+        thin = vol is not None and vol < MIN_VOL
         out.append({"coin": c, "corr": round(corr, 2), "swing": round(swing, 4),
                     "pos7": round((h[-1].close - lo) / (hi - lo), 2) if hi > lo else 0.5,
-                    "score": round(swing * (1 - max(0.0, corr)), 5)})
+                    "vol24": round(vol) if vol else None, "thin": thin,
+                    "score": 0.0 if thin else round(swing * (1 - max(0.0, corr)), 5)})
     out.sort(key=lambda d: -d["score"])
     if state_dir is not None:
         try:
@@ -485,5 +496,9 @@ def pool_scan(hist: dict, now: float, state_dir: Path | None = None, days: int =
 def pool_text(rows: list[dict], n: int = 6) -> str:
     if not rows:
         return "карта пула: мало истории"
-    return "лучшие качели при слабой связи с BTC: " + ", ".join(
-        f"{d['coin']} (связь {d['corr']:.2f}, ход {d['swing']:.1%}/ч, место {d['pos7']:.0%})" for d in rows[:n])
+    good = [d for d in rows if not d.get("thin")]
+    thin = [d["coin"] for d in rows if d.get("thin")]
+    return ("лучшие качели при слабой связи с BTC: " + ", ".join(
+        f"{d['coin']} (связь {d['corr']:.2f}, ход {d['swing']:.1%}/ч, место {d['pos7']:.0%}"
+        + (f", объём ${d['vol24'] / 1e6:,.0f} млн" if d.get("vol24") else "") + ")" for d in good[:n])
+        + (f"; тонкие, не для сетки: {', '.join(thin[:6])}" if thin else ""))

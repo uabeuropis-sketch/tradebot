@@ -233,3 +233,21 @@ def test_ai_side_ban_needs_where_capital_goes(tmp_path):
         th.drain(e)
         act = [d for d in directives.get(e).active(e.now) if d["why"].startswith("ИИ-мозг") and d["bot"] == bot]
         assert act and act[-1]["kind"] == want
+
+
+def test_ai_does_not_close_range_grid_lots(tmp_path, monkeypatch):
+    """02.12: 5 из 6 убытков основного — ранние закрытия сетки ИИ-мозгом в боковике; сетка ведётся шагами и золотым стопом."""
+    monkeypatch.setenv("MAIN_STRATEGY", "v2")
+    e = drills._engine(tmp_path, persist=True)
+    g = next((b for b in e.bots if b.name == "grid"), None)
+    if g is None:
+        return
+    g.desk = 0
+    e.brain._btc_side = lambda coin: (-1, "BTC падает")
+    if not e.brain._range_exempt("grid"):
+        return
+    c = g.coins[0]
+    e.account.sleeves["grid"].pos(c).qty = 1.0
+    th = Thinker(tmp_path, persist=False, call=lambda s, u: (_ans2(), 0.0))
+    assert th._act(e, {"bot": "grid", "coin": c, "qty": 1.0}, "закрыть", "x") == ""
+    assert e.account.sleeves["grid"].pos(c).qty == 1.0

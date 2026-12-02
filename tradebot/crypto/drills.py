@@ -1122,6 +1122,8 @@ def d_think(tmp):
 
     e = _engine(tmp, persist=True)
     th = e.thinker = Thinker(tmp, persist=False, call=fake)
+    for b in e.bots:                       # 02.12: сетку в боковике ИИ не закрывает — учебный вход берём вне исключения
+        b.range_exempt = False
     bot = next(b for b in e.bots if b.name in ("grid", "trend", "breakout"))
     coin = bot.coins[0]
     px = e.prices[coin]
@@ -1162,6 +1164,37 @@ def d_think_directive(tmp):
     return "ok", "запрет стороны, запиравший бота, заменён на «размер вдвое»; директивы ИИ только со сроком"
 
 
+
+def d_range_break(tmp):
+    """02.12 защита полной загрузки: BTC закрыл час под коридором 7 дней — сетка теряет исключение из фильтра BTC,
+    дозор снимает половину лонгов сетки (один раз на пробой)."""
+    from types import SimpleNamespace as B
+    from .lookout import Lookout
+    old = os.environ.get("MAIN_STRATEGY")
+    os.environ["MAIN_STRATEGY"] = "v2"
+    try:
+        e = _engine(tmp, step=0.0)
+    finally:
+        if old is None:
+            os.environ.pop("MAIN_STRATEGY", None)
+        else:
+            os.environ["MAIN_STRATEGY"] = old
+    g = next((b for b in e.bots if b.name == "grid"), None)
+    if g is None:
+        return "off", "сетки нет"
+    g.desk = 0
+    e.hist["BTC"] = [B(t=i * 3600, open=c, high=c * 1.002, low=c * 0.998, close=c)
+                     for i, c in enumerate([100.0 + (i % 5) * 0.2 for i in range(179)] + [98.5])]
+    if e.brain.range_break()[0] != -1 or e.brain._range_exempt("grid"):
+        return "fail", "пробой коридора не увиден — сетка осталась без фильтра BTC"
+    c = g.coins[0]
+    e.account.sleeves["grid"].pos(c).qty = 2.0
+    e.scout_pool = [{"coin": c, "corr": 0.9}]
+    Lookout(tmp)._break(e, e.now)
+    if abs(e.account.sleeves["grid"].pos(c).qty - 1.0) > 1e-9:
+        return "fail", "пробой увиден, а половина лонгов сетки не снята"
+    return "ok", "пробой вниз: исключение снято, половина лонгов сетки закрыта"
+
 SIGNALS = [
     ("бот с ожиданием < 0 за сутки", "Мозг (отсев)", "выключить бота директивой на 24 ч", d_expectancy),
     ("вход по сигналу не состоялся", "Тренд", "повторить вход, пока сигнал жив", d_trend_retry),
@@ -1182,6 +1215,8 @@ SIGNALS = [
      "пускать обе стороны: возврат к среднему от краёв коридора", d_range_exempt),
     ("депозит основного простаивает дольше часа", "Центр (чекап, жёсткая)",
      "вызов Центра с причинами отказов, починка в том же обходе", d_idle_capital),
+    ("пробой коридора BTC при полной загрузке", "Мозг + дозор (защита)",
+     "снять половину позиций против пробоя, не входить против", d_range_break),
     ("заявка нарушает азбуку (свод законов)", "Мозг (все счета)", "не пускать: против тренда монеты, месть, стоп-день",
      d_codex),
     ("решение мозга без учебника", "Мозг (решение)", "главы учебника голосуют в каждом решении", d_textbook),

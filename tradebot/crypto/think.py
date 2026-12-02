@@ -283,6 +283,17 @@ class Thinker:
     def tick(self, eng, now: float) -> list[str]:
         """Раз в минуту из главного цикла: план режима раз в час, пачка входов раз в ENTRY_MIN минут (по темпу бюджета)."""
         out = []
+        try:                                       # директивы ИИ, которые теперь запирают бота (рынок повернул) — снять
+            from . import directives
+            bk = directives.get(eng)
+            for d in bk.active(now):
+                if d["why"].startswith("ИИ-мозг") and d["kind"] in ("no_long", "no_short"):
+                    k, note = vet_directive(eng, d["bot"], d["kind"])
+                    if k != d["kind"]:
+                        with eng.lock:
+                            out.append(bk.cancel(d["id"]) + f" Причина: {note}.")
+        except Exception as e:  # noqa: BLE001
+            print(f"think vet error: {type(e).__name__}: {e}", flush=True)
         if not self.enabled():
             return out
         self.last_plan = max(self.last_plan, float(self.st.get("last_plan", 0.0)))   # перезапуск не повторяет план

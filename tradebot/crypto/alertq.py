@@ -17,7 +17,9 @@ from __future__ import annotations
 
 import json
 import os
+import functools
 import re
+import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -110,6 +112,19 @@ def _book(text: str) -> str:
     return "арена" if re.search(r"арен|🏟", text, re.I) else "основной"
 
 
+# 02.12: очередь пишут два потока — главный цикл (capture/extra: новые тревоги) и поток журнала (apply_acks: ответы
+# Центра). Без замка «прочитал → изменил → записал» одного затирал другой: ответы Центра на Т-95…Т-122 пропали.
+_LOCK = threading.RLock()
+
+
+def _locked(fn):
+    @functools.wraps(fn)
+    def wrap(*a, **kw):
+        with _LOCK:
+            return fn(*a, **kw)
+    return wrap
+
+
 def load(state_dir: Path) -> dict:
     try:
         d = json.loads((Path(state_dir) / FILE).read_text())
@@ -139,6 +154,7 @@ def _ts(s: str) -> float:
         return 0.0
 
 
+@_locked
 def capture(state_dir: Path | None, text: str, now: float | None = None) -> str:
     """Перед отправкой в Telegram: тревожные абзацы получают номер и владельца. Возвращает текст с пометками."""
     if state_dir is None:
@@ -177,6 +193,7 @@ def capture(state_dir: Path | None, text: str, now: float | None = None) -> str:
     return "\n\n".join(out)
 
 
+@_locked
 def extra(state_dir: Path, now: float | None = None) -> list[tuple]:
     """Для надзора (oversight.tick extra): аномалии — вызов сразу (один раз), строки без ответа > 1 ч — вызов."""
     now = now or time.time()
@@ -209,6 +226,7 @@ def _num(s: str) -> int:
     return int(re.sub(r"\D", "", s))
 
 
+@_locked
 def apply_acks(state_dir: Path, text: str, now: float | None = None, by: str = "Центр") -> list[str]:
     """Строки `!ack Т-12 что делаем` из быстрого решения Центра закрывают строки очереди."""
     now = now or time.time()

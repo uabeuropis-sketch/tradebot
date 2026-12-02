@@ -83,3 +83,25 @@ def test_repeats_merge_and_resolutions_skipped(tmp_path):
     assert q["rows"][0]["owner"] == "Риск-офис"
     alertq.capture(tmp_path, "✅ Вызов №11 снят: дозор: ошибка повторилась", t)
     assert len(alertq.load(tmp_path)["rows"]) == 1
+
+
+def test_acks_and_new_alerts_from_two_threads_not_lost(tmp_path):
+    """02.12: ответы Центра на Т-95…Т-122 пропали — поток журнала и главный цикл писали очередь без замка."""
+    import threading
+    from tradebot.crypto import alertq
+    t0 = 1_800_000_000
+    for i in range(30):
+        alertq.capture(tmp_path, f"🧠⏸ Мозг (арена): «Бот {i}» 6 убытков подряд (убыток $10). Новые входы на паузе 4 ч", t0 + i)
+    ids = [r["id"] for r in alertq.load(tmp_path)["rows"]]
+    acks = "\n".join(f"!ack {x} пауза сработала, разобрано" for x in ids)
+
+    def more():
+        for i in range(30):
+            alertq.capture(tmp_path, f"🧠⏸ Мозг (арена): «Другой {i}» 6 убытков подряд (убыток $10). Новые входы на паузе 4 ч",
+                           t0 + 100 + i)
+    th = threading.Thread(target=more)
+    th.start()
+    alertq.apply_acks(tmp_path, acks, t0 + 50)
+    th.join()
+    rows = {r["id"]: r for r in alertq.load(tmp_path)["rows"]}
+    assert all(rows[x]["status"] == "closed" for x in ids)

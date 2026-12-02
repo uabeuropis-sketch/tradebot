@@ -317,3 +317,20 @@ def test_restore_rebuilds_loss_run_from_trades(tmp_path):
     ov = oversight.Oversight(tmp_path / "ov")
     ov.restore([(eng, "арена")], 1_900_000_000)
     assert eng.loss_run.get("grid_a15") == 7
+
+
+def test_danger_grid_long_in_range_is_not_against_market(tmp_path, monkeypatch):
+    """02.12 (вызовы №136–139): лонг сетки в боковике при BTC −2.5% за сутки — рыночно-нейтральная сделка, не вызов.
+    Вне боковика тот же лонг — вызов."""
+    from types import SimpleNamespace
+    from tradebot.crypto import center_pack
+    e, t0 = _eng(tmp_path)
+    e.prices.update({"SOL": 100.0, "BTC": e.hist["BTC"][-1].close})
+    e.account.gate = None
+    e.account.fill("grid", "SOL", 1, 100.0, True, "вход")
+    e.prices["SOL"] = 99.5
+    monkeypatch.setattr(center_pack, "_btc_24h", lambda eng: -0.025)
+    e.desk = SimpleNamespace(state=0)
+    assert not any("против BTC" in t for _, _, t in center_pack.danger(e, "основной"))
+    e.desk = SimpleNamespace(state=-1)
+    assert any("против BTC" in t for _, _, t in center_pack.danger(e, "основной"))

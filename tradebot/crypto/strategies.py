@@ -406,6 +406,21 @@ class LadderBot(Bot):
                 s.clear()
                 s.update(cool_until=cu, regime=reg > 0, dir=reg)
             return
+        if getattr(self, "range_neutral", False) and self.desk == 0 and len(hist) >= 73:
+            # 02.12 книга режимов (боковик, основной): у рынка нет направления — как нейтральная сетка: сильная половина
+            # монет за 3 дня — лонг-лесенка, слабая — шорт. Фильтры мозга (BTC, азбука, план) решают дальше.
+            if not hasattr(self, "_rs"):
+                self._rs = {}
+            self._rs[coin] = hist[-1].close / hist[-73].close - 1
+            rs = {c: v for c, v in self._rs.items() if c in self.coins}
+            if len(rs) >= 2:
+                order = sorted(rs, key=lambda c: rs[c], reverse=True)
+                i, n = order.index(coin), len(order)
+                d = (1 if rs[coin] >= 0 else -1) if (n % 2 and i == n // 2) else (1 if i < n // 2 else -1)
+                if s.get("k") and s.get("d") and s["d"] != d:
+                    d = s["d"]                          # открытую лесенку доводим в её сторону
+                s["regime"], s["dir"] = d > 0, d
+                return
         if self.mkt_override:
             s["regime"], s["dir"] = self.mkt_override > 0, self.mkt_override
         elif len(hist) >= self.ma_hours:

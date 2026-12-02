@@ -221,7 +221,9 @@ def lab_run(panel) -> None:
     script = Path(__file__).resolve().parent / "lab.py"
     try:
         r = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, timeout=3 * 3600)
-        out = (r.stdout or "").strip() or f"🔬 Отдел развития: прогон не удался ({(r.stderr or '').strip()[-300:]})"
+        out = (r.stdout or "").strip() or (f"🔬 Отдел развития: прогон не удался (код {r.returncode}"
+                                           f"{', не хватило памяти' if r.returncode in (-9, 137) else ''}; "
+                                           f"{(r.stderr or '').strip()[-300:]})")
     except Exception as e:  # noqa: BLE001
         out = f"🔬 Отдел развития: прогон не удался ({type(e).__name__})"
     print(out, flush=True)
@@ -714,10 +716,20 @@ def main() -> None:
             stop_now(eng, arena, stop_sig)
         t0 = time.time()
         today = time.gmtime(t0)
-        if (os.getenv("LAB", "on").lower() not in ("off", "no", "0") and lab_day != today.tm_yday
+        if os.getenv("LAB", "on").lower() == "timer" and today.tm_min == 30:
+            try:                                # 03.12: прогон — своя служба tradebot-lab; итог переслать один раз
+                from tradebot.crypto import lab as _lab
+                msg = _lab.news(CryptoConfig().state_dir / "arena")
+                if msg:
+                    panel.send(msg[:3500])
+            except Exception as e:  # noqa: BLE001
+                print(f"lab news error: {type(e).__name__}: {e}", flush=True)
+        if (os.getenv("LAB", "on").lower() not in ("off", "no", "0", "timer") and lab_day != today.tm_yday
                 and (today.tm_hour == lab_hour or lab_stale(cfg.state_dir, t0))):
             # 02.12: ночной прогон 02.12 не прошёл (44 ч без кандидатов): прогон только «в 2:00 при живом процессе».
             # Теперь пропущенная ночь догоняется сразу, как только кандидаты старше 30 ч.
+            # 03.12: причина была память — подпроцесс делил потолок службы ботов; при LAB=timer прогон идёт
+            # своей службой deploy/tradebot-lab.timer, здесь не запускается вовсе.
             lab_day = today.tm_yday             # отдел развития: раз в сутки ночью
             threading.Thread(target=lab_run, args=(panel,), daemon=True).start()
         if (os.getenv("EXAM", "on").lower() not in ("off", "no", "0") and today.tm_wday == 6

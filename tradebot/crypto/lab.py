@@ -326,3 +326,25 @@ def candidates(arena_dir: Path, max_age_days: int = 3) -> list[dict]:
     except (KeyError, ValueError):
         return []
     return d.get("candidates", []) if age <= max_age_days else []
+
+
+def news(arena_dir: Path) -> str | None:
+    """03.12: ночной прогон идёт своей службой (deploy/tradebot-lab.service), а не потоком внутри ботов: 02.12 в
+    общем потолке памяти ботов (MemoryMax) его убивали на каждом запуске, кандидаты не обновлялись 45 ч (Д-26).
+    Итог прогона служба пишет в lab/last_run.md; бот один раз пересылает его в Telegram (метка lab/last_run.sent)."""
+    d = Path(arena_dir) / "lab"
+    f, mark = d / "last_run.md", d / "last_run.sent"
+    try:
+        t = f.stat().st_mtime
+    except OSError:
+        return None
+    try:
+        if float(mark.read_text().strip() or 0) >= t:
+            return None
+    except (OSError, ValueError):
+        pass
+    try:
+        mark.write_text(str(t))
+        return f.read_text().strip() or None
+    except OSError:
+        return None

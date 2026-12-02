@@ -1,0 +1,10 @@
+[Unit]
+Description=tradebot: отдел развития раз в сутки в 02:00 UTC
+
+[Timer]
+OnCalendar=*-*-* 02:00:00 UTC
+AccuracySec=1min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

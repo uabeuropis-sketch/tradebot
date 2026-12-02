@@ -52,3 +52,20 @@ def test_nightly_writes_candidates_and_council_reads(tmp_path):
            "развитие": lab.candidates(arena)}
     acts = council.rule_chairman(rep)
     assert acts["add_copies"][0]["params"] == {"trail_r": 1.0} and "отдел развития" in acts["add_copies"][0]["why"]
+
+
+def test_lab_news_sent_once_per_run(tmp_path):
+    import os
+    import time
+
+    from tradebot.crypto import lab
+    d = tmp_path / "lab"
+    assert lab.news(tmp_path) is None              # прогона ещё не было
+    d.mkdir()
+    (d / "last_run.md").write_text("🔬 Отдел развития, ночь: кандидатов 1")
+    assert "кандидатов 1" in lab.news(tmp_path)
+    assert lab.news(tmp_path) is None              # второй раз то же самое не шлём
+    (d / "last_run.md").write_text("🔬 следующая ночь")
+    t = time.time() + 10
+    os.utime(d / "last_run.md", (t, t))
+    assert lab.news(tmp_path) == "🔬 следующая ночь"

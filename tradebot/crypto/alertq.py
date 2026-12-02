@@ -253,6 +253,10 @@ def apply_acks(state_dir: Path, text: str, now: float | None = None, by: str = "
         else:
             ids = {f"Т-{_num(what)}"}
         hit = [r for r in q["rows"] if r["status"] == "open" and (ids is None or r["id"] in ids)]
+        # 02.12 (вызов №200): С1, закрытый ответом без «причина/исправление», раньше нельзя было дописать —
+        # !ack брал только открытые строки, и инцидент висел красным в чекапе навсегда. Именной !ack дописывает разбор.
+        if ids is not None:
+            hit += [r for r in q["rows"] if r["id"] in ids and r["status"] == "closed" and not reviewed(r)]
         for r in hit:
             r.update(status="closed", answer=ans, answer_utc=_iso(now), by=by)
         if hit:

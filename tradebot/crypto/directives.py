@@ -20,7 +20,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 KINDS = {"no_long": "не входить в лонг", "no_short": "не входить в шорт", "half": "размер вдвое",
-         "no_add": "не доливать в позицию", "trail": "скользящий стоп", "note": "учесть"}
+         "no_add": "не доливать в позицию", "trail": "скользящий стоп", "note": "учесть",
+         "lock": "замок прибыли: отдача от пика"}
 MAX_H = 72
 ENTRY_KINDS = ("no_long", "no_short", "half")   # правила входа бота: «вдвое» заменяет запреты, тот же вид — освежает
 DIR_RE = re.compile(r"^!directive\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+([\d.]+)\s+(.+)$", re.I)
@@ -77,6 +78,13 @@ class Book:
                 return "❌ директива trail: нужна ширина, например trail=1.0"
             if not 1.0 <= v <= 2.5:
                 return "❌ директива trail: ширина от 1.0 до 2.5 диапазона"
+        if k == "lock":
+            try:
+                v = float(val)
+            except ValueError:
+                return "❌ директива lock: нужен порог отдачи, например lock=0.25"
+            if not 0.15 <= v <= 0.6:
+                return "❌ директива lock: порог отдачи от 0.15 до 0.6 пиковой прибыли"
         try:
             h = min(MAX_H, max(0.25, float(hours)))
         except ValueError:
@@ -111,7 +119,8 @@ class Book:
 
     @staticmethod
     def label(d: dict) -> str:
-        return KINDS[d["kind"]] + (f" {d['val']} диап." if d["kind"] == "trail" else "")
+        return KINDS[d["kind"]] + (f" {d['val']} диап." if d["kind"] == "trail" else
+                                   f" {float(d['val']):.0%}" if d["kind"] == "lock" else "")
 
     def active(self, now: float, bot: str | None = None, coin: str | None = None) -> list[dict]:
         return [d for d in self.items if not d["off"] and d["until"] > now
@@ -139,6 +148,12 @@ class Book:
     def trail(self, now: float, bot: str, coin: str) -> float | None:
         for d in reversed(self.active(now, bot, coin)):
             if d["kind"] == "trail":
+                return float(d["val"])
+        return None
+
+    def lock(self, now: float, bot: str, coin: str) -> float | None:
+        for d in reversed(self.active(now, bot, coin)):
+            if d["kind"] == "lock":
                 return float(d["val"])
         return None
 

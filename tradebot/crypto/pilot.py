@@ -53,6 +53,17 @@ def gold_risk(eng, bot: str) -> float:
         return GOLD_RISK
 PART_ATR, PART_SHARE, TRAIL_ATR = 2.0, 0.5, 1.5   # +2 диап. → зафиксировать половину, остаток — скользящий стоп
 NO_PART = ("grid", "ladder", "dca")                # у сетки и лесенки лоты: частичное закрытие ломает учёт лотов
+# 02.12 Станислав: «пока прибыль растёт — ждём; как только начинает уменьшаться или разворот — сразу фиксация,
+# потом переоткрытие или усреднение; комиссии не должны съедать прибыль; не жёсткое правило — в совокупности».
+# Замок прибыли: каждая минута, без ИИ. Мозг (ИИ) задаёт порог отдачи директивой lock=… на бота/монету.
+LOCK_FEE_X = float(os.getenv("LOCK_FEE_X", "2.0"))      # включается, когда прибыль на пике ≥ 2 комиссий туда-обратно
+LOCK_MIN_ATR = float(os.getenv("LOCK_MIN_ATR", "0.6"))  # и ход ≥ 0,6 диапазона: меньше — шум, не прибыль
+LOCK_GIVE = float(os.getenv("LOCK_GIVE", "0.35"))       # отдали 35% чистой пиковой прибыли → фиксируем
+LOCK_NOISE_ATR = 0.3                                     # откат меньше 0,3 диапазона — минутный шум, держим
+LOCK_TURN = 3                                            # 3 минуты подряд против нас — разворот: фиксируем с половины порога
+LOCK_SKIP = ("grid",)
+# тренд выигрывает редко, но крупно (досье Д-4: «прибыль не резать») — ему отдача шире, чтобы замок не срезал хвост
+LOCK_GIVE_BASE = {"trend": 0.5, "breakout": 0.5, "ahl_trend": 0.5}                                    # у сетки каждый лот сам берёт прибыль на шаге
 PROMO_N, PROMO_WIN = 30, 0.55
 SCHOOL_MIN = 10                                    # 10+ живых проверок против — мозг перестаёт делать это сам                      # правило ведения переходит на основной сам: 30+ проверок на арене
 # 01.12 год истории (scripts/exit_variants.py, 7 668 сделок тренажёра, проверка на последней трети): насколько правило
@@ -76,7 +87,48 @@ def prior(base: str, rule: str) -> float | None:
     return HISTORY_PRIOR.get(base.split("·")[0].split("_")[0], {}).get(r)
 
 
-RULES = ("стоп в безубыток", "тезис отменён", "застой", "отдаёт прибыль", "частичная фиксация", "скользящий стоп")
+RULES = ("стоп в безубыток", "тезис отменён", "застой", "отдаёт прибыль", "частичная фиксация", "скользящий стоп",
+         "замок прибыли")
+
+
+def lock_check(p: dict, qty: float, avg: float, bar, taker: float, give: float | None = None) -> tuple[str, str] | None:
+    """Замок прибыли (чистая математика, тест без движка). Возвращает («замок прибыли», почему) или None.
+    Пока прибыль растёт — держим. Пик чистой прибыли (после комиссий входа и выхода) ≥ LOCK_FEE_X комиссий и ход
+    ≥ LOCK_MIN_ATR диапазона — замок взведён. Отдали ≥ give пиковой чистой прибыли (и откат больше минутного шума)
+    — фиксируем; три минуты подряд против нас (разворот) — фиксируем уже с половины порога. Выход только в плюс
+    после комиссий: если плюс съеден, защищают безубыток и стоп, а не замок."""
+    s, a = p["side"], p["atr"] or 1e-12
+    q = abs(qty)
+    if not q or not avg:
+        return None
+    if q > p.get("lk_q", 0) * 1.001:              # долили (лесенка) — средняя другая, пик считаем заново
+        p["lk_q"], p["lk_pk"], p["lk_c"] = q, bar.close, []
+    hi = bar.high if s > 0 else bar.low
+    pk = p.get("lk_pk", avg)
+    pk = max(pk, hi) if s > 0 else min(pk, hi)
+    p["lk_pk"] = pk
+    c = (p.get("lk_c") or [])[-LOCK_TURN:] + [bar.close]
+    p["lk_c"] = c
+    fee = q * avg * taker + q * bar.close * taker
+    peak_g = (pk - avg) * s * q
+    now_g = (bar.close - avg) * s * q
+    if peak_g < LOCK_FEE_X * fee or (pk - avg) * s < LOCK_MIN_ATR * a:
+        return None
+    p["lk_armed"] = True
+    net_pk, net = peak_g - fee, now_g - fee
+    if net <= 0:
+        return None
+    gb = (net_pk - net) / net_pk if net_pk > 0 else 0.0
+    if (pk - bar.close) * s < LOCK_NOISE_ATR * a:
+        return None
+    g = give or LOCK_GIVE
+    turn = len(c) > LOCK_TURN and all((c[i + 1] - c[i]) * s < 0 for i in range(len(c) - LOCK_TURN - 1, len(c) - 1))
+    if gb >= g:
+        return ("замок прибыли", f"пик +{net_pk:.2f}$ чистыми, отдали {gb:.0%} (порог {g:.0%}), фиксирую +{net:.2f}$ после комиссий")
+    if turn and gb >= g / 2:
+        return ("замок прибыли", f"разворот: {LOCK_TURN} мин подряд против, пик +{net_pk:.2f}$, отдали {gb:.0%}, "
+                                 f"фиксирую +{net:.2f}$ после комиссий")
+    return None
 LOG_HEAD = ["time_utc", "plan", "bot", "coin", "side", "event", "price", "acted", "value_usd", "note"]
 
 
@@ -171,6 +223,8 @@ def plan_text(p: dict) -> str:
              f"   если {e - s * CUT_ATR * a:.6g} (−{CUT_ATR:g} диап.) и рынок против — закрыть",
              f"   если {STALL_H} ч без хода и в минусе — закрыть; если была +{GIVE_ATR:g} и вернулась к +{GIVE_BACK_TO:g} — закрыть",
              f"   +{PART_ATR:g} диап. — зафиксировать половину, остаток вести скользящим стопом (−{TRAIL_ATR:g} диап. от пика)",
+             f"   замок прибыли: пока растёт — держу; прибыль ≥ {LOCK_FEE_X:g} комиссий и отдали {LOCK_GIVE:.0%} пика "
+             f"(или разворот {LOCK_TURN} мин) — фиксирую в плюс после комиссий, бот может войти снова",
              f"   золотой стоп: убыток не больше {GOLD_RISK:.0%} капитала бота (свой потолок у бота — GOLDEN_RISK_<БОТ>) — действует ВСЕГДА, даже если у бота стопа нет"]
     return "\n".join(lines)
 
@@ -265,6 +319,26 @@ class Pilot:
         if sc["prior"] is not None and sc["prior"] < 0 and sc["n"] < PROMO_N:
             return False
         return bool(p["act"])
+
+    def _lock_acts(self, eng, p: dict) -> bool:
+        """Замок прибыли действует сам: на арене у копий-пилотов, на основном — PROFIT_LOCK_MAIN (по просьбе Станислава 02.12).
+        Опыт против (10+ живых проверок, вред и правы меньше половины) — мозг перестаёт его применять этому боту."""
+        base = self._base(eng, p["bot"]).split("·")[0]
+        sc = self.school(base, "замок прибыли")
+        p.setdefault("school", {})["замок прибыли"] = sc
+        if sc["n"] >= SCHOOL_MIN and sc["value"] < 0 and sc["helped"] / sc["n"] < 0.5:
+            return False
+        if hasattr(eng, "arena_names"):
+            return bool(p["act"])
+        return _on("PROFIT_LOCK_MAIN", "on") or bool(p["act"])
+
+    def lock_give(self, eng, bot: str, coin: str) -> float | None:
+        try:                                   # порог отдачи от мозга: директива «lock=0.25» на бота/монету
+            from . import directives
+            v = directives.get(eng).lock(eng.now or 0, bot, coin) if hasattr(eng, "cfg") else None
+        except Exception:  # noqa: BLE001
+            v = None
+        return v or LOCK_GIVE_BASE.get(self._base(eng, bot).split("·")[0].split("_")[0])
 
     def _base(self, eng, bot: str) -> str:
         return getattr(eng, "desk_base", {}).get(bot) or getattr(eng, "bot_base", {}).get(bot, bot)
@@ -467,11 +541,16 @@ class Pilot:
             if self._situations(eng, p, pos, bar):
                 changed = True
             fire = None
+            if self._base(eng, p["bot"]).split("·")[0] not in LOCK_SKIP:   # замок первым: фиксирует в плюс раньше безубытка
+                fire = lock_check(p, pos.qty, pos.avg or e, bar, getattr(eng.account, "taker", 0.0006),
+                                  self.lock_give(eng, p["bot"], coin))
             if "безубыток" not in p["fired"] and p["best"] >= BE_ATR:
                 p["fired"]["безубыток"] = {"price": bar.close, "t": eng.now}
                 self.log(eng.now, p, "безубыток", bar.close, p["act"], note=f"ход +{p['best']:.1f} диап.")
                 changed = True
-            if "безубыток" in p["fired"] and (bar.close - p["be"]) * s <= 0:
+            if fire is not None:
+                pass
+            elif "безубыток" in p["fired"] and (bar.close - p["be"]) * s <= 0:
                 fire = ("стоп в безубыток", f"была в плюсе +{p['best']:.1f} диап., вернулась к входу")
             elif (bar.close - e) * s <= -CUT_ATR * a:
                 why = self._market_against(eng, s)
@@ -519,7 +598,7 @@ class Pilot:
                 q_ev = pos.qty - part["qty"]          # в тени половина уже «зафиксирована»
             p["fired"][fire[0]] = {"price": bar.close, "t": eng.now, "qty": q_ev}
             changed = True
-            acts = self._acts(eng, p, fire[0])
+            acts = self._lock_acts(eng, p) if fire[0] == "замок прибыли" else self._acts(eng, p, fire[0])
             self._fork(eng, p, fire[0], bar.close, q_ev, acts)
             if acts:
                 eng.account.close(p["bot"], coin, bar.close, f"мозг по плану {p['id']}: {fire[0]} — {fire[1]}")

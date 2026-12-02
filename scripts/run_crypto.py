@@ -616,6 +616,14 @@ def main() -> None:
         with arena.lock:
             arena.now = max(arena.now, hour)
     feed = [c for c in feed if c not in dead]
+    pcheck = None
+    if os.getenv("PRICE_CHECK", "on").lower() not in ("off", "no", "0"):
+        from tradebot.crypto.pricecheck import Checker
+        pcheck = Checker()
+        for e_ in (eng, arena):                  # прошлое закрытие из истории: первая свеча после старта тоже сверяется
+            for c, h in (getattr(e_, "hist", None) or {}).items():
+                if h:
+                    pcheck.prev.setdefault(c, h[-1].close)
     if arena:                                      # быстрые копии арены: история своих свечей сразу (1.12), фоном
         threading.Thread(target=seed_fast_history, args=(arena, mkt, hour, [c for c in feed if c in arena.all_coins]),
                          daemon=True).start()
@@ -739,6 +747,15 @@ def main() -> None:
                     watchdog.note_error("цены арены")
                     continue
                 for bar in new_bars:
+                    if pcheck is not None:              # 02.12: скачок >20% за минуту — сверка со вторым источником
+                        t_bar = bar.t
+                        bar, pnote = pcheck.check(c, bar)
+                        if pnote:
+                            print(f"pricecheck: {pnote}", flush=True)
+                            watchdog.note_error("скачок цены")
+                        if bar is None:
+                            last[c] = t_bar
+                            continue
                     lag_feed = time.time() - (bar.t + 60)   # 01.12: от закрытия свечи до того, как мозг её увидел
                     if c in eng.all_coins and bar.t + 60 > done_t["main"]:
                         eng.on_bar(c, bar, 60)

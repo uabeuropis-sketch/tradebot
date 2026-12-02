@@ -192,3 +192,16 @@ def test_plan_not_repeated_after_restart(tmp_path):
     th2 = Thinker(tmp_path, call=lambda s, u: (_ans2(), 0.01))
     th2.tick(e, e.now + 60)
     assert th2.last_plan == th.last_plan > 0 and not th2.q
+
+
+def test_old_freezing_ai_directive_is_lifted(tmp_path):
+    """Ц-8/Ц-10 02.12: директива ИИ «не в лонг», выданная до проверки, снимается, когда шорт у бота закрыт фильтром."""
+    from tradebot.crypto import directives
+    e = drills._engine(tmp_path, persist=True)
+    e.brain._btc_side = lambda coin: (1, "BTC растёт")
+    bot = e.bots[0].name
+    directives.get(e).add("основной", bot, "*", "no_long", "3", "ИИ-мозг: лонги на паузе до появления шортов", e.now)
+    th = Thinker(tmp_path, persist=False, call=lambda s, u: (_ans2(), 0.0))
+    out = th.tick(e, e.now)
+    assert any("снята" in x for x in out)
+    assert not [d for d in directives.get(e).active(e.now) if d["kind"] == "no_long"]

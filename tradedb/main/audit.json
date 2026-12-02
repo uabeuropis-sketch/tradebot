@@ -1,11 +1,11 @@
 {
- "time_utc": "2026-12-02T10:11:57+00:00",
+ "time_utc": "2026-12-02T12:59:09+00:00",
  "hours": 24,
  "books": {
   "основной": {
-   "trades": 14,
+   "trades": 16,
    "losers": 2,
-   "net": 17.55,
+   "net": 19.36,
    "mismatch": 0,
    "examples": [],
    "loss_kinds": [
@@ -24,10 +24,10 @@
    "was_green_lost": 0
   },
   "арена": {
-   "trades": 4270,
-   "losers": 1370,
-   "net": -11612.92,
-   "mismatch": 26,
+   "trades": 4287,
+   "losers": 1359,
+   "net": -11277.54,
+   "mismatch": 25,
    "examples": [
     {
      "id": "А-11668",
@@ -126,33 +126,33 @@
      "usd": -338.44
     },
     {
-     "kind": "trend_fast: trend reversal",
-     "n": 6,
-     "usd": -263.14
-    },
-    {
-     "kind": "fastbo_m15: Тень · быстрый пробой на #-мин свечах: СТОП",
-     "n": 32,
-     "usd": -256.62
-    },
-    {
      "kind": "fastbo: Быстрый пробой: СТОП",
      "n": 20,
      "usd": -242.58
     },
     {
      "kind": "breakout_a1: breakout exit: #-day low",
-     "n": 31,
-     "usd": -207.68
+     "n": 30,
+     "usd": -201.81
     },
     {
      "kind": "dca: мозг: золотой стоп П-dca-NEAR — убыток дошёл до # капитала б",
      "n": 1,
      "usd": -200.94
+    },
+    {
+     "kind": "dca24: мозг: золотой стоп П-dca#-NEAR — убыток дошёл до # капитала ",
+     "n": 1,
+     "usd": -200.82
+    },
+    {
+     "kind": "dca: мозг: золотой стоп П-dca-ARB — убыток дошёл до # капитала бо",
+     "n": 1,
+     "usd": -198.39
     }
    ],
-   "process_bad": 1075,
-   "was_green_lost": 71
+   "process_bad": 1081,
+   "was_green_lost": 68
   }
  },
  "book": "основной"

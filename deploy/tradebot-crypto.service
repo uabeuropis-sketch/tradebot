@@ -9,6 +9,10 @@ WorkingDirectory=/home/bot/tradebot
 ExecStart=/home/bot/tradebot/.venv/bin/python scripts/run_crypto.py
 Restart=always
 RestartSec=20
+# 02.12: потолок памяти ботов. Раньше при утечке боты съедали весь 1 ГБ, машина зависала целиком
+# (сторож, стоп-дублёр и пульс тоже вставали, 15:45–17:17 UTC). Теперь ядро убьёт только ботов,
+# systemd поднимет их через 20 с, а сторож и стоп-дублёр продолжат работать.
+MemoryMax=1200M
 Environment=PYTHONUNBUFFERED=1
 # 02.12: проход цен на 49 монетах бывает дольше 90 с по умолчанию — служба получала SIGKILL до сохранения состояния
 TimeoutStopSec=300

@@ -529,3 +529,17 @@ def test_trend_part_takes_half_at_one_atr_then_breakeven(tmp_path):
     assert acc.sleeves["trend_part"].pos("ETH").qty == pytest.approx(0.5)
     b.on_bar("ETH", Bar(T0 + 60, 101.0, 101.0, 100.1, 100.15), ctx)     # откат к безубытку — остаток закрыт
     assert not acc.sleeves["trend_part"].pos("ETH").qty
+
+
+def test_scalp_max_two_positions_one_side(tmp_path):
+    """02.12: скальп не держит больше 2 позиций в одну сторону — связанные альты одним ходом выбивают все."""
+    from types import SimpleNamespace
+    c = CryptoConfig(coins=["BTC", "ETH", "SOL", "XRP", "DOGE"], trend_coins=["BTC", "ETH"], state_dir=tmp_path)
+    e = ArenaEngine(c, persist=False, bots=["scalp"])
+    b = e.bots[0]
+    b = getattr(b, "inner", b)
+    px = {"BTC": 60_000.0, "ETH": 3_000.0, "SOL": 70.0, "XRP": 0.5, "DOGE": 0.06}
+    ctx = SimpleNamespace(account=e.account, prices=px, mult=1, can_open=True, now=T0)
+    got = [b.enter(k, 1, v, v * 0.997, v * 1.004, ctx, "тест", maker=True) for k, v in px.items()]
+    assert sum(bool(x) for x in got) == 2
+    assert b.enter("XRP", -1, 0.5, 0.5015, 0.498, ctx, "тест", maker=True)     # другая сторона — можно

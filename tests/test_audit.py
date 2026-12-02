@@ -125,3 +125,10 @@ def test_lost_add_after_sigkill_dropped():
     out = tradedb.drop_lost_closes(fills[:3] + [lost] + fills[3:])
     assert [f["id"] for f in out] == [f["id"] for f in fills]
     assert tradedb.drop_lost_closes(fills) == fills                 # честная лесенка не трогается
+
+
+def test_records_is_lazy(tmp_path):
+    """02.12: записи базы сделок отдаются по одной (генератор), а не списком всех записей арены разом."""
+    import types
+    from tradebot.crypto import audit
+    assert isinstance(audit.records(tmp_path, 0), types.GeneratorType)

@@ -111,3 +111,17 @@ def test_heads_report_and_once_a_day(tmp_path):
     assert (sd / "heads.json").exists()
     now = time.time()
     assert heads.due(sd, now) and not heads.due(sd, now + 60)
+
+
+def test_integrity_streams_csv_rows(tmp_path, monkeypatch):
+    """02.12: проверка целостности не держит файл в памяти целиком (OOM на сервере 1 ГБ) и считает то же самое."""
+    p = tmp_path / "trades.csv"
+    with p.open("w", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(["id", "time_utc", "bot"])
+        for i in range(500):
+            w.writerow([i % 498, "2026-12-02T00:00:00+00:00", "grid"])    # два двойных номера
+    monkeypatch.setattr(library, "_read_csv", lambda *_: (_ for _ in ()).throw(AssertionError("весь файл в память")))
+    c = library.check_file(p, ["id", "time_utc", "bot"], None, time.time())
+    assert c["rows"] == 500
+    assert c["issues"] == ["двойных номеров: 2"]

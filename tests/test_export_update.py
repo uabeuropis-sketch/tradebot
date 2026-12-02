@@ -175,3 +175,10 @@ def test_git_runs_with_low_memory_packing(monkeypatch, tmp_path):
     cmd = seen[0]
     assert cmd[0] == "git" and "pack.threads=1" in cmd and "pack.windowMemory=32m" in cmd
     assert cmd.index("pack.threads=1") < cmd.index("-C")
+
+
+def test_service_logs_include_sentinel(monkeypatch):
+    import tradebot.crypto.export as ex
+    monkeypatch.setattr(ex, "service_log", lambda unit="tradebot-crypto", n=0: f"<{unit}>")
+    out = ex.service_logs()
+    assert "<tradebot-crypto>" in out and "<tradebot-sentinel>" in out and "сторож" in out

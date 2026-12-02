@@ -142,6 +142,12 @@ def service_log(unit: str = "tradebot-crypto", n: int = LOG_LINES) -> str:
         return f"(журнал службы недоступен: {type(e).__name__})"
 
 
+def service_logs() -> str:
+    """Журнал торговой службы + журнал сторожа (02.12: кто убивал службу — сторож или память, видно только по обоим)."""
+    return (service_log() + "\n\n===== tradebot-sentinel (сторож) =====\n"
+            + service_log("tradebot-sentinel", 150))
+
+
 def server_status(env_file: Path) -> str:
     """Настройки (источник каждой) и версия кода на сервере. Значения секретов не показываются."""
     home = Path.home()

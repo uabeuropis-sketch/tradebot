@@ -482,3 +482,34 @@ def test_standby_obeys_regime_book(tmp_path, monkeypatch):
     monkeypatch.setattr(regime_book, "refuse", lambda *a, **k: "")
     run(e, {"BTC": _trend(1500, 60_000, 1500), "ETH": _trend(1500, 3_000, 1500)}, 1420, 1440)
     assert e.standby.get("trend_cap") and not e.standby.get("flush") and not e.standby.get("carry")
+
+
+def test_grid_flip_closes_lots_when_btc_filter_holds_against(tmp_path, monkeypatch):
+    """02.12 grid_flip (вызов №107): фильтр BTC против стороны сетки 2+ ч — лоты закрыты, сетка идёт по рынку."""
+    c = CryptoConfig(coins=["BTC", "ETH"], trend_coins=["BTC", "ETH"], state_dir=tmp_path)
+    e = ArenaEngine(c, persist=False, bots=["grid_flip"])
+    b = e.bots[0]
+    assert b.mkt_flip_h == 2.0
+    e.prices = {"BTC": 60_000.0, "ETH": 3_000.0}
+    e.account.fill("grid_flip", "ETH", 0.1, 3_000.0, True, "тест: лот")
+    b.st["ETH"] = {"lots": [[3_000.0, 0.1]], "side": 1, "want": 1}
+    monkeypatch.setattr(e.brain, "_btc_side", lambda coin: (-1, "BTC падает"))
+    e.now = T0
+    e._grid_flip_hour()
+    assert e.account.sleeves["grid_flip"].pos("ETH").qty > 0        # час — ещё держим
+    e.now = T0 + 2 * 3600
+    e._grid_flip_hour()
+    assert not e.account.sleeves["grid_flip"].pos("ETH").qty and b.st["ETH"]["want"] == -1
+    from types import SimpleNamespace
+    b.on_hour("ETH", [], SimpleNamespace())
+    assert b.st["ETH"]["want"] == -1                                 # пока фильтр стоит — по нему
+
+
+def test_arena_pods_platform_ticks(tmp_path, monkeypatch):
+    """02.12 ошибка: второй end_of_slice (дежурство) затёр первый — платформа капсул не считалась с 01.12."""
+    c = CryptoConfig(coins=["BTC", "ETH"], trend_coins=["BTC", "ETH"], state_dir=tmp_path)
+    e = ArenaEngine(c, persist=False, bots=["flush"])
+    called = []
+    monkeypatch.setattr(e, "_pods_hour", lambda: called.append(1))
+    e.end_of_slice(1)
+    assert called

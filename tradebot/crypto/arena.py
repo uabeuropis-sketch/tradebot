@@ -930,6 +930,9 @@ SHADOWS: dict[str, tuple[str, str, dict]] = {
     "ladder_noadd": ("ladder", "лесенка без доборов против рынка", {"no_add_against": True}),
     "dca_noadd": ("dca", "DCA-лесенка без доборов против рынка", {"no_add_against": True}),
     "grid_noadd": ("grid", "сетка без доборов против рынка", {"no_add_against": True}),
+    # 02.12 (ветка надзора, вызов №107): при фильтре BTC против стороны 2+ ч сетка закрывает лоты и идёт по рынку
+    "grid_flip": ("grid", "сетка-разворот: фильтр BTC против стороны 2 ч — закрыть лоты и сменить сторону",
+                  {"mkt_flip_h": 2.0}),
     "trend_guard": ("trend", "тренд: после +2 диапазонов стоп в безубыток", {"guard_be": 2.0}),
     # 1.12 ведущий позиции (pilot.py, просьба Станислава «мозг ведёт сделку в процессе»): мозг закрывает по плану
     # сделки — безубыток после +1.5 диапазона, отмена тезиса (−1 и рынок против), застой 12 ч, отдача прибыли
@@ -1438,8 +1441,9 @@ class ArenaEngine(Engine):
         self.standby: dict[str, dict] = {}          # бот -> {монета: дежурная позиция}
         self.flat_since: dict[str, float] = {}      # бот -> с какого момента без позиций
 
-    def end_of_slice(self, hours: float) -> None:
-        super().end_of_slice(hours)
+    def _pods_hour(self) -> None:
+        # 02.12 ошибка: этот метод назывался end_of_slice, а ниже (#111, дежурство) появился второй end_of_slice —
+        # Python оставил только второй, и платформа капсул с 01.12 ни разу не считалась. Теперь зовётся из него.
         # 01.12 многостратегийная платформа (pods.py): раз в час мозг платформы выбирает капсулы по режиму рынка,
         # распределитель даёт доли, виртуальный счёт платформы копит результат. Ничего не торгует сам.
         if self.now % 3600 or os.getenv("PODS", "on").lower() in ("off", "no", "0"):
@@ -1533,12 +1537,46 @@ class ArenaEngine(Engine):
 
     def end_of_slice(self, hours: float) -> None:
         super().end_of_slice(hours)
+        self._pods_hour()
+        if getattr(self, "_hour_now", False):
+            with self.lock:
+                try:
+                    self._grid_flip_hour()
+                except Exception as e:  # noqa: BLE001 — разворот копии сетки не должен мешать торговле
+                    print(f"grid flip error: {type(e).__name__}: {e}", flush=True)
         if getattr(self, "_hour_now", False) and standby_on():
             with self.lock:
                 try:
                     self._standby_hour()
                 except Exception as e:  # noqa: BLE001 — дежурство не должно мешать торговле
                     print(f"standby error: {type(e).__name__}: {e}", flush=True)
+
+    def _grid_flip_hour(self) -> None:
+        """02.12 копия grid_flip (идея ветки надзора, вызов №107): основная сетка меняет сторону, только когда лотов нет,
+        поэтому на развороте BTC держит лонги и просит одни доборы, а их режет фильтр «против рынка» (#121) — 3 ч без
+        входов. Копия: фильтр BTC против стороны сетки держится flip_h часов — лоты закрываются, сетка идёт по
+        разрешённой стороне, пока фильтр стоит. Сравниваем с базовой сеткой по ожиданию на сделку."""
+        acc, p = self.account, self.prices
+        for b in self.bots:
+            fh = getattr(b, "mkt_flip_h", 0)
+            if not fh or not isinstance(b, GridBot) or b.name not in acc.sleeves:
+                continue
+            for c in b.coins:
+                s = b.st.setdefault(c, {})
+                bside = self.brain._btc_side(c)[0]
+                s["mkt_d"] = bside
+                q = acc.sleeves[b.name].pos(c).qty
+                d = 1 if q > 0 else -1 if q < 0 else 0
+                if not (bside and d and d != bside):
+                    s.pop("against_since", None)
+                    continue
+                t0 = s.setdefault("against_since", self.now)
+                if self.now - t0 >= fh * 3600 and c in p:
+                    acc.close(b.name, c, p[c], f"сетка-разворот: BTC против стороны сетки {fh:g}+ ч, "
+                                               f"лоты закрыты, дальше — {'лонг' if bside > 0 else 'шорт'}")
+                    s["lots"], s["want"] = [], bside
+                    s.pop("nb", None)
+                    s.pop("against_since", None)
 
     def _standby_hour(self) -> None:
         """Раз в час: развернуть дежурные позиции против рынка, открыть дежурство ботам, которые простаивают."""

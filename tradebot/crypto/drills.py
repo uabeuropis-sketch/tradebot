@@ -394,7 +394,7 @@ def d_roster(tmp):
     e = _engine(tmp)
     if not e.v2:
         return "off", "основной счёт не на v2"
-    a = ArenaEngine(CryptoConfig(state_dir=tmp), persist=False, bots=["orig_grid", "v1_grid"])
+    a = ArenaEngine(CryptoConfig(state_dir=tmp), persist=False, bots=["orig_grid", "orig_ladder"])
     a.main = e
     if not roster.check(roster.build(e, a))["ok"]:
         return "fail", "опись видит расхождение там, где его нет"
@@ -995,6 +995,48 @@ def d_expectancy(tmp):
     return ("ok" if ok else "fail"), (f"ожидание {st[bot]['exp']:+.2f}$ на {st[bot]['n']} сделках — {bot} выключен"
                                       if ok else "убыточный бот не выключен отсевом")
 
+
+def d_think(tmp):
+    """02.12: каждый вход основного обдуман ИИ — пачка раз в 5 мин, урезать по ответу; план режима раз в час."""
+    import json as _json
+    import time as _time
+    from .think import Thinker
+    calls = []
+
+    def fake(system, user):
+        calls.append(user)
+        return _json.dumps({"diagnosis": "учебная", "guilty": "никто", "lesson": "учебный урок", "action": "урезать",
+                            "rule": None, "entries": [{"n": 1, "verdict": "урезать", "why": "учебная тревога: риск"}],
+                            "directive": None}, ensure_ascii=False), 0.01
+
+    e = _engine(tmp, persist=True)
+    th = e.thinker = Thinker(tmp, persist=False, call=fake)
+    bot = next(b for b in e.bots if b.name in ("grid", "trend", "breakout"))
+    coin = bot.coins[0]
+    px = e.prices[coin]
+    with _no_codex():
+        e.account.fill(bot.name, coin, 50 / px, px, False, "учебная тревога")
+    pos = e.account.sleeves[bot.name].pos(coin)
+    if not pos.qty:
+        return "fail", "учебный вход не состоялся"
+    q0 = pos.qty
+    if not th.entries and not th.q and not calls and not th.busy:
+        return "fail", "вход основного не попал к ИИ ни срочно, ни в пачку"
+    th.tick(e, (e.now or 0) + 600)
+    for _ in range(200):
+        if not th.busy and th.done:
+            break
+        _time.sleep(0.01)
+    th.drain(e)
+    if not calls:
+        return "fail", "ИИ не позвали ни по входу, ни по плану режима"
+    if not any("Пачка входов" in c or "спорный" in c or "только что вошёл" in c for c in calls):
+        return "fail", "вход не дошёл до ИИ"
+    if abs(pos.qty) > abs(q0) * 0.75:
+        return "fail", "ИИ сказал «урезать», а позиция не урезана"
+    return "ok", f"вход обдуман ИИ ({len(calls)} вызова), «урезать» исполнено, позиция {q0:.4g} → {pos.qty:.4g}"
+
+
 SIGNALS = [
     ("бот с ожиданием < 0 за сутки", "Мозг (отсев)", "выключить бота директивой на 24 ч", d_expectancy),
     ("вход по сигналу не состоялся", "Тренд", "повторить вход, пока сигнал жив", d_trend_retry),
@@ -1049,6 +1091,7 @@ SIGNALS = [
     ("Центр дал директиву мозгу", "Мозг ← Центр", "принять, применить перед каждым решением, показать в /status",
      d_directive),
     ("заявка на вход", "Мозг", "решить по докладам отделов: варианты, почему не другие, отмена тезиса", d_decide),
+    ("вход основного открыт", "Мозг (ИИ)", "обдумать через Claude в пачке ≤5 мин; урезать/закрыть по доводу", d_think),
 ]
 
 

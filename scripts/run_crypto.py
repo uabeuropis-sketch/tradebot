@@ -99,6 +99,16 @@ def inquest_tick(eng, panel, arena=None) -> None:
                 print(f"inquest backfill {book}: {n}", flush=True)
             inquest.write_day(tradedb.folder(sd), now, " (арена)" if book == "арена" else " (основной)")
     eng.inquest_calls = calls
+    if not getattr(eng, "audit_repaired", False):   # аудит «сюрпризов» 01.12, п.6: старые ложные «лучшие моменты»
+        eng.audit_repaired = True                     # и уроки на них — пересчитать один раз после запуска версии
+        try:
+            from tradebot.crypto import audit
+            fx = audit.repair(eng.cfg.state_dir, now)
+            if any(v["mfe"] or v["tags"] for v in fx.values()):
+                print(f"audit repair: {fx}", flush=True)
+                audit.run(eng.cfg.state_dir, now)     # ревизия видит исправленную базу сразу, а не к вечеру
+        except Exception as e:  # noqa: BLE001
+            print(f"audit repair error: {type(e).__name__}: {e}", flush=True)
 
 
 def learning(eng, panel, arena=None) -> None:
@@ -573,6 +583,8 @@ def main() -> None:
         eng.pilot.peer_eng = arena                      # книга эффективности арены — опыт ведения, пока своего мало
     from tradebot.crypto.think import Thinker          # мозг думает через Claude над сложными случаями (до $4/сутки)
     eng.thinker = Thinker(cfg.state_dir)
+    if arena:
+        arena.thinker = eng.thinker   # 02.12: крупные и спорные входы арены — в ту же пачку (урок, позиций не трогает)
     last_pulse = None
     held, sent_at = [], 0.0                             # сообщения Telegram копятся до минуты (кроме срочных)
     from collections import deque as _dq
@@ -720,6 +732,7 @@ def main() -> None:
             watchdog.note_error("быстрый цикл")
             print(f"fast loop error: {type(e).__name__}: {e}", flush=True)
         try:                                   # готовые размышления мозга: закрыть позицию / правило на испытание
+            eng.thinker.tick(eng, time.time())   # 02.12: пачка входов раз в 5 мин и план режима раз в час
             tm = eng.thinker.drain(eng, getattr(eng, "fast_loop", None),
                                    {b.name for b in arena.bots} if arena else None)
             if tm:

@@ -184,6 +184,88 @@ def records(tdir: Path, since: float) -> list[dict]:
     return out
 
 
+
+FALSE_TAGS = ("упустили_безубыток", "отдали_прибыль")
+
+
+def repair(state_dir: Path, now: float | None = None, days: float = 2.0) -> dict:
+    """Пересчёт ложных «лучших моментов» в базе сделок (аудит «сюрпризов» 01.12, пункт 6).
+
+    Формулу tradedb исправили 01.12 в 23:09, но записи до этого остались с завышенным «лучшим моментом» (от итоговой
+    средней), и на них написаны ложные уроки «упустили безубыток / отдали прибыль». Здесь — тем же независимым
+    пересчётом, что и ревизия: mfe_pct и giveback_pct в записи и index.csv ставим по пути от средней на тот час,
+    ложные метки снимаем из lessons.csv (урок помечается «метка снята ревизией»). Повторный запуск ничего не меняет."""
+    now = now or time.time()
+    since = now - days * 86400
+    sd = Path(state_dir)
+    out = {}
+    for book, d in (("основной", sd), ("арена", sd / "arena")):
+        tdir = d / "tradedb"
+        fixed, untag = {}, set()
+        for m in sorted({datetime.fromtimestamp(x, timezone.utc).strftime("%Y-%m") for x in (since, now)}):
+            for p in sorted((tdir / m).glob("*.json")) if (tdir / m).exists() else []:
+                try:
+                    rec = json.loads(p.read_text())
+                except (OSError, ValueError):
+                    continue
+                if _t(rec.get("close_utc")) < since:
+                    continue
+                r = recompute(rec)
+                ins = rec.get("inside") or {}
+                mfe = ins.get("mfe_pct")
+                if r["best"] is not None and r["best"] <= 0.001:
+                    untag.add(str(rec.get("id")))
+                if mfe is None or r["best"] is None or _f(mfe) <= r["best"] + TOL_MFE:
+                    continue
+                best = round(r["best"], 5)
+                ex, avg = _f(rec.get("exit_price")), _f(rec.get("avg_entry"))
+                sgn = 1 if rec.get("side", "лонг") == "лонг" else -1
+                ins["mfe_pct"] = best
+                if ex and avg:
+                    ins["giveback_pct"] = round(best - sgn * (ex / avg - 1), 5)
+                rec["inside"] = ins
+                try:
+                    p.write_text(json.dumps(rec, ensure_ascii=False))
+                except OSError:
+                    continue
+                fixed[str(rec.get("id"))] = ins
+        if fixed:
+            _rewrite(tdir / "index.csv", lambda row: fixed.get(row.get("id")),
+                     lambda row, ins: row.update(mfe_pct=ins["mfe_pct"], giveback_pct=ins.get("giveback_pct", "")))
+        n_tag = 0
+        if untag:
+            def fix_tags(row, _):
+                nonlocal n_tag
+                tags = [t for t in (row.get("tags") or "").split(";") if t]
+                keep = [t for t in tags if t not in FALSE_TAGS]
+                if keep != tags:
+                    n_tag += 1
+                    row["tags"] = ";".join(keep)
+                    row["lesson"] = (row.get("lesson") or "") + " [метка снята ревизией: сделка не была в плюсе]"
+            _rewrite(tdir / "lessons.csv", lambda row: row.get("id") in untag or None, fix_tags)
+        out[book] = {"mfe": len(fixed), "tags": n_tag}
+    return out
+
+
+def _rewrite(p: Path, pick, apply) -> None:
+    try:
+        with p.open(newline="", errors="replace") as fh:
+            rd = csv.DictReader(fh)
+            head, rows = rd.fieldnames or [], list(rd)
+    except OSError:
+        return
+    for row in rows:
+        v = pick(row)
+        if v:
+            apply(row, v)
+    tmp = p.with_suffix(".tmp")
+    with tmp.open("w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=head, extrasaction="ignore")
+        w.writeheader()
+        w.writerows(rows)
+    tmp.replace(p)
+
+
 def run(state_dir: Path, now: float | None = None, hours: int = 24) -> dict:
     """Ревизия всех сделок за hours по основному счёту и арене. Пишет tradedb/audit.json и audit.csv."""
     now = now or time.time()

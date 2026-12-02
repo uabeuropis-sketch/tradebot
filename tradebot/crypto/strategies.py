@@ -169,9 +169,12 @@ class GridBot(Bot):
     только когда все лоты закрыты, поэтому сетка не держит лонг и шорт одновременно."""
     name = "grid"
 
-    def __init__(self, coins, step=0.02, levels=25, two_sided=True, stop=0.0, cooldown_h=48, side=0):
+    def __init__(self, coins, step=0.02, levels=25, two_sided=True, stop=0.0, cooldown_h=48, side=0, first_step=None):
         super().__init__(coins)
         self.step, self.levels, self.two_sided = step, levels, two_sided
+        # 02.12 загрузка основного (0,02x): первый лот — на каком отступе от цены. None — как раньше, через шаг;
+        # 0 — сразу у рынка, как у маркетмейкеров: сетка всегда держит стартовый лот и усредняет от него шагами.
+        self.first_step = first_step
         # 30.11 (арена, Р-6): side=1/−1 — сетка всегда в одну сторону, без режима (пара копий = сетка в обе стороны)
         self.side = side
         self.stop, self.cool = stop, cooldown_h * 3600   # v1.10: стоп за самым дальним лотом (0 = нет)
@@ -259,7 +262,8 @@ class GridBot(Bot):
         d = s.get("side", 1)
         st = self.step
         if "nb" not in s:
-            s["nb"] = bar.open * (1 - d * st)
+            fs = st if self.first_step is None else self.first_step
+            s["nb"] = bar.open * (1 - d * fs)
         lot_usd = self.alloc(ctx) * ctx.mult / self.levels
         pen = fill_pen()
         for a, b in path(bar, d):

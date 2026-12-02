@@ -16,6 +16,7 @@ import csv
 import json
 from pathlib import Path
 
+TOL_DUST_USD = 0.01     # расхождение позиции дешевле цента — округление журнала, не ошибка
 TOL_QTY = 1e-6          # относительная точность: журнал пишет 8 значащих цифр
 TOL_USD = 0.05
 VIRTUAL = ("carry", "basis")
@@ -90,7 +91,10 @@ class Recon:
             if k.startswith("q|"):
                 b, c = k.split("|")[1:]
                 ref = max(abs(eng.account.sleeves[b].pos(c).qty), 1e-9)
-                if abs(dv) > max(TOL_QTY * ref, 1e-9):
+                px = (getattr(eng, "prices", None) or {}).get(c) or 0.0
+                # 02.12: после закрытия позиции счёт = 0, а журнал хранит 8 значащих цифр — остаток-пыль ($0.000002
+                # по BNB) красил сверку в красный. Пыль дешевле цента — не расхождение.
+                if abs(dv) > max(TOL_QTY * ref, 1e-9) and not (px and abs(dv) * px < TOL_DUST_USD):
                     bad.append(f"{b} {c}: позиция по счёту и по журналу расходится на {dv:+.6g}")
             elif abs(dv) > TOL_USD:
                 b = k.split("|")[1]

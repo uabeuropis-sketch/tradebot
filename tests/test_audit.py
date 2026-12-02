@@ -70,3 +70,27 @@ def test_brain_acts_on_advisor_on_live_main_only(tmp_path, monkeypatch):
     assert not any(b.learn_gate for b in Engine(cfg(tmp_path / "h"), persist=False).bots)   # история и экзамен
     monkeypatch.setenv("BRAIN_MAIN_GATES", "off")
     assert not any(b.learn_gate for b in Engine(cfg(tmp_path / "o"), persist=True).bots)
+
+
+def test_repair_fixes_false_best_moment_and_lesson(tmp_path):
+    """Сюрприз №6 (01.12): старые записи с завышенным «лучшим моментом» и ложные уроки на них — пересчитать."""
+    import csv
+    import json
+    fills, hist = _ladder()
+    rec = tradedb.build("4", "ladder", "ladder", "X", fills, hist, T0 + 5 * H)
+    rec["inside"]["mfe_pct"] = 0.029
+    tradedb.save(tmp_path, rec)
+    d = tmp_path / "tradedb"
+    with (d / "lessons.csv").open("w", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(["id", "stage", "tags", "lesson"])
+        w.writerow(["4", "сразу", "упустили_безубыток;против_рынка", "была в плюсе"])
+    res = audit.repair(tmp_path, T0 + 6 * H)
+    assert res["основной"] == {"mfe": 1, "tags": 1}
+    p = next(d.glob("*/*.json"))
+    assert json.loads(p.read_text())["inside"]["mfe_pct"] < 0.001
+    with (d / "lessons.csv").open() as fh:
+        row = next(csv.DictReader(fh))
+    assert row["tags"] == "против_рынка" and "метка снята" in row["lesson"]
+    assert audit.repair(tmp_path, T0 + 6 * H)["основной"] == {"mfe": 0, "tags": 0}
+    assert audit.run(tmp_path, T0 + 6 * H)["books"]["основной"]["mismatch"] == 0

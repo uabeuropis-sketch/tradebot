@@ -1100,7 +1100,7 @@ def seed_fast(b, coin: str, bars: list) -> None:
 # Старые версии остаются только тенями: v1_<бот> (свой режим, как до 01.12), лесенка и DCA (в v2 выключены).
 # Их сделки пишутся в базу знаний с меткой «<бот>·v1» и не попадают в справку мозгу основного счёта.
 V2_BASES = ("grid", "trend", "breakout")
-V1_BASES = ("ladder", "dca")
+V1_BASES: tuple = ()     # 02.12: лесенка и DCA вошли в v2 (книга режимов: возврат к среднему в боковике), меток «v1» у них нет
 
 
 def arena_v2() -> bool:
@@ -1149,7 +1149,8 @@ def register_shadow(name: str, base: str, label: str, kw: dict | None = None) ->
                 return b
             make_ctrl.base = base
             ARENA_BOTS[ctrl] = make_ctrl
-            ARENA_NAMES[ctrl] = (f"Контроль · {NAMES[base]} как на основном (v2)" if base in V2_BASES and arena_v2()
+            ARENA_NAMES[ctrl] = (f"Контроль · {NAMES[base]} как на основном (v2)"
+                                 if (base in V2_BASES or base == "ladder") and arena_v2()
                                  else f"Тень v1 · {NAMES[base]} как было (контроль)")
             if base in V1_BASES:
                 DESK_BASE[ctrl] = f"{base}·v1"
@@ -1183,7 +1184,8 @@ for _n, (_b, _l, _kw) in SHADOWS.items():
 RETIRED_DEFAULT = ("fastbo_m5,fastbo_take3,fastbo_trail,fastbo_stall,fastbo_n4,"
                    "fastbo,fastbo_m15,fastbo_btcdown,fastbo_n24,fastbo_nochase,fastbo_beta,fastbo_pilot,"
                    "trend_fast,breakout_fast,breakout_a1,breakout_a5,breakout_a15,dca24,pyramid120,"
-                   "coin_stall,coin_m15,fastbo_crowd")
+                   "coin_stall,coin_m15,fastbo_crowd,"
+                   "v1_grid,v1_trend,v1_breakout")    # 02.12: v1 — только ночной двойник (twins.py)
 
 
 def retired() -> set[str]:

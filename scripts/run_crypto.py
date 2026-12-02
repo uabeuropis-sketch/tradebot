@@ -20,6 +20,7 @@ from tradebot.crypto.market import CoinbaseMarket  # noqa: E402
 from tradebot.crypto.panel import CryptoPanel  # noqa: E402
 from tradebot.crypto import center_pack, oversight, riskoffice, watchdog  # noqa: E402
 from tradebot.crypto.review import ai_review, digest  # noqa: E402
+from tradebot.crypto import feed as gfeed  # noqa: E402  (лента группы; «feed» в main — список монет)
 from datetime import datetime, timezone  # noqa: E402
 
 
@@ -30,21 +31,21 @@ def daily_review(eng, panel, arena=None) -> None:
     since = datetime.fromtimestamp(eng.now - 86400, timezone.utc).isoformat(timespec="seconds")
     text = digest(eng.cfg.state_dir, since)
     ai = ai_review(text)
-    panel.send("🔎 Ежедневный разбор журнала\n" + (ai if ai else text))
+    panel.digest("🔎 Ежедневный разбор журнала\n" + (ai if ai else text), "разбор журнала")
     if ai:                                        # цифры «цены ошибок» всегда целиком, не только пересказ ИИ
         try:
             from tradebot.crypto.errcost import block
-            panel.send(block(eng.cfg.state_dir, since))
+            panel.digest(block(eng.cfg.state_dir, since), "цена ошибок")
         except Exception as e:  # noqa: BLE001
             print(f"errcost error: {type(e).__name__}: {e}", flush=True)
     try:                                          # реестр договорённостей: что обещали и есть ли доказательство на сервере
         from tradebot.crypto import promises
-        panel.send(promises.text(promises.run(eng.cfg.state_dir, eng, arena, eng.now)))
+        panel.digest(promises.text(promises.run(eng.cfg.state_dir, eng, arena, eng.now)), "договорённости")
     except Exception as e:  # noqa: BLE001
         print(f"promises error: {type(e).__name__}: {e}", flush=True)
     try:                                          # ревизия ВСЕХ сделок за сутки независимым пересчётом (аудит 01.12)
         from tradebot.crypto import audit
-        panel.send(audit.text(audit.run(eng.cfg.state_dir, eng.now)))
+        panel.digest(audit.text(audit.run(eng.cfg.state_dir, eng.now)), "ревизия сделок")
     except Exception as e:  # noqa: BLE001
         print(f"audit error: {type(e).__name__}: {e}", flush=True)
     stocks = getattr(eng, "stocks", None)
@@ -53,7 +54,7 @@ def daily_review(eng, panel, arena=None) -> None:
             wd = datetime.fromtimestamp(eng.now, timezone.utc).weekday()
             note = " Биржа США закрыта (выходные)." if wd >= 5 else ""
             with stocks.lock:
-                panel.send("📈 Акции (бумага Alpaca)." + note + "\n" + stocks.table())
+                panel.digest("📈 Акции (бумага Alpaca)." + note + "\n" + stocks.table(), "акции")
         except Exception as e:  # noqa: BLE001
             print(f"stocks report error: {type(e).__name__}: {e}", flush=True)
     try:                                          # разбор причин каждой убыточной сделки за сутки (правило 01.12)
@@ -63,7 +64,7 @@ def daily_review(eng, panel, arena=None) -> None:
                 t = inquest.day_text(inquest.load(tradedb.folder(e.cfg.state_dir)), since, lab,
                                      limit=15 if e is eng else 8)
                 if t:
-                    panel.send(t)
+                    panel.digest(t, "разбор причин" + lab)
     except Exception as e:  # noqa: BLE001
         print(f"inquest day error: {type(e).__name__}: {e}", flush=True)
     try:
@@ -169,22 +170,22 @@ def learning(eng, panel, arena=None) -> None:
                 st["proposals"] += 1
                 panel.post_vote(f"С-{st['proposals']}", "🏛 Совет предлагает для основного портфеля:\n" + prop)
             council.save_state(arena.cfg.state_dir, st)
-    panel.send("\n\n".join(texts))
+    panel.digest("\n\n".join(texts), "обучение и совет")
     stocks = getattr(eng, "stocks", None)
     try:
-        panel.send(school.run(eng.cfg.state_dir, arena, stocks_text=stocks.table() if stocks else "",
-                              council_text=ctext, learn_texts=texts, now=eng.now))
+        panel.digest(school.run(eng.cfg.state_dir, arena, stocks_text=stocks.table() if stocks else "",
+                                council_text=ctext, learn_texts=texts, now=eng.now), "центр обучения")
     except Exception as e:  # noqa: BLE001 — обучение не должно мешать торговле
         print(f"school error: {type(e).__name__}: {e}", flush=True)
     try:                                         # отчёт о строительстве модели: отделы, выпуски, оценка Центра
         from tradebot.crypto import progress
         try:
-            png = progress.card(eng.cfg.state_dir, eng.now)
+            png = progress.card(eng.cfg.state_dir, eng.now) if not gfeed.on() else None
             if png:
                 panel.send_photo(png, "📐 Строим универсального солдата: отделы, выпуски и оценка Центра. Подробности ниже 👇")
         except Exception as e:  # noqa: BLE001 — картинка не важнее текста
             print(f"progress card error: {type(e).__name__}: {e}", flush=True)
-        panel.send(progress.daily(eng.cfg.state_dir, eng.now))
+        panel.digest(progress.daily(eng.cfg.state_dir, eng.now), "строительство модели")
     except Exception as e:  # noqa: BLE001
         print(f"progress error: {type(e).__name__}: {e}", flush=True)
     try:                                         # табель роста отделов (01.12): каждый отдел учится — видно ли это
@@ -192,7 +193,7 @@ def learning(eng, panel, arena=None) -> None:
         ex = staff.save_execution(eng.cfg.state_dir, eng.now)      # отдел исполнения: цена исполнения за 7 дней
         rc = staff.roll_call(eng.cfg.state_dir)                    # перекличка: кто отработал, кто простаивает
         ass = growth.record(eng.cfg.state_dir, eng.now)
-        panel.send(staff.roll_text(rc) + "\n\n" + staff.execution_text(ex) + "\n\n" + growth.text(ass))
+        panel.digest(staff.roll_text(rc) + "\n\n" + staff.execution_text(ex) + "\n\n" + growth.text(ass), "отделы: перекличка и рост")
         eng.growth_calls = growth.calls(ass) + staff.calls(rc)
     except Exception as e:  # noqa: BLE001
         print(f"growth error: {type(e).__name__}: {e}", flush=True)
@@ -251,7 +252,8 @@ def lesson_run(panel, state_dir) -> None:
 
 
 def diary_send(panel, text: str, png, files) -> None:
-    """Дневник трейдера (02.12, просьба Сергея): кривая прибыли, запись дня и CSV сделок — в группу."""
+    """Дневник трейдера (02.12, просьба Сергея): кривая прибыли, запись дня и CSV сделок — в группу.
+    С новым форматом группы (feed.py) запись дня — это «📒 Разбор дня» (evening.py)."""
     try:
         for cid in panel.team_chats():
             if png is not None:
@@ -261,13 +263,20 @@ def diary_send(panel, text: str, png, files) -> None:
                 panel.send_document(cid, *f)
     except Exception as e:  # noqa: BLE001
         print(f"diary error: {type(e).__name__}: {e}", flush=True)
+    if gfeed.on():                               # архив дня и разбор — сразу в отчёты: Claude пишет план на завтра
+        quick_export()
 
 
 def diary_build(eng):
     """Собрать запись дневника в главном цикле (баланс читаем без гонки с торговлей), отправка — в потоке."""
     from datetime import datetime, timedelta, timezone
     from tradebot.crypto import diary
-    text, rows, st = diary.build(eng)
+    if gfeed.on():                               # 02.12: один вечерний «Разбор дня» вместо десятка сообщений
+        from tradebot.crypto import evening
+        text, rows, st = evening.build(eng)
+        gfeed.archive(eng.cfg.state_dir, text, "разбор дня")
+    else:
+        text, rows, st = diary.build(eng)
     month = diary.trades_since(eng.cfg.state_dir, datetime.now(timezone.utc) - timedelta(days=30))
     png = diary.curve_png(month, "Mercury · основной крипто-счёт · закрытые сделки за 30 дней",
                           getattr(eng.cfg, "paper_capital", 10000))
@@ -373,7 +382,13 @@ def notes_loop(panel, state_dir) -> None:
                     panel.send_to_team(text)
         except Exception as e:  # noqa: BLE001 — журнал не должен мешать торговле
             print(f"notes error: {type(e).__name__}: {e}", flush=True)
-        time.sleep(every)
+        # 02.12: пока вопрос ждёт Claude (panel.hot_until) — журнал забираем каждые 20 с, иначе раз в JOURNAL_EVERY_MIN
+        slept = 0
+        while slept < every:
+            time.sleep(20)
+            slept += 20
+            if time.time() < getattr(panel, "hot_until", 0):
+                break
 
 
 def insight_loop(ins) -> None:
@@ -409,6 +424,10 @@ def send_charts(panel, engines) -> None:
             if png is not None:
                 panel.send_photo(png, cards.caption(c["data"]))
             panel.send(c["text"])
+        for j in [j for j in jobs if j.get("quiet")]:   # 02.12 сделки в журнал: картинка только в базу сделок
+            if j.get("db"):
+                _save_chart(j, charts)
+        jobs = [j for j in jobs if not j.get("quiet")]
         if len(jobs) > CHART_BURST:
             jobs.sort(key=lambda j: -abs(charts.summary(j["fills"], j["side"]).get("result", 0.0)))
             rest, jobs = jobs[CHART_BURST:], jobs[:CHART_BURST]
@@ -474,6 +493,11 @@ def stocks_loop(eng, stocks) -> None:
         with stocks.lock:
             ev, stocks.events = stocks.events, []
             jobs, stocks.charts = stocks.charts, []
+        if gfeed.on():                            # 02.12: сделки акций — в журнал дня, в группу раз в день разбором
+            trade = ("🟢 Акции · ", "✅ Акции · ", "🔴 Акции · ")
+            for t in [x for x in ev if x.startswith(trade)] + [j["text"] for j in jobs]:
+                gfeed.archive(eng.cfg.state_dir, t, "сделка акций")
+            ev, jobs = [x for x in ev if not x.startswith(trade)], []
         for j in jobs:                           # карточка закрытой сделки на акциях: свечи 5 мин из Alpaca
             j["bars"], j["bar_s"], j["target"] = stock_bars(stocks.api, j), 300, None
             if len(j["bars"]) < 3:               # нет свечей — сделка уходит текстом
@@ -608,8 +632,15 @@ def main() -> None:
     panel.on_decided = quick_export
     panel.on_question = inbox_push
     threading.Thread(target=notes_loop, args=(panel, cfg.state_dir), daemon=True).start()
-    panel.send(f"🤖 Крипто-боты запущены ({'продолжение' if resumed else 'новый счёт'}), режим БУМАГА, "
-               f"плечо {eng.mult:g}x. /help — команды.")
+    start_msg = (f"🤖 Крипто-боты запущены ({'продолжение' if resumed else 'новый счёт'}), режим БУМАГА, "
+                 f"плечо {eng.mult:g}x. /help — команды.")
+    if gfeed.on():                                 # 02.12: перезапуск — не новость; новость — что влито в модель
+        rel = gfeed.release_news(cfg.state_dir)
+        panel.digest(start_msg, "запуск службы")
+        if rel:
+            panel.news(rel, hours=0.1)
+    else:
+        panel.send(start_msg)
     from tradebot.crypto.panel import RELEASE
     panel.release_intro(RELEASE)
     if panel_note:
@@ -776,7 +807,7 @@ def main() -> None:
                 if today.tm_hour >= heads_hour and heads.due(cfg.state_dir, time.time()):
                     from tradebot.crypto import utilization   # Mercury 2.0: доля капитала в работе
                     util = utilization.line(cfg.state_dir, "основной") + "\n" + utilization.line(cfg.state_dir / "arena", "арена")
-                    panel.send(heads.text(rep) + "\n\n" + util + "\n\n" + eng.checkup.text())
+                    panel.digest(heads.text(rep) + "\n\n" + util + "\n\n" + eng.checkup.text(), "сводка начальников")
         except Exception as e:  # noqa: BLE001
             watchdog.note_error("чекап")
             print(f"checkup error: {type(e).__name__}: {e}", flush=True)
@@ -802,18 +833,18 @@ def main() -> None:
             if arena:
                 fl = eng.fast_loop.tick(arena, time.time())      # читает только базу сделок; правила ставит одним присвоением
                 if fl:
-                    panel.send("\n".join(fl))
+                    panel.news("\n".join(fl))          # правила на арене поменялись — новость модели
         except Exception as e:  # noqa: BLE001
             watchdog.note_error("быстрый цикл")
             print(f"fast loop error: {type(e).__name__}: {e}", flush=True)
         try:                                   # готовые размышления мозга: закрыть позицию / правило на испытание
             tk = eng.thinker.tick(eng, time.time())   # 02.12: пачка входов раз в 5 мин, план режима раз в час
             if tk:
-                panel.alert("\n".join(tk))
+                panel.alert("\n".join(tk), rest="archive")
             tm = eng.thinker.drain(eng, getattr(eng, "fast_loop", None),
                                    {b.name for b in arena.bots} if arena else None)
             if tm:
-                panel.alert("\n\n".join(tm))            # размышления мозга: тревожные абзацы — Центру, остальное — в группу
+                panel.alert("\n\n".join(tm), rest="archive")   # размышления мозга: тревожные абзацы — Центру, остальное — в группу
         except Exception as e:  # noqa: BLE001
             print(f"think drain error: {type(e).__name__}: {e}", flush=True)
         try:                                   # надзор Центра: дёшево раз в 5 минут, вызов Центру только при беде

@@ -19,6 +19,10 @@ from pathlib import Path
 TOL_DUST_USD = 0.01     # расхождение позиции дешевле цента — округление журнала, не ошибка
 TOL_QTY = 1e-6          # относительная точность: журнал пишет 8 значащих цифр
 TOL_USD = 0.05
+# 02.12 В-16: в журнале арены остались двойные строки закрытий pyramid / pyramid_trail (BTC 23:59 и 00:01, ETH и SOL
+# 00:09 и 00:38) от перезапусков до исправления #140/#153 — счёт верный, журнал с лишними строками. Новая метка базы
+# один раз принимает эту историю за старое расхождение; дальше сверка снова ловит любую НОВУЮ разницу.
+REBASE = "2026-12-02-journal-dups"
 VIRTUAL = ("carry", "basis")
 
 
@@ -26,6 +30,8 @@ class Recon:
     def __init__(self, folder: Path):
         self.folder = Path(folder)
         self.st = self._load()
+        if self.st.get("rebase") != REBASE:       # разовая новая база (см. REBASE)
+            self.st.update(base=None, alerted="", rebase=REBASE)
 
     def _load(self) -> dict:
         try:

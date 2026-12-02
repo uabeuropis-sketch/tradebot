@@ -25,7 +25,8 @@ SEEN = "diary_sent.json"
 GOAL_DAY = 0.0033             # 10% в месяц ≈ +0,33% в торговый день (1,10 ** (1/30) − 1 = 0,318%)
 
 EXPORT_COLS = ["номер", "время_utc", "бот", "монета", "действие", "сторона", "сумма_usd", "цена", "средняя_входа",
-               "результат_usd", "комиссия_usd", "обоснование_бота", "решение_мозга", "обоснование_входа_позиции"]
+               "результат_usd", "комиссия_usd", "обоснование_бота", "решение_мозга", "обоснование_входа_позиции",
+               "метки"]   # 02.12 метки сделки (tags.py): стратегия, решение мозга, режим, отделы, выход, итог
 
 
 def _f(x, d=0.0) -> float:
@@ -77,6 +78,14 @@ def trades_since(state_dir: Path, since: datetime, until: datetime | None = None
     return out
 
 
+def _tag_line(r: dict) -> str:
+    try:
+        from . import tags
+        return tags.line(tags.of(r))
+    except Exception:  # noqa: BLE001 — метки не должны ломать выгрузку
+        return ""
+
+
 def csv_bytes(rows: list[dict]) -> bytes:
     """CSV для Excel (UTF-8 с меткой, чтобы кириллица открывалась сразу)."""
     buf = io.StringIO()
@@ -89,7 +98,7 @@ def csv_bytes(rows: list[dict]) -> bytes:
                     r.get("avg_entry", ""), r.get("result_usd", ""), r.get("fee", ""), " ".join((r.get("reason") or "").split()),
                     " ".join((r.get("brain") or "").split()),
                     (f"№{e.get('id')} {e.get('time_utc', '')[:16].replace('T', ' ')}: " + " ".join((e.get("reason") or "").split()))
-                    if e else ""])
+                    if e else "", _tag_line(r)])
     return ("﻿" + buf.getvalue()).encode("utf-8")
 
 

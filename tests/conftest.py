@@ -38,6 +38,9 @@ def _no_partner_jokes(monkeypatch, tmp_path):
     ~/.tradebot_update_log и падал — сервер 10 раз отказался ставить новые версии. Тесты не видят сервер."""
     for k in _REPO_KEYS:
         monkeypatch.delenv(k, raising=False)
+    # 02.12 новый формат группы (feed.py) проверяется в test_group_feed.py; старые тесты сделок, карточек и картинок
+    # проверяют отправку в группу — для них старый формат
+    monkeypatch.setenv("GROUP_FEED", "off")
     home = tmp_path / "_home"
     home.mkdir(exist_ok=True)
     monkeypatch.setenv("HOME", str(home))

@@ -503,6 +503,9 @@ class Engine:
                 for b in bots:
                     if b.name in ("grid", "ladder"):
                         b.range_exempt = True
+            for b in bots:
+                if b.name == "grid":               # 02.12: стартовый запас сетки в боковике (GridBot.start_lots)
+                    b.start_lots = int(os.getenv("GRID_START_LOTS", "3"))
             return bots
         return [LadderBot(cfg.coins, two_sided=ts),
                 GridBot(cfg.coins, two_sided=ts and os.getenv("CRYPTO_GRID_SHORT", "on") != "off",

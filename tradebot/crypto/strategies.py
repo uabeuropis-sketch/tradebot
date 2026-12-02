@@ -286,9 +286,12 @@ class GridBot(Bot):
                        and (s["nb"] * (1 - pen) >= b if d > 0 else s["nb"] * (1 + pen) <= b)
                        and len(lots) < self.levels and lot_usd > 1):
                     px = min(s["nb"], a) if d > 0 else max(s["nb"], a)   # цена проскочила уровень: по текущей
-                    acc.fill(self.name, coin, d * lot_usd / px, px, True,
+                    # 02.12 «весь депозит работает»: в боковике отдела режима стартовая позиция сетки — start_lots лотов
+                    # (как у маркетмейкера: стартовый запас у рынка, дальше шагами). 1 лот из 10 держал 12% капитала.
+                    k = max(1, int(getattr(self, "start_lots", 1) or 1)) if not lots and getattr(self, "desk", None) == 0 else 1
+                    acc.fill(self.name, coin, d * lot_usd * k / px, px, True,
                              f"сетка {'лонг' if d > 0 else 'шорт'}: цена {px:.6g} на шаг {'−' if d > 0 else '+'}{st:.0%}, "
-                             f"лот {len(lots) + 1} из {self.levels}", edge=st)
+                             f"лот {len(lots) + 1} из {self.levels}" + (f" (стартовый ×{k})" if k > 1 else ""), edge=st)
                     if abs(acc.last_filled) <= 0:
                         break                      # мозг отказал: ждём следующей свечи
                     lots.append([px, abs(acc.last_filled)])

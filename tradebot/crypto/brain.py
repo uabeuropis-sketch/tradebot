@@ -38,6 +38,7 @@ def _on_env(key: str, default: str = "on") -> bool:
 
 
 STARVE_H, STARVE_MIN, STARVE_SHARE = 6, 20, 0.8     # 01.12 чекап: тревога «капитал простаивает»
+REFUSE_LOG_S = int(os.getenv("BRAIN_REFUSE_LOG_S", "1800"))   # 02.12: одинаковый отказ в decisions.csv не чаще раза в 30 мин
 
 class Brain:
     def __init__(self, eng):
@@ -612,13 +613,14 @@ class Brain:
                        lambda: _atr_pct(list(e.hist.get(coin, []))[-30:], int(e.now or 0)))
             except Exception as ex:  # noqa: BLE001
                 print(f"virtual add failed: {ex}", flush=True)
-        if verdict == "отклонено" and (why.startswith("конфликт") or why.startswith("нет места")
-                                       or why.startswith("пауза после серии")):
-            # одинаковые отказы (сетка повторяет заявку каждую минуту, пока места нет) пишем раз в час
-            # на бота × монету × сторону × причину; счётчик дня — все. 1.12: «нет места ×1044» было одной
-            # и той же заявкой, повторённой каждую минуту, и пугало зря.
+        if verdict == "отклонено":
+            # одинаковые отказы (бот повторяет заявку каждые 1–2 минуты, пока причина держится) пишем раз в
+            # REFUSE_LOG_S на бота × монету × сторону × причину; счётчики дня и простоя (starve) — все.
+            # 1.12: «нет места ×1044» было одной заявкой; 2.12: 644 отказа основного = 20 идей, журнал и память
+            # службы раздувались повторами. «конфликт», «нет места», «пауза после серии» — раз в час, как раньше.
+            hourly = why.startswith("конфликт") or why.startswith("нет места") or why.startswith("пауза после серии")
             k = (bot, coin, row[3], why.split(":")[0])
-            if (e.now or 0) - self.conflict_logged.get(k, -1e18) < 3600:
+            if (e.now or 0) - self.conflict_logged.get(k, -1e18) < (3600 if hourly else REFUSE_LOG_S):
                 return
             self.conflict_logged[k] = e.now or 0
         f = e.cfg.state_dir / "decisions.csv"

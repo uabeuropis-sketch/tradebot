@@ -8,7 +8,7 @@
 1. Движок при каждом сохранении пишет guard.json: время, открытые позиции и уровень стопа каждой.
    Уровень берётся у самого бота (Bot.guard_stop): сторож ничего не придумывает, он только дублирует.
 2. Сторож раз в минуту смотрит, свеж ли guard.json. Свежий — всё в порядке.
-3. Если файл не обновлялся дольше STALE_S (5 минут), бот считается зависшим: в группу уходит тревога,
+3. Если файл не обновлялся дольше STALE_S (3 минуты), бот считается зависшим: в группу уходит тревога,
    сторож сам берёт минутные свечи Coinbase и проверяет, не пробила ли цена стоп. Пробила — пишет
    «исполнение» в guard_fills.json по цене стопа (или хуже, если свеча открылась за ним) и сообщает в группу.
 4. Когда движок оживает (после перезапуска или сам), он закрывает эти позиции по цене сторожа, если позиция
@@ -24,7 +24,7 @@ import os
 import time
 from pathlib import Path
 
-STALE_S = int(os.getenv("SENTINEL_STALE_S", "300"))
+STALE_S = int(os.getenv("SENTINEL_STALE_S", "180"))   # 02.12 (В-11): было 300
 GUARD = "guard.json"
 FILLS = "guard_fills.json"
 
@@ -156,8 +156,8 @@ def service_alive(name: str = "tradebot-crypto") -> bool | None:
         return None
 
 
-RESTART_AFTER_S = int(os.getenv("SENTINEL_RESTART_S", "600"))   # завис дольше — перезапустить службу
-RESTART_EVERY_S = 1800                                          # не чаще раза в 30 минут
+RESTART_AFTER_S = int(os.getenv("SENTINEL_RESTART_S", "300"))   # завис дольше — перезапустить службу (02.12: было 600)
+RESTART_EVERY_S = 600                                           # не чаще раза в 10 минут (02.12: было 30)
 
 
 def restart_service(name: str = "tradebot-crypto") -> bool:
@@ -198,10 +198,14 @@ def run_once(state_dir: Path, mkt, send, now: float | None = None, restart=resta
         if not memo.get("down_since"):
             memo["down_since"] = now - age
             alive = service_alive()
+            memo["svc_down"] = alive is False
             msgs.insert(0, f"🚨 Сторож: боты не отвечают {age / 60:.0f} мин"
                            + (" (служба остановлена)" if alive is False else " (служба работает, цикл завис)" if alive else "")
                            + ". Стопы открытых позиций держу сам по ценам Coinbase.")
-        if age >= RESTART_AFTER_S and now - memo.get("restart_at", 0) >= RESTART_EVERY_S:
+        else:
+            memo["svc_down"] = service_alive() is False
+        # 02.12 (В-11): служба упала и сама не поднялась — перезапуск сразу, ждать зависания незачем
+        if (memo.get("svc_down") or age >= RESTART_AFTER_S) and now - memo.get("restart_at", 0) >= RESTART_EVERY_S:
             memo["restart_at"] = now
             ok = restart()
             msgs.append("🔄 Сторож: перезапускаю службу ботов" + ("" if ok else " — не получилось, нужен человек"))

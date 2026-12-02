@@ -9,4 +9,4 @@ User=bot
 WorkingDirectory=/home/bot/tradebot
 ExecStart=/home/bot/tradebot/.venv/bin/python scripts/sentinel.py
 TimeoutStartSec=120
-Nice=5
+Nice=-5

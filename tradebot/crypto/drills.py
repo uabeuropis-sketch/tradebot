@@ -135,10 +135,17 @@ def d_cooldown(tmp):
         w = csv.writer(fh)
         w.writerow(["id", "time_utc", "bot", "coin", "action", "side", "usd", "price", "avg_entry", "result_usd",
                     "fee", "reason", "brain"])
+        # 02.12: сделки — после старта Mercury 2.0 (epoch.main_since), иначе надзор их по праву не считает
+        # серией v2 и тревога «проваливается» сама (ложный провал Д-19 с 01.12).
+        from datetime import datetime, timezone
+        from . import epoch
+        t0 = epoch.main_since() + 3600
         for i in range(6):
-            w.writerow([i, f"2026-12-01T0{i}:00:00+00:00", "grid", "SOL", "закрыта", "лонг", 100, 1, 1, -10, 0, "", ""])
-    oversight.Oversight(tmp).tick([(e, "основной")], 10_000)
-    ok = getattr(e, "cooldown", {}).get("grid", 0) > 10_000
+            ts = datetime.fromtimestamp(t0 + i * 3600, timezone.utc).isoformat()
+            w.writerow([i, ts, "grid", "SOL", "закрыта", "лонг", 100, 1, 1, -10, 0, "", ""])
+    now = t0 + 7 * 3600
+    oversight.Oversight(tmp).tick([(e, "основной")], now)
+    ok = getattr(e, "cooldown", {}).get("grid", 0) > now
     return ("ok" if ok else "fail"), ("6 убытков подряд — мозг поставил паузу" if ok else "серия убытков, мозг молчит")
 
 

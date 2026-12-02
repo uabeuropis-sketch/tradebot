@@ -35,3 +35,9 @@ def test_failed_drill_is_a_checkup_call(tmp_path):
     ck = checkup.Checkup(tmp_path)
     ck.result = {"checks": [drills.check_result(tmp_path, __import__("time").time())], "deploy": None}
     assert any("мозг молчит" in c[2] for c in ck.calls())
+
+
+def test_cooldown_drill_passes_after_v2_epoch(tmp_path):
+    from tradebot.crypto import drills
+    st, _ = drills.d_cooldown(tmp_path)
+    assert st in ("ok", "off")

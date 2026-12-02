@@ -179,7 +179,7 @@ def records(tdir: Path, since: float) -> list[dict]:
                 rec = json.loads(p.read_text())
             except (OSError, ValueError):
                 continue
-            if _t(rec.get("close_utc")) >= since:
+            if _t(rec.get("close_utc")) >= since and not rec.get("phantom"):
                 out.append(rec)
     return out
 
@@ -206,33 +206,72 @@ def repair(state_dir: Path, now: float | None = None, days: float = 2.0, lock=No
     for book, d in (("основной", sd), ("арена", sd / "arena")):
         tdir = d / "tradedb"
         fixed, untag = {}, set()
+        recs = []
         for m in sorted({datetime.fromtimestamp(x, timezone.utc).strftime("%Y-%m") for x in (since, now)}):
             for p in sorted((tdir / m).glob("*.json")) if (tdir / m).exists() else []:
                 try:
                     rec = json.loads(p.read_text())
                 except (OSError, ValueError):
                     continue
-                if _t(rec.get("close_utc")) < since:
+                if _t(rec.get("close_utc")) < since or rec.get("phantom"):
                     continue
-                r = recompute(rec)
-                ins = rec.get("inside") or {}
-                mfe = ins.get("mfe_pct")
-                if r["best"] is not None and r["best"] <= 0.001:
-                    untag.add(str(rec.get("id")))
-                if mfe is None or r["best"] is None or _f(mfe) <= r["best"] + TOL_MFE:
+                recs.append((p, rec))
+        # 02.12: закрытия, потерянные при SIGKILL (см. tradedb.drop_lost_closes). Запись с тем же входом и более ранним
+        # закрытием — фантом (в счёте её нет); в настоящей оставляем одно, последнее закрытие и пересчитываем итог.
+        from . import tradedb as _tdb
+        last_of: dict = {}
+        for p, rec in recs:
+            f0 = (rec.get("fills") or [{}])[0]
+            k = (rec.get("bot"), rec.get("coin"), f0.get("time_utc"))
+            if f0.get("action") == "открыта" and (k not in last_of or rec.get("close_utc", "") > last_of[k][1].get("close_utc", "")):
+                last_of[k] = (p, rec)
+        phantom, relost = set(), {}
+        for p, rec in recs:
+            f0 = (rec.get("fills") or [{}])[0]
+            k = (rec.get("bot"), rec.get("coin"), f0.get("time_utc"))
+            if f0.get("action") == "открыта" and last_of.get(k, (None,))[0] != p:
+                rec["phantom"] = True
+                phantom.add(str(rec.get("id")))
+            else:
+                fl = _tdb.drop_lost_closes(rec.get("fills") or [])
+                if len(fl) == len(rec.get("fills") or []):
                     continue
-                best = round(r["best"], 5)
-                ex, avg = _f(rec.get("exit_price")), _f(rec.get("avg_entry"))
-                sgn = 1 if rec.get("side", "лонг") == "лонг" else -1
-                ins["mfe_pct"] = best
-                if ex and avg:
-                    ins["giveback_pct"] = round(best - sgn * (ex / avg - 1), 5)
-                rec["inside"] = ins
-                try:
-                    p.write_text(json.dumps(rec, ensure_ascii=False))
-                except OSError:
-                    continue
-                fixed[str(rec.get("id"))] = ins
+                usd_in = sum(_f(f.get("usd")) for f in fl if f.get("action") in OPENING)
+                rec["fills"], rec["pnl"] = fl, round(_tdb.pnl_of(fl), 2)
+                rec["fees"] = round(sum(_f(f.get("fee")) for f in fl), 4)
+                rec["pnl_pct"] = round(rec["pnl"] / usd_in, 5) if usd_in else rec.get("pnl_pct")
+                relost[str(rec.get("id"))] = rec
+            try:
+                p.write_text(json.dumps(rec, ensure_ascii=False))
+            except OSError:
+                pass
+        if phantom or relost:
+            with guard:
+                _rewrite(tdir / "index.csv", lambda row: relost.get(row.get("id")),
+                         lambda row, rec: row.update(pnl=rec["pnl"], fees=rec["fees"], pnl_pct=rec["pnl_pct"]),
+                         drop=lambda row: row.get("id") in phantom)
+        for p, rec in recs:
+            if rec.get("phantom"):
+                continue
+            r = recompute(rec)
+            ins = rec.get("inside") or {}
+            mfe = ins.get("mfe_pct")
+            if r["best"] is not None and r["best"] <= 0.001:
+                untag.add(str(rec.get("id")))
+            if mfe is None or r["best"] is None or _f(mfe) <= r["best"] + TOL_MFE:
+                continue
+            best = round(r["best"], 5)
+            ex, avg = _f(rec.get("exit_price")), _f(rec.get("avg_entry"))
+            sgn = 1 if rec.get("side", "лонг") == "лонг" else -1
+            ins["mfe_pct"] = best
+            if ex and avg:
+                ins["giveback_pct"] = round(best - sgn * (ex / avg - 1), 5)
+            rec["inside"] = ins
+            try:
+                p.write_text(json.dumps(rec, ensure_ascii=False))
+            except OSError:
+                continue
+            fixed[str(rec.get("id"))] = ins
         if fixed:
             with guard:
                 _rewrite(tdir / "index.csv", lambda row: fixed.get(row.get("id")),
@@ -249,17 +288,19 @@ def repair(state_dir: Path, now: float | None = None, days: float = 2.0, lock=No
                     row["lesson"] = (row.get("lesson") or "") + " [метка снята ревизией: сделка не была в плюсе]"
             with guard:
                 _rewrite(tdir / "lessons.csv", lambda row: row.get("id") in untag or None, fix_tags)
-        out[book] = {"mfe": len(fixed), "tags": n_tag}
+        out[book] = {"mfe": len(fixed), "tags": n_tag, "phantom": len(phantom), "lost": len(relost)}
     return out
 
 
-def _rewrite(p: Path, pick, apply) -> None:
+def _rewrite(p: Path, pick, apply, drop=None) -> None:
     try:
         with p.open(newline="", errors="replace") as fh:
             rd = csv.DictReader(fh)
             head, rows = rd.fieldnames or [], list(rd)
     except OSError:
         return
+    if drop is not None:
+        rows = [r for r in rows if not drop(r)]
     for row in rows:
         v = pick(row)
         if v:

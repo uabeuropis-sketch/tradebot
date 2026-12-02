@@ -110,7 +110,7 @@ def _audit_repair(eng, now: float) -> None:
     try:
         from tradebot.crypto import audit
         fx = audit.repair(eng.cfg.state_dir, now, lock=eng.lock)
-        if any(v["mfe"] or v["tags"] for v in fx.values()):
+        if any(any(v.values()) for v in fx.values()):
             print(f"audit repair: {fx}", flush=True)
             audit.run(eng.cfg.state_dir, now)         # ревизия видит исправленную базу сразу, а не к вечеру
     except Exception as e:  # noqa: BLE001

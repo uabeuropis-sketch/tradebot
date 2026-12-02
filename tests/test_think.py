@@ -3,6 +3,7 @@ import json
 import time
 
 from tradebot.crypto import deputy, drills, playbook, think
+from tradebot.crypto.think import Thinker
 
 
 def _wait(th, n=1):
@@ -82,3 +83,74 @@ def test_playbook_journal_and_text(tmp_path):
     st = playbook.stats(tmp_path)
     assert st[0]["n"] == 2 and st[0]["helped"] == 1 and st[0]["usd"] == 10.0
     assert "опыт мозга" in playbook.text(tmp_path) and "[стоп]" in playbook.context_text()
+
+# ---------- 02.12: ИИ обдумывает каждый вход, план режима, темп бюджета ----------
+
+
+def _ans2(**kw):
+    d = {"diagnosis": "д", "guilty": "никто", "lesson": "урок", "action": "ничего", "rule": None}
+    d.update(kw)
+    return json.dumps(d, ensure_ascii=False)
+
+
+def _wait2(th):
+    for _ in range(300):
+        if not th.busy and (th.done or not th.q):
+            return
+        time.sleep(0.01)
+
+
+def test_parse_entries_and_directive():
+    a = think.parse(_ans2(entries=[{"n": 1, "verdict": "Урезать", "why": "x"}, {"n": "2", "verdict": "мусор"}],
+                         directive={"bot": "*", "coin": "*", "kind": "half", "hours": 9, "why": "рынок рвёт стопы"}))
+    assert a["entries"][0]["verdict"] == "урезать" and a["entries"][1]["verdict"] == "согласен"
+    assert a["directive"]["hours"] == 4                       # ИИ даёт директиву не дольше 4 ч
+    assert think.parse(_ans2(directive={"kind": "trail=1", "why": "длинная причина"}))["directive"] is None
+    assert think.parse(_ans2(directive={"kind": "half", "why": "коротко"}))["directive"] is None
+
+
+def test_pace_spreads_budget_over_day():
+    t = Thinker(None, persist=False, call=lambda s, u: ("{}", 0.0))
+    assert t.pace(0) < t.pace(12 * 3600) < t.pace(23.5 * 3600) <= t.budget * (1 - think.RESERVE) + 1e-9
+    t.st.update(day="1970-01-01", spent=1.0)
+    assert not t.ask("входы: разбор", "k", "c", 3600.0)       # в 1:00 темп ещё меньше $1
+    assert t.ask("убыточная сделка", "k2", "c", 3600.0)      # срочное — из запаса
+
+
+def test_batch_covers_entries_and_cuts(tmp_path):
+    assert drills.d_think(tmp_path)[0] == "ok"
+
+
+def test_directive_from_plan_lands_in_book(tmp_path):
+    from tradebot.crypto import directives
+    e = drills._engine(tmp_path, persist=True)
+    seen = []
+
+    def fake(s, u):
+        seen.append(u)
+        return _ans2(directive={"bot": "*", "coin": "*", "kind": "no_long", "hours": 2,
+                               "why": "ширина рынка развернулась вниз"}), 0.02
+    th = e.thinker = Thinker(tmp_path, persist=False, call=fake)
+    th.tick(e, e.now)
+    _wait2(th)
+    out = th.drain(e)
+    assert seen and "План главного трейдера" in seen[0]
+    assert any(d["why"].startswith("ИИ-мозг") for d in directives.get(e).active(e.now))
+    assert any("Мозг принял директиву" in x for x in out)
+    assert "план режима" in th.text(e.now)
+
+
+def test_arena_entries_never_touch_positions(tmp_path):
+    e = drills._engine(tmp_path, persist=True)
+    th = Thinker(tmp_path, persist=False,
+                 call=lambda s, u: (_ans2(entries=[{"n": 1, "verdict": "закрыть", "why": "x"}]), 0.01))
+    bot = e.bots[0].name
+    coin = e.bots[0].coins[0]
+    e.account.sleeves[bot].pos(coin).qty = 1.0
+    th.note_entry("арена", "А-1", "решение", {"bot": bot, "coin": coin, "qty": 1.0}, e.now)
+    th.last_plan = e.now                                      # план не мешает
+    th.tick(e, e.now + 600)
+    _wait2(th)
+    th.drain(e)
+    assert e.account.sleeves[bot].pos(coin).qty == 1.0
+    assert th.st["thought"] == 1

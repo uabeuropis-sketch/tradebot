@@ -176,11 +176,28 @@ def _exp_book(eng) -> dict:
     return book
 
 
+def exp_since(eng, bot: str) -> float:
+    """С-5 судит бота только по сделкам его ТЕКУЩИХ правил (вызов №202, 02.12: лесенку основного v2, включённую книгой
+    режимов 02.12 с шагом 1,5% в обе стороны, отключал минус старой лесенки v1 за 01.12 — −$318 из −$183 за 7 дней).
+    CODEX_EXP_SINCE_MAIN=«бот=ГГГГ-ММ-ДДTЧЧ:ММ,…» — только для основного счёта (у арены свои боты с теми же именами)."""
+    if hasattr(eng, "arena_names"):
+        return 0.0
+    for part in os.getenv("CODEX_EXP_SINCE_MAIN", "").split(","):
+        k, _, v = part.strip().partition("=")
+        if k.strip() == bot and v.strip():
+            try:
+                return datetime.fromisoformat(v.strip()).replace(tzinfo=timezone.utc).timestamp()
+            except ValueError:
+                return 0.0
+    return 0.0
+
+
 def expectancy(eng, bot: str) -> tuple[int, float, float, float]:
     """С-5 за окно EXP_DAYS: (закрытий, итог $, средний плюс $, средний минус $)."""
     now = float(getattr(eng, "now", 0) or 0)
+    since = exp_since(eng, bot)
     rows = _exp_book(eng).get(bot, [])
-    rows[:] = [x for x in rows if now - x[0] <= EXP_DAYS * 86400]
+    rows[:] = [x for x in rows if now - x[0] <= EXP_DAYS * 86400 and x[0] >= since]
     w = [p for _, p in rows if p > 0]
     lo = [p for _, p in rows if p <= 0]
     return len(rows), sum(p for _, p in rows), (sum(w) / len(w) if w else 0.0), (sum(lo) / len(lo) if lo else 0.0)

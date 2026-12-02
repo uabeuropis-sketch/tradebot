@@ -213,3 +213,23 @@ def test_codex_day_survives_restart(tmp_path):
                          account=SimpleNamespace(sleeves={"grid": Sleeve(100000.0)}, journal=j))
     law = codex.check(SimpleNamespace(eng=e2), "grid", "ETH", 1.0, 100.0)
     assert law and law[0] == "П-1"
+
+
+def test_s5_judges_only_current_rules_on_main(tmp_path, monkeypatch):
+    """Вызов №202 (02.12): лесенку основного v2 (с 02.12) не судим по минусу старой лесенки v1; арену — как прежде."""
+    from datetime import datetime
+    from types import SimpleNamespace
+    j = tmp_path / "journal.csv"
+    rows = ["time_utc,bot,coin,side,qty,price,notional,fee,realized_pnl,reason"]
+    rows += [f"2026-12-01T10:{i:02d}:00+00:00,ladder,ETH,sell,1,100,100,0.1,-15.00,старая лесенка" for i in range(25)]
+    rows += [f"2026-12-02T10:{i:02d}:00+00:00,ladder,ETH,sell,1,100,100,0.1,1.00,новая лесенка" for i in range(10)]
+    j.write_text("\n".join(rows) + "\n")
+    now = datetime.fromisoformat("2026-12-02T22:00:00+00:00").timestamp()
+    main = SimpleNamespace(now=now, account=SimpleNamespace(journal=j))
+    arena = SimpleNamespace(now=now, account=SimpleNamespace(journal=j), arena_names=["ladder"])
+    monkeypatch.setenv("CODEX_EXP_SINCE_MAIN", "trend=2026-12-01T00:00,ladder=2026-12-02T00:00")
+    assert codex.expectancy(main, "ladder")[0] == 10 and codex.expectancy(main, "ladder")[1] > 0
+    assert codex.expectancy(arena, "ladder")[0] == 35                    # арена: настройка основного её не трогает
+    monkeypatch.delenv("CODEX_EXP_SINCE_MAIN")
+    main2 = SimpleNamespace(now=now, account=SimpleNamespace(journal=j))
+    assert codex.expectancy(main2, "ladder")[0] == 35

@@ -135,8 +135,11 @@ def d_cooldown(tmp):
         w = csv.writer(fh)
         w.writerow(["id", "time_utc", "bot", "coin", "action", "side", "usd", "price", "avg_entry", "result_usd",
                     "fee", "reason", "brain"])
+        from datetime import datetime, timedelta, timezone
+        t0 = datetime.now(timezone.utc) - timedelta(hours=7)   # свежая серия: на дате «зашитой» в код тревога ломалась на завтра
         for i in range(6):
-            w.writerow([i, f"2026-12-01T0{i}:00:00+00:00", "grid", "SOL", "закрыта", "лонг", 100, 1, 1, -10, 0, "", ""])
+            w.writerow([i, (t0 + timedelta(hours=i)).isoformat(timespec="seconds"), "grid", "SOL", "закрыта", "лонг",
+                        100, 1, 1, -10, 0, "", ""])
     oversight.Oversight(tmp).tick([(e, "основной")], 10_000)
     ok = getattr(e, "cooldown", {}).get("grid", 0) > 10_000
     return ("ok" if ok else "fail"), ("6 убытков подряд — мозг поставил паузу" if ok else "серия убытков, мозг молчит")

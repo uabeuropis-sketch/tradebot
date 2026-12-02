@@ -453,7 +453,12 @@ class Engine:
         cfg = self.cfg
         ts = cfg.two_sided
         if self.v2:
-            bots = [GridBot(cfg.grid_coins, step=float(os.getenv("GRID_STEP", "0.02")), stop=float(os.getenv("GRID_STOP", "0"))),
+            # 02.12 загрузка основного была 0,02x: 25 уровней по 2% (лот = 1/25 доли монеты, полная загрузка только
+            # после −50%) и первый лот лишь через шаг. Как у маркетмейкеров: 10 уровней (полная доля на −20%, дальше
+            # не усредняемся — азбука) и стартовый лот у рынка. Потолок позиции монеты прежний.
+            fs = os.getenv("GRID_FIRST_STEP", "0")
+            bots = [GridBot(cfg.grid_coins, step=float(os.getenv("GRID_STEP", "0.02")), stop=float(os.getenv("GRID_STOP", "0")),
+                            levels=int(os.getenv("GRID_LEVELS", "10")), first_step=None if fs == "step" else float(fs)),
                     TrendBot(cfg.trend_coins, be_atr=float(os.getenv("TREND_BE_ATR", "0"))),
                     BreakoutBot(cfg.coins)]
             for b in bots:
@@ -946,15 +951,21 @@ class Engine:
                 self.paused = ""
                 self.events.append("▶️ Новые сутки: дневной стоп снят, боты снова открывают сделки.")
             return
-        if self.paused or not self.dstop_eq or eq / self.dstop_eq - 1 > -self.day_stop:
+        # 01.12 аудит «сюрпризов»: при ручной паузе (/pause) дневной стоп молчал — `if self.paused: return`, и открытые
+        # позиции могли терять сколько угодно: пауза закрывает только входы. Теперь стоп срабатывает при любой паузе,
+        # кроме уже сработавших стопов (дневной, тормоз, kill), один раз за сутки; ручную паузу не снимает.
+        if (self.paused.startswith(("дневной стоп", "тормоз", "kill")) or getattr(self, "dstop_hit", None) == day
+                or not self.dstop_eq or eq / self.dstop_eq - 1 > -self.day_stop):
             return
+        self.dstop_hit = day
         # 01.12 (Станислав: «без стопа не торгуем»): сетка тоже под дневным стопом. Год истории, 4 окна, строгое
         # исполнение: в среднем +2,0 против +0,5%/мес, худшее окно −3,3 против −6,1%. DAY_STOP_GRID=off — как было.
         grid_too = os.getenv("DAY_STOP_GRID", "on").lower() != "off"
         for b in self.bots:
             if b.name != "grid" or grid_too:
                 b.close_all(self._ctx(), f"дневной стоп −{self.day_stop:.0%}")
-        self.paused = f"дневной стоп: −{self.day_stop:.0%} за сутки"
+        if not self.paused:
+            self.paused = f"дневной стоп: −{self.day_stop:.0%} за сутки"
         self.events.append(f"🛑 Дневной стоп: счёт {eq / self.dstop_eq - 1:.1%} с начала суток (UTC). "
                            + ("Все позиции, включая сетку, закрыты" if grid_too else "Тренд и пробой закрыты")
                            + ", новых входов нет до 00:00 UTC (03:00 Минск)."

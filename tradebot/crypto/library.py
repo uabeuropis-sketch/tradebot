@@ -128,16 +128,26 @@ def check_file(p: Path, labels: list[str], fresh_h: float | None, now: float) ->
         out["issues"].append(f"устарел: {out['age_h']:.0f} ч (норма {fresh_h} ч)")
     try:
         if p.suffix == ".csv":
-            head, rows = _read_csv(p)
-            out["rows"] = len(rows)
+            # 02.12: построчно, а не весь файл в память — досье арены 57 МБ давали +150 МБ раз в час, и на сервере
+            # 1 ГБ службу убивал OOM. Номера сделок храним только сами номера.
+            with p.open(newline="", errors="replace") as fh:
+                rd = csv.DictReader(fh)
+                head = list(rd.fieldnames or [])
+                want_id = "id" in labels and "id" in head and "stage" not in head
+                n_rows, ids, dup = 0, set(), 0
+                for r in rd:
+                    n_rows += 1
+                    if want_id and r.get("id"):
+                        if r["id"] in ids:
+                            dup += 1                              # номер сделки уникален в своей книге
+                        else:
+                            ids.add(r["id"])
+            out["rows"] = n_rows
             miss = [c for c in labels if c not in head]
             if miss:
                 out["issues"].append("нет меток: " + ", ".join(miss))
-            if "id" in labels and "id" in head and "stage" not in head:
-                ids = [r["id"] for r in rows if r.get("id")]
-                dup = len(ids) - len(set(ids))                    # номер сделки уникален в своей книге
-                if dup:
-                    out["issues"].append(f"двойных номеров: {dup}")
+            if dup:
+                out["issues"].append(f"двойных номеров: {dup}")
         elif p.suffix == ".json":
             json.loads(p.read_text(errors="replace") or "null")
     except Exception as e:  # noqa: BLE001 — битый файл — это и есть находка

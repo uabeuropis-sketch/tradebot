@@ -170,8 +170,9 @@ def _lessons(tdir: Path) -> dict:
     return out
 
 
-def records(tdir: Path, since: float) -> list[dict]:
-    out = []
+def records(tdir: Path, since: float):
+    """Записи базы сделок по одной (02.12: генератор, а не список — 9 000 записей арены в памяти — это +250 МБ
+    на сервере в 1 ГБ, службу убивал OOM)."""
     for m in sorted({datetime.fromtimestamp(x, timezone.utc).strftime("%Y-%m")
                      for x in (since, time.time())}):
         for p in sorted((tdir / m).glob("*.json")) if (tdir / m).exists() else []:
@@ -180,8 +181,7 @@ def records(tdir: Path, since: float) -> list[dict]:
             except (OSError, ValueError):
                 continue
             if _t(rec.get("close_utc")) >= since and not rec.get("phantom"):
-                out.append(rec)
-    return out
+                yield rec
 
 
 
@@ -206,7 +206,9 @@ def repair(state_dir: Path, now: float | None = None, days: float = 2.0, lock=No
     for book, d in (("основной", sd), ("арена", sd / "arena")):
         tdir = d / "tradedb"
         fixed, untag = {}, set()
-        recs = []
+        # 02.12: в памяти держим только путь и ключ записи, саму запись читаем по одной (было: все записи арены
+        # за 2 дня разом, +250 МБ на каждом перезапуске → OOM на сервере 1 ГБ → снова перезапуск).
+        metas = []
         for m in sorted({datetime.fromtimestamp(x, timezone.utc).strftime("%Y-%m") for x in (since, now)}):
             for p in sorted((tdir / m).glob("*.json")) if (tdir / m).exists() else []:
                 try:
@@ -215,23 +217,33 @@ def repair(state_dir: Path, now: float | None = None, days: float = 2.0, lock=No
                     continue
                 if _t(rec.get("close_utc")) < since or rec.get("phantom"):
                     continue
-                recs.append((p, rec))
+                f0 = (rec.get("fills") or [{}])[0]
+                metas.append((p, (rec.get("bot"), rec.get("coin"), f0.get("time_utc")), f0.get("action"),
+                              rec.get("close_utc", "")))
+
+        def _load(paths):
+            for p in paths:
+                try:
+                    yield p, json.loads(p.read_text())
+                except (OSError, ValueError):
+                    continue
+        recs = [p for p, *_ in metas]
         # 02.12: закрытия, потерянные при SIGKILL (см. tradedb.drop_lost_closes). Запись с тем же входом и более ранним
         # закрытием — фантом (в счёте её нет); в настоящей оставляем одно, последнее закрытие и пересчитываем итог.
         from . import tradedb as _tdb
         last_of: dict = {}
-        for p, rec in recs:
-            f0 = (rec.get("fills") or [{}])[0]
-            k = (rec.get("bot"), rec.get("coin"), f0.get("time_utc"))
-            if f0.get("action") == "открыта" and (k not in last_of or rec.get("close_utc", "") > last_of[k][1].get("close_utc", "")):
-                last_of[k] = (p, rec)
+        for p, k, act, cl in metas:
+            if act == "открыта" and (k not in last_of or cl > last_of[k][1]):
+                last_of[k] = (p, cl)
         phantom, relost = set(), {}
-        for p, rec in recs:
+        gone = set()
+        for p, rec in _load(recs):
             f0 = (rec.get("fills") or [{}])[0]
             k = (rec.get("bot"), rec.get("coin"), f0.get("time_utc"))
             if f0.get("action") == "открыта" and last_of.get(k, (None,))[0] != p:
                 rec["phantom"] = True
                 phantom.add(str(rec.get("id")))
+                gone.add(p)
             else:
                 fl = _tdb.drop_lost_closes(rec.get("fills") or [])
                 if len(fl) == len(rec.get("fills") or []):
@@ -240,7 +252,7 @@ def repair(state_dir: Path, now: float | None = None, days: float = 2.0, lock=No
                 rec["fills"], rec["pnl"] = fl, round(_tdb.pnl_of(fl), 2)
                 rec["fees"] = round(sum(_f(f.get("fee")) for f in fl), 4)
                 rec["pnl_pct"] = round(rec["pnl"] / usd_in, 5) if usd_in else rec.get("pnl_pct")
-                relost[str(rec.get("id"))] = rec
+                relost[str(rec.get("id"))] = {k: rec[k] for k in ("pnl", "fees", "pnl_pct")}
             try:
                 p.write_text(json.dumps(rec, ensure_ascii=False))
             except OSError:
@@ -250,7 +262,7 @@ def repair(state_dir: Path, now: float | None = None, days: float = 2.0, lock=No
                 _rewrite(tdir / "index.csv", lambda row: relost.get(row.get("id")),
                          lambda row, rec: row.update(pnl=rec["pnl"], fees=rec["fees"], pnl_pct=rec["pnl_pct"]),
                          drop=lambda row: row.get("id") in phantom)
-        for p, rec in recs:
+        for p, rec in _load(x for x in recs if x not in gone):
             if rec.get("phantom"):
                 continue
             r = recompute(rec)

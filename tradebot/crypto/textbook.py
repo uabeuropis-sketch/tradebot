@@ -21,7 +21,11 @@ MEAN_REV = ("grid", "ladder", "dca")
 NEUTRAL = ("pairs", "hedge", "coin")
 TITLES = {"У-1": "структура", "У-2": "пробой", "У-6": "относительная сила", "У-7": "сессии", "У-9": "режимы",
           "У-10": "волатильность", "У-11": "добор", "У-15": "дисциплина", "У-5": "деривативы", "У-14": "риск и ожидание",
-          "У-17": "типовые ошибки"}
+          "У-17": "типовые ошибки", "У-19": "горизонт месяцев"}
+MONTH_H = 720                                               # У-19: месяц часовых свечей
+MONTH_TREND = float(os.getenv("TEXTBOOK_MONTH_TREND", "0.10"))   # BTC за 30 дней ±10% и больше — месячный тренд
+RANGE_DAYS = int(os.getenv("TEXTBOOK_RANGE_DAYS", "5"))          # коридор BTC столько дней — долгий боковик
+RANGE_WIDTH = float(os.getenv("TEXTBOOK_RANGE_WIDTH", "0.08"))   # ширина коридора от середины не больше 8%
 CROWD_HI = float(os.getenv("TEXTBOOK_FUND_HI", "0.30"))    # У-5: +30% годовых — толпа в лонгах с плечом
 CROWD_LO = float(os.getenv("TEXTBOOK_FUND_LO", "0.10"))    # −10% годовых — толпа в шортах
 SAME_SIDE_MAX = int(os.getenv("TEXTBOOK_SAME_SIDE", "4"))  # У-17: столько позиций бота в одну сторону — уже одна ставка
@@ -49,7 +53,7 @@ def chapters() -> dict[str, tuple[str, str]]:
     return _CACHE["ch"]
 
 
-def brief(limit: int = 9000) -> str:
+def brief(limit: int = 12000) -> str:
     """Учебник целиком (с потолком) — для размышлений мозга, отдела обучения и ИИ-помощника."""
     ch = chapters()
     t = "Учебник трейдера Mercury (docs/TEXTBOOK_RU.md):\n" + "\n".join(
@@ -82,6 +86,29 @@ def _structure(bars) -> int:
 
 def _ret(bars, n: int) -> float | None:
     return bars[-1].close / bars[-1 - n].close - 1 if len(bars) > n and bars[-1 - n].close else None
+
+
+def horizon(e, sign: int, directional: bool, mean_rev: bool) -> list[tuple[str, int, str]]:
+    """У-19: голос длинного горизонта по BTC (ведущая монета). Месячный тренд ±10%: направленный вход по нему — «за»,
+    против — «против» (в медвежий месяц лонги только короткие и меньше). Долгий коридор (RANGE_DAYS дней в ±8%):
+    сетка/лесенка — «за», весь депозит должен работать от краёв коридора. Пусто — истории мало или сигнала нет."""
+    btc = list((getattr(e, "hist", None) or {}).get("BTC") or [])
+    out = []
+    m = _ret(btc, MONTH_H)
+    if directional and m is not None and abs(m) >= MONTH_TREND:
+        mt = 1 if m > 0 else -1
+        out.append(("У-19", 1 if mt == sign else -1,
+                    f"BTC за 30 дней {m:+.0%} — {'бычий' if mt > 0 else 'медвежий'} месяц: "
+                    + ("вход по месячному тренду" if mt == sign else "вход против месячного тренда — короче и меньше")))
+    n = RANGE_DAYS * 24
+    if mean_rev and len(btc) > n:
+        w = btc[-n:]
+        hi, lo = max(b.high for b in w), min(b.low for b in w)
+        mid = (hi + lo) / 2
+        if mid > 0 and (hi - lo) / 2 / mid <= RANGE_WIDTH:
+            out.append(("У-19", 1, f"BTC {RANGE_DAYS} дней в коридоре {lo:,.0f}–{hi:,.0f}: долгий боковик — сетка и "
+                                   "лесенка от краёв, депозит должен работать"))
+    return out
 
 
 def consult(e, bot: str, coin: str, q: float, price: float) -> list[tuple[str, int, str]]:
@@ -153,6 +180,9 @@ def consult(e, bot: str, coin: str, q: float, price: float) -> list[tuple[str, i
                                                                                else "против режима"))
     elif mean_rev and reg == 0:
         add("У-9", 1, "режим «боковик»: плейбук боковика — сетка и возврат к среднему")
+    # У-19 длинный горизонт (Станислав 02.12 21:30: «закладывай знание на месяцы и годы вперёд»): месяц BTC и долгий коридор
+    for cid, v, why in horizon(e, sign, directional, mean_rev):
+        add(cid, v, why)
     # У-11 добор
     sl = e.account.sleeves.get(bot) if hasattr(e, "account") else None
     pos = sl.pos(coin) if sl is not None else None

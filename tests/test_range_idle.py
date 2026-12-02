@@ -46,17 +46,17 @@ def test_main_range_exempt_can_be_switched_off(tmp_path, monkeypatch):
     assert not any(getattr(b, "range_exempt", False) for b in e.bots)
 
 
-def test_idle_capital_hard_alarm_after_hour(tmp_path, monkeypatch):
+def test_idle_capital_hard_alarm_after_15_min(tmp_path, monkeypatch):
     e = _eng(tmp_path, monkeypatch)
     e.brain._log("grid", "SOL", 1.0, 100.0, 0.0, "отклонено", "против рынка: BTC падает", "x")
     utilization.snapshot(e, tmp_path)
     u = json.loads((tmp_path / "utilization.json").read_text())
     assert u["gross1"] == 0 and u["low_since"] == e.now
-    c = checkup.check_utilization(tmp_path, e.now + 1800)
-    assert c["ok"]                                       # первые полчаса — ещё норма
+    c = checkup.check_utilization(tmp_path, e.now + 600)
+    assert c["ok"]                                       # первые 10 минут — ещё норма (порог 15 мин)
     utilization.snapshot(e, tmp_path)                    # low_since сохраняется, не сбрасывается
     assert json.loads((tmp_path / "utilization.json").read_text())["low_since"] == e.now
-    c = checkup.check_utilization(tmp_path, e.now + 2 * 3600)
+    c = checkup.check_utilization(tmp_path, e.now + 16 * 60)
     assert not c["ok"] and not c.get("soft") and "против рынка" in c["detail"]
 
 
@@ -89,3 +89,12 @@ def test_lookout_idle_fires_in_30_min_and_brain_lifts_own_directives(tmp_path, m
     assert "idle" in sig and "Ц-90" in sig["idle"]
     act = {d["id"] for d in bk.active(e.now + 31 * 60)}
     assert "Ц-90" not in act and "Ц-91" in act          # «вдвое» снята, запрет доборов против хода остался
+
+
+def test_grid_start_lots_in_range(tmp_path, monkeypatch):
+    e = _eng(tmp_path, monkeypatch)
+    g = next(b for b in e.bots if b.name == "grid")
+    assert g.start_lots == 3
+    monkeypatch.setenv("GRID_START_LOTS", "1")
+    e2 = drills._engine(tmp_path / "x", step=0.0)
+    assert next(b for b in e2.bots if b.name == "grid").start_lots == 1

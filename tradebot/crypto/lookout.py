@@ -15,7 +15,7 @@
   * big_loss  — закрытая сделка стоила дороже 1% счёта, или ошибка того же вида повторилась (errcost.py);
   * bot_day   — один бот за сутки потерял больше 2% счёта.
   * idle      — (02.12, «весь депозит работает», Станислав: «это трейдинг, какой 1 час?») в рынке меньше UTIL_MIN
-                капитала дольше IDLE_HOLD (30 мин) и нет паузы/тормоза. Мозг реагирует сам в ту же минуту: снимает свои
+                капитала дольше IDLE_HOLD (60 с; было 30 мин) и нет паузы/тормоза. Мозг реагирует сам в ту же минуту: снимает свои
                 директивы ИИ «вдвое / не в лонг / не в шорт» по основному (риск-лимиты, стопы, запрет доборов против
                 хода и директивы Центра не трогает), Центр получает вызов с причинами отказов.
 Сам дозор ничего не торгует и не закрывает. Права действовать сам он получит только после проверки на арене.
@@ -25,6 +25,7 @@ Tick (своё сообщение и вызов через call_center) оста
 from __future__ import annotations
 
 import csv
+import os
 from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path
@@ -34,7 +35,7 @@ NET_WARN = 0.30          # чистый перекос ≥ 30% счёта
 MOVE_WARN = 0.025        # BTC за 4 часа против перекоса ≥ 2.5%
 WINDOW = 4 * 3600
 TURN_HOLD = 30 * 60
-IDLE_HOLD = 30 * 60
+IDLE_HOLD = float(os.getenv("IDLE_HOLD_S", "60"))   # 02.12 Станислав: «доля секунды решает, какие 30 минут» — 1 мин против дребезга на заливке
 DAY_WARN = 0.02
 COOLDOWN = 6 * 3600
 HEADER = ["time_utc", "kind", "text"]
@@ -163,7 +164,7 @@ class Lookout:
                     lifted.append(d["id"])
         except Exception as e:  # noqa: BLE001
             print(f"lookout idle lift error: {type(e).__name__}: {e}", flush=True)
-        t = (f"депозит простаивает {(now - self.idle_since) / 60:.0f} мин: в рынке {g1:.0%} (норма ≥ "
+        t = (f"депозит простаивает {(now - self.idle_since) / 60:.1f} мин: в рынке {g1:.0%} (норма ≥ "
              f"{utilization.util_min():.0%}). Отказы за час: " + ("; ".join(f"{k} ×{v}" for k, v in why.most_common(4))
                                                                  or "боты не просят входов"))
         if lifted:

@@ -96,7 +96,7 @@ def check_utilization(state_dir: Path, now: float) -> dict:
     except (OSError, ValueError):
         return {"name": name, "ok": True, "n": 0, "detail": "снимка загрузки ещё нет", "soft": True}
     g, since = float(u.get("gross1", 0) or 0), u.get("low_since")
-    lim, hours = utilization.util_min(), float(os.getenv("UTIL_LOW_H", "1"))
+    lim, hours = utilization.util_min(), float(os.getenv("UTIL_LOW_H", "0.25"))
     if not since:
         return {"name": name, "ok": True, "n": 1, "detail": f"в рынке {g:.0%} капитала (норма ≥ {lim:.0%})"}
     low_h = (now - float(since)) / 3600

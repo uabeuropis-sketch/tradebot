@@ -453,7 +453,12 @@ class Engine:
         cfg = self.cfg
         ts = cfg.two_sided
         if self.v2:
-            bots = [GridBot(cfg.grid_coins, step=float(os.getenv("GRID_STEP", "0.02")), stop=float(os.getenv("GRID_STOP", "0"))),
+            # 02.12 загрузка основного была 0,02x: 25 уровней по 2% (лот = 1/25 доли монеты, полная загрузка только
+            # после −50%) и первый лот лишь через шаг. Как у маркетмейкеров: 10 уровней (полная доля на −20%, дальше
+            # не усредняемся — азбука) и стартовый лот у рынка. Потолок позиции монеты прежний.
+            fs = os.getenv("GRID_FIRST_STEP", "0")
+            bots = [GridBot(cfg.grid_coins, step=float(os.getenv("GRID_STEP", "0.02")), stop=float(os.getenv("GRID_STOP", "0")),
+                            levels=int(os.getenv("GRID_LEVELS", "10")), first_step=None if fs == "step" else float(fs)),
                     TrendBot(cfg.trend_coins, be_atr=float(os.getenv("TREND_BE_ATR", "0"))),
                     BreakoutBot(cfg.coins)]
             for b in bots:

@@ -496,6 +496,13 @@ class Engine:
                 if os.getenv("MAIN_LADDER_RANGE", "neutral") == "neutral":
                     lb.range_neutral, lb.desk = True, 0     # 02.12: в боковике сильные — лонг, слабые — шорт
                 bots.append(lb)
+            if os.getenv("MAIN_RANGE_EXEMPT", "on").lower() not in ("off", "no", "0"):
+                # 02.12 аудит торговли (простой ~12 ч, в работе 21% капитала): договорённость 01.12 «сетка в боковике —
+                # рыночно-нейтральная, фильтр BTC ей не закон» в код не попала. В боковике отдела режима сетка и
+                # лесенка работают от обоих краёв; ширина рынка, законы и стопы — как прежде (Brain._range_exempt).
+                for b in bots:
+                    if b.name in ("grid", "ladder"):
+                        b.range_exempt = True
             return bots
         return [LadderBot(cfg.coins, two_sided=ts),
                 GridBot(cfg.coins, two_sided=ts and os.getenv("CRYPTO_GRID_SHORT", "on") != "off",

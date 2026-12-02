@@ -308,6 +308,22 @@ class Brain:
                f"{px / ago - 1:+.1%} за сутки)")
         return s, why
 
+    def _range_exempt(self, bot: str) -> bool:
+        """02.12 аудит торговли (Станислав: «счёт почти не торгует»): в боковике фильтр «BTC растёт/падает» (средняя
+        72 ч + сутки назад) перещёлкивается внутри коридора и режет у сетки и лесенки ровно ту сторону, ради которой
+        они стоят: покупку у нижнего края, когда BTC «падает», и шорт у верхнего, когда «растёт». Так делают
+        маркетмейкеры и сеточные боты бирж: в коридоре — обе стороны, защита — края коридора и ширина рынка.
+        Только копии с range_exempt (арена *_range), только когда отдел режима говорит «боковик» и BTC за сутки
+        прошёл меньше RANGE_EXEMPT_MAX (3%). Фильтр ширины рынка (≥70%), законы, стопы и доборы — как у всех."""
+        bobj = next((b for b in getattr(self.eng, "bots", []) if b.name == bot), None)
+        if not getattr(bobj, "range_exempt", False) or getattr(bobj, "desk", None) != 0:
+            return False
+        h = (getattr(self.eng, "hist", None) or {}).get("BTC") or []
+        if len(h) < 26:
+            return False
+        lim = float(os.getenv("RANGE_EXEMPT_MAX", "0.03"))
+        return abs(h[-1].close / h[-25].close - 1) < lim
+
     def _breadth(self) -> tuple[int, str]:
         """Ширина рынка (Engine.market_turn), не чаще раза в час на движок."""
         e = self.eng
@@ -374,6 +390,8 @@ class Brain:
             # 01.12 решение Станислава: рынок повернул — против рынка не входим
             return 0.0, "отклонено", f"против рынка: {e.mkt_why}"
         bside, bwhy = self._btc_side(coin)
+        if bside and (q > 0) != (bside > 0) and self._range_exempt(bot):
+            bside = 0           # 02.12 копии *_range: возврат к среднему в боковике работает от обоих краёв (см. ниже)
         if bside and (q > 0) != (bside > 0) and bot.split("_")[0] not in MARKET_NEUTRAL:
             # 01.12 решение Станислава («чтобы я больше не видел сделок против рынка»): после −$2 066 тренд-шортов
             # на растущем рынке вход и добор против направления BTC не пускаем никому, а не только при ширине 60%.

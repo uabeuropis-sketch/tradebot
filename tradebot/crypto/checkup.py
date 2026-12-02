@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import csv
 import json
+import os
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -83,6 +84,28 @@ def check_counter_positions(eng) -> dict:
             "detail": "; ".join(clash) if clash else f"монет в позиции {len(sides)}", "soft": True}
 
 
+def check_utilization(state_dir: Path, now: float) -> dict:
+    """02.12 (Станислав: «простой 12 часов — и ты это на ежечасных чекапах не увидел?»): правило «весь депозит
+    работает» (01.12). Основной счёт держит в рынке меньше UTIL_MIN капитала дольше UTIL_LOW_H часов — жёсткая
+    тревога: вызов Центра с главными причинами отказов мозга за 2 ч; Центр разбирает и чинит в том же обходе.
+    На паузе, тормозе и в первый час — мягко: простой там законный."""
+    from . import utilization
+    name = "весь депозит работает (основной)"
+    try:
+        u = json.loads((Path(state_dir) / "utilization.json").read_text())
+    except (OSError, ValueError):
+        return {"name": name, "ok": True, "n": 0, "detail": "снимка загрузки ещё нет", "soft": True}
+    g, since = float(u.get("gross1", 0) or 0), u.get("low_since")
+    lim, hours = utilization.util_min(), float(os.getenv("UTIL_LOW_H", "1"))
+    if not since:
+        return {"name": name, "ok": True, "n": 1, "detail": f"в рынке {g:.0%} капитала (норма ≥ {lim:.0%})"}
+    low_h = (now - float(since)) / 3600
+    why = "; ".join(u.get("why") or []) or "отказов мозга за 2 ч нет — боты сами не просят входов"
+    d = (f"в рынке {g:.0%} капитала (норма ≥ {lim:.0%}) уже {low_h:.1f} ч. Главные причины отказов за 2 ч: {why}. "
+         f"Центр: найти, какое правило держит депозит, и починить в этом обходе")
+    return {"name": name, "ok": low_h < hours, "n": 1, "detail": d, "soft": bool(u.get("paused"))}
+
+
 def check_alive(state_dir: Path, now: float) -> dict:
     late = []
     for rel, h in (("oversight.json", 0.5), ("risk.csv", 2)):
@@ -127,7 +150,8 @@ class Checkup:
                 counter = check_counter_positions(eng)
         else:
             counter = check_counter_positions(eng)
-        checks += [check_leverage(self.state_dir), counter, check_alive(self.state_dir, now)]
+        checks += [check_leverage(self.state_dir), counter, check_alive(self.state_dir, now),
+                   check_utilization(self.state_dir, now)]
         lib, _ = check_library(self.state_dir, now)
         checks.append(lib)
         checks.append(audit.check_result(self.state_dir, now))    # верно ли считают, а не только «живы ли»

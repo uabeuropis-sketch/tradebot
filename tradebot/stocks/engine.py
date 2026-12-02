@@ -29,6 +29,7 @@ from ..desk.review import TradeReview
 from ..desk.spec import STOCKS
 from . import earnings
 from .api import parse_occ
+from .stops import BrokerStops
 
 NY = ZoneInfo("America/New_York")
 # контрольные боты: мозг их позиции не ведёт (только тени) — чтобы честно мерить, сколько даёт ведение мозгом
@@ -457,6 +458,7 @@ class StockEngine:
         self.gate = Gatekeeper(STOCKS, sd, "АК")
         self.review = TradeReview(sd, "stocks", STOCKS.bench, "САК")
         self.lock = threading.Lock()
+        self.stops = BrokerStops(self)      # 03.12: настоящий стоп-ордер у Alpaca на каждую позицию (stocks/stops.py)
 
     # --- состояние ---
     @property
@@ -467,6 +469,7 @@ class StockEngine:
         self.acct = self.api.account()
         loaded = self.load()
         self.split()
+        self.stops.sync()                   # сработавшие, пока сервер лежал, стопы — записать; недостающие — поставить
         self.reconcile()
         self.save()
         a = self.acct
@@ -509,6 +512,7 @@ class StockEngine:
                 "bot_day": {b.name: b.day for b in self.bots},
                 "orb": {b.name: {"ranges": b.ranges, "done": sorted(b.done)} for b in self.bots if isinstance(b, ORBBot)},
                 "bot_state": {b.name: b.state() for b in self.bots if hasattr(b, "state")},
+                "broker_stops": self.stops.reg,
                 "saved": datetime.now(timezone.utc).isoformat(timespec="seconds")}
 
     def save(self) -> None:
@@ -526,6 +530,7 @@ class StockEngine:
         self.sleeves = {k: Sleeve.from_dict(v) for k, v in d.get("sleeves", {}).items()}
         self.day, self.day_start = d.get("day", ""), d.get("day_start", 0.0)
         self.paused, self.summary_day = d.get("paused", ""), d.get("summary_day", "")
+        self.stops.reg = dict(d.get("broker_stops", {}))
         for b in self.bots:
             b.day = d.get("bot_day", {}).get(b.name, "")
             if isinstance(b, ORBBot) and b.name in d.get("orb", {}):
@@ -635,6 +640,22 @@ class StockEngine:
                     self.note(f"{bot.label}: {sym} — урезано до нуля ({decision.id})")
                     return False
                 dq = q if dq > 0 else -q
+        stock = not parse_occ(sym)
+        if stock and self.stops.enabled:                    # стоп-ордер у брокера снять до нашей заявки (stops.py)
+            had = s.pos.get(sym, {}).get("qty", 0)
+            try:
+                self.stops.before_trade(sym)
+            except Exception as e:  # noqa: BLE001 — выход всё равно пробуем: Alpaca сама не даст продать лишнее
+                self.note(f"стоп-ордер {sym} не снялся перед заявкой: {type(e).__name__}: {str(e)[:100]}")
+            q_now = s.pos.get(sym, {}).get("qty", 0)
+            if q_now != had:                                # стоп у брокера успел сработать
+                if opening:
+                    if had:                                 # добор к позиции, которую уже закрыл стоп — не добираем
+                        return False
+                elif not q_now:
+                    return True                             # позицию уже закрыл стоп брокера — второй продажи нет
+                else:
+                    dq = max(dq, -q_now) if q_now > 0 else min(dq, -q_now)
         if parse_occ(sym):                                  # опцион: dq в акциях (контракт = 100), лимитная заявка
             n, px = self.api.option_order(sym, int(round(dq / 100)), float(extra.pop("limit", self.prices.get(sym, 0))),
                                           bot.name)
@@ -643,7 +664,32 @@ class StockEngine:
             done, px = self.api.market_order(sym, dq, bot.name)
         if done == 0:
             self.events.append(f"⚠️ Акции · {bot.label}: заявка {sym} {dq:+g} не исполнена")
+            if stock:
+                self.stops.sync({sym})
             return False
+        self._record(bot, sym, done, px, why, opening, decision, extra, now)
+        if stock:
+            self.stops.sync({sym})                          # стоп-ордер на новую позицию / остаток — сразу
+            if opening and sym in s.pos and (t := self.stops.text(sym, bot.name)):
+                self.events.append(f"Акции · {bot.label} · {sym}: {t}")
+        return True
+
+    def book_stop_fill(self, bot_name: str, sym: str, dq: float, px: float, why: str) -> None:
+        """Исполнение стоп-ордера у брокера (не нашей рыночной заявкой): записать боту как обычное закрытие."""
+        bot = next((b for b in self.bots if b.name == bot_name), None)
+        s = self.sleeves.get(bot_name)
+        p = s.pos.get(sym) if s else None
+        if bot is None or not p:
+            self.events.append(f"⚠️ Акции: стоп-ордер {sym} {dq:+g} по ${px:,.2f} исполнен, а позиции {bot_name} "
+                               "уже нет — сверь счёт Alpaca")
+            return
+        dq = max(dq, -p["qty"]) if p["qty"] > 0 else min(dq, -p["qty"])
+        now = self.clock.get("now") or datetime.now(timezone.utc).timestamp()
+        self._record(bot, sym, round(dq, 6), px, why, False, None, {}, now)
+
+    def _record(self, bot: Bot, sym: str, done: float, px: float, why: str, opening: bool, decision, extra: dict,
+                now: float) -> None:
+        s = self.sleeves[bot.name]
         prev = dict(s.pos.get(sym) or {})
         pnl = s.apply(sym, done, px)
         fill = {"time_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"), "price": f"{px:.4f}",
@@ -691,7 +737,6 @@ class StockEngine:
             self.acct = self.api.account()
         except Exception:  # noqa: BLE001
             pass
-        return True
 
     def journal(self, bot, sym, q, px, pnl, why) -> None:
         if not self.persist:
@@ -719,6 +764,7 @@ class StockEngine:
             self.clock = self.api.clock()
             now = now or self.clock["now"]
             if not self.clock["open"]:
+                self.stops.sync()                   # ночью: сработавшее записать, GTC проверить, DAY — на завтра
                 self.after_close(now)
                 self.save()
                 return
@@ -733,6 +779,7 @@ class StockEngine:
                 for sl in self.sleeves.values():
                     sl.day_eq = sl.equity(self.prices)
                 self.load_context(syms + ["SPY"])
+            self.stops.sync()                       # стоп-ордера у брокера: исполненные записать, пропавшие поставить
             # мозг ведёт каждую открытую позицию: его стоп (безубыток, скользящий) — команда, бот исполняет
             for o in self.review.track(self.prices, now):
                 b = next((x for x in self.bots if x.name == o["bot"]), None)
@@ -759,6 +806,7 @@ class StockEngine:
                     b.tick(self, now)
                 except Exception as e:  # noqa: BLE001 — один бот не должен ронять остальных
                     self.events.append(f"⚠️ Акции · {b.label}: ошибка {type(e).__name__}: {e}")
+            self.stops.sync()                       # стоп сдвинулся (безубыток, скользящий) — ордер за ним
             self.save()
 
     def after_close(self, now: float) -> None:
@@ -807,4 +855,6 @@ class StockEngine:
                         f"плюсовых {s.wins}{', ПАУЗА: ' + s.paused if s.paused else ''}; {pos}")
         head = f"Всего ${self.total():,.0f}" + (f", ПАУЗА: {self.paused}" if self.paused else "")
         plans = self.review.text_open() if self.review.plans else ""
-        return head + "\n" + "\n".join(rows) + (f"\n📋 Ведение позиций (мозг):\n{plans}" if plans else "")
+        guard = self.stops.table()
+        return (head + "\n" + "\n".join(rows) + (f"\n📋 Ведение позиций (мозг):\n{plans}" if plans else "")
+                + (f"\n{guard}" if guard else ""))

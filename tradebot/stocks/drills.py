@@ -94,7 +94,59 @@ def d_stock_review(tmp):
     return ("ok" if ok else "fail"), ("закрытая сделка на акциях разобрана с ценой ошибки" if ok else "разбора нет")
 
 
+class _BrokerAPI(_API):
+    """Как Alpaca: стоп-ордера живут у брокера и срабатывают без нашего сервера."""
+    def __init__(self):
+        super().__init__()
+        self.book, self.n = {}, 0
+
+    def stop_order(self, symbol, qty, stop_price, tif, client_id):
+        self.n += 1
+        o = {"id": f"o{self.n}", "client_order_id": client_id, "symbol": symbol, "side": "buy" if qty > 0 else "sell",
+             "qty": abs(qty), "stop_price": stop_price, "status": "new", "filled_qty": 0.0, "filled_avg_price": 0.0,
+             "tif": tif}
+        self.book[o["id"]] = o
+        return dict(o)
+
+    def get_order(self, oid):
+        return dict(self.book[oid])
+
+    def open_orders(self):
+        return [dict(o) for o in self.book.values() if o["status"] == "new"]
+
+    def cancel_order(self, oid, wait_s=0):
+        if self.book[oid]["status"] == "new":
+            self.book[oid]["status"] = "canceled"
+        return dict(self.book[oid])
+
+    def crash_and_fall(self, sym, price):
+        self.px[sym] = price
+        for o in self.open_orders():
+            if o["symbol"] == sym and o["side"] == "sell" and price <= o["stop_price"]:
+                self.book[o["id"]].update(status="filled", filled_qty=o["qty"], filled_avg_price=price)
+                self.pos[sym] = self.pos.get(sym, 0) - o["qty"]
+
+
+def d_stock_broker_stop(tmp):
+    """Сервер упал после входа, цена ушла за стоп: позицию закрывает стоп-ордер у брокера, после подъёма сервера
+    сделка записана боту, второй продажи (случайного шорта) нет."""
+    api = _BrokerAPI()
+    bot = ORBBot("orb", "Пробой", 4.0, symbols=["QQQ"])
+    e = StockEngine(api, "/nonexistent", bots=[bot], persist=False)
+    e.start()
+    api.px["QQQ"] = 501.5
+    e.step(_ts(1, 9, 51))
+    placed = bool(api.open_orders())
+    api.crash_and_fall("QQQ", 498.0)                        # наш сервер в это время лежит
+    e.step(_ts(1, 9, 58))
+    ok = placed and "QQQ" not in e.sleeves["orb"].pos and api.pos.get("QQQ", 0) == 0 and len(api.orders) == 1
+    return ("ok" if ok else "fail"), ("стоп у брокера закрыл позицию без сервера, записано, шорта нет" if ok
+                                      else "позиция без стоп-ордера у брокера или двойная продажа")
+
+
 SIGNALS = [
+    ("акции: сервер лежит, цена ушла за стоп", "Движок акций", "стоп-ордер у брокера закрывает сам, сверка без двойной продажи",
+     d_stock_broker_stop),
     ("акции: бот потерял за день ≥2%", "Мозг акций", "не пускать входы до завтра", d_stock_day_loss),
     ("акции: стоп сработал при запрете мозга", "Движок акций", "выход всё равно исполнить", d_stock_exit_free),
     ("акции: исчерпан лимит дневных сделок", "Мозг акций", "пропустить внутридневной вход", d_stock_pdt),

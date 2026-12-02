@@ -558,3 +558,52 @@ def test_grid_tpatr_takes_profit_at_two_atr(tmp_path):
     ctx = SimpleNamespace(account=acc, prices={"ETH": 100.9}, mult=1, can_open=True, now=T0)
     b.on_bar("ETH", Bar(T0, 100.1, 100.95, 100.05, 100.9), ctx)
     assert not acc.sleeves["grid_tpatr"].pos("ETH").qty            # закрыт на +0.8, а не ждал +2
+
+
+def test_edge_bot_buys_bottom_of_range_with_stop_beyond_edge(tmp_path):
+    """02.12 «край коридора»: в коридоре 7 дней у дна — лонг к середине, стоп за краем, риск 1% счёта."""
+    from tradebot.crypto.arena import EdgeBot
+    e = ArenaEngine(cfg(tmp_path), persist=False, bots=["edge"])
+    bars = wave(400, amp=0.05)                       # коридор ±5%: ширина ~10%, ход за 7 дней мал
+    for c in e.all_coins:
+        e.seed_history(c, bars)
+    bot = e.bots[0]
+    assert isinstance(bot, EdgeBot) and bot.range_exempt and bot.desk == 0
+    hs = bars[-168:]
+    lo, hi = min(b.low for b in hs), max(b.high for b in hs)
+    low = lo * 1.01
+    for c in e.all_coins:
+        e.on_bar(c, Bar(e.now + 3600, low, low * 1.001, low * 0.999, low), 3600)
+    e.end_of_slice(1)
+    s, q = bot.st["SOL"], e.account.sleeves["edge"].pos("SOL").qty
+    assert q > 0 and s["d"] == 1
+    assert s["stop"] < lo and s["take"] == pytest.approx((hi + lo) / 2, rel=0.02)
+    assert abs(s["entry"] - s["stop"]) * q <= 0.0101 * 10_000            # риск до стопа ≤ 1% счёта бота
+    assert bot.guard_stop("SOL", q) == pytest.approx(s["stop"])          # золотое правило: стоп виден дублёру
+    for c in e.all_coins:                                                # середина коридора — новых входов нет
+        e.account.close("edge", c, (hi + lo) / 2, "тест")
+    bot.st["SOL"].pop("cool_until", None)
+    mid = (hi + lo) / 2
+    for c in e.all_coins:
+        e.on_bar(c, Bar(e.now + 3600, mid, mid * 1.001, mid * 0.999, mid), 3600)
+    e.end_of_slice(1)
+    assert e.account.sleeves["edge"].pos("SOL").qty == 0
+
+
+def test_edge_bot_skips_trend():
+    from tradebot.crypto.arena import EdgeBot
+    b = EdgeBot(["SOL"])
+    trend = [Bar(T0 + i * 3600, p, p * 1.002, p * 0.998, p) for i, p in enumerate(100 * 1.001 ** k for k in range(300))]
+    b.on_hour("SOL", trend, None)
+    assert "box" not in b.st["SOL"]                  # +35% за 300 ч — не коридор
+
+
+def test_grid_edge_side_by_place_in_range():
+    from tradebot.crypto.strategies import GridBot
+    g = GridBot(["SOL"])
+    g.range_mode = "edge"
+    bars = wave(300, amp=0.05)
+    i_low = min(range(200, 300), key=lambda i: bars[i].close)
+    i_high = max(range(200, 300), key=lambda i: bars[i].close)
+    assert g._range_side(bars[:i_low + 1], "SOL") == 1
+    assert g._range_side(bars[:i_high + 1], "SOL") == -1

@@ -895,12 +895,72 @@ class BasisBot(Bot):
         self.book = dict((d or {}).get("book") or {})
 
 
+class EdgeBot(RiskBot):
+    """02.12 «край коридора» (Станислав: «депозит должен работать, сделки укрупнённые, новые боты под рынок»).
+    Как торгует трейдер в боковике: коридор 7 дней (ширина ≤ 15%, ход за 7 дней ≤ 4%) → лонг в нижней четверти,
+    шорт в верхней; стоп за краем коридора на 1 четырёхчасовой диапазон, цель — середина коридора, стоп по времени
+    48 ч. Размер от риска 1% счёта бота — крупно, но риск сделки по азбуке. В тренде (коридора нет) не входит.
+    Фильтр BTC в боковике не режет его (range_exempt, как у *_range), ширина рынка, законы и стопы — как у всех.
+    История 311 дней, 5 монет, 4x: −0,18%/мес, 216 сделок, 55% в плюс, просадка −9% (сетки на тех же свечах −0,3…−0,6%) —
+    не вредит, преимущества не видно; судья — живая арена."""
+    name = "edge"
+    range_exempt = True
+
+    def __init__(self, coins, hours=168, max_width=0.15, max_move=0.04, zone=0.25, hold_h=48.0, risk=0.01):
+        super().__init__(coins)
+        self.hours, self.max_width, self.max_move, self.zone, self.hold_h, self.risk = hours, max_width, max_move, zone, hold_h, risk
+        self.desk = 0
+
+    def on_hour(self, coin, hist, ctx):
+        s = self.st[coin]
+        s.pop("box", None)
+        if len(hist) < self.hours + 1:
+            return
+        hs = hist[-self.hours:]
+        hi, lo = max(b.high for b in hs), min(b.low for b in hs)
+        move = abs(hist[-1].close / hist[-self.hours - 1].close - 1)
+        if lo <= 0 or (hi - lo) / lo > self.max_width or move > self.max_move:
+            return
+        s["box"] = [hi, lo, atr4(hist)]
+
+    def on_bar(self, coin, bar, ctx):
+        s = self.st[coin]
+        if ctx.account.sleeves[self.name].pos(coin).qty:
+            if not self.time_stop(coin, ctx, self.hold_h, bar.close):
+                self.manage(coin, bar, ctx)
+            return
+        if "entry" in s:
+            self._flat(coin)
+        box = s.get("box")
+        if not box or not ctx.can_open or ctx.now < s.get("cool_until", 0):
+            return
+        hi, lo, a = box
+        px = bar.close
+        place = (px - lo) / (hi - lo) if hi > lo else 0.5
+        if place <= self.zone:
+            d, stop = 1, lo - (a or (hi - lo) * 0.1)
+        elif place >= 1 - self.zone:
+            d, stop = -1, hi + (a or (hi - lo) * 0.1)
+        else:
+            return
+        take = (hi + lo) / 2
+        if self.enter(coin, d, px, stop, take, ctx,
+                      f"край коридора 7 дн. {lo:.6g}–{hi:.6g}: цена у {'дна' if d > 0 else 'потолка'} "
+                      f"({place:.0%} коридора), {'лонг' if d > 0 else 'шорт'} к середине", maker=True):
+            self.st[coin]["cool_until"] = ctx.now + 4 * 3600
+
+    def on_stop(self, coin, ctx, losses):
+        self.st[coin]["cool_until"] = ctx.now + 12 * 3600
+
+
 ARENA_BOTS = {"pyramid": PyramidBot, "fastbo": FastBreakoutBot, "dca": DCABot, "flush": FlushBot, "coin": CoinFlipBot,
               "pairs": PairsBot, "relval": RelValBot}
 ARENA_NAMES.update({"ensemble": "Ансамбль слабых сигналов", "relval": "Относительная стоимость", "scalp": "Скальпинг 5 мин", "carry": "Арбитраж фандинга", "rotation": "Ротация по силе", "squeeze": "Пробой после сжатия", "basis": "Базис фьючерсов"})
 ARENA_BOTS["scalp"] = lambda coins: fast_tf(ScalpBot(coins), 5)
 ARENA_BOTS["carry"] = CarryBot
 ARENA_BOTS["rotation"] = RotationBot
+ARENA_BOTS["edge"] = EdgeBot
+ARENA_NAMES["edge"] = "Край коридора"
 # 01.12: пробой после сжатия на 10 мес истории −3,7…−6,4%/мес при любых порогах — страховку не прошёл, на арену не пускаем
 ARENA_BOTS["basis"] = BasisBot      # fast_tf объявлен ниже, вызов — при запуске арены
 
@@ -941,6 +1001,16 @@ SHADOWS: dict[str, tuple[str, str, dict]] = {
     # у всех). Контроль — grid_noadd / ladder_noadd. Итог 8.12, на основной — только по «да» Станислава.
     "grid_range": ("grid", "сетка: в боковике обе стороны, без фильтра BTC", {"range_exempt": True}),
     "ladder_range": ("ladder", "лесенка: в боковике от обоих краёв, без фильтра BTC", {"range_exempt": True}),
+    # 02.12 загрузка основного 21% (Станислав выбрал «сначала на арене»): стартовый лот крупнее. Год истории: 5 уровней
+    # ≈ 10 уровням в 5 окнах из 7, в свежем окне хуже (+1,2 против +3,3%/мес). Контроль — grid_l10 (как основной).
+    "grid_l10": ("grid", "сетка как основной v2: 10 уровней, первый лот у рынка (контроль к grid_l5)",
+                 {"levels": 10, "first_step": 0.0}),
+    "grid_l5": ("grid", "сетка 5 уровней, первый лот у рынка (лот вдвое крупнее основного)", {"levels": 5, "first_step": 0.0}),
+    # 02.12 торговый чекап Центра: в боковике сетка основного шортила LINK у дна коридора (сторона по силе за 3 дня).
+    # Копия: сторона по месту в коридоре 7 дней — ниже середины лонг, выше шорт. История 311 дней: −0,57%/мес против
+    # −0,33% у grid_l10 (grid_l5 −0,43%) — на истории хуже, меряем вживую.
+    "grid_edge": ("grid", "сетка 10 уровней: в боковике сторона по месту в коридоре 7 дней",
+                  {"levels": 10, "first_step": 0.0, "range_mode": "edge"}),
     "grid_tpatr": ("grid", "сетка: цель лота — меньшее из 2% и 2 часовых диапазонов", {"tp_atr": 2.0}),
     "grid_flip": ("grid", "сетка-разворот: фильтр BTC против стороны 2 ч — закрыть лоты и сменить сторону",
                   {"mkt_flip_h": 2.0}),

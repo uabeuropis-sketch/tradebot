@@ -221,6 +221,12 @@ class GridBot(Bot):
                 if n % 2 and i == n // 2:          # средняя монета при нечётном числе — по своему ходу
                     return 1 if rs[coin] >= 0 else -1
                 return 1 if i < n // 2 else -1
+        if mode == "edge" and len(hist) >= 168:
+            # 02.12 копия grid_edge: в коридоре у дна покупают, у потолка продают — сторона по месту в коридоре 7 дней
+            hs = hist[-168:]
+            hi, lo = max(b.high for b in hs), min(b.low for b in hs)
+            if hi > lo:
+                return 1 if (hist[-1].close - lo) / (hi - lo) < 0.5 else -1
         if mode == "fast" and len(hist) >= 80:
             cl = [b.close for b in hist[-216:]]
             k, e = 2 / 73, cl[0]

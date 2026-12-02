@@ -8,7 +8,7 @@
 1. Движок при каждом сохранении пишет guard.json: время, открытые позиции и уровень стопа каждой.
    Уровень берётся у самого бота (Bot.guard_stop): сторож ничего не придумывает, он только дублирует.
 2. Сторож раз в минуту смотрит, свеж ли guard.json. Свежий — всё в порядке.
-3. Если файл не обновлялся дольше STALE_S (5 минут), бот считается зависшим: в группу уходит тревога,
+3. Если файл не обновлялся дольше STALE_S (3 минуты), бот считается зависшим: в группу уходит тревога,
    сторож сам берёт минутные свечи Coinbase и проверяет, не пробила ли цена стоп. Пробила — пишет
    «исполнение» в guard_fills.json по цене стопа (или хуже, если свеча открылась за ним) и сообщает в группу.
 4. Когда движок оживает (после перезапуска или сам), он закрывает эти позиции по цене сторожа, если позиция
@@ -24,7 +24,7 @@ import os
 import time
 from pathlib import Path
 
-STALE_S = int(os.getenv("SENTINEL_STALE_S", "300"))
+STALE_S = int(os.getenv("SENTINEL_STALE_S", "180"))   # 02.12 (В-11): было 300
 GUARD = "guard.json"
 FILLS = "guard_fills.json"
 
@@ -157,7 +157,21 @@ def service_alive(name: str = "tradebot-crypto") -> bool | None:
 
 
 RESTART_AFTER_S = int(os.getenv("SENTINEL_RESTART_S", "600"))   # завис дольше — перезапустить службу
-RESTART_EVERY_S = 1800                                          # не чаще раза в 30 минут
+START_GRACE_S = int(os.getenv("SENTINEL_START_GRACE_S", "900"))  # 02.12: первые 15 мин после старта не трогаем:
+#   на 1 ГБ запуск (история свечей арены) идёт долго, и перезапуск по «тишине» уходил в петлю 13:26–13:58
+
+
+def service_uptime(name: str = "tradebot-crypto") -> float | None:
+    """Сколько секунд работает текущий процесс службы (None — не узнать)."""
+    import subprocess
+    try:
+        r = subprocess.run(["/usr/bin/systemctl", "show", "-p", "ExecMainStartTimestampMonotonic", "--value", name],
+                           capture_output=True, text=True, timeout=10)
+        us = int(r.stdout.strip() or 0)
+        return time.monotonic() - us / 1e6 if us > 0 else None
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+RESTART_EVERY_S = 600                                           # не чаще раза в 10 минут (02.12: было 30)
 
 
 def restart_service(name: str = "tradebot-crypto") -> bool:
@@ -198,10 +212,18 @@ def run_once(state_dir: Path, mkt, send, now: float | None = None, restart=resta
         if not memo.get("down_since"):
             memo["down_since"] = now - age
             alive = service_alive()
+            memo["svc_down"] = alive is False
             msgs.insert(0, f"🚨 Сторож: боты не отвечают {age / 60:.0f} мин"
                            + (" (служба остановлена)" if alive is False else " (служба работает, цикл завис)" if alive else "")
                            + ". Стопы открытых позиций держу сам по ценам Coinbase.")
-        if age >= RESTART_AFTER_S and now - memo.get("restart_at", 0) >= RESTART_EVERY_S:
+        else:
+            memo["svc_down"] = service_alive() is False
+        # 02.12 (В-11): служба упала и сама не поднялась — перезапуск сразу, ждать зависания незачем
+        hung = age >= RESTART_AFTER_S
+        if hung and not memo.get("svc_down"):
+            up = service_uptime()
+            hung = up is None or up >= START_GRACE_S      # процесс только что стартовал — даём ему загрузиться
+        if (memo.get("svc_down") or hung) and now - memo.get("restart_at", 0) >= RESTART_EVERY_S:
             memo["restart_at"] = now
             ok = restart()
             msgs.append("🔄 Сторож: перезапускаю службу ботов" + ("" if ok else " — не получилось, нужен человек"))

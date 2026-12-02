@@ -205,3 +205,12 @@ def test_old_freezing_ai_directive_is_lifted(tmp_path):
     out = th.tick(e, e.now)
     assert any("снята" in x for x in out)
     assert not [d for d in directives.get(e).active(e.now) if d["kind"] == "no_long"]
+
+
+def test_dossier_day_move_in_ranges_not_percent(tmp_path):
+    """02.12: ход за сутки в часовых диапазонах (2.9) печатался как «+288.8%» — ИИ счёл цену BNB битой и закрыл сделку."""
+    e = drills._engine(tmp_path)
+    e.brain._run_atr = lambda coin: 2.888
+    txt = think.dossier(e, "grid", "SOL")
+    line = next(ln for ln in txt.splitlines() if "ход за сутки" in ln)
+    assert "+2.9 часовых диапазона" in line and "%" not in line

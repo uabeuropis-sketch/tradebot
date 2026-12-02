@@ -572,6 +572,7 @@ class TrendBot(Bot):
             s.pop("lim", None)
             s.pop("entry", None)
             s.pop("be", None)
+            s.pop("part", None)
             s.update(sig=sig, stopped=False, atr=atr, sig_px=px)
             self._enter(coin, hist, ctx, sig, atr, px, bars4)
         else:
@@ -645,6 +646,19 @@ class TrendBot(Bot):
             return
         d = self.stop_atr * s["atr"]
         stop = s["entry"] - d if q > 0 else s["entry"] + d
+        pa = getattr(self, "part_atr", 0.0)
+        if pa and not s.get("part"):
+            # 02.12 (вызов №124, арена): «был плюс — не забрали часть» 43 раза за 7 дней. На +part_atr ATR забираем
+            # половину лимиткой, остаток — со стопом в безубыток
+            tp = s["entry"] + pa * s["atr"] * (1 if q > 0 else -1)
+            if (bar.high >= tp) if q > 0 else (bar.low <= tp):
+                acc.fill(self.name, coin, -q / 2, tp, True, f"тренд: забираю половину на +{pa:g} ATR, остаток — безубыток")
+                s["part"], s["be"] = True, True
+                q = acc.sleeves[self.name].pos(coin).qty
+                if not q:
+                    return
+        if s.get("part"):
+            stop = s["entry"] * (1.002 if q > 0 else 0.998)
         if self.be_atr:
             # перенос стопа в безубыток (+ запас на комиссии), когда цена ушла в нашу сторону на be_atr ATR
             fav = (bar.high - s["entry"]) if q > 0 else (s["entry"] - bar.low)

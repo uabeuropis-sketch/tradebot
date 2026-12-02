@@ -1,19 +1,14 @@
 {
- "time_utc": "2026-12-02T02:40:58+00:00",
+ "time_utc": "2026-12-02T04:59:15+00:00",
  "hours": 24,
  "books": {
   "основной": {
    "trades": 16,
-   "losers": 14,
-   "net": -184.98,
+   "losers": 12,
+   "net": -93.15,
    "mismatch": 0,
    "examples": [],
    "loss_kinds": [
-    {
-     "kind": "trend: trend STOP",
-     "n": 1,
-     "usd": -55.21
-    },
     {
      "kind": "trend: рынок повернул (BTC и # монет растут (выше средней за #ч и в",
      "n": 3,
@@ -23,11 +18,6 @@
      "kind": "ladder: рынок повернул (BTC и # монет растут (выше средней за #ч и в",
      "n": 3,
      "usd": -43.12
-    },
-    {
-     "kind": "trend: trend reversal",
-     "n": 1,
-     "usd": -32.77
     },
     {
      "kind": "grid: рынок повернул (BTC и # монет растут (выше средней за #ч и в",
@@ -49,10 +39,10 @@
    "was_green_lost": 2
   },
   "арена": {
-   "trades": 3903,
-   "losers": 1243,
-   "net": -12410.43,
-   "mismatch": 18,
+   "trades": 4128,
+   "losers": 1282,
+   "net": -11510.93,
+   "mismatch": 19,
    "examples": [
     {
      "id": "А-11370",
@@ -135,19 +125,9 @@
    ],
    "loss_kinds": [
     {
-     "kind": "orig_trend: trend STOP",
-     "n": 6,
-     "usd": -467.89
-    },
-    {
      "kind": "dca24: DCA-лесенка: стоп по времени #ч",
      "n": 25,
      "usd": -456.14
-    },
-    {
-     "kind": "trend_fast: trend reversal",
-     "n": 10,
-     "usd": -448.28
     },
     {
      "kind": "breakout_a15: breakout exit: #-day low",
@@ -156,13 +136,8 @@
     },
     {
      "kind": "fastbo_m15: Тень · быстрый пробой на #-мин свечах: СТОП",
-     "n": 47,
-     "usd": -395.68
-    },
-    {
-     "kind": "trend_fast: trend STOP",
-     "n": 6,
-     "usd": -380.67
+     "n": 46,
+     "usd": -384.38
     },
     {
      "kind": "fastbo_btcdown: Тень · быстрый пробой только при падающем BTC + трейлинг #R:",
@@ -170,13 +145,28 @@
      "usd": -338.44
     },
     {
+     "kind": "trend_fast: trend reversal",
+     "n": 6,
+     "usd": -263.14
+    },
+    {
      "kind": "fastbo: Быстрый пробой: СТОП",
      "n": 20,
      "usd": -242.58
+    },
+    {
+     "kind": "breakout_a1: breakout exit: #-day low",
+     "n": 35,
+     "usd": -226.75
+    },
+    {
+     "kind": "dca: мозг: золотой стоп П-dca-NEAR — убыток дошёл до # капитала б",
+     "n": 1,
+     "usd": -200.94
     }
    ],
-   "process_bad": 1013,
-   "was_green_lost": 65
+   "process_bad": 1026,
+   "was_green_lost": 60
   }
  },
  "book": "арена"

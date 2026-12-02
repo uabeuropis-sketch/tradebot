@@ -135,13 +135,16 @@ def note(commit: str, what: str, tail: str) -> None:
     print(f"{commit[:8]}: {what}", flush=True)
 
 
+START_WAIT = 600   # 02.12: 7b28319e откатили по ложной тревоге — служба поднялась за ~6 мин (останов 90 с + загрузка свечей), окно было 5 мин
+
+
 def restart_ok(since: float) -> bool:
-    r = run(["sudo", "-n", "/usr/bin/systemctl", "restart", SERVICE], timeout=120)
+    r = run(["sudo", "-n", "/usr/bin/systemctl", "restart", SERVICE], timeout=360)   # останов до 300 с (TimeoutStopSec)
     if r.returncode != 0:
         print("restart не удался:", r.stderr.strip()[-300:], flush=True)
         return False
     state = LIVE / "state" / "crypto" / "state.json"
-    for _ in range(30):                       # до 5 минут ждём признаков жизни
+    for _ in range(START_WAIT // 10):         # ждём признаков жизни (первый цикл: 49 монет арены + свечи 1/5/15 мин)
         time.sleep(10)
         alive = run(["/usr/bin/systemctl", "is-active", SERVICE]).stdout.strip() == "active"
         if not alive:
@@ -254,7 +257,7 @@ def main() -> int:
     apply_units()
     with BAD.open("a") as f:
         f.write(new + "\n")
-    note(new, "служба не поднялась за 5 минут — откат на прошлую версию", "")
+    note(new, f"служба не поднялась за {START_WAIT // 60} минут — откат на прошлую версию", "")
     back = restart_ok(time.time())
     if not back:                              # надзор внутри службы мёртв — звать людей больше некому
         tell(env, f"⚠️ Обновление {new[:8]} не запустилось, вернул прошлую версию, но служба не поднялась и после "

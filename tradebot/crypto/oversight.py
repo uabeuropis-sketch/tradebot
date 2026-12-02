@@ -625,6 +625,28 @@ class Oversight:
                             if k.startswith(book + "|") and v > now}
             eng.side_ban = {k.split("|", 1)[1]: tuple(v) for k, v in self.mem.get("side_ban", {}).items()
                             if k.startswith(book + "|") and v[1] > now}
+            # 02.12 (Т-170): счётчик убытков подряд жил только в памяти — после перезапуска он 0, и бот с 7 убытками
+            # подряд открыл ещё 8 сделок до тика надзора. Восстанавливаем серию из журнала сделок.
+            try:
+                sd = getattr(getattr(eng, "cfg", None), "state_dir", None)
+                if sd is not None:
+                    since = {k.split("|", 1)[1]: v for k, v in self.mem.get("streak_from", {}).items()
+                             if k.startswith(book + "|")}
+                    if book == "основной":                         # как в _check: убытки v1 не продолжают серию v2
+                        from . import epoch
+                        e0 = epoch.main_since()
+                        since = {b: max(v, e0) for b, v in since.items()}
+                        rows0 = _tail(Path(sd) / "trades.csv")
+                        since.update({b: e0 for b in {r.get("bot") for r in rows0} if b and b not in since})
+                    for k, v in self.mem["cooldown"].items():     # пауза кончилась — серия считается с её конца
+                        if k.startswith(book + "|") and v <= now:
+                            b = k.split("|", 1)[1]
+                            since[b] = max(since.get(b, 0.0), v)
+                    lr = eng.__dict__.setdefault("loss_run", {})
+                    for bot, (n, _s, _last) in loss_streaks(_tail(Path(sd) / "trades.csv"), since).items():
+                        lr[bot] = max(lr.get(bot, 0), n)
+            except Exception as e:  # noqa: BLE001 — восстановление не должно ронять запуск
+                print(f"restore loss_run error: {type(e).__name__}: {e}", flush=True)
 
     # ---------- память, вызовы, файлы ----------
     def _update(self, items: list[dict], books: dict, now: float, acts: list[str]) -> str | None:

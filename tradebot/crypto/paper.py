@@ -60,6 +60,10 @@ class PaperAccount:
         # replay — строки журнала, записанные после сохранённого состояния: такую сделку исполняем (состояние должно
         # её получить), но второй раз не пишем и не отчитываемся.
         self.replay: dict = {}
+        # 02.12 ошибка: после убийства процесса движок не прогоняет пропущенные минуты, а берёт текущую цену — выход
+        # по лимитной цели (та же цена и объём) случался второй раз уже с другим временем (ladder BNB №468 09:45 и
+        # №523 10:01, сверка Т-199). Для ЗАКРЫВАЮЩИХ сделок совпадение без времени тоже считаем повтором.
+        self.replay_loose: dict = {}
         self.replaying = False
         self.levels_fn = None     # (bot, coin) -> {"stop": цена, "target": цена} для картинки сделки, если бот их знает
 
@@ -113,8 +117,13 @@ class PaperAccount:
                 p.qty, p.avg = rest, price
         key = self._key(bot, coin, qty, price)
         self.replaying = bool(self.replay.get(key))
+        if not self.replaying and before_qty and (before_qty > 0) != (qty > 0) and self.replay_loose.get(key[1:]):
+            exact = next((k for k, n in self.replay.items() if n and k[1:] == key[1:]), None)
+            if exact is not None:
+                self.replaying, key = True, exact
         if self.replaying:
             self.replay[key] -= 1
+            self.replay_loose[key[1:]] = self.replay_loose.get(key[1:], 1) - 1
             return price
         self._log(bot, coin, qty, price, fee, pnl, reason)
         if self.on_fill is not None:
@@ -156,7 +165,7 @@ class PaperAccount:
 
     def load_replay(self, since_iso: str) -> int:
         """Строки журнала со временем ≥ since_iso (записаны после сохранённого состояния) — их прогон не дублируем."""
-        self.replay = {}
+        self.replay, self.replay_loose = {}, {}
         if not self.journal or not self.journal.exists():
             return 0
         n = 0
@@ -166,9 +175,10 @@ class PaperAccount:
                     if (r.get("time_utc") or "") >= since_iso:
                         k = (r["time_utc"], r["bot"], r["coin"], r["side"], r["qty"], r["price"])
                         self.replay[k] = self.replay.get(k, 0) + 1
+                        self.replay_loose[k[1:]] = self.replay_loose.get(k[1:], 0) + 1
                         n += 1
         except (OSError, KeyError, csv.Error):
-            self.replay = {}
+            self.replay, self.replay_loose = {}, {}
             return 0
         return n
 

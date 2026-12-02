@@ -49,6 +49,12 @@ jobs:
 
           Что проверить: сервер DigitalOcean включён? Служба tradebot-crypto работает? Задача закроется сама, когда пульс вернётся."
               tg "🚨 Внешний сторож: $why. Проверь сервер."
+              # 02.12: машина зависла на 1.5 ч, а Центр узнал только на обходе. Теперь будим Центр сразу
+              # комментарием в линию связи (Claude подписан на PR из center-line).
+              owner=${REPO%%/*}
+              pr=$(gh api "repos/$REPO/pulls?state=open&head=$owner:center-line" --jq '.[0].number // empty' || true)
+              [ -n "$pr" ] && gh api "repos/$REPO/issues/$pr/comments" --silent \
+                -f body="🚨 Внешний сторож: $why. Последний пульс: $(echo "$body" | jq -r .time_utc). Центру: проверить сервер, попросить перезагрузку." || true
             fi
           elif [ -n "$open" ]; then
             gh issue close -R "$REPO" "$open" --comment "✅ Пульс вернулся ($(echo "$body" | jq -r .time_utc)). Сервер снова отвечает."

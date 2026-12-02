@@ -76,7 +76,7 @@
   и даты в BOT_KNOWLEDGE_RU.md; новый важный документ — добавь в `KNOWLEDGE_DOCS`.
 - Выходы из позиций мозг не блокирует никогда. Новые проверки добавлять в `Brain._check_open` с тестом.
 - `tradebot/crypto/export.py` + `scripts/export_reports.py` — раз в час отчёты в ветку `reports` репозитория (только белый список файлов, секреты вычищаются)
-- `tradebot/selfupdate.py` + `scripts/self_update.py` — сервер раз в 10 мин (до tradebot-setup — 30) ставит новый `main`: тесты → установка → проверка → откат.
+- `tradebot/selfupdate.py` + `scripts/self_update.py` — сервер раз в час в :45 (решение Станислава 02.12; до tradebot-setup — 30 мин) ставит новый `main`: тесты → установка → проверка → откат.
   Значит, всё, что попало в `main`, через 10–30 минут торгует. В `main` только код с зелёными тестами и по `docs/STRATEGY_PROCESS_RU.md`.
 - `config/settings.env` — несекретные настройки сервера (Id чатов, лимиты, расписания, вкл/выкл ботов), главнее .env;
   меняешь коммитом в `main`, сервер применяет сам через ≤10 мин. Секреты и предохранители денег — только .env (`tradebot/repo_settings.py`).

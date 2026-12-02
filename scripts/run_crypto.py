@@ -72,6 +72,17 @@ def daily_review(eng, panel, arena=None) -> None:
         print(f"learning error: {type(e).__name__}: {e}", flush=True)
 
 
+def stop_now(eng, arena, stop_sig: dict) -> None:
+    """Сохранить оба счёта и выйти. 02.12: проход цен + часовые задачи дольше 90 с → systemd убивал службу SIGKILL
+    после записи закрытий в trades.csv, но до сохранения состояния; после перезапуска позиции закрывались второй раз."""
+    for e in (eng, arena):
+        if e is not None and e.persist:
+            with e.lock:
+                e.save()
+    print(f"остановка по сигналу {stop_sig['sig']}: проход цен доведён, состояние сохранено", flush=True)
+    os._exit(0)                                  # фоновые потоки (Telegram, отчёты) не держат остановку
+
+
 def inquest_tick(eng, panel, arena=None) -> None:
     """Разбор причин сделок (01.12): повтор одной причины → проверка на истории → Telegram и вызов Центра;
     раз в час — сводка дня <tradedb>/inquest/ГГГГ-ММ-ДД.md для совещания 22:00 NY (уходит в отчёты)."""
@@ -613,12 +624,7 @@ def main() -> None:
         eng.mem_peers, arena.mem_peers = [arena], [eng]
     while True:
         if stop_sig:
-            for e in (eng, arena):
-                if e is not None and e.persist:
-                    with e.lock:
-                        e.save()
-            print(f"остановка по сигналу {stop_sig['sig']}: проход цен доведён, состояние сохранено", flush=True)
-            os._exit(0)                                  # фоновые потоки (Telegram, отчёты) не держат остановку
+            stop_now(eng, arena, stop_sig)
         t0 = time.time()
         today = time.gmtime(t0)
         if (os.getenv("LAB", "on").lower() not in ("off", "no", "0") and today.tm_hour == lab_hour
@@ -665,6 +671,8 @@ def main() -> None:
                     arena.end_of_slice(1 / 60)
             fails = 0
             watchdog.beat("цикл цен")
+            if stop_sig:                                # 02.12: часовые задачи после прохода цен идут минутами — сигнал
+                stop_now(eng, arena, stop_sig)          # ждать их не должен (иначе SIGKILL и двойные закрытия)
         except Exception as e:  # сеть/биржа: не падаем, но сообщаем
             watchdog.note_error("цены")
             fails += 1
@@ -725,6 +733,20 @@ def main() -> None:
         except Exception as e:  # noqa: BLE001
             watchdog.note_error("чекап")
             print(f"checkup error: {type(e).__name__}: {e}", flush=True)
+        try:                                   # 02.12: ожидание каждого бота за сутки и отсев убыточных, раз в час
+            hour = int(time.time() // 3600)
+            if getattr(eng, "exp_hour", None) != hour:
+                eng.exp_hour = hour
+                from tradebot.crypto import expectancy
+                culled = []
+                for e_, bk in ((eng, "основной"), (arena, "арена")):
+                    if e_ is not None:
+                        with e_.lock:
+                            culled += [f"{bk}: {x}" for x in expectancy.cull(e_, bk, time.time())]
+                if culled:
+                    panel.alert("🧮 Отсев по ожиданию (раз в час):\n" + "\n".join(culled), whole=True)
+        except Exception as e:  # noqa: BLE001
+            print(f"expectancy error: {type(e).__name__}: {e}", flush=True)
         try:                                   # разбор причин: повторы → проверка на истории → Центр (01.12)
             inquest_tick(eng, panel, arena)
         except Exception as e:  # noqa: BLE001

@@ -74,6 +74,7 @@ def test_curve_png(tmp_path):
 
 def test_diary_commands_are_view_only():
     assert {"/diary", "/export"} <= panel.VIEW_CMDS
+    assert sum(1 for x in panel.VIEW_CMDS if x == "/export") == 1
     assert "/diary" in panel.PARTNER_HELP and "/export" in panel.VIEW_HELP
 
 

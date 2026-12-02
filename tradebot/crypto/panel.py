@@ -131,7 +131,7 @@ VIEW_HELP = """У тебя доступ только на просмотр. Ко
 /model — как строится модель: что сделано сегодня в каждом отделе и оценка Центра
 Дневные и недельные отчёты и тревоги будут приходить сами."""
 
-VIEW_CMDS = {"/start", "/help", "/status", "/positions", "/trades", "/trade", "/report", "/week", "/brain", "/arena", "/stocks", "/health", "/risk", "/center", "/desks", "/coins", "/exam", "/model", "/intro", "/market", "/ta", "/heads", "/checkup", "/case", "/promises", "/alerts", "/roster", "/deputy", "/inquest", "/platform", "/scout", "/book", "/export", "/diary", "/export"}
+VIEW_CMDS = {"/start", "/help", "/status", "/positions", "/trades", "/trade", "/report", "/week", "/brain", "/arena", "/stocks", "/health", "/risk", "/center", "/desks", "/coins", "/exam", "/model", "/intro", "/market", "/ta", "/heads", "/checkup", "/case", "/promises", "/alerts", "/roster", "/deputy", "/inquest", "/platform", "/scout", "/book", "/export", "/diary"}
 
 RELEASE = "v1.14"   # при смене версии бот один раз присылает команде вводное письмо
 
@@ -737,14 +737,8 @@ class CryptoPanel:
         return [c for c in [*team, *sorted(self.viewers)] if c]
 
     def diary_reply(self, text: str, chat: str, reply_to=None) -> str:
-        """/diary — запись дневника за сутки с кривой прибыли; /export N — CSV сделок за N дней (1–30)."""
+        """/diary — запись дневника за сутки с кривой прибыли и страницей в виде TradersDiaries."""
         from . import diary
-        cmd, arg = _cmd(text)
-        if cmd == "/export":
-            days = max(1, min(int(arg), 30)) if arg.isdigit() else 5
-            files = diary.export_files(self.eng.cfg.state_dir, days)
-            ok = all(self.send_document(chat, n, d, c, reply_to) for n, d, c in files)
-            return "" if ok else "Не смог отправить файл, попробуй ещё раз через минуту."
         body, rows, _st = diary.build(self.eng)
         week = diary.trades_since(self.eng.cfg.state_dir, datetime.now(timezone.utc) - timedelta(days=30))
         png = diary.curve_png(week, "Mercury · основной крипто-счёт · закрытые сделки за 30 дней",
@@ -1410,7 +1404,7 @@ class CryptoPanel:
             return self.questions_text()
         if _cmd(text)[0] == "/intro":
             return self.intro_text(who)
-        if _cmd(text)[0] in ("/diary", "/export"):   # 02.12 дневник трейдера и выгрузка CSV — всем ролям, только чтение
+        if _cmd(text)[0] == "/diary":   # 02.12 дневник трейдера — всем ролям, только чтение (/export — ниже, #165)
             return heard + self.diary_reply(text, ctx.get("chat", cid), msg.get("message_id"))
         if _cmd(text)[0] in ("/market", "/ta"):
             return heard + self.insight_reply(text, ctx.get("chat", cid), msg.get("message_id"))

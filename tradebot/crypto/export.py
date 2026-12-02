@@ -296,8 +296,16 @@ def update_market(out_dir: Path, coins: list[str], mkt=None, now: int | None = N
     return f"свечи: {done} файлов" + (f", ошибки: {', '.join(errs)}" if errs else "")
 
 
+# 02.12: сервер 1 ГБ без подкачки; в 04:57, 05:58 и 06:58 UTC — ровно во время часовой выгрузки — ядро убивало по
+# нехватке памяти торговую службу (самый большой процесс). git при push/gc упаковывает объекты в несколько потоков
+# с окном без предела. Ограничиваем упаковку: один поток, окно и кэш дельт в мегабайтах, большие файлы без дельт.
+GIT_LOW_MEM = ("-c", "pack.threads=1", "-c", "pack.windowMemory=32m", "-c", "pack.deltaCacheSize=8m",
+               "-c", "core.bigFileThreshold=4m", "-c", "core.packedGitLimit=64m", "-c", "core.packedGitWindowSize=16m")
+
+
 def _git(repo: Path, *args: str, env: dict | None = None) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, env=env, timeout=300)
+    return subprocess.run(["git", *GIT_LOW_MEM, "-C", str(repo), *args], capture_output=True, text=True, env=env,
+                          timeout=300)
 
 
 def push(repo: Path, remote: str, key: Path | None, branch: str = "reports") -> str:
@@ -339,7 +347,7 @@ def push_inbox(work: Path, remote: str, key: Path | None, name: str, text: str) 
     env = git_env(key)
     if not (work / ".git").exists():
         work.parent.mkdir(parents=True, exist_ok=True)
-        r = subprocess.run(["git", "clone", "-q", "--depth", "3", "--branch", INBOX_BRANCH, remote, str(work)],
+        r = subprocess.run(["git", *GIT_LOW_MEM, "clone", "-q", "--depth", "3", "--branch", INBOX_BRANCH, remote, str(work)],
                            capture_output=True, text=True, env=env, timeout=300)
         if r.returncode != 0:
             raise RuntimeError("git clone inbox не удался: " + scrub(r.stderr.strip()[-300:], []))

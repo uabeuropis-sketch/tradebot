@@ -108,9 +108,27 @@ def _excursions(bars: list, fills: list[dict], sgn: int, avg_final: float) -> tu
     return round(best or 0.0, 5), round(worst or 0.0, 5)
 
 
+def drop_lost_closes(fills: list[dict]) -> list[dict]:
+    """02.12 (ревизия, 435 случаев на арене): служба убита по SIGKILL после записи закрытия в trades.csv, но до
+    сохранения состояния — после перезапуска счёт снова видит позицию и закрывает её второй раз. В счёте одно закрытие
+    (последнее), а в журнале два — итог сделки удваивался. Оставляем только последнее «закрыта» позиции."""
+    idx = [i for i, f in enumerate(fills) if f.get("action") == "закрыта"]
+    if len(idx) < 2:
+        return fills
+    lost = set(idx[:-1])
+    return [f for i, f in enumerate(fills) if i not in lost]
+
+
+def pnl_of(fills: list[dict]) -> float:
+    """Итог позиции: результаты выходов (там уже минус комиссия выхода) минус комиссии входов и доборов."""
+    return (sum(float(f.get("result_usd") or 0) for f in fills if f.get("action") not in ("открыта", "добор"))
+            - sum(float(f.get("fee") or 0) for f in fills if f.get("action") in ("открыта", "добор")))
+
+
 def build(tid: str, bot: str, base: str, coin: str, fills: list[dict], hist: dict, now: int,
           levels: dict | None = None) -> dict:
     """Запись о закрытой сделке. fills — строки trades.csv позиции (от «открыта» до «закрыта»)."""
+    fills = drop_lost_closes(fills)
     bars = list(hist.get(coin, []))
     btc = list(hist.get("BTC", []))
     first, last = fills[0], fills[-1]
@@ -127,8 +145,7 @@ def build(tid: str, bot: str, base: str, coin: str, fills: list[dict], hist: dic
         giveback = round(mfe - sgn * (exit_px / avg - 1), 5)
     # аудит 01.12: в trades.csv итог строки выхода = ход цены − комиссия ВЫХОДА; комиссии входов (у сетки и лесенки
     # их много) не вычитались, и разбор писал «хороший выход» сделкам, которые с учётом всех комиссий в минусе.
-    pnl = (sum(float(f.get("result_usd") or 0) for f in fills if f.get("action") not in ("открыта", "добор"))
-           - sum(float(f.get("fee") or 0) for f in fills if f.get("action") in ("открыта", "добор")))
+    pnl = pnl_of(fills)
     fees = sum(float(f.get("fee") or 0) for f in fills)
     usd_max = max((float(f.get("usd") or 0) for f in fills if f.get("action") in ("открыта", "добор")), default=0)
     entries = sum(1 for f in fills if f.get("action") in ("открыта", "добор"))

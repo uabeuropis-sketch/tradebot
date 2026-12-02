@@ -101,14 +101,20 @@ def inquest_tick(eng, panel, arena=None) -> None:
     eng.inquest_calls = calls
     if not getattr(eng, "audit_repaired", False):   # аудит «сюрпризов» 01.12, п.6: старые ложные «лучшие моменты»
         eng.audit_repaired = True                     # и уроки на них — пересчитать один раз после запуска версии
-        try:
-            from tradebot.crypto import audit
-            fx = audit.repair(eng.cfg.state_dir, now)
-            if any(v["mfe"] or v["tags"] for v in fx.values()):
-                print(f"audit repair: {fx}", flush=True)
-                audit.run(eng.cfg.state_dir, now)     # ревизия видит исправленную базу сразу, а не к вечеру
-        except Exception as e:  # noqa: BLE001
-            print(f"audit repair error: {type(e).__name__}: {e}", flush=True)
+        threading.Thread(target=_audit_repair, args=(eng, now), daemon=True, name="audit-repair").start()
+
+
+def _audit_repair(eng, now: float) -> None:
+    """Отдельным потоком (02.12, замечание ветки надзора): ревизия 3000+ сделок арены на 1 vCPU — минуты; в главном
+    цикле она держала торговлю и остановку службы (SIGTERM → SIGKILL без сохранения состояния)."""
+    try:
+        from tradebot.crypto import audit
+        fx = audit.repair(eng.cfg.state_dir, now, lock=eng.lock)
+        if any(v["mfe"] or v["tags"] for v in fx.values()):
+            print(f"audit repair: {fx}", flush=True)
+            audit.run(eng.cfg.state_dir, now)         # ревизия видит исправленную базу сразу, а не к вечеру
+    except Exception as e:  # noqa: BLE001
+        print(f"audit repair error: {type(e).__name__}: {e}", flush=True)
 
 
 def learning(eng, panel, arena=None) -> None:

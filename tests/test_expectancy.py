@@ -48,3 +48,8 @@ def test_double_close_after_sigkill_counted_once(tmp_path):
     (tmp_path / "trades.csv").write_text("\n".join(rows) + "\n")
     s = expectancy.stats(tmp_path, now)["trend"]
     assert s["n"] == 2 and s["total"] == -30
+
+
+def test_directives_exported_for_center_check():
+    from tradebot.crypto import export
+    assert "directives.json" in export.EXPORT_FILES

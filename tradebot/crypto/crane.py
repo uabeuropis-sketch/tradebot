@@ -52,6 +52,11 @@ class Crane:
         self.until: dict[str, float] = {}    # капсула выключена до (сек)
         self.warned: dict[str, int] = {}     # для режимов half/watch: о каком уровне уже сказали
         self.need: dict[str, float] = {}     # при каком счёте капсулы вернуть полный размер
+        # 02.12 ошибка: книга режимов и «доля пробоя у сетки» перекладывают капитал между капсулами, а стоп-кран мерил
+        # счёт капсулы от пика — перевод денег ИЗ сетки выглядел как просадка −5%, и сетка основного весь день
+        # торговала вдвое меньшим размером при плюсе за сутки. Теперь пик и порог возврата двигаются вместе с переводом.
+        self.cap: dict[str, float] = {}      # выданный капсуле капитал на прошлом срезе
+        self.migrated = True
         self.load()
 
     # ---------- состояние ----------
@@ -67,6 +72,8 @@ class Crane:
         self.until = {k: float(v) for k, v in d.get("until", {}).items()}
         self.warned = {k: int(v) for k, v in d.get("warned", {}).items()}
         self.need = {k: float(v) for k, v in d.get("need", {}).items()}
+        self.cap = {k: float(v) for k, v in d.get("cap", {}).items()}
+        self.migrated = "cap" in d
 
     def save(self) -> None:
         if not self.folder:
@@ -74,7 +81,7 @@ class Crane:
         self.folder.mkdir(parents=True, exist_ok=True)
         (self.folder / "crane.json").write_text(json.dumps(
             {"peak": self.peak, "level": self.level, "until": self.until, "warned": self.warned,
-             "need": self.need}, ensure_ascii=False))
+             "need": self.need, "cap": self.cap}, ensure_ascii=False))
 
     def _log(self, now: float, bot: str, dd: float, action: str) -> None:
         if not self.folder:
@@ -120,6 +127,28 @@ class Crane:
             eq = sl.equity(p)
             if eq <= 0:
                 continue
+            prev = self.cap.get(b)
+            if prev is None:
+                self.cap[b] = sl.capital
+                changed = True
+                if (not self.migrated and self.book == "основной" and self.level.get(b, 0) == 1
+                        and eq - sl.capital >= 0):
+                    # первый запуск с учётом переводов: капсула в плюсе к выданному капиталу, а «просадка» была от
+                    # перевода денег — снимаем ложное «вдвое»
+                    self.peak[b], self.level[b] = eq, 0
+                    self.need.pop(b, None)
+                    self.warned.pop(b, None)
+                    ev.append(f"{tag}✅ Риск-офис · стоп-кран: «{b}» — «вдвое» было от перевода капитала книгой "
+                              "режимов, а не от убытка; размер снова полный")
+                    self._log(now, b, 0.0, "снято: просадка от перевода капитала")
+            elif abs(sl.capital - prev) > 0.01:
+                delta = sl.capital - prev
+                if b in self.peak:
+                    self.peak[b] += delta
+                if b in self.need:
+                    self.need[b] += delta
+                self.cap[b] = sl.capital
+                changed = True
             lvl = self.level.get(b, 0)
             if lvl == 2:
                 paused = b in eng.bot_paused

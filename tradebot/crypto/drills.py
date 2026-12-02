@@ -588,7 +588,7 @@ def d_crane(tmp):
         bot = next(b for b in e.bots if b.name == "trend")
         e.account.fill("trend", coin, 0.1 * e.account.sleeves["trend"].equity(e.prices) / px, px, False, "учебная тревога")
         sl = e.account.sleeves["trend"]
-        sl.capital -= 0.08 * sl.equity(e.prices)
+        sl.realized -= 0.08 * sl.equity(e.prices)
         e.crane.tick(e)
         if sl.pos(coin).qty or "trend" not in e.bot_paused:
             return "fail", "капсула −8% от пика, а позиции открыты или она не выключена"

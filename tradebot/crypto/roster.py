@@ -34,7 +34,7 @@ def role(eng, b, book: str) -> str:
     if book == "основной":
         if not getattr(eng, "v2", False):
             return "боевой v1"
-        return "боевой v2" if n in ("grid", "trend", "breakout") else "выключен в v2"
+        return "боевой v2" if n in ("grid", "trend", "breakout", "ladder") else "выключен в v2"
     base = _base(eng, n)
     adapt = {x for v in ADAPT_GROUPS.values() for x in v}
     if n.startswith("v1_") or base in V1_BASES:
@@ -55,7 +55,10 @@ def frame(eng, b, book: str) -> dict:
     main = book == "основной"
     cool = (not main) or os.getenv("OVERSIGHT_COOLDOWN_MAIN", "on").lower() not in ("off", "no", "0")
     prot = [k for k in ("trail_atr", "guard_be", "trail_r", "be_atr") if (getattr(b, k, 0) or 0)]
-    return {"desk": getattr(b, "desk", None) is not None,
+    from . import regime_book
+    # 02.12: лесенку/DCA (возврат к среднему) включает и выключает книга режимов мозга — это тоже «слушает режим»
+    return {"desk": getattr(b, "desk", None) is not None
+                    or (regime_book.on() and regime_book.family(b) == "meanrev"),
             "brain": True,                                   # каждый вход проходит Brain.review
             "advice": bool(getattr(b, "learn_gate", False) or getattr(b, "risk_gate", False)),
             "cooldown": cool,
@@ -136,7 +139,7 @@ def text(rep: dict, limit: int = 12) -> str:
                          ("пауза после серии", r.get("cooldown")), ("дневной стоп −3%", r.get("day_stop")),
                          ("защита прибыли", bool(r.get("protect"))), ("разбор сделки", r.get("review"))]
                     lines.append(f"  {r['name']}: " + ", ".join(f"{'✅' if v else '—'} {k}" for k, v in f))
-    lines.append("\nТени v1 — только для сравнения: сделки с меткой «·v1», в справку мозгу основного не идут.")
+    lines.append("\nВерсия 1 живёт только ночным двойником основного (twins.py) — одна строка «v2 против v1» до 8.12.")
     if rep["problems"]:
         lines.append("⚠️ Расхождения: " + "; ".join(rep["problems"][:6]))
     else:

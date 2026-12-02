@@ -105,6 +105,7 @@ def test_fill_dropped_if_bot_closed_itself(tmp_path, monkeypatch):
 
 def test_run_once_alerts_once_restarts_and_recovers(tmp_path, monkeypatch):
     monkeypatch.setattr(sentinel, "service_alive", lambda name="tradebot-crypto": True)
+    monkeypatch.setattr(sentinel, "service_uptime", lambda name="tradebot-crypto": 3600.0)
     e = Engine(CryptoConfig(coins=["SOL"], trend_coins=["SOL"], state_dir=tmp_path))
     e.prices = {"SOL": 100.0}
     sentinel.write_snapshot(e)
@@ -115,7 +116,7 @@ def test_run_once_alerts_once_restarts_and_recovers(tmp_path, monkeypatch):
     m = sentinel.run_once(tmp_path, mk, sent.append, wall + 200, restart=lambda: restarts.append(1) or True)
     assert m[0].startswith("🚨 Сторож: боты не отвечают 3 мин (служба работает, цикл завис)") and not restarts
     assert sentinel.run_once(tmp_path, mk, sent.append, wall + 260, restart=lambda: True) == []   # без повторов
-    m = sentinel.run_once(tmp_path, mk, sent.append, wall + 310, restart=lambda: restarts.append(1) or True)
+    m = sentinel.run_once(tmp_path, mk, sent.append, wall + 610, restart=lambda: restarts.append(1) or True)
     assert restarts == [1] and "перезапускаю" in m[0]
     assert sentinel.run_once(tmp_path, mk, sent.append, wall + 760, restart=lambda: restarts.append(1)) == []   # < 10 мин с перезапуска
     sentinel.write_snapshot(e)                                                  # бот ожил
@@ -178,3 +179,16 @@ def test_dead_service_restarted_at_once(tmp_path, monkeypatch):
     restarts = []
     m = sentinel.run_once(tmp_path, FakeMkt({}), lambda x: None, wall + 190, restart=lambda: restarts.append(1) or True)
     assert restarts == [1] and "(служба остановлена)" in m[0] and "перезапускаю" in m[-1]
+
+
+def test_no_restart_loop_right_after_start(tmp_path, monkeypatch):
+    """02.12: процесс только что поднят и грузит историю — сторож не перезапускает его по тишине (петля 13:26–13:58)."""
+    monkeypatch.setattr(sentinel, "service_alive", lambda name="tradebot-crypto": True)
+    monkeypatch.setattr(sentinel, "service_uptime", lambda name="tradebot-crypto": 400.0)
+    e = Engine(CryptoConfig(coins=["SOL"], trend_coins=["SOL"], state_dir=tmp_path))
+    e.prices = {"SOL": 100.0}
+    sentinel.write_snapshot(e)
+    wall = json.loads((tmp_path / "guard.json").read_text())["wall"]
+    restarts = []
+    sentinel.run_once(tmp_path, FakeMkt({}), lambda x: None, wall + 700, restart=lambda: restarts.append(1) or True)
+    assert restarts == []

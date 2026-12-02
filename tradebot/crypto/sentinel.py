@@ -156,7 +156,21 @@ def service_alive(name: str = "tradebot-crypto") -> bool | None:
         return None
 
 
-RESTART_AFTER_S = int(os.getenv("SENTINEL_RESTART_S", "300"))   # завис дольше — перезапустить службу (02.12: было 600)
+RESTART_AFTER_S = int(os.getenv("SENTINEL_RESTART_S", "600"))   # завис дольше — перезапустить службу
+START_GRACE_S = int(os.getenv("SENTINEL_START_GRACE_S", "900"))  # 02.12: первые 15 мин после старта не трогаем:
+#   на 1 ГБ запуск (история свечей арены) идёт долго, и перезапуск по «тишине» уходил в петлю 13:26–13:58
+
+
+def service_uptime(name: str = "tradebot-crypto") -> float | None:
+    """Сколько секунд работает текущий процесс службы (None — не узнать)."""
+    import subprocess
+    try:
+        r = subprocess.run(["/usr/bin/systemctl", "show", "-p", "ExecMainStartTimestampMonotonic", "--value", name],
+                           capture_output=True, text=True, timeout=10)
+        us = int(r.stdout.strip() or 0)
+        return time.monotonic() - us / 1e6 if us > 0 else None
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
 RESTART_EVERY_S = 600                                           # не чаще раза в 10 минут (02.12: было 30)
 
 
@@ -205,7 +219,11 @@ def run_once(state_dir: Path, mkt, send, now: float | None = None, restart=resta
         else:
             memo["svc_down"] = service_alive() is False
         # 02.12 (В-11): служба упала и сама не поднялась — перезапуск сразу, ждать зависания незачем
-        if (memo.get("svc_down") or age >= RESTART_AFTER_S) and now - memo.get("restart_at", 0) >= RESTART_EVERY_S:
+        hung = age >= RESTART_AFTER_S
+        if hung and not memo.get("svc_down"):
+            up = service_uptime()
+            hung = up is None or up >= START_GRACE_S      # процесс только что стартовал — даём ему загрузиться
+        if (memo.get("svc_down") or hung) and now - memo.get("restart_at", 0) >= RESTART_EVERY_S:
             memo["restart_at"] = now
             ok = restart()
             msgs.append("🔄 Сторож: перезапускаю службу ботов" + ("" if ok else " — не получилось, нужен человек"))

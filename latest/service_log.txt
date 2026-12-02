@@ -1,233 +1,3 @@
-2026-12-01T21:53:08+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: быстрые копии арены: история свечей [1, 5, 15] мин загружена
-2026-12-01T21:54:04+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: → Центру и мозгу:
-2026-12-01T21:54:04+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: ✅ Вызов №15 снят: дозор: сделка ladder PEPE стоила -1.86% счёта (больше 1%): лесенка: СТОП 6% от последнего добора
-2026-12-01T21:54:04+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: ✅ Вызов №35 снят: дозор: ошибка повторилась 3-й раз за неделю: ladder: рынок повернул (BTC и # монет растут (выше средней за #ч и в (ETH -0.04%)
-2026-12-01T21:54:04+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: ✅ Вызов №36 снят: дозор: ошибка повторилась 3-й раз за неделю: grid: рынок повернул (BTC и # монет растут (выше средней за #ч и в (BNB -0.01%)
-2026-12-01T21:54:04+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: ✅ Вызов №37 снят: дозор: ошибка повторилась 3-й раз за неделю: trend: рынок повернул (BTC и # монет растут (выше средней за #ч и в (ETH -0.23%)
-2026-12-01T22:04:16+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: → Центру и мозгу:
-2026-12-01T22:04:16+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: 🩺 Дежурный: новые проблемы
-2026-12-01T22:04:16+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: • основной: breakout: отрицательный капитал -0$
-2026-12-01T22:04:17+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: → Центру и мозгу:
-2026-12-01T22:04:17+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: 🧠🚫 Мозг (арена): у «Адаптив 1м · Лесенка» выключил шорты, пока рынок против них (BTC и 80% монет растут (выше средней за 72 ч и выше, чем сутки назад)). Причина: шорт против рынка за 7 дн: 32 из 51 в убыток, итог $-38. Открытые позиции и стопы работают, вторая сторона торгует.
-2026-12-01T22:04:17+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: 📥 Т-57 (повтор 2) → Дозор; Центр ответит в течение часа
-2026-12-01T22:04:17+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: 📞 Вызов Центра №45: очередь тревог: 2 без ответа Центра дольше часа — Т-55, Т-56
-2026-12-01T22:04:17+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: Центр (Claude) получит его в течение 5–15 минут и ответит здесь, что делаем.
-2026-12-01T22:04:17+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: 📥 Т-61 → Дежурная часть · С2; Центр ответит в течение часа
-2026-12-01T22:11:08+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: → Центру и мозгу:
-2026-12-01T22:11:08+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: 📞 Вызов Центра №46: чекап: «сделки пересчитаны независимо» не выполнено — сделок 2007, ревизия 5 ч назад; расхождения: основной 6 (54: лучший момент: в базе +1.75%, по пути от средней +0.28% — ложный, 60: лучший момент: в базе +3.43%, по пути от средней +0.18% — ложный); арена 199 (А-4338: лучший момент: в базе +0.50%, по пути от средней -0.60% — ложный, А-4399: лучший момент: в базе +2.52%, по пути от средней -0.13% — ложный) — через 0.3 ч после обновления 1e6ad7bc: проверить, не оно ли виновато; откат — прошлый выпуск в ~/releases
-2026-12-01T22:11:08+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: 📞 Вызов Центра №47: чекап: «изменения правил: одно за раз, у каждого проверка вперёд» не выполнено — в реестре 16 записей, изменений правил 6; известная причина: пачка изменений 01.12 влита до правила «одно за 72 ч», уйдёт сама 04.12; PR64 и PR65 влиты с разницей 0 ч — эффект не разделить; PR65 и PR66 влиты с разницей 0 ч — эффект не разделить; PR66 и PR67 влиты с разницей 0 ч — эффект не разделить — через 0.3 ч после обновления 1e6ad7bc: проверить, не оно ли виновато; откат — прошлый выпуск в ~/releases
-2026-12-01T22:11:08+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: 📞 Вызов Центра №48: чекап: «договорённости выполняются на сервере» не выполнено — красные: Д-1 сервер сам ставит каждую новую версию main; «влито» — только когда сервер показал версию — сервер не поставил f68753b4 (тесты не прошли дважды — версия отклонена, 7 мин назад), стоит 1e6ad7bc: FAILED tests/test_drills.py::test_drills_pass_with_server_strategy - Assertio...; Д-18 ревизия ВСЕХ сделок за сутки независимым пересчётом — сделок 2007, ревизия 5 ч назад; расхождения: основной 6 (54: лучший момент: в базе +1.75%, по пути от средней +0.28% — ложный, 60: лучший момент: в базе +3.43%, по пути от средней +0.18% — ложный); арена 199 (А-4338: лучший момент: в базе +0.50%, по пути от средней -0.60% — ложный, А-4399: лучший момент: в базе +2.52%, по пути от средней -0.13% — ложный); Д-40 разбор причин каждой убыточной сделки: шанс на плюс, отдел, обрыв, «надо было», табель — осн.: закрыто 15, разобрано причин 0; арена: закрыто 2396, разобрано причин 812; Д-62 Центр (Claude) каждый час основательно проверяет систему и учит модель: чекап (версия, тишина, отказы, паузы, стопы, связка отделов), разбор сделок за час → урок → правило мозгу/арене; короткий обход в :34; после каждого полного обхода — личный отчёт Станиславу: как идёт торговля, что нравится и нет, что настроил и убрал, что дал мозгу и отделам; тревоги — мозгу и Центру, не в группу; чекап по 11 зонам docs/CENTER_CHECKUP_RU.md — обходов Центра в журнале не видно (outbox/*-act.md) — через 0.3 ч после обновления 1e6ad7bc: проверить, не оно ли виновато; откат — прошлый выпуск в ~/releases
-2026-12-01T22:11:08+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: Центр (Claude) получит его в течение 5–15 минут и ответит здесь, что делаем.
-2026-12-01T22:11:08+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: 📥 Т-62 → Разборы сделок · С1; Центр ответит в течение часа; разбор «причина и исправление» за 24 ч
-2026-12-01T22:21:43+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
-2026-12-01T22:23:04+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: /home/bot/tradebot/tradebot/crypto/charts.py:186: UserWarning: Glyph 129517 (\N{COMPASS}) missing from font(s) DejaVu Sans.
-2026-12-01T22:23:04+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]:   fig.savefig(buf, format="png")
-2026-12-01T22:23:05+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: /home/bot/tradebot/tradebot/crypto/charts.py:186: UserWarning: Glyph 129517 (\N{COMPASS}) missing from font(s) DejaVu Sans.
-2026-12-01T22:23:05+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]:   fig.savefig(buf, format="png")
-2026-12-01T22:23:06+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[77565]: telegram sendPhoto -> 429 (чат -5316192564)
-2026-12-01T22:23:13+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: State 'stop-sigterm' timed out. Killing.
-2026-12-01T22:23:13+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Killing process 77565 (python) with signal SIGKILL.
-2026-12-01T22:23:13+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Failed to kill control group /system.slice/tradebot-crypto.service, ignoring: Invalid argument
-2026-12-01T22:23:13+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Main process exited, code=killed, status=9/KILL
-2026-12-01T22:23:13+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Failed with result 'timeout'.
-2026-12-01T22:23:13+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-01T22:23:13+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 15min 46.902s CPU time.
-2026-12-01T22:23:13+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-01T22:23:46+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: арена: монета KAS недоступна (HTTPError), пропускаю
-2026-12-01T22:24:07+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: арена: монета TRX недоступна (HTTPError), пропускаю
-2026-12-01T22:24:10+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: арена: монета XMR недоступна (HTTPError), пропускаю
-2026-12-01T22:25:26+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: быстрые копии арены: история свечей [1, 5, 15] мин загружена
-2026-12-01T22:25:42+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: → Центру и мозгу:
-2026-12-01T22:25:42+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: 🛡 Риск-офис: весь портфель
-2026-12-01T22:25:42+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: основной: капитал $9,591; лонги $0 (0), шорты $0 (0); перекос +0%, плечо 0.00x
-2026-12-01T22:25:42+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]:    BTC −10% за час → +0.0% счёта, BTC +10% → +0.0%
-2026-12-01T22:25:42+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: арена: капитал $1,107,111; лонги $680,101 (698), шорты $599,400 (1228); перекос +7%, плечо 1.16x
-2026-12-01T22:25:42+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]:    BTC −10% за час → -0.8% счёта, BTC +10% → +0.8%; больше всего теряет SOL -1.1%
-2026-12-01T22:25:42+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: ⚠️ арена: 1228 шортов одновременно — позиции ведут себя как одна большая ставка
-2026-12-01T22:25:42+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: 🎲 Сценарии (основной): позиций нет.
-2026-12-01T22:25:42+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: 🎲 арена: худшие 5% путей за сутки -1.45%, потерять больше 2% — 0%
-2026-12-01T22:25:42+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: 📖 Книга ситуаций: такой ситуации в книге нет.
-2026-12-01T22:25:42+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: 📥 Т-63 → Риск-офис · С2; Центр ответит в течение часа
-2026-12-01T22:25:43+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: → Центру и мозгу:
-2026-12-01T22:25:43+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: 📞 Вызов Центра №49: основной: простой: 2 ботов без сделок дольше 12 ч — Пробой 52 ч, Тренд 4ч 15 ч
-2026-12-01T22:25:43+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: 📞 Вызов Центра №50: 🎲 Сценарии (основной): позиций нет.
-2026-12-01T22:25:43+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: 📞 Вызов Центра №51: Т-62 инцидент С1: 📞 Вызов Центра №46: чекап: «сделки пересчитаны независимо» не выполнено — сделок 2007, ревизия 5 ч назад; расхождения: основной 6 (54: лучший момент: в базе +1.75%, по пути от средней +0.28% — ложный,
-2026-12-01T22:25:43+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: Центр (Claude) получит его в течение 5–15 минут и ответит здесь, что делаем.
-2026-12-01T22:25:43+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: 📥 Т-64 → Разборы сделок · С1; Центр ответит в течение часа; разбор «причина и исправление» за 24 ч
-2026-12-01T22:25:43+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: ✅ Вызов №43 снят: основной: простой: 1 ботов без сделок дольше 12 ч — Пробой 52 ч
-2026-12-01T22:25:43+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: ✅ Вызов №38 снят: 🎲 Сценарии на сутки (основной): 2000 путей из 60 похожих часов истории.
-2026-12-01T22:25:43+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]:    в среднем +0.02% счёта; худшие 5% путей -0.09%; потерять больше 2% — 0% путей
-2026-12-01T22:27:01+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: → Центру и мозгу:
-2026-12-01T22:27:01+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: ✅ Вызов №15 снят: дозор: сделка ladder PEPE стоила -1.86% счёта (больше 1%): лесенка: СТОП 6% от последнего добора
-2026-12-01T22:27:01+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: ✅ Вызов №35 снят: дозор: ошибка повторилась 3-й раз за неделю: ladder: рынок повернул (BTC и # монет растут (выше средней за #ч и в (ETH -0.04%)
-2026-12-01T22:27:01+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: ✅ Вызов №36 снят: дозор: ошибка повторилась 3-й раз за неделю: grid: рынок повернул (BTC и # монет растут (выше средней за #ч и в (BNB -0.01%)
-2026-12-01T22:27:01+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: ✅ Вызов №37 снят: дозор: ошибка повторилась 3-й раз за неделю: trend: рынок повернул (BTC и # монет растут (выше средней за #ч и в (ETH -0.23%)
-2026-12-01T22:32:54+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
-2026-12-01T22:33:06+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: → Центру и мозгу:
-2026-12-01T22:33:06+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: 🧠⏸ Мозг (арена): «Адаптив 15м · Лесенка» 8 убытков подряд (убыток $22). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 3 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
-2026-12-01T22:33:06+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: 📥 Т-65 → Мозг · С2; Центр ответит в течение часа
-2026-12-01T22:33:07+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78362]: остановка по сигналу 15: проход цен доведён, состояние сохранено
-2026-12-01T22:33:08+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
-2026-12-01T22:33:08+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-01T22:33:08+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 4min 43.924s CPU time.
-2026-12-01T22:33:08+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-01T22:33:39+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: арена: монета KAS недоступна (HTTPError), пропускаю
-2026-12-01T22:33:59+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: арена: монета TRX недоступна (HTTPError), пропускаю
-2026-12-01T22:34:03+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: арена: монета XMR недоступна (HTTPError), пропускаю
-2026-12-01T22:35:07+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: → Центру и мозгу:
-2026-12-01T22:35:07+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: 🛡 Риск-офис: весь портфель
-2026-12-01T22:35:07+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: основной: капитал $9,591; лонги $0 (0), шорты $0 (0); перекос +0%, плечо 0.00x
-2026-12-01T22:35:07+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]:    BTC −10% за час → +0.0% счёта, BTC +10% → +0.0%
-2026-12-01T22:35:07+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: арена: капитал $1,107,086; лонги $679,428 (689), шорты $594,721 (1202); перекос +8%, плечо 1.15x
-2026-12-01T22:35:07+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]:    BTC −10% за час → -0.9% счёта, BTC +10% → +0.9%; больше всего теряет SOL -1.1%
-2026-12-01T22:35:07+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: ⚠️ арена: 1202 шортов одновременно — позиции ведут себя как одна большая ставка
-2026-12-01T22:35:07+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: 🎲 Сценарии (основной): позиций нет.
-2026-12-01T22:35:07+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: 🎲 арена: худшие 5% путей за сутки -1.51%, потерять больше 2% — 0%
-2026-12-01T22:35:07+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: 📖 Книга ситуаций: такой ситуации в книге нет.
-2026-12-01T22:35:07+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: 📥 Т-63 (повтор 2) → Риск-офис; Центр ответит в течение часа
-2026-12-01T22:35:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: быстрые копии арены: история свечей [1, 5, 15] мин загружена
-2026-12-01T22:36:28+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: → Центру и мозгу:
-2026-12-01T22:36:28+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: ✅ Вызов №15 снят: дозор: сделка ladder PEPE стоила -1.86% счёта (больше 1%): лесенка: СТОП 6% от последнего добора
-2026-12-01T22:36:28+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: ✅ Вызов №35 снят: дозор: ошибка повторилась 3-й раз за неделю: ladder: рынок повернул (BTC и # монет растут (выше средней за #ч и в (ETH -0.04%)
-2026-12-01T22:36:28+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: ✅ Вызов №36 снят: дозор: ошибка повторилась 3-й раз за неделю: grid: рынок повернул (BTC и # монет растут (выше средней за #ч и в (BNB -0.01%)
-2026-12-01T22:36:28+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: ✅ Вызов №37 снят: дозор: ошибка повторилась 3-й раз за неделю: trend: рынок повернул (BTC и # монет растут (выше средней за #ч и в (ETH -0.23%)
-2026-12-01T22:39:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 36 (чат -5316192564)
-2026-12-01T22:39:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:39:19+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 35 (чат -5316192564)
-2026-12-01T22:39:19+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:39:19+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 35 (чат -5316192564)
-2026-12-01T22:39:19+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:39:23+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 31 (чат -5316192564)
-2026-12-01T22:39:23+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:39:23+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 31 (чат -5316192564)
-2026-12-01T22:39:23+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:39:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 31 (чат -5316192564)
-2026-12-01T22:39:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:39:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 30 (чат -5316192564)
-2026-12-01T22:39:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:39:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 30 (чат -5316192564)
-2026-12-01T22:39:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:39:25+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 29 (чат -5316192564)
-2026-12-01T22:39:25+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:39:25+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 29 (чат -5316192564)
-2026-12-01T22:39:25+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:39:26+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 28 (чат -5316192564)
-2026-12-01T22:39:26+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:39:26+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 28 (чат -5316192564)
-2026-12-01T22:39:26+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:39:27+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 28 (чат -5316192564)
-2026-12-01T22:39:27+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:39:27+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 27 (чат -5316192564)
-2026-12-01T22:39:27+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:39:27+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 27 (чат -5316192564)
-2026-12-01T22:39:27+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:39:28+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 26 (чат -5316192564)
-2026-12-01T22:39:28+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:39:31+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendPhoto -> 429 (чат -5316192564)
-2026-12-01T22:39:58+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: → Центру и мозгу:
-2026-12-01T22:39:58+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: 🧠⏸ Мозг (арена): «Адаптив 15м · Пробой» 5 убытков подряд (убыток $130). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
-2026-12-01T22:39:58+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: 📥 Т-67 → Мозг · С2; Центр ответит в течение часа
-2026-12-01T22:47:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 30 (чат -5316192564)
-2026-12-01T22:47:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:47:19+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 29 (чат -5316192564)
-2026-12-01T22:47:19+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:47:19+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 29 (чат -5316192564)
-2026-12-01T22:47:19+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:47:20+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 28 (чат -5316192564)
-2026-12-01T22:47:20+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:47:20+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 28 (чат -5316192564)
-2026-12-01T22:47:20+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:47:21+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 28 (чат -5316192564)
-2026-12-01T22:47:21+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:47:21+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 27 (чат -5316192564)
-2026-12-01T22:47:21+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:47:21+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 27 (чат -5316192564)
-2026-12-01T22:47:21+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:47:22+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 26 (чат -5316192564)
-2026-12-01T22:47:22+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:47:22+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 26 (чат -5316192564)
-2026-12-01T22:47:22+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:47:23+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 25 (чат -5316192564)
-2026-12-01T22:47:23+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:47:23+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 25 (чат -5316192564)
-2026-12-01T22:47:23+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:47:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 24 (чат -5316192564)
-2026-12-01T22:47:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:47:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 24 (чат -5316192564)
-2026-12-01T22:47:24+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:47:25+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 24 (чат -5316192564)
-2026-12-01T22:47:25+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:47:25+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 23 (чат -5316192564)
-2026-12-01T22:47:25+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:47:25+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 23 (чат -5316192564)
-2026-12-01T22:47:25+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:47:26+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 22 (чат -5316192564)
-2026-12-01T22:47:26+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:47:26+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 22 (чат -5316192564)
-2026-12-01T22:47:26+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:47:27+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 21 (чат -5316192564)
-2026-12-01T22:47:27+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:47:27+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 21 (чат -5316192564)
-2026-12-01T22:47:27+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:47:28+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 20 (чат -5316192564)
-2026-12-01T22:47:28+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:47:28+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 20 (чат -5316192564)
-2026-12-01T22:47:28+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:47:31+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 17 (чат -5316192564)
-2026-12-01T22:47:31+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:47:31+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 17 (чат -5316192564)
-2026-12-01T22:47:31+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:47:32+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 16 (чат -5316192564)
-2026-12-01T22:47:32+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:47:32+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 16 (чат -5316192564)
-2026-12-01T22:47:32+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:47:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 15 (чат -5316192564)
-2026-12-01T22:47:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:47:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 15 (чат -5316192564)
-2026-12-01T22:47:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:47:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 15 (чат -5316192564)
-2026-12-01T22:47:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:47:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 14 (чат -5316192564)
-2026-12-01T22:47:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:47:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 14 (чат -5316192564)
-2026-12-01T22:47:34+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:47:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 13 (чат -5316192564)
-2026-12-01T22:47:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:47:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 13 (чат -5316192564)
-2026-12-01T22:47:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:47:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 12 (чат -5316192564)
-2026-12-01T22:47:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:47:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 12 (чат -5316192564)
-2026-12-01T22:47:36+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:47:37+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 11 (чат -5316192564)
-2026-12-01T22:47:37+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:47:37+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 11 (чат -5316192564)
-2026-12-01T22:47:37+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:47:38+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 11 (чат -5316192564)
-2026-12-01T22:47:38+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:47:38+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 10 (чат -5316192564)
-2026-12-01T22:47:38+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:47:38+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 10 (чат -5316192564)
-2026-12-01T22:47:38+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:47:39+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 9 (чат -5316192564)
-2026-12-01T22:47:39+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:47:39+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 9 (чат -5316192564)
-2026-12-01T22:47:39+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:47:48+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 3 (чат -5316192564)
-2026-12-01T22:47:48+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:48:17+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 33 (чат -5316192564)
-2026-12-01T22:48:17+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:48:17+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 32 (чат -5316192564)
-2026-12-01T22:48:17+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:48:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 31 (чат -5316192564)
-2026-12-01T22:48:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:48:21+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 28 (чат -5316192564)
-2026-12-01T22:48:21+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:48:21+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 28 (чат -5316192564)
-2026-12-01T22:48:21+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:48:22+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 27 (чат -5316192564)
-2026-12-01T22:48:22+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
-2026-12-01T22:48:22+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 27 (чат -5316192564)
 2026-12-01T22:48:22+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
 2026-12-01T22:48:23+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram sendMessage -> 429 Too Many Requests: retry after 26 (чат -5316192564)
 2026-12-01T22:48:23+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[78768]: telegram send failed: HTTPError 429 (чат -5316192564)
@@ -398,3 +168,233 @@
 2026-12-01T23:48:31+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[80135]: → Центру и мозгу:
 2026-12-01T23:48:31+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[80135]: 🩺 Дежурный: новые проблемы
 2026-12-01T23:48:31+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[80135]: • основной: breakout: отрицательный капитал -0$
+2026-12-01T23:57:10+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[80135]: → Центру и мозгу:
+2026-12-01T23:57:10+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[80135]: 📞 Вызов Центра №64: чекап: «сделки пересчитаны независимо» не выполнено — сделок 2007, ревизия 6 ч назад; расхождения: основной 6 (54: лучший момент: в базе +1.75%, по пути от средней +0.28% — ложный, 60: лучший момент: в базе +3.43%, по пути от средней +0.18% — ложный); арена 199 (А-4338: лучший момент: в базе +0.50%, по пути от средней -0.60% — ложный, А-4399: лучший момент: в базе +2.52%, по пути от средней -0.13% — ложный) — через 0.3 ч после обновления 3123ca74: проверить, не оно ли виновато; откат — прошлый выпуск в ~/releases
+2026-12-01T23:57:10+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[80135]: 📞 Вызов Центра №65: чекап: «изменения правил: одно за раз, у каждого проверка вперёд» не выполнено — в реестре 16 записей, изменений правил 6; известная причина: пачка изменений 01.12 влита до правила «одно за 72 ч», уйдёт сама 04.12; PR64 и PR65 влиты с разницей 0 ч — эффект не разделить; PR65 и PR66 влиты с разницей 0 ч — эффект не разделить; PR66 и PR67 влиты с разницей 0 ч — эффект не разделить — через 0.3 ч после обновления 3123ca74: проверить, не оно ли виновато; откат — прошлый выпуск в ~/releases
+2026-12-01T23:57:10+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[80135]: 📞 Вызов Центра №66: чекап: «договорённости выполняются на сервере» не выполнено — красные: Д-18 ревизия ВСЕХ сделок за сутки независимым пересчётом — сделок 2007, ревизия 6 ч назад; расхождения: основной 6 (54: лучший момент: в базе +1.75%, по пути от средней +0.28% — ложный, 60: лучший момент: в базе +3.43%, по пути от средней +0.18% — ложный); арена 199 (А-4338: лучший момент: в базе +0.50%, по пути от средней -0.60% — ложный, А-4399: лучший момент: в базе +2.52%, по пути от средней -0.13% — ложный); Д-40 разбор причин каждой убыточной сделки: шанс на плюс, отдел, обрыв, «надо было», табель — осн.: закрыто 17, разобрано причин 2; арена: закрыто 3021, разобрано причин 1535 — через 0.3 ч после обновления 3123ca74: проверить, не оно ли виновато; откат — прошлый выпуск в ~/releases
+2026-12-01T23:57:10+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[80135]: Центр (Claude) получит его в течение 5–15 минут и ответит здесь, что делаем.
+2026-12-01T23:57:10+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[80135]: 📥 Т-73 (повтор 2) → Разборы сделок; Центр ответит в течение часа
+2026-12-01T23:57:49+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
+2026-12-01T23:58:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[80135]: остановка по сигналу 15: проход цен доведён, состояние сохранено
+2026-12-01T23:58:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Deactivated successfully.
+2026-12-01T23:58:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
+2026-12-01T23:58:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 8min 9.853s CPU time.
+2026-12-01T23:58:35+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
+2026-12-01T23:59:09+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[80692]: арена: монета KAS недоступна (HTTPError), пропускаю
+2026-12-01T23:59:30+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[80692]: арена: монета TRX недоступна (HTTPError), пропускаю
+2026-12-01T23:59:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[80692]: арена: монета XMR недоступна (HTTPError), пропускаю
+2026-12-02T00:04:49+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[80692]: telegram: отчёт доставлен, message_id 2452 (чат -5316192564)
+2026-12-02T00:04:49+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[80692]: telegram: отчёт доставлен, message_id 2454 (чат -5316192564)
+2026-12-02T00:04:54+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[80692]: telegram: отчёт доставлен, message_id 2457 (чат -5316192564)
+2026-12-02T00:08:17+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[80692]: быстрые копии арены: история свечей [1, 5, 15] мин загружена
+2026-12-02T00:08:52+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
+2026-12-02T00:10:22+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: State 'stop-sigterm' timed out. Killing.
+2026-12-02T00:10:22+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Killing process 80692 (python) with signal SIGKILL.
+2026-12-02T00:10:22+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Failed to kill control group /system.slice/tradebot-crypto.service, ignoring: Invalid argument
+2026-12-02T00:10:22+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Main process exited, code=killed, status=9/KILL
+2026-12-02T00:10:22+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Failed with result 'timeout'.
+2026-12-02T00:10:22+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
+2026-12-02T00:10:22+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 7min 26.813s CPU time.
+2026-12-02T00:10:22+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
+2026-12-02T00:10:54+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81157]: арена: монета KAS недоступна (HTTPError), пропускаю
+2026-12-02T00:11:13+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81157]: арена: монета TRX недоступна (HTTPError), пропускаю
+2026-12-02T00:11:17+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81157]: арена: монета XMR недоступна (HTTPError), пропускаю
+2026-12-02T00:14:16+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81157]: быстрые копии арены: история свечей [1, 5, 15] мин загружена
+2026-12-02T00:19:46+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
+2026-12-02T00:21:16+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: State 'stop-sigterm' timed out. Killing.
+2026-12-02T00:21:16+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Killing process 81157 (python) with signal SIGKILL.
+2026-12-02T00:21:16+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Main process exited, code=killed, status=9/KILL
+2026-12-02T00:21:16+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Failed with result 'timeout'.
+2026-12-02T00:21:16+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
+2026-12-02T00:21:16+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 6min 45.901s CPU time.
+2026-12-02T00:21:16+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
+2026-12-02T00:21:49+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81546]: арена: монета KAS недоступна (HTTPError), пропускаю
+2026-12-02T00:22:10+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81546]: арена: монета TRX недоступна (HTTPError), пропускаю
+2026-12-02T00:22:14+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81546]: арена: монета XMR недоступна (HTTPError), пропускаю
+2026-12-02T00:23:23+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81546]: быстрые копии арены: история свечей [1, 5, 15] мин загружена
+2026-12-02T00:26:25+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
+2026-12-02T00:27:55+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: State 'stop-sigterm' timed out. Killing.
+2026-12-02T00:27:55+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Killing process 81546 (python) with signal SIGKILL.
+2026-12-02T00:27:55+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Failed to kill control group /system.slice/tradebot-crypto.service, ignoring: Invalid argument
+2026-12-02T00:27:55+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Main process exited, code=killed, status=9/KILL
+2026-12-02T00:27:55+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Failed with result 'timeout'.
+2026-12-02T00:27:55+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
+2026-12-02T00:27:55+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 5min 16.672s CPU time.
+2026-12-02T00:27:55+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
+2026-12-02T00:28:27+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81653]: арена: монета KAS недоступна (HTTPError), пропускаю
+2026-12-02T00:28:48+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81653]: арена: монета TRX недоступна (HTTPError), пропускаю
+2026-12-02T00:28:51+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81653]: арена: монета XMR недоступна (HTTPError), пропускаю
+2026-12-02T00:29:57+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81653]: быстрые копии арены: история свечей [1, 5, 15] мин загружена
+2026-12-02T00:38:48+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
+2026-12-02T00:39:00+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81653]: telegram: отчёт доставлен, message_id 2545 (чат -5316192564)
+2026-12-02T00:40:14+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81653]: → Центру и мозгу:
+2026-12-02T00:40:14+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81653]: 🏛 Совет модели за 2026-12-01: отделов 12, проверок 6 (провалов 6), пунктов плана на завтра 13, мозг выполнил вчерашний план на 31%
+2026-12-02T00:40:14+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81653]: Ниже всех: Разборы сделок 1/5 (красный статус, провалов проверки 3), Дежурная часть 1/5 (красный статус, провалов проверки 3), Мозг 4/5 (ниже нормы)
+2026-12-02T00:40:14+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81653]: • Мозг: вернуть отдел в норму
+2026-12-02T00:40:14+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81653]: • Центр обучения: вернуть отдел в норму
+2026-12-02T00:40:14+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81653]: • Разборы сделок: сделки пересчитаны независимо: сделок 2007, ревизия 6 ч назад; расхождения: основной 6 (54: лучший момент: в базе +1.75%, по пути от средней +0.28% — ложный, 60: лучший момент: в базе +3.43%, по пути от средней +0.18% — ложный); арена 199 (А-4338: лучший момент: в базе +0.50%, по пути от средней -0.60% — ложный, А-4399: лучший момент: в базе +2.52%, по пути от средней -0.13% — ложный)
+2026-12-02T00:40:14+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81653]: • Дежурная часть: договорённости выполняются на сервере: красные: Д-18 ревизия ВСЕХ сделок за сутки независимым пересчётом — сделок 2007, ревизия 6 ч назад; расхождения: основной 6 (54: лучший момент: в базе +1.75%, по пути от средней +0.28% — ложный, 60: лучший момент: в базе +3.43%, по пути от средней +0.18% — ложный); арена 199 (А-4338: лучший момент: в базе +0.50%, по пути от средней -0.60% — ложный, А-4399: лучший момент: в базе +2.52%, по пути от средней -0.13% — ложный); Д-40 разбор причин каждой убыточной сделки: шанс на плюс, отдел, обрыв, «надо было», табель — осн.: закрыто 17, разобрано причин 2; арена: закрыто 3021, разобрано причин 1535
+2026-12-02T00:40:14+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81653]: • Отдел исполнения: вернуть отдел в норму
+2026-12-02T00:40:14+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81653]: • Разборы сделок: починить: чекап: сделки пересчитаны независимо (сделок 2007, ревизия 6 ч назад; расхождения: основной 6 (54: лучший момент: в базе +1.75%, по пути о)
+2026-12-02T00:40:14+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81653]: Протокол: council_day/2026-12-01.md. Центр сверяет решение мозга и отвечает за час.
+2026-12-02T00:40:14+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81653]: 📥 Т-74 → Центр · С2; Центр ответит в течение часа
+2026-12-02T00:40:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: State 'stop-sigterm' timed out. Killing.
+2026-12-02T00:40:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Killing process 81653 (python) with signal SIGKILL.
+2026-12-02T00:40:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Failed to kill control group /system.slice/tradebot-crypto.service, ignoring: Invalid argument
+2026-12-02T00:40:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Main process exited, code=killed, status=9/KILL
+2026-12-02T00:40:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Failed with result 'timeout'.
+2026-12-02T00:40:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
+2026-12-02T00:40:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: tradebot-crypto.service: Consumed 10min 59.192s CPU time.
+2026-12-02T00:40:18+00:00 ubuntu-s-1vcpu-1gb-nyc3 systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
+2026-12-02T00:40:50+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: арена: монета KAS недоступна (HTTPError), пропускаю
+2026-12-02T00:41:11+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: арена: монета TRX недоступна (HTTPError), пропускаю
+2026-12-02T00:41:15+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: арена: монета XMR недоступна (HTTPError), пропускаю
+2026-12-02T00:42:31+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: → Центру и мозгу:
+2026-12-02T00:42:31+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🛡 Риск-офис: весь портфель
+2026-12-02T00:42:31+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: основной: капитал $9,592; лонги $430 (4), шорты $0 (0); перекос +4%, плечо 0.04x
+2026-12-02T00:42:31+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]:    BTC −10% за час → -0.5% счёта, BTC +10% → +0.5%; больше всего теряет PEPE -0.1%
+2026-12-02T00:42:31+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: арена: капитал $945,898; лонги $43,987 (330), шорты $385,921 (1148); перекос -36%, плечо 0.45x
+2026-12-02T00:42:31+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]:    BTC −10% за час → +3.9% счёта, BTC +10% → -3.9%; больше всего теряет SOL -0.1%
+2026-12-02T00:42:31+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: ⚠️ арена: если BTC за час уйдёт на 10% вверх, счёт потеряет 3.9% — больше дневного лимита 3%
+2026-12-02T00:42:31+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: ⚠️ арена: 1148 шортов одновременно — позиции ведут себя как одна большая ставка
+2026-12-02T00:42:31+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🎲 Сценарии на сутки (основной): 2000 путей из 60 похожих часов истории.
+2026-12-02T00:42:31+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]:    в среднем -0.07% счёта; худшие 5% путей -0.53%; потерять больше 2% — 0% путей
+2026-12-02T00:42:31+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]:    grid ADA $+107: совет «закрыть» (худшие 5% -0.14%, закрыть лучше в 62% путей, развернуть — в 62%)
+2026-12-02T00:42:31+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]:    grid DOGE $+108: совет «развернуть» (худшие 5% -0.13%, закрыть лучше в 66% путей, развернуть — в 65%)
+2026-12-02T00:42:31+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]:    grid SOL $+108: совет «развернуть» (худшие 5% -0.11%, закрыть лучше в 66% путей, развернуть — в 65%)
+2026-12-02T00:42:31+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🎲 арена: худшие 5% путей за сутки -3.27%, потерять больше 2% — 7%
+2026-12-02T00:42:31+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📖 Книга ситуаций: такой ситуации в книге нет.
+2026-12-02T00:42:31+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-75 → Риск-офис · С2; Центр ответит в течение часа
+2026-12-02T00:42:31+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: быстрые копии арены: история свечей [1, 5, 15] мин загружена
+2026-12-02T00:42:32+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: inquest backfill арена: 60
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: → Центру и мозгу:
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Тень · тренд: после +2 диапазонов стоп в безубыток» 41 убытков подряд (убыток $689). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 36 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-76 → Мозг · С2; Центр ответит в течение часа
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Тень · тренд, лимит зависимости от BTC (бета ≤ 1 счёта)» 41 убытков подряд (убыток $689). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 36 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-77 → Мозг · С2; Центр ответит в течение часа
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Тень v1 · тренд как до 01.12 (свой режим, без отдела режима рынка)» 41 убытков подряд (убыток $605). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 36 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-78 → Мозг · С2; Центр ответит в течение часа
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Контроль · Тренд 4ч как на основном (v2)» 40 убытков подряд (убыток $847). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 35 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-79 → Мозг · С2; Центр ответит в течение часа
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Тень · тренд с предохранителем 1% на позицию» 40 убытков подряд (убыток $830). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 35 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-80 → Мозг · С2; Центр ответит в течение часа
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Тень · тренд по книге ситуаций» 40 убытков подряд (убыток $830). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 35 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-81 → Мозг · С2; Центр ответит в течение часа
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Тень · тренд, размер от волатильности» 40 убытков подряд (убыток $782). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 35 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-82 → Мозг · С2; Центр ответит в течение часа
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Тень · тренд с подтягивающимся стопом» 40 убытков подряд (убыток $830). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 35 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-83 → Мозг · С2; Центр ответит в течение часа
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Тень · тренд, мозг слушает Центр обучения» 40 убытков подряд (убыток $830). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 35 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-84 → Мозг · С2; Центр ответит в течение часа
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Тень · тренд, лимит на связанные монеты» 28 убытков подряд (убыток $671). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 23 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-85 → Мозг · С2; Центр ответит в течение часа
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Монетка (контроль)» 24 убытков подряд (убыток $441). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 19 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-86 → Мозг · С2; Центр ответит в течение часа
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Тень · тренд, мозг ведёт по плану сделки» 15 убытков подряд (убыток $246). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 10 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-87 → Мозг · С2; Центр ответит в течение часа
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Тень · тренд, не догонять после 3 ATR за сутки» 14 убытков подряд (убыток $171). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 9 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-88 → Мозг · С2; Центр ответит в течение часа
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Адаптив 15м · Грид 2%» 12 убытков подряд (убыток $11). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 7 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-89 → Мозг · С2; Центр ответит в течение часа
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Адаптив 60м · Пробой» 11 убытков подряд (убыток $328). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 6 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-90 → Мозг · С2; Центр ответит в течение часа
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Тень · сетка 2% всегда лонг (пара «в обе стороны»)» 10 убытков подряд (убыток $44). Новые входы на паузе 4 ч, открытые позиции и стопы работают. ⚠️ После 5-го убытка бот успел открыть ещё 1 — защита опоздала, Центр разбирает. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-91 → Мозг · С1; Центр ответит в течение часа; разбор «причина и исправление» за 24 ч
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: ⚠️ Противоречит договорённости: пауза после 10 убытков подряд, а договорились на 5-м: входы должны перекрываться сразу на 5-м убытке. Центр вызван сразу.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Тень · тренд слушает сценарный риск-офис» 10 убытков подряд (убыток $172). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 5 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-92 → Мозг · С2; Центр ответит в течение часа
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Тень · тренд, мозг с двумя отчётами» 10 убытков подряд (убыток $172). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 5 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-93 → Мозг · С2; Центр ответит в течение часа
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Контроль · Грид 2% как на основном (v2)» 10 убытков подряд (убыток $44). Новые входы на паузе 4 ч, открытые позиции и стопы работают. ⚠️ После 5-го убытка бот успел открыть ещё 2 — защита опоздала, Центр разбирает. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-94 → Мозг · С1; Центр ответит в течение часа; разбор «причина и исправление» за 24 ч
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: ⚠️ Противоречит договорённости: пауза после 10 убытков подряд, а договорились на 5-м: входы должны перекрываться сразу на 5-м убытке. Центр вызван сразу.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Адаптив 1м · Грид 2%» 9 убытков подряд (убыток $246). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 4 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-89 (повтор 2) → Мозг; Центр ответит в течение часа
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Адаптив 60м · Грид 2%» 9 убытков подряд (убыток $30). Новые входы на паузе 4 ч, открытые позиции и стопы работают. ⚠️ После 5-го убытка бот успел открыть ещё 1 — защита опоздала, Центр разбирает. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-89 (повтор 3) → Мозг; Центр ответит в течение часа
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Относительная стоимость» 8 убытков подряд (убыток $250). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 3 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-95 → Мозг · С2; Центр ответит в течение часа
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Скальпинг 5 мин» 7 убытков подряд (убыток $251). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 2 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-96 → Мозг · С2; Центр ответит в течение часа
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Тень · пролив от 3%» 6 убытков подряд (убыток $247). Новые входы на паузе 4 ч, открытые позиции и стопы работают. ⚠️ После 5-го убытка бот успел открыть ещё 2 — защита опоздала, Центр разбирает. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-97 → Мозг · С1; Центр ответит в течение часа; разбор «причина и исправление» за 24 ч
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: ⚠️ Противоречит договорённости: пауза после 6 убытков подряд, а договорились на 5-м: входы должны перекрываться сразу на 5-м убытке. Центр вызван сразу.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Тень · сетка v2 до 01.12: в боковике сторона по медленному режиму монеты (контроль к нейтральной)» 6 убытков подряд (убыток $245). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 1 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-98 → Мозг · С2; Центр ответит в течение часа
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Тень · пары: отставшие в лонг, ушедшие вперёд в шорт» 6 убытков подряд (убыток $247). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 1 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-99 → Мозг · С2; Центр ответит в течение часа
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Пирамида» 6 убытков подряд (убыток $247). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 1 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-100 → Мозг · С2; Центр ответит в течение часа
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Пролив» 6 убытков подряд (убыток $247). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 1 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-101 → Мозг · С2; Центр ответит в течение часа
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Арбитраж фандинга» 6 убытков подряд (убыток $247). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 1 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-102 → Мозг · С2; Центр ответит в течение часа
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Ротация по силе» 6 убытков подряд (убыток $247). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 1 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-103 → Мозг · С2; Центр ответит в течение часа
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Базис фьючерсов» 6 убытков подряд (убыток $247). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 1 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-104 → Мозг · С2; Центр ответит в течение часа
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Тень · пролив + трейлинг 1R» 6 убытков подряд (убыток $248). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 1 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-105 → Мозг · С2; Центр ответит в течение часа
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Тень · пирамида + трейлинг 2R» 6 убытков подряд (убыток $247). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 1 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-106 → Мозг · С2; Центр ответит в течение часа
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Тень · пробой, мозг ведёт по плану сделки» 6 убытков подряд (убыток $247). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 1 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-107 → Мозг · С2; Центр ответит в течение часа
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Тень · пробой, не догонять после 3 ATR за сутки» 6 убытков подряд (убыток $247). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 1 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-108 → Мозг · С2; Центр ответит в течение часа
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Тень · тренд, фильтр толпы по фандингу» 6 убытков подряд (убыток $247). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 1 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-109 → Мозг · С2; Центр ответит в течение часа
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Тень · пробой, фильтр толпы по фандингу» 6 убытков подряд (убыток $247). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 1 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-110 → Мозг · С2; Центр ответит в течение часа
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Тень · пролив от 6%» 6 убытков подряд (убыток $247). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 1 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-97 (повтор 2) → Мозг; Центр ответит в течение часа
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Тень · тренд v2: в боковике новые входы вполовину (как Man AHL: размер от силы тренда)» 6 убытков подряд (убыток $247). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 1 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-111 → Мозг · С2; Центр ответит в течение часа
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Тень · тренд v2: в боковике вход только по ходу рынка за 3 дня («рынок решает»)» 6 убытков подряд (убыток $247). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 1 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-112 → Мозг · С2; Центр ответит в течение часа
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Тень · тренд v2: в боковике новых входов нет» 6 убытков подряд (убыток $247). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 1 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-113 → Мозг · С2; Центр ответит в течение часа
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Тень · пробой с предохранителем 1% на позицию» 6 убытков подряд (убыток $247). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 1 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-114 → Мозг · С2; Центр ответит в течение часа
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Тень · пробой по книге ситуаций» 6 убытков подряд (убыток $247). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 1 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-115 → Мозг · С2; Центр ответит в течение часа
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Тень · пробой с подтягивающимся стопом» 6 убытков подряд (убыток $247). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 1 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-116 → Мозг · С2; Центр ответит в течение часа
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Тень · пробой, мозг слушает Центр обучения» 6 убытков подряд (убыток $247). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 1 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-117 → Мозг · С2; Центр ответит в течение часа
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Тень · пролив 2% за 15 минут» 6 убытков подряд (убыток $246). Новые входы на паузе 4 ч, открытые позиции и стопы работают. ⚠️ После 5-го убытка бот успел открыть ещё 3 — защита опоздала, Центр разбирает. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-118 → Мозг · С1; Центр ответит в течение часа; разбор «причина и исправление» за 24 ч
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: ⚠️ Противоречит договорённости: пауза после 6 убытков подряд, а договорились на 5-м: входы должны перекрываться сразу на 5-м убытке. Центр вызван сразу.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Тень v1 · пробой как до 01.12 (свой режим, без отдела режима рынка)» 6 убытков подряд (убыток $247). Новые входы на паузе 4 ч, открытые позиции и стопы работают. ⚠️ После 5-го убытка бот успел открыть ещё 1 — защита опоздала, Центр разбирает. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-119 → Мозг · С1; Центр ответит в течение часа; разбор «причина и исправление» за 24 ч
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: ⚠️ Противоречит договорённости: пауза после 6 убытков подряд, а договорились на 5-м: входы должны перекрываться сразу на 5-м убытке. Центр вызван сразу.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Тень · пробой, лимит зависимости от BTC (бета ≤ 1 счёта)» 5 убытков подряд (убыток $208). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-120 → Мозг · С2; Центр ответит в течение часа
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Пары (рыночно-нейтральные)» 5 убытков подряд (убыток $363). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-121 → Мозг · С2; Центр ответит в течение часа
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📞 Вызов Центра №67: основной: простой: 3 ботов без сделок дольше 12 ч — Пробой 54 ч, Тренд 4ч 18 ч, Лесенка 18 ч
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📞 Вызов Центра №68: основной: простой: «Тренд 4ч» 3 ч не получил ни одного входа — отклонено 10 заявок, чаще всего «книга режимов: рынок — боковик, тренд сейчас не входит (в боковике тренд ловит п». Проверить, верна ли причина.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📞 Вызов Центра №69: 🎲 Сценарии на сутки (основной): 2000 путей из 60 похожих часов истории.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]:    в среднем -0.07% счёта; худшие 5% путей -0.53%; потерять больше 2% — 0% путей
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]:    grid ADA $+107: совет «закрыть» (худшие 5% -0.14%, закрыть лучше в 62% путей, развернуть — в 62%)
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]:    grid DOGE $+108: совет «развернуть» (худшие 5% -0.13%, закрыть лучше в 66% путей, развернуть — в 65%)
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]:    grid SOL $+108: совет «развернуть» (худшие 5% -0.11%, закрыть лучше в 66% путей, развернуть — в 65%)
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📞 Вызов Центра №70: версия на сервере отстаёт от main 30 мин: стоит 0aa34c12, в main 7b28319e (причина — latest/update_log.txt)
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: Центр (Claude) получит его в течение 5–15 минут и ответит здесь, что делаем.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: ✅ Вызов №49 снят: основной: простой: 2 ботов без сделок дольше 12 ч — Пробой 54 ч, Тренд 4ч 17 ч
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: ✅ Вызов №63 снят: 🎲 Сценарии на сутки (основной): 2000 путей из 60 похожих часов истории.
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]:    в среднем -0.06% счёта; худшие 5% путей -0.58%; потерять больше 2% — 0% путей
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]:    grid DOGE $+109: совет «закрыть» (худшие 5% -0.13%, закрыть лучше в 62% путей, развернуть — в 61%)
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]:    grid SOL $+108: совет «закрыть» (худшие 5% -0.12%, закрыть лучше в 62% путей, развернуть — в 61%)
+2026-12-02T00:42:33+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: ✅ Вызов №17 снят: очередь тревог: 1 без ответа Центра дольше часа — Т-69
+2026-12-02T00:43:48+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: → Центру и мозгу:
+2026-12-02T00:43:48+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🧠⏸ Мозг (арена): «Адаптив 5м · Лесенка» 13 убытков подряд (убыток $45). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 8 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-02T00:43:48+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 📥 Т-122 → Мозг · С2; Центр ответит в течение часа
+2026-12-02T00:43:48+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: ✅ Вызов №15 снят: дозор: сделка ladder PEPE стоила -1.86% счёта (больше 1%): лесенка: СТОП 6% от последнего добора
+2026-12-02T00:43:48+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: ✅ Вызов №35 снят: дозор: ошибка повторилась 3-й раз за неделю: ladder: рынок повернул (BTC и # монет растут (выше средней за #ч и в (ETH -0.04%)
+2026-12-02T00:43:48+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: ✅ Вызов №36 снят: дозор: ошибка повторилась 3-й раз за неделю: grid: рынок повернул (BTC и # монет растут (выше средней за #ч и в (BNB -0.01%)
+2026-12-02T00:43:48+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: ✅ Вызов №37 снят: дозор: ошибка повторилась 3-й раз за неделю: trend: рынок повернул (BTC и # монет растут (выше средней за #ч и в (ETH -0.23%)
+2026-12-02T00:44:53+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: → Центру и мозгу:
+2026-12-02T00:44:53+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: ✅ Вызов №26 снят: Т-119 противоречит договорённости: пауза после 6 убытков подряд, а договорились на 5-м: входы должны перекрываться сразу на 5-м убытке
+2026-12-02T00:51:29+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: → Центру и мозгу:
+2026-12-02T00:51:29+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: 🩺 Дежурный: новые проблемы
+2026-12-02T00:51:29+00:00 ubuntu-s-1vcpu-1gb-nyc3 python[81813]: • основной: breakout: отрицательный капитал -0$

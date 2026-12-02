@@ -1,6 +1,6 @@
 # Сервер: версия и настройки
 
-- Стоит версия: 3123ca74681a; отклонённых версий: 15
+- Стоит версия: 0aa34c12abbb; отклонённых версий: 16
 - Службы и таймеры из репозитория ставятся сами: да
 - Команда замены ключей tradebot-key: есть
 
@@ -10,9 +10,10 @@
 Из репозитория (config/settings.env, меняет Claude):
   ALERTS_TO_GROUP = off
   ARENA_CHART_SHARE = 0.003
+  ARENA_TRADE_ALERTS = off
   BRAIN_NET_CAP = 0.25
   BRAKE_HALF_DD = 0.15
-  BRAKE_STOP_DD = 0.30
+  BRAKE_STOP_DD = 0.15
   COUNCIL = on
   COUNCIL_AI = on
   CRITIC = off

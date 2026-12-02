@@ -98,3 +98,47 @@ def test_grid_start_lots_in_range(tmp_path, monkeypatch):
     monkeypatch.setenv("GRID_START_LOTS", "1")
     e2 = drills._engine(tmp_path / "x", step=0.0)
     assert next(b for b in e2.bots if b.name == "grid").start_lots == 1
+
+
+def test_new_directive_replaces_old_entry_rule_of_same_bot(tmp_path):
+    """02.12: Ц-12 «лесенка вдвое» не сняла Ц-2 «лесенке не в шорт» — 229 отказов. Новое слово заменяет старое."""
+    from tradebot.crypto import directives
+    bk = directives.Book(tmp_path)
+    bk.add("основной", "ladder", "*", "no_short", "24", "лесенка: 5 сделок в минус", 1000.0)
+    bk.add("основной", "ladder", "*", "no_add", "4", "не доливать против хода", 1000.0)
+    msg = bk.add("основной", "ladder", "*", "half", "12", "лесенка снова в работе, вдвое", 2000.0)
+    kinds = sorted(d["kind"] for d in bk.active(2001.0))
+    assert kinds == ["half", "no_add"] and "Заменяет Ц-1" in msg
+    bk.add("основной", "grid", "*", "no_long", "2", "другой бот — не трогаем лесенку", 2100.0)
+    assert any(d["bot"] == "ladder" and d["kind"] == "half" for d in bk.active(2101.0))
+
+
+def test_ai_side_ban_on_range_grid_becomes_half(tmp_path, monkeypatch):
+    from tradebot.crypto import think
+    e = _eng(tmp_path, monkeypatch)
+    next(b for b in e.bots if b.name == "grid").desk = 0
+    kind, note = think.vet_directive(e, "grid", "no_long")
+    assert kind == "half" and "боковике" in note
+
+
+def test_brain_prompt_knows_range_grid_is_neutral():
+    from tradebot.crypto import think
+    assert "рыночно-нейтральны" in think.SYSTEM and "куда идёт капитал" in think.SYSTEM
+
+
+def test_scout_pool_scan_ranks_independent_swing(tmp_path):
+    """02.12: разведка каждый час — монеты с качелями и слабой связью с BTC выше в карте пула."""
+    import random
+    from types import SimpleNamespace as B
+    from tradebot.crypto import scout
+    rnd = random.Random(1)
+    btc, ind, twin = [100.0], [10.0], [50.0]
+    for _ in range(400):
+        m = rnd.gauss(0, 0.005)
+        btc.append(btc[-1] * (1 + m))
+        twin.append(twin[-1] * (1 + m * 1.01))
+        ind.append(ind[-1] * (1 + rnd.gauss(0, 0.015)))
+    bars = lambda xs, w: [B(close=x, high=x * (1 + w), low=x * (1 - w)) for x in xs]
+    rows = scout.pool_scan({"BTC": bars(btc, .004), "IND": bars(ind, .015), "TWIN": bars(twin, .004)}, 1.0, tmp_path)
+    assert rows[0]["coin"] == "IND" and rows[0]["corr"] < 0.3 < rows[1]["corr"]
+    assert (tmp_path / "scout" / "pool.json").exists() and "IND" in scout.pool_text(rows)

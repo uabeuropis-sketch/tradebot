@@ -23,7 +23,7 @@ from .. import repo_settings
 
 EXPORT_FILES = ("journal.csv", "decisions.csv", "state.json",
                 "chat.csv", "requests.csv", "feedback.csv", "survey.csv", "trades.csv", "questions.csv", "votes.csv",
-                "features.csv", "virtual.csv", "oversight.json", "oversight.csv", "lookout.csv", "scenarios.json", "situations.csv", "dossiers.csv", "growth.csv", "brain_trust.json", "turn_shadows.csv", "turn_shadows.json", "execution.json", "heads.json", "checkup.json", "library.json", "audit.json", "audit.csv", "drills.json", "promises.json", "alert_queue.json", "roster.json", "debate.csv", "fast_rules.json", "fast_log.csv", "plans.json", "pilot_log.csv", "think.csv", "think.json", "playbook_journal.csv", "chronicle.csv", "brain_reports.csv", "efficiency.csv", "efficiency.json", "center_feed.log", "fan.csv", "center_pack.json", "center_pack.md", "center_report.json", "directives.json", "mirror.json")   # переписка Telegram, заявки и отзывы партнёра (v1.11); features.csv — база признаков рынка (29.11)
+                "features.csv", "virtual.csv", "oversight.json", "oversight.csv", "lookout.csv", "scenarios.json", "situations.csv", "dossiers.csv", "growth.csv", "brain_trust.json", "turn_shadows.csv", "turn_shadows.json", "execution.json", "heads.json", "checkup.json", "library.json", "audit.json", "audit.csv", "drills.json", "promises.json", "alert_queue.json", "roster.json", "debate.csv", "fast_rules.json", "fast_log.csv", "plans.json", "pilot_log.csv", "think.csv", "think.json", "playbook_journal.csv", "chronicle.csv", "brain_reports.csv", "efficiency.csv", "efficiency.json", "center_feed.log", "fan.csv", "center_pack.json", "center_pack.md", "center_report.json", "directives.json", "mirror.json", "scout/pool.json", "scout/last.json")   # переписка Telegram, заявки и отзывы партнёра (v1.11); features.csv — база признаков рынка (29.11)
 LOG_LINES = 400
 
 # Telegram-токен, ключи Anthropic/OpenAI/GitHub, PEM-ключи, токен в адресе api.telegram.org/bot...
@@ -172,6 +172,7 @@ def build(state_dir: Path, out_dir: Path, env_file: Path, log_text: str | None =
     for name in EXPORT_FILES:
         src = state_dir / name
         if src.exists():
+            (dst / name).parent.mkdir(parents=True, exist_ok=True)
             (dst / name).write_text(scrub(src.read_text(errors="replace"), secrets))
             written.append(f"latest/{name}")
     arena = state_dir / "arena"                    # арена агрессивных ботов (с 28.11.2026), те же файлы
@@ -180,6 +181,7 @@ def build(state_dir: Path, out_dir: Path, env_file: Path, log_text: str | None =
         for name in EXPORT_FILES:
             src = arena / name
             if src.exists():
+                (dst / "arena" / name).parent.mkdir(parents=True, exist_ok=True)
                 (dst / "arena" / name).write_text(scrub(src.read_text(errors="replace"), secrets))
                 written.append(f"latest/arena/{name}")
     stocks = state_dir / "stocks"                  # боты на акциях, бумага Alpaca (с 29.11.2026)

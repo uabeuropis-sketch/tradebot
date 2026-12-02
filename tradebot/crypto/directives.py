@@ -22,6 +22,7 @@ from pathlib import Path
 KINDS = {"no_long": "не входить в лонг", "no_short": "не входить в шорт", "half": "размер вдвое",
          "no_add": "не доливать в позицию", "trail": "скользящий стоп", "note": "учесть"}
 MAX_H = 72
+ENTRY_KINDS = ("no_long", "no_short", "half")   # правила входа бота: «вдвое» заменяет запреты, тот же вид — освежает
 DIR_RE = re.compile(r"^!directive\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+([\d.]+)\s+(.+)$", re.I)
 UNDIR_RE = re.compile(r"^!undirective\s+(\S+)\s+(Ц-\d+)\s*$", re.I)
 
@@ -82,6 +83,14 @@ class Book:
             return f"❌ директива: срок «{hours}» не число часов"
         if len(why.strip()) < 10:
             return "❌ директива без причины не принимается: мозг должен знать, зачем"
+        gone = []                          # 02.12: новое слово по входам бота заменяет старое (Ц-12 не сняла Ц-2 — 229 отказов)
+        if k in ENTRY_KINDS:
+            for o in self.items:
+                if (not o["off"] and o["until"] > now and o["kind"] in ENTRY_KINDS and o["book"] == book
+                        and (k == "half" or o["kind"] == k)   # «вдвое» = снова в работе; запрет лонга и шорта — пара
+                        and o["bot"] == bot and o["coin"] == (coin.upper() if coin != "*" else "*")):
+                    o["off"] = True
+                    gone.append(o["id"])
         self.n += 1
         d = {"id": f"Ц-{self.n}", "book": book, "bot": bot, "coin": coin.upper() if coin != "*" else "*", "kind": k,
              "val": val, "t": now, "until": now + h * 3600, "why": why.strip()[:200], "used": 0, "off": False}
@@ -89,7 +98,8 @@ class Book:
         self.save()
         return (f"🧭 Мозг принял директиву {d['id']} ({book}, {bot if bot != '*' else 'все боты'}, "
                 f"{d['coin'] if d['coin'] != '*' else 'все монеты'}): {self.label(d)} до {_iso(d['until'])}. "
-                f"Причина: {d['why']}. Читаю её перед каждым решением.")
+                f"Причина: {d['why']}. Читаю её перед каждым решением."
+                + (f" Заменяет {', '.join(gone)}." if gone else ""))
 
     def cancel(self, did: str) -> str:
         for d in self.items:

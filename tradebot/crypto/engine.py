@@ -1163,6 +1163,9 @@ class Engine:
             if self.persist and not hasattr(self, "arena_names"):   # Mercury 2.0: отдел разведки, 9:00 Минск (scout.py)
                 try:
                     from . import scout
+                    if int(float(self.now) // 3600) != getattr(self, "_pool_h", None):   # 02.12: карта пула каждый час
+                        self._pool_h = int(float(self.now) // 3600)
+                        self.scout_pool = scout.pool_scan(self.hist or {}, float(self.now), self.cfg.state_dir)
                     if scout.due(float(self.now), self.cfg.state_dir):
                         from .arena import ARENA_EXTRA_DEFAULT
                         ac = set(self.cfg.coins) | {c.strip().upper() for c in os.getenv(

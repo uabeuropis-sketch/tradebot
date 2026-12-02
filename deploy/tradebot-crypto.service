@@ -10,6 +10,8 @@ ExecStart=/home/bot/tradebot/.venv/bin/python scripts/run_crypto.py
 Restart=always
 RestartSec=20
 Environment=PYTHONUNBUFFERED=1
+# 02.12: проход цен на 49 монетах бывает дольше 90 с по умолчанию — служба получала SIGKILL до сохранения состояния
+TimeoutStopSec=300
 
 [Install]
 WantedBy=multi-user.target

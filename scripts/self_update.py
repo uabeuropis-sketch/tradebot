@@ -119,7 +119,7 @@ START_WAIT = 600   # 02.12: 7b28319e откатили по ложной трев
 
 
 def restart_ok(since: float) -> bool:
-    r = run(["sudo", "-n", "/usr/bin/systemctl", "restart", SERVICE], timeout=120)
+    r = run(["sudo", "-n", "/usr/bin/systemctl", "restart", SERVICE], timeout=360)   # останов до 300 с (TimeoutStopSec)
     if r.returncode != 0:
         print("restart не удался:", r.stderr.strip()[-300:], flush=True)
         return False

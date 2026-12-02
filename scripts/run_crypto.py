@@ -71,6 +71,17 @@ def daily_review(eng, panel, arena=None) -> None:
         print(f"learning error: {type(e).__name__}: {e}", flush=True)
 
 
+def stop_now(eng, arena, stop_sig: dict) -> None:
+    """Сохранить оба счёта и выйти. 02.12: проход цен + часовые задачи дольше 90 с → systemd убивал службу SIGKILL
+    после записи закрытий в trades.csv, но до сохранения состояния; после перезапуска позиции закрывались второй раз."""
+    for e in (eng, arena):
+        if e is not None and e.persist:
+            with e.lock:
+                e.save()
+    print(f"остановка по сигналу {stop_sig['sig']}: проход цен доведён, состояние сохранено", flush=True)
+    os._exit(0)                                  # фоновые потоки (Telegram, отчёты) не держат остановку
+
+
 def inquest_tick(eng, panel, arena=None) -> None:
     """Разбор причин сделок (01.12): повтор одной причины → проверка на истории → Telegram и вызов Центра;
     раз в час — сводка дня <tradedb>/inquest/ГГГГ-ММ-ДД.md для совещания 22:00 NY (уходит в отчёты)."""
@@ -110,7 +121,7 @@ def _audit_repair(eng, now: float) -> None:
     try:
         from tradebot.crypto import audit
         fx = audit.repair(eng.cfg.state_dir, now, lock=eng.lock)
-        if any(v["mfe"] or v["tags"] for v in fx.values()):
+        if any(any(v.values()) for v in fx.values()):
             print(f"audit repair: {fx}", flush=True)
             audit.run(eng.cfg.state_dir, now)         # ревизия видит исправленную базу сразу, а не к вечеру
     except Exception as e:  # noqa: BLE001
@@ -599,12 +610,7 @@ def main() -> None:
         eng.mem_peers, arena.mem_peers = [arena], [eng]
     while True:
         if stop_sig:
-            for e in (eng, arena):
-                if e is not None and e.persist:
-                    with e.lock:
-                        e.save()
-            print(f"остановка по сигналу {stop_sig['sig']}: проход цен доведён, состояние сохранено", flush=True)
-            os._exit(0)                                  # фоновые потоки (Telegram, отчёты) не держат остановку
+            stop_now(eng, arena, stop_sig)
         t0 = time.time()
         today = time.gmtime(t0)
         if (os.getenv("LAB", "on").lower() not in ("off", "no", "0") and today.tm_hour == lab_hour
@@ -651,6 +657,8 @@ def main() -> None:
                     arena.end_of_slice(1 / 60)
             fails = 0
             watchdog.beat("цикл цен")
+            if stop_sig:                                # 02.12: часовые задачи после прохода цен идут минутами — сигнал
+                stop_now(eng, arena, stop_sig)          # ждать их не должен (иначе SIGKILL и двойные закрытия)
         except Exception as e:  # сеть/биржа: не падаем, но сообщаем
             watchdog.note_error("цены")
             fails += 1

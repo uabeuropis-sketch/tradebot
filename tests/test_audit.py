@@ -86,11 +86,32 @@ def test_repair_fixes_false_best_moment_and_lesson(tmp_path):
         w.writerow(["id", "stage", "tags", "lesson"])
         w.writerow(["4", "сразу", "упустили_безубыток;против_рынка", "была в плюсе"])
     res = audit.repair(tmp_path, T0 + 6 * H)
-    assert res["основной"] == {"mfe": 1, "tags": 1}
+    assert res["основной"] == {"mfe": 1, "tags": 1, "phantom": 0, "lost": 0}
     p = next(d.glob("*/*.json"))
     assert json.loads(p.read_text())["inside"]["mfe_pct"] < 0.001
     with (d / "lessons.csv").open() as fh:
         row = next(csv.DictReader(fh))
     assert row["tags"] == "против_рынка" and "метка снята" in row["lesson"]
-    assert audit.repair(tmp_path, T0 + 6 * H)["основной"] == {"mfe": 0, "tags": 0}
+    assert not any(audit.repair(tmp_path, T0 + 6 * H)["основной"].values())
     assert audit.run(tmp_path, T0 + 6 * H)["books"]["основной"]["mismatch"] == 0
+
+
+def test_lost_close_after_sigkill_not_double_counted(tmp_path):
+    """02.12: служба убита после записи закрытия, но до сохранения — позиция закрыта второй раз. Итог не удваиваем,
+    раннюю запись (фантом) убираем из базы."""
+    fills, hist = _ladder()
+    early = tradedb.build("4", "ladder", "ladder", "X", fills, hist, T0 + 5 * H)
+    tradedb.save(tmp_path, early)
+    again = dict(fills[-1], id="5", time_utc=fills[-1]["time_utc"].replace(":10:", ":20:"))
+    rec = tradedb.build("5", "ladder", "ladder", "X", fills + [again], hist, T0 + 5 * H)
+    assert abs(rec["pnl"] - early["pnl"]) < 1e-6                  # одно закрытие, а не два
+    rec["fills"] = fills + [again]                                  # как в старой записи до исправления
+    rec["pnl"] = round(early["pnl"] + float(again["result_usd"]), 2)
+    tradedb.save(tmp_path, rec)
+    res = audit.repair(tmp_path, T0 + 6 * H)
+    assert res["основной"]["phantom"] == 1 and res["основной"]["lost"] == 1
+    import csv
+    with (tmp_path / "tradedb" / "index.csv").open() as fh:
+        rows = list(csv.DictReader(fh))
+    assert [r["id"] for r in rows] == ["5"] and abs(float(rows[0]["pnl"]) - early["pnl"]) < 0.01
+    assert audit.run(tmp_path, T0 + 6 * H)["books"]["основной"]["trades"] == 1

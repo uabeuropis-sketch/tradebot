@@ -1,16 +1,16 @@
 {
  "основной": {
-  "fills": 76,
-  "turnover": 34816.64,
-  "fees": 11.54,
-  "fee_rate": 0.000331,
-  "fee_share": 0.0185
+  "fills": 135,
+  "turnover": 43883.18,
+  "fees": 13.7,
+  "fee_rate": 0.000312,
+  "fee_share": 0.0217
  },
  "арена": {
-  "fills": 10859,
-  "turnover": 6723217.61,
-  "fees": 2702.07,
-  "fee_rate": 0.000402,
-  "fee_share": 0.0825
+  "fills": 19296,
+  "turnover": 9536665.63,
+  "fees": 3843.47,
+  "fee_rate": 0.000403,
+  "fee_share": 0.0609
  }
 }

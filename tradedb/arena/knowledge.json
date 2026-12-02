@@ -5,14 +5,68 @@
   "value": "шорт по тренду",
   "status": "работает",
   "paper": {
-   "n": 704,
-   "p_win": 0.994,
-   "exp_r": 0.312,
+   "n": 1530,
+   "p_win": 0.846,
+   "exp_r": 0.162,
    "p_pos": 1.0,
-   "kelly_q": 0.247,
-   "payoff": 0.94,
-   "losses": 3,
-   "worst_r": -0.468
+   "kelly_q": 0.121,
+   "payoff": 0.43,
+   "losses": 235,
+   "worst_r": -2.723
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "ladder",
+  "dim": "режим",
+  "value": "средне, BTC боком",
+  "status": "работает",
+  "paper": {
+   "n": 927,
+   "p_win": 0.84,
+   "exp_r": 0.167,
+   "p_pos": 1.0,
+   "kelly_q": 0.117,
+   "payoff": 0.43,
+   "losses": 148,
+   "worst_r": -1.832
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "ladder·v1",
+  "dim": "вход",
+  "value": "шорт по тренду",
+  "status": "работает",
+  "paper": {
+   "n": 848,
+   "p_win": 0.954,
+   "exp_r": 0.269,
+   "p_pos": 1.0,
+   "kelly_q": 0.207,
+   "payoff": 0.37,
+   "losses": 38,
+   "worst_r": -3.627
   },
   "history": {
    "n": 0,
@@ -32,13 +86,13 @@
   "value": "шорт по тренду",
   "status": "вредит",
   "paper": {
-   "n": 477,
-   "p_win": 0.188,
-   "exp_r": -0.623,
+   "n": 483,
+   "p_win": 0.192,
+   "exp_r": -0.611,
    "p_pos": 0.0,
    "kelly_q": 0.0,
-   "payoff": 1.63,
-   "losses": 388,
+   "payoff": 1.62,
+   "losses": 391,
    "worst_r": -12.57
   },
   "history": {
@@ -51,6 +105,60 @@
    "losses": 1505,
    "worst_r": -2.167,
    "exp_r_haircut": -0.011
+  }
+ },
+ {
+  "bot": "trend",
+  "dim": "вход",
+  "value": "лонг против тренда",
+  "status": "вредит",
+  "paper": {
+   "n": 475,
+   "p_win": 0.044,
+   "exp_r": -1.069,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.1,
+   "losses": 455,
+   "worst_r": -3.286
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "dca",
+  "dim": "вход",
+  "value": "шорт по тренду",
+  "status": "работает",
+  "paper": {
+   "n": 474,
+   "p_win": 0.884,
+   "exp_r": 0.28,
+   "p_pos": 1.0,
+   "kelly_q": 0.174,
+   "payoff": 0.61,
+   "losses": 54,
+   "worst_r": -2.637
+  },
+  "history": {
+   "n": 2744,
+   "p_win": 0.962,
+   "exp_r": 0.211,
+   "p_pos": 1.0,
+   "kelly_q": 0.175,
+   "payoff": 0.14,
+   "losses": 102,
+   "worst_r": -4.415,
+   "exp_r_haircut": 0.105
   }
  },
  {
@@ -81,19 +189,100 @@
   }
  },
  {
-  "bot": "ladder",
+  "bot": "ladder·v1",
   "dim": "режим",
-  "value": "средне, BTC боком",
-  "status": "неясно: убытков ещё не было",
+  "value": "средне, BTC растёт",
+  "status": "работает",
   "paper": {
-   "n": 351,
-   "p_win": 0.997,
-   "exp_r": 0.35,
+   "n": 468,
+   "p_win": 0.985,
+   "exp_r": 0.346,
    "p_pos": 1.0,
+   "kelly_q": 0.225,
+   "payoff": 0.18,
+   "losses": 6,
+   "worst_r": -3.627
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
    "kelly_q": 0.0,
    "payoff": 0.0,
    "losses": 0,
-   "worst_r": 0.262
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "grid",
+  "dim": "вход",
+  "value": "шорт по тренду",
+  "status": "работает",
+  "paper": {
+   "n": 459,
+   "p_win": 0.978,
+   "exp_r": 0.698,
+   "p_pos": 1.0,
+   "kelly_q": 0.236,
+   "payoff": 0.62,
+   "losses": 9,
+   "worst_r": -2.341
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "trend",
+  "dim": "режим",
+  "value": "средне, BTC растёт",
+  "status": "вредит",
+  "paper": {
+   "n": 423,
+   "p_win": 0.125,
+   "exp_r": -0.779,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.5,
+   "losses": 371,
+   "worst_r": -3.286
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "ladder",
+  "dim": "режим",
+  "value": "бурно, BTC боком",
+  "status": "работает",
+  "paper": {
+   "n": 328,
+   "p_win": 0.806,
+   "exp_r": 0.078,
+   "p_pos": 1.0,
+   "kelly_q": 0.086,
+   "payoff": 0.42,
+   "losses": 63,
+   "worst_r": -2.007
   },
   "history": {
    "n": 0,
@@ -162,6 +351,33 @@
   }
  },
  {
+  "bot": "dca",
+  "dim": "режим",
+  "value": "средне, BTC боком",
+  "status": "работает",
+  "paper": {
+   "n": 299,
+   "p_win": 0.867,
+   "exp_r": 0.293,
+   "p_pos": 1.0,
+   "kelly_q": 0.165,
+   "payoff": 0.64,
+   "losses": 39,
+   "worst_r": -2.637
+  },
+  "history": {
+   "n": 879,
+   "p_win": 0.963,
+   "exp_r": 0.281,
+   "p_pos": 1.0,
+   "kelly_q": 0.178,
+   "payoff": 0.15,
+   "losses": 32,
+   "worst_r": -3.878,
+   "exp_r_haircut": 0.141
+  }
+ },
+ {
   "bot": "fastbo·5м",
   "dim": "вход",
   "value": "шорт по тренду",
@@ -216,46 +432,100 @@
   }
  },
  {
-  "bot": "dca",
-  "dim": "вход",
-  "value": "шорт по тренду",
+  "bot": "grid",
+  "dim": "режим",
+  "value": "средне, BTC боком",
   "status": "работает",
   "paper": {
-   "n": 234,
-   "p_win": 0.919,
-   "exp_r": 0.313,
+   "n": 269,
+   "p_win": 0.812,
+   "exp_r": 0.47,
    "p_pos": 1.0,
-   "kelly_q": 0.202,
-   "payoff": 0.73,
-   "losses": 18,
-   "worst_r": -0.937
+   "kelly_q": 0.158,
+   "payoff": 1.04,
+   "losses": 50,
+   "worst_r": -3.534
   },
   "history": {
-   "n": 2744,
-   "p_win": 0.962,
-   "exp_r": 0.211,
-   "p_pos": 1.0,
-   "kelly_q": 0.175,
-   "payoff": 0.14,
-   "losses": 102,
-   "worst_r": -4.415,
-   "exp_r_haircut": 0.105
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
   }
  },
  {
-  "bot": "fastbo·15м",
+  "bot": "ladder",
+  "dim": "режим",
+  "value": "средне, BTC растёт",
+  "status": "неясно",
+  "paper": {
+   "n": 262,
+   "p_win": 0.708,
+   "exp_r": -0.044,
+   "p_pos": 0.206,
+   "kelly_q": 0.0,
+   "payoff": 0.35,
+   "losses": 76,
+   "worst_r": -6.137
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "grid",
+  "dim": "режим",
+  "value": "средне, BTC растёт",
+  "status": "работает",
+  "paper": {
+   "n": 261,
+   "p_win": 0.958,
+   "exp_r": 0.793,
+   "p_pos": 1.0,
+   "kelly_q": 0.22,
+   "payoff": 0.53,
+   "losses": 10,
+   "worst_r": -5.001
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "grid",
   "dim": "вход",
   "value": "лонг против тренда",
   "status": "работает",
   "paper": {
-   "n": 192,
-   "p_win": 0.459,
-   "exp_r": 0.423,
-   "p_pos": 0.997,
-   "kelly_q": 0.045,
-   "payoff": 1.95,
-   "losses": 104,
-   "worst_r": -4.96
+   "n": 259,
+   "p_win": 0.77,
+   "exp_r": 0.344,
+   "p_pos": 1.0,
+   "kelly_q": 0.112,
+   "payoff": 0.72,
+   "losses": 59,
+   "worst_r": -5.001
   },
   "history": {
    "n": 0,
@@ -273,15 +543,15 @@
   "bot": "fastbo·15м",
   "dim": "вход",
   "value": "шорт по тренду",
-  "status": "вредит",
+  "status": "неясно",
   "paper": {
-   "n": 176,
-   "p_win": 0.32,
-   "exp_r": -0.365,
-   "p_pos": 0.001,
-   "kelly_q": 0.0,
-   "payoff": 1.21,
-   "losses": 120,
+   "n": 208,
+   "p_win": 0.414,
+   "exp_r": 0.079,
+   "p_pos": 0.729,
+   "kelly_q": 0.011,
+   "payoff": 1.57,
+   "losses": 122,
    "worst_r": -5.16
   },
   "history": {
@@ -297,19 +567,262 @@
   }
  },
  {
-  "bot": "grid",
+  "bot": "fastbo·15м",
+  "dim": "вход",
+  "value": "лонг против тренда",
+  "status": "работает",
+  "paper": {
+   "n": 196,
+   "p_win": 0.455,
+   "exp_r": 0.411,
+   "p_pos": 0.997,
+   "kelly_q": 0.044,
+   "payoff": 1.96,
+   "losses": 107,
+   "worst_r": -4.96
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "ladder·адаптив 1м",
   "dim": "вход",
   "value": "шорт по тренду",
   "status": "работает",
   "paper": {
-   "n": 168,
-   "p_win": 0.988,
-   "exp_r": 0.58,
+   "n": 174,
+   "p_win": 0.551,
+   "exp_r": 0.045,
+   "p_pos": 0.943,
+   "kelly_q": 0.033,
+   "payoff": 1.08,
+   "losses": 78,
+   "worst_r": -1.223
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "trend",
+  "dim": "вход",
+  "value": "шорт по тренду",
+  "status": "вредит",
+  "paper": {
+   "n": 173,
+   "p_win": 0.303,
+   "exp_r": -0.343,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.71,
+   "losses": 121,
+   "worst_r": -2.739
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "dca·v1",
+  "dim": "вход",
+  "value": "шорт по тренду",
+  "status": "работает",
+  "paper": {
+   "n": 166,
+   "p_win": 0.929,
+   "exp_r": 0.364,
    "p_pos": 1.0,
-   "kelly_q": 0.247,
-   "payoff": 13.9,
-   "losses": 1,
-   "worst_r": -0.042
+   "kelly_q": 0.203,
+   "payoff": 0.6,
+   "losses": 11,
+   "worst_r": -1.893
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "ladder·v1",
+  "dim": "режим",
+  "value": "бурно, BTC растёт",
+  "status": "неясно: убытков ещё не было",
+  "paper": {
+   "n": 153,
+   "p_win": 0.994,
+   "exp_r": 0.192,
+   "p_pos": 1.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.139
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "ladder·адаптив 1м",
+  "dim": "режим",
+  "value": "средне, BTC боком",
+  "status": "вредит",
+  "paper": {
+   "n": 134,
+   "p_win": 0.265,
+   "exp_r": -0.091,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 1.34,
+   "losses": 99,
+   "worst_r": -0.696
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "trend",
+  "dim": "режим",
+  "value": "бурно, BTC растёт",
+  "status": "вредит",
+  "paper": {
+   "n": 134,
+   "p_win": 0.154,
+   "exp_r": -1.009,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.13,
+   "losses": 114,
+   "worst_r": -2.819
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "grid",
+  "dim": "режим",
+  "value": "бурно, BTC боком",
+  "status": "работает",
+  "paper": {
+   "n": 132,
+   "p_win": 0.873,
+   "exp_r": 0.298,
+   "p_pos": 1.0,
+   "kelly_q": 0.155,
+   "payoff": 0.5,
+   "losses": 16,
+   "worst_r": -2.904
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "ladder·v1",
+  "dim": "режим",
+  "value": "средне, BTC боком",
+  "status": "работает",
+  "paper": {
+   "n": 128,
+   "p_win": 0.762,
+   "exp_r": 0.098,
+   "p_pos": 0.986,
+   "kelly_q": 0.07,
+   "payoff": 0.5,
+   "losses": 30,
+   "worst_r": -3.181
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "dca·v1",
+  "dim": "режим",
+  "value": "средне, BTC растёт",
+  "status": "неясно: убытков ещё не было",
+  "paper": {
+   "n": 116,
+   "p_win": 0.992,
+   "exp_r": 0.496,
+   "p_pos": 1.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.329
   },
   "history": {
    "n": 0,
@@ -325,18 +838,45 @@
  },
  {
   "bot": "ladder",
-  "dim": "режим",
-  "value": "бурно, BTC боком",
-  "status": "неясно: убытков ещё не было",
+  "dim": "вход",
+  "value": "лонг против тренда",
+  "status": "вредит",
   "paper": {
-   "n": 153,
-   "p_win": 0.994,
-   "exp_r": 0.23,
-   "p_pos": 1.0,
+   "n": 115,
+   "p_win": 0.419,
+   "exp_r": -0.546,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.31,
+   "losses": 67,
+   "worst_r": -6.137
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
    "kelly_q": 0.0,
    "payoff": 0.0,
    "losses": 0,
-   "worst_r": 0.18
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "ladder·адаптив 1м",
+  "dim": "вход",
+  "value": "лонг против тренда",
+  "status": "вредит",
+  "paper": {
+   "n": 111,
+   "p_win": 0.195,
+   "exp_r": -0.152,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 1.26,
+   "losses": 89,
+   "worst_r": -0.696
   },
   "history": {
    "n": 0,
@@ -353,71 +893,44 @@
  {
   "bot": "dca",
   "dim": "режим",
-  "value": "средне, BTC боком",
+  "value": "бурно, BTC боком",
   "status": "работает",
   "paper": {
-   "n": 152,
-   "p_win": 0.89,
-   "exp_r": 0.318,
+   "n": 109,
+   "p_win": 0.847,
+   "exp_r": 0.176,
    "p_pos": 1.0,
-   "kelly_q": 0.187,
-   "payoff": 0.79,
+   "kelly_q": 0.153,
+   "payoff": 0.65,
    "losses": 16,
-   "worst_r": -0.937
+   "worst_r": -0.722
   },
   "history": {
-   "n": 879,
-   "p_win": 0.963,
-   "exp_r": 0.281,
+   "n": 281,
+   "p_win": 0.986,
+   "exp_r": 0.2,
    "p_pos": 1.0,
-   "kelly_q": 0.178,
-   "payoff": 0.15,
-   "losses": 32,
-   "worst_r": -3.878,
-   "exp_r_haircut": 0.141
+   "kelly_q": 0.212,
+   "payoff": 0.1,
+   "losses": 3,
+   "worst_r": -2.417,
+   "exp_r_haircut": 0.1
   }
  },
  {
-  "bot": "ladder",
-  "dim": "режим",
-  "value": "средне, BTC растёт",
-  "status": "работает",
-  "paper": {
-   "n": 135,
-   "p_win": 0.978,
-   "exp_r": 0.37,
-   "p_pos": 1.0,
-   "kelly_q": 0.239,
-   "payoff": 1.02,
-   "losses": 2,
-   "worst_r": -0.468
-  },
-  "history": {
-   "n": 0,
-   "p_win": 0.5,
-   "exp_r": 0.0,
-   "p_pos": 0.5,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.0,
-   "exp_r_haircut": 0.0
-  }
- },
- {
-  "bot": "ladder·адаптив 1м",
+  "bot": "ladder·адаптив 15м",
   "dim": "вход",
-  "value": "шорт по тренду",
-  "status": "неясно",
+  "value": "лонг против тренда",
+  "status": "вредит",
   "paper": {
-   "n": 98,
-   "p_win": 0.6,
-   "exp_r": 0.036,
-   "p_pos": 0.788,
-   "kelly_q": 0.024,
-   "payoff": 0.79,
-   "losses": 39,
-   "worst_r": -1.223
+   "n": 108,
+   "p_win": 0.491,
+   "exp_r": -0.475,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.26,
+   "losses": 55,
+   "worst_r": -2.9
   },
   "history": {
    "n": 0,
@@ -437,13 +950,13 @@
   "value": "средне, BTC растёт",
   "status": "неясно",
   "paper": {
-   "n": 96,
-   "p_win": 0.531,
-   "exp_r": 0.004,
-   "p_pos": 0.533,
+   "n": 104,
+   "p_win": 0.509,
+   "exp_r": -0.005,
+   "p_pos": 0.456,
    "kelly_q": 0.0,
-   "payoff": 0.88,
-   "losses": 44,
+   "payoff": 0.92,
+   "losses": 50,
    "worst_r": -1.223
   },
   "history": {
@@ -459,19 +972,19 @@
   }
  },
  {
-  "bot": "grid",
+  "bot": "ladder·адаптив 5м",
   "dim": "режим",
-  "value": "средне, BTC боком",
-  "status": "неясно: убытков ещё не было",
+  "value": "средне, BTC растёт",
+  "status": "вредит",
   "paper": {
-   "n": 92,
-   "p_win": 0.989,
-   "exp_r": 0.616,
-   "p_pos": 1.0,
+   "n": 101,
+   "p_win": 0.427,
+   "exp_r": -0.239,
+   "p_pos": 0.0,
    "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.325
+   "payoff": 0.55,
+   "losses": 58,
+   "worst_r": -1.818
   },
   "history": {
    "n": 0,
@@ -487,18 +1000,18 @@
  },
  {
   "bot": "ladder·v1",
-  "dim": "вход",
-  "value": "шорт по тренду",
-  "status": "неясно: убытков ещё не было",
+  "dim": "режим",
+  "value": "бурно, BTC боком",
+  "status": "работает",
   "paper": {
-   "n": 87,
-   "p_win": 0.989,
-   "exp_r": 0.325,
+   "n": 97,
+   "p_win": 0.949,
+   "exp_r": 0.225,
    "p_pos": 1.0,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.142
+   "kelly_q": 0.215,
+   "payoff": 0.57,
+   "losses": 4,
+   "worst_r": -0.713
   },
   "history": {
    "n": 0,
@@ -516,16 +1029,43 @@
   "bot": "ladder",
   "dim": "режим",
   "value": "бурно, BTC растёт",
-  "status": "неясно: убытков ещё не было",
+  "status": "работает",
   "paper": {
-   "n": 73,
-   "p_win": 0.987,
-   "exp_r": 0.204,
-   "p_pos": 1.0,
+   "n": 89,
+   "p_win": 0.901,
+   "exp_r": 0.093,
+   "p_pos": 0.981,
+   "kelly_q": 0.098,
+   "payoff": 0.19,
+   "losses": 8,
+   "worst_r": -2.594
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
    "kelly_q": 0.0,
    "payoff": 0.0,
    "losses": 0,
-   "worst_r": 0.147
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "ladder·адаптив 5м",
+  "dim": "вход",
+  "value": "лонг против тренда",
+  "status": "вредит",
+  "paper": {
+   "n": 83,
+   "p_win": 0.376,
+   "exp_r": -0.32,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.46,
+   "losses": 52,
+   "worst_r": -1.818
   },
   "history": {
    "n": 0,
@@ -541,18 +1081,153 @@
  },
  {
   "bot": "grid",
-  "dim": "вход",
-  "value": "лонг против тренда",
+  "dim": "режим",
+  "value": "бурно, BTC растёт",
   "status": "работает",
   "paper": {
-   "n": 70,
-   "p_win": 0.972,
-   "exp_r": 0.76,
-   "p_pos": 1.0,
-   "kelly_q": 0.239,
-   "payoff": 1.53,
-   "losses": 1,
-   "worst_r": -0.509
+   "n": 83,
+   "p_win": 0.812,
+   "exp_r": 0.152,
+   "p_pos": 0.942,
+   "kelly_q": 0.066,
+   "payoff": 0.34,
+   "losses": 15,
+   "worst_r": -3.335
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "ladder·адаптив 5м",
+  "dim": "вход",
+  "value": "шорт по тренду",
+  "status": "неясно",
+  "paper": {
+   "n": 77,
+   "p_win": 0.544,
+   "exp_r": -0.026,
+   "p_pos": 0.318,
+   "kelly_q": 0.0,
+   "payoff": 0.73,
+   "losses": 35,
+   "worst_r": -1.623
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "trend",
+  "dim": "режим",
+  "value": "средне, BTC боком",
+  "status": "вредит",
+  "paper": {
+   "n": 76,
+   "p_win": 0.013,
+   "exp_r": -1.277,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 76,
+   "worst_r": -3.239
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "breakout",
+  "dim": "вход",
+  "value": "лонг против тренда",
+  "status": "вредит",
+  "paper": {
+   "n": 69,
+   "p_win": 0.014,
+   "exp_r": -0.812,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 69,
+   "worst_r": -3.82
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "breakout",
+  "dim": "режим",
+  "value": "средне, BTC боком",
+  "status": "вредит",
+  "paper": {
+   "n": 66,
+   "p_win": 0.015,
+   "exp_r": -0.737,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 66,
+   "worst_r": -2.987
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "fastbo·15м",
+  "dim": "режим",
+  "value": "средне, BTC растёт",
+  "status": "работает",
+  "paper": {
+   "n": 66,
+   "p_win": 0.529,
+   "exp_r": 0.812,
+   "p_pos": 0.998,
+   "kelly_q": 0.078,
+   "payoff": 2.16,
+   "losses": 31,
+   "worst_r": -1.451
   },
   "history": {
    "n": 0,
@@ -648,154 +1323,19 @@
   }
  },
  {
-  "bot": "ladder·v1",
-  "dim": "режим",
-  "value": "средне, BTC растёт",
-  "status": "неясно: убытков ещё не было",
-  "paper": {
-   "n": 60,
-   "p_win": 0.984,
-   "exp_r": 0.379,
-   "p_pos": 1.0,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.259
-  },
-  "history": {
-   "n": 0,
-   "p_win": 0.5,
-   "exp_r": 0.0,
-   "p_pos": 0.5,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.0,
-   "exp_r_haircut": 0.0
-  }
- },
- {
-  "bot": "grid",
-  "dim": "режим",
-  "value": "бурно, BTC боком",
-  "status": "неясно: убытков ещё не было",
+  "bot": "grid·адаптив 15м",
+  "dim": "вход",
+  "value": "лонг против тренда",
+  "status": "неясно",
   "paper": {
    "n": 59,
-   "p_win": 0.984,
-   "exp_r": 0.496,
-   "p_pos": 1.0,
+   "p_win": 0.361,
+   "exp_r": -0.008,
+   "p_pos": 0.468,
    "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.101
-  },
-  "history": {
-   "n": 0,
-   "p_win": 0.5,
-   "exp_r": 0.0,
-   "p_pos": 0.5,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.0,
-   "exp_r_haircut": 0.0
-  }
- },
- {
-  "bot": "dca",
-  "dim": "режим",
-  "value": "бурно, BTC боком",
-  "status": "работает",
-  "paper": {
-   "n": 58,
-   "p_win": 0.95,
-   "exp_r": 0.266,
-   "p_pos": 1.0,
-   "kelly_q": 0.216,
-   "payoff": 0.57,
-   "losses": 2,
-   "worst_r": -0.722
-  },
-  "history": {
-   "n": 281,
-   "p_win": 0.986,
-   "exp_r": 0.2,
-   "p_pos": 1.0,
-   "kelly_q": 0.212,
-   "payoff": 0.1,
-   "losses": 3,
-   "worst_r": -2.417,
-   "exp_r_haircut": 0.1
-  }
- },
- {
-  "bot": "trend",
-  "dim": "вход",
-  "value": "шорт по тренду",
-  "status": "вредит",
-  "paper": {
-   "n": 54,
-   "p_win": 0.161,
-   "exp_r": -1.025,
-   "p_pos": 0.0,
-   "kelly_q": 0.0,
-   "payoff": 0.14,
-   "losses": 46,
-   "worst_r": -2.739
-  },
-  "history": {
-   "n": 0,
-   "p_win": 0.5,
-   "exp_r": 0.0,
-   "p_pos": 0.5,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.0,
-   "exp_r_haircut": 0.0
-  }
- },
- {
-  "bot": "ladder·адаптив 5м",
-  "dim": "вход",
-  "value": "лонг против тренда",
-  "status": "вредит",
-  "paper": {
-   "n": 52,
-   "p_win": 0.407,
-   "exp_r": -0.129,
-   "p_pos": 0.013,
-   "kelly_q": 0.0,
-   "payoff": 0.75,
-   "losses": 31,
-   "worst_r": -1.103
-  },
-  "history": {
-   "n": 0,
-   "p_win": 0.5,
-   "exp_r": 0.0,
-   "p_pos": 0.5,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.0,
-   "exp_r_haircut": 0.0
-  }
- },
- {
-  "bot": "ladder·адаптив 1м",
-  "dim": "вход",
-  "value": "лонг против тренда",
-  "status": "вредит",
-  "paper": {
-   "n": 50,
-   "p_win": 0.346,
-   "exp_r": -0.039,
-   "p_pos": 0.166,
-   "kelly_q": 0.0,
-   "payoff": 1.38,
-   "losses": 32,
-   "worst_r": -0.696
+   "payoff": 1.76,
+   "losses": 38,
+   "worst_r": -1.102
   },
   "history": {
    "n": 0,
@@ -815,13 +1355,13 @@
   "value": "средне, BTC растёт",
   "status": "вредит",
   "paper": {
-   "n": 50,
-   "p_win": 0.192,
-   "exp_r": -0.65,
-   "p_pos": 0.001,
+   "n": 56,
+   "p_win": 0.224,
+   "exp_r": -0.551,
+   "p_pos": 0.003,
    "kelly_q": 0.0,
-   "payoff": 1.35,
-   "losses": 41,
+   "payoff": 1.38,
+   "losses": 44,
    "worst_r": -1.905
   },
   "history": {
@@ -837,19 +1377,73 @@
   }
  },
  {
-  "bot": "grid",
+  "bot": "grid·адаптив 5м",
+  "dim": "вход",
+  "value": "лонг против тренда",
+  "status": "неясно",
+  "paper": {
+   "n": 55,
+   "p_win": 0.421,
+   "exp_r": 0.003,
+   "p_pos": 0.521,
+   "kelly_q": 0.003,
+   "payoff": 1.42,
+   "losses": 32,
+   "worst_r": -0.69
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "ladder·адаптив 15м",
   "dim": "режим",
   "value": "средне, BTC растёт",
-  "status": "работает",
+  "status": "вредит",
   "paper": {
-   "n": 48,
-   "p_win": 0.94,
-   "exp_r": 0.821,
-   "p_pos": 1.0,
-   "kelly_q": 0.23,
-   "payoff": 3.15,
-   "losses": 2,
-   "worst_r": -0.509
+   "n": 55,
+   "p_win": 0.404,
+   "exp_r": -0.705,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.24,
+   "losses": 33,
+   "worst_r": -2.9
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "breakout·адаптив 1м",
+  "dim": "вход",
+  "value": "лонг против тренда",
+  "status": "вредит",
+  "paper": {
+   "n": 52,
+   "p_win": 0.056,
+   "exp_r": -0.318,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.74,
+   "losses": 50,
+   "worst_r": -0.673
   },
   "history": {
    "n": 0,
@@ -867,14 +1461,14 @@
   "bot": "flush",
   "dim": "вход",
   "value": "шорт по тренду",
-  "status": "неясно",
+  "status": "неясно: история против",
   "paper": {
-   "n": 42,
-   "p_win": 0.5,
-   "exp_r": 0.091,
-   "p_pos": 0.652,
-   "kelly_q": 0.018,
-   "payoff": 1.17,
+   "n": 47,
+   "p_win": 0.551,
+   "exp_r": 0.365,
+   "p_pos": 0.914,
+   "kelly_q": 0.058,
+   "payoff": 1.41,
    "losses": 21,
    "worst_r": -1.139
   },
@@ -891,19 +1485,208 @@
   }
  },
  {
-  "bot": "ladder·адаптив 5м",
+  "bot": "ladder·адаптив 15м",
   "dim": "режим",
-  "value": "средне, BTC растёт",
+  "value": "средне, BTC боком",
   "status": "неясно",
   "paper": {
-   "n": 41,
-   "p_win": 0.488,
-   "exp_r": -0.063,
-   "p_pos": 0.207,
+   "n": 45,
+   "p_win": 0.66,
+   "exp_r": -0.04,
+   "p_pos": 0.349,
    "kelly_q": 0.0,
-   "payoff": 0.79,
-   "losses": 21,
-   "worst_r": -1.158
+   "payoff": 0.43,
+   "losses": 15,
+   "worst_r": -2.615
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "grid·адаптив 5м",
+  "dim": "вход",
+  "value": "шорт по тренду",
+  "status": "работает",
+  "paper": {
+   "n": 45,
+   "p_win": 0.66,
+   "exp_r": 0.17,
+   "p_pos": 1.0,
+   "kelly_q": 0.123,
+   "payoff": 2.03,
+   "losses": 15,
+   "worst_r": -0.558
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "flush",
+  "dim": "вход",
+  "value": "лонг против тренда",
+  "status": "неясно",
+  "paper": {
+   "n": 44,
+   "p_win": 0.196,
+   "exp_r": 0.282,
+   "p_pos": 0.752,
+   "kelly_q": 0.019,
+   "payoff": 6.75,
+   "losses": 36,
+   "worst_r": -1.142
+  },
+  "history": {
+   "n": 194,
+   "p_win": 0.546,
+   "exp_r": 0.369,
+   "p_pos": 1.0,
+   "kelly_q": 0.078,
+   "payoff": 1.93,
+   "losses": 88,
+   "worst_r": -1.744,
+   "exp_r_haircut": 0.184
+  }
+ },
+ {
+  "bot": "flush",
+  "dim": "режим",
+  "value": "средне, BTC боком",
+  "status": "неясно",
+  "paper": {
+   "n": 44,
+   "p_win": 0.217,
+   "exp_r": 0.136,
+   "p_pos": 0.641,
+   "kelly_q": 0.014,
+   "payoff": 4.88,
+   "losses": 35,
+   "worst_r": -1.097
+  },
+  "history": {
+   "n": 146,
+   "p_win": 0.466,
+   "exp_r": 0.036,
+   "p_pos": 0.695,
+   "kelly_q": 0.01,
+   "payoff": 1.26,
+   "losses": 78,
+   "worst_r": -2.894,
+   "exp_r_haircut": 0.018
+  }
+ },
+ {
+  "bot": "grid",
+  "dim": "вход",
+  "value": "шорт без тренда",
+  "status": "вредит",
+  "paper": {
+   "n": 44,
+   "p_win": 0.304,
+   "exp_r": -0.243,
+   "p_pos": 0.027,
+   "kelly_q": 0.0,
+   "payoff": 1.09,
+   "losses": 31,
+   "worst_r": -3.534
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "breakout·адаптив 1м",
+  "dim": "режим",
+  "value": "средне, BTC растёт",
+  "status": "вредит",
+  "paper": {
+   "n": 42,
+   "p_win": 0.068,
+   "exp_r": -0.33,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.78,
+   "losses": 40,
+   "worst_r": -0.673
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "coin",
+  "dim": "режим",
+  "value": "средне, BTC боком",
+  "status": "вредит",
+  "paper": {
+   "n": 41,
+   "p_win": 0.256,
+   "exp_r": -0.287,
+   "p_pos": 0.015,
+   "kelly_q": 0.0,
+   "payoff": 1.46,
+   "losses": 31,
+   "worst_r": -1.16
+  },
+  "history": {
+   "n": 394,
+   "p_win": 0.379,
+   "exp_r": -0.275,
+   "p_pos": 0.021,
+   "kelly_q": 0.0,
+   "payoff": 1.33,
+   "losses": 245,
+   "worst_r": -4.023,
+   "exp_r_haircut": -0.138
+  }
+ },
+ {
+  "bot": "trend·v1",
+  "dim": "вход",
+  "value": "лонг против тренда",
+  "status": "вредит",
+  "paper": {
+   "n": 39,
+   "p_win": 0.024,
+   "exp_r": -1.208,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 39,
+   "worst_r": -2.829
   },
   "history": {
    "n": 0,
@@ -945,19 +1728,100 @@
   }
  },
  {
-  "bot": "trend",
+  "bot": "grid·адаптив 5м",
   "dim": "режим",
   "value": "средне, BTC боком",
-  "status": "вредит",
+  "status": "неясно",
   "paper": {
-   "n": 33,
-   "p_win": 0.029,
-   "exp_r": -1.956,
-   "p_pos": 0.0,
+   "n": 36,
+   "p_win": 0.474,
+   "exp_r": -0.011,
+   "p_pos": 0.42,
+   "kelly_q": 0.0,
+   "payoff": 1.02,
+   "losses": 19,
+   "worst_r": -0.69
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
    "kelly_q": 0.0,
    "payoff": 0.0,
-   "losses": 33,
-   "worst_r": -3.239
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "grid·адаптив 15м",
+  "dim": "режим",
+  "value": "средне, BTC растёт",
+  "status": "работает",
+  "paper": {
+   "n": 36,
+   "p_win": 0.421,
+   "exp_r": 0.133,
+   "p_pos": 0.832,
+   "kelly_q": 0.037,
+   "payoff": 2.12,
+   "losses": 21,
+   "worst_r": -0.855
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "ladder",
+  "dim": "режим",
+  "value": "средне, BTC падает",
+  "status": "работает",
+  "paper": {
+   "n": 35,
+   "p_win": 0.919,
+   "exp_r": 0.407,
+   "p_pos": 1.0,
+   "kelly_q": 0.205,
+   "payoff": 0.82,
+   "losses": 2,
+   "worst_r": -0.589
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "grid·адаптив 5м",
+  "dim": "режим",
+  "value": "средне, BTC растёт",
+  "status": "работает",
+  "paper": {
+   "n": 35,
+   "p_win": 0.649,
+   "exp_r": 0.161,
+   "p_pos": 0.986,
+   "kelly_q": 0.099,
+   "payoff": 1.39,
+   "losses": 12,
+   "worst_r": -0.573
   },
   "history": {
    "n": 0,
@@ -999,100 +1863,46 @@
   }
  },
  {
-  "bot": "trend",
+  "bot": "grid",
+  "dim": "режим",
+  "value": "средне, BTC падает",
+  "status": "работает",
+  "paper": {
+   "n": 32,
+   "p_win": 0.794,
+   "exp_r": 0.657,
+   "p_pos": 1.0,
+   "kelly_q": 0.182,
+   "payoff": 3.05,
+   "losses": 6,
+   "worst_r": -0.526
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "trend·v1",
   "dim": "режим",
   "value": "средне, BTC растёт",
   "status": "вредит",
   "paper": {
-   "n": 33,
-   "p_win": 0.143,
-   "exp_r": -0.292,
+   "n": 32,
+   "p_win": 0.029,
+   "exp_r": -1.189,
    "p_pos": 0.0,
    "kelly_q": 0.0,
-   "payoff": 0.4,
-   "losses": 29,
-   "worst_r": -0.942
-  },
-  "history": {
-   "n": 0,
-   "p_win": 0.5,
-   "exp_r": 0.0,
-   "p_pos": 0.5,
-   "kelly_q": 0.0,
    "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.0,
-   "exp_r_haircut": 0.0
-  }
- },
- {
-  "bot": "fastbo·15м",
-  "dim": "режим",
-  "value": "средне, BTC растёт",
-  "status": "вредит",
-  "paper": {
-   "n": 32,
-   "p_win": 0.206,
-   "exp_r": -0.604,
-   "p_pos": 0.012,
-   "kelly_q": 0.0,
-   "payoff": 1.65,
-   "losses": 26,
-   "worst_r": -1.451
-  },
-  "history": {
-   "n": 0,
-   "p_win": 0.5,
-   "exp_r": 0.0,
-   "p_pos": 0.5,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.0,
-   "exp_r_haircut": 0.0
-  }
- },
- {
-  "bot": "ladder·адаптив 5м",
-  "dim": "вход",
-  "value": "шорт по тренду",
-  "status": "неясно",
-  "paper": {
-   "n": 32,
-   "p_win": 0.559,
-   "exp_r": 0.025,
-   "p_pos": 0.63,
-   "kelly_q": 0.016,
-   "payoff": 0.89,
-   "losses": 14,
-   "worst_r": -1.158
-  },
-  "history": {
-   "n": 0,
-   "p_win": 0.5,
-   "exp_r": 0.0,
-   "p_pos": 0.5,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.0,
-   "exp_r_haircut": 0.0
-  }
- },
- {
-  "bot": "ladder·адаптив 15м",
-  "dim": "вход",
-  "value": "лонг против тренда",
-  "status": "неясно: убытков ещё не было",
-  "paper": {
-   "n": 31,
-   "p_win": 0.97,
-   "exp_r": 0.294,
-   "p_pos": 1.0,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.181
+   "losses": 32,
+   "worst_r": -2.829
   },
   "history": {
    "n": 0,
@@ -1134,46 +1944,46 @@
   }
  },
  {
-  "bot": "trend",
-  "dim": "вход",
-  "value": "лонг против тренда",
-  "status": "вредит",
+  "bot": "flush",
+  "dim": "режим",
+  "value": "бурно, BTC боком",
+  "status": "неясно",
   "paper": {
-   "n": 27,
-   "p_win": 0.241,
-   "exp_r": -0.545,
-   "p_pos": 0.0,
-   "kelly_q": 0.0,
-   "payoff": 0.2,
+   "n": 29,
+   "p_win": 0.29,
+   "exp_r": 0.015,
+   "p_pos": 0.515,
+   "kelly_q": 0.006,
+   "payoff": 2.68,
    "losses": 21,
-   "worst_r": -1.756
+   "worst_r": -1.142
   },
   "history": {
-   "n": 0,
-   "p_win": 0.5,
-   "exp_r": 0.0,
-   "p_pos": 0.5,
+   "n": 319,
+   "p_win": 0.349,
+   "exp_r": -0.087,
+   "p_pos": 0.0,
    "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.0,
-   "exp_r_haircut": 0.0
+   "payoff": 1.22,
+   "losses": 208,
+   "worst_r": -3.021,
+   "exp_r_haircut": -0.043
   }
  },
  {
   "bot": "ladder·адаптив 1м",
   "dim": "режим",
-  "value": "средне, BTC боком",
+  "value": "бурно, BTC боком",
   "status": "неясно",
   "paper": {
-   "n": 27,
-   "p_win": 0.414,
-   "exp_r": 0.013,
-   "p_pos": 0.591,
-   "kelly_q": 0.013,
-   "payoff": 1.61,
-   "losses": 16,
-   "worst_r": -0.696
+   "n": 29,
+   "p_win": 0.516,
+   "exp_r": -0.031,
+   "p_pos": 0.279,
+   "kelly_q": 0.0,
+   "payoff": 0.72,
+   "losses": 14,
+   "worst_r": -0.849
   },
   "history": {
    "n": 0,
@@ -1193,12 +2003,12 @@
   "value": "средне, BTC боком",
   "status": "неясно",
   "paper": {
-   "n": 27,
-   "p_win": 0.483,
-   "exp_r": -0.054,
-   "p_pos": 0.239,
+   "n": 28,
+   "p_win": 0.5,
+   "exp_r": -0.042,
+   "p_pos": 0.285,
    "kelly_q": 0.0,
-   "payoff": 0.8,
+   "payoff": 0.79,
    "losses": 14,
    "worst_r": -0.703
   },
@@ -1242,6 +2052,33 @@
   }
  },
  {
+  "bot": "ladder·v1",
+  "dim": "вход",
+  "value": "шорт без тренда",
+  "status": "вредит",
+  "paper": {
+   "n": 27,
+   "p_win": 0.138,
+   "exp_r": -0.706,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.39,
+   "losses": 24,
+   "worst_r": -3.802
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
   "bot": "fastbo·15м",
   "dim": "режим",
   "value": "бурно, BTC боком",
@@ -1269,100 +2106,46 @@
   }
  },
  {
-  "bot": "flush",
+  "bot": "dca",
   "dim": "режим",
-  "value": "бурно, BTC боком",
-  "status": "неясно",
-  "paper": {
-   "n": 25,
-   "p_win": 0.296,
-   "exp_r": -0.145,
-   "p_pos": 0.347,
-   "kelly_q": 0.0,
-   "payoff": 2.1,
-   "losses": 18,
-   "worst_r": -1.139
-  },
-  "history": {
-   "n": 319,
-   "p_win": 0.349,
-   "exp_r": -0.087,
-   "p_pos": 0.0,
-   "kelly_q": 0.0,
-   "payoff": 1.22,
-   "losses": 208,
-   "worst_r": -3.021,
-   "exp_r_haircut": -0.043
-  }
- },
- {
-  "bot": "grid·адаптив 5м",
-  "dim": "вход",
-  "value": "лонг против тренда",
-  "status": "работает",
-  "paper": {
-   "n": 25,
-   "p_win": 0.667,
-   "exp_r": 0.244,
-   "p_pos": 0.999,
-   "kelly_q": 0.144,
-   "payoff": 3.74,
-   "losses": 8,
-   "worst_r": -0.34
-  },
-  "history": {
-   "n": 0,
-   "p_win": 0.5,
-   "exp_r": 0.0,
-   "p_pos": 0.5,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.0,
-   "exp_r_haircut": 0.0
-  }
- },
- {
-  "bot": "grid",
-  "dim": "режим",
-  "value": "бурно, BTC растёт",
+  "value": "средне, BTC растёт",
   "status": "неясно: убытков ещё не было",
   "paper": {
-   "n": 25,
-   "p_win": 0.963,
-   "exp_r": 0.525,
+   "n": 26,
+   "p_win": 0.964,
+   "exp_r": 0.483,
    "p_pos": 1.0,
    "kelly_q": 0.0,
    "payoff": 0.0,
    "losses": 0,
-   "worst_r": 0.475
+   "worst_r": 0.326
   },
   "history": {
-   "n": 0,
-   "p_win": 0.5,
-   "exp_r": 0.0,
-   "p_pos": 0.5,
+   "n": 94,
+   "p_win": 0.823,
+   "exp_r": -0.12,
+   "p_pos": 0.147,
    "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.0,
-   "exp_r_haircut": 0.0
+   "payoff": 0.15,
+   "losses": 16,
+   "worst_r": -4.041,
+   "exp_r_haircut": -0.06
   }
  },
  {
   "bot": "ladder·v1",
   "dim": "режим",
-  "value": "бурно, BTC растёт",
-  "status": "неясно: убытков ещё не было",
+  "value": "средне, BTC падает",
+  "status": "вредит",
   "paper": {
-   "n": 25,
-   "p_win": 0.963,
-   "exp_r": 0.194,
-   "p_pos": 1.0,
+   "n": 26,
+   "p_win": 0.286,
+   "exp_r": -0.324,
+   "p_pos": 0.0,
    "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.142
+   "payoff": 0.57,
+   "losses": 19,
+   "worst_r": -1.214
   },
   "history": {
    "n": 0,
@@ -1377,100 +2160,73 @@
   }
  },
  {
-  "bot": "coin",
+  "bot": "trend",
   "dim": "режим",
-  "value": "средне, BTC боком",
-  "status": "неясно",
+  "value": "тихо, BTC растёт",
+  "status": "вредит",
   "paper": {
-   "n": 24,
-   "p_win": 0.423,
-   "exp_r": -0.162,
-   "p_pos": 0.232,
+   "n": 25,
+   "p_win": 0.037,
+   "exp_r": -0.658,
+   "p_pos": 0.0,
    "kelly_q": 0.0,
-   "payoff": 1.02,
-   "losses": 14,
-   "worst_r": -1.037
+   "payoff": 0.0,
+   "losses": 25,
+   "worst_r": -1.343
   },
   "history": {
-   "n": 394,
-   "p_win": 0.379,
-   "exp_r": -0.275,
-   "p_pos": 0.021,
-   "kelly_q": 0.0,
-   "payoff": 1.33,
-   "losses": 245,
-   "worst_r": -4.023,
-   "exp_r_haircut": -0.138
-  }
- },
- {
-  "bot": "flush",
-  "dim": "вход",
-  "value": "лонг против тренда",
-  "status": "работает на истории",
-  "paper": {
-   "n": 10,
-   "p_win": 0.667,
-   "exp_r": 2.737,
-   "p_pos": 0.973,
-   "kelly_q": 0.151,
-   "payoff": 5.42,
-   "losses": 3,
-   "worst_r": -1.083
-  },
-  "history": {
-   "n": 194,
-   "p_win": 0.546,
-   "exp_r": 0.369,
-   "p_pos": 1.0,
-   "kelly_q": 0.078,
-   "payoff": 1.93,
-   "losses": 88,
-   "worst_r": -1.744,
-   "exp_r_haircut": 0.184
-  }
- },
- {
-  "bot": "coin",
-  "dim": "вход",
-  "value": "лонг против тренда",
-  "status": "вредит на истории",
-  "paper": {
-   "n": 10,
-   "p_win": 0.917,
-   "exp_r": 1.067,
-   "p_pos": 1.0,
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
    "kelly_q": 0.0,
    "payoff": 0.0,
    "losses": 0,
-   "worst_r": 0.466
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "ladder",
+  "dim": "вход",
+  "value": "лонг по тренду",
+  "status": "вредит",
+  "paper": {
+   "n": 25,
+   "p_win": 0.444,
+   "exp_r": -0.112,
+   "p_pos": 0.038,
+   "kelly_q": 0.0,
+   "payoff": 0.59,
+   "losses": 14,
+   "worst_r": -0.48
   },
   "history": {
-   "n": 312,
-   "p_win": 0.363,
-   "exp_r": -0.312,
-   "p_pos": 0.014,
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
    "kelly_q": 0.0,
-   "payoff": 1.36,
-   "losses": 199,
-   "worst_r": -4.405,
-   "exp_r_haircut": -0.156
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
   }
  },
  {
   "bot": "dca",
   "dim": "режим",
   "value": "средне, BTC падает",
-  "status": "работает на истории",
+  "status": "работает",
   "paper": {
-   "n": 10,
-   "p_win": 0.917,
-   "exp_r": 0.428,
-   "p_pos": 1.0,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.393
+   "n": 24,
+   "p_win": 0.808,
+   "exp_r": 0.238,
+   "p_pos": 0.994,
+   "kelly_q": 0.12,
+   "payoff": 0.59,
+   "losses": 4,
+   "worst_r": -1.083
   },
   "history": {
    "n": 643,
@@ -1485,19 +2241,208 @@
   }
  },
  {
+  "bot": "trend",
+  "dim": "вход",
+  "value": "шорт без тренда",
+  "status": "вредит",
+  "paper": {
+   "n": 24,
+   "p_win": 0.038,
+   "exp_r": -1.755,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 24,
+   "worst_r": -3.882
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "dca·v1",
+  "dim": "режим",
+  "value": "бурно, BTC растёт",
+  "status": "неясно: убытков ещё не было",
+  "paper": {
+   "n": 24,
+   "p_win": 0.962,
+   "exp_r": 0.261,
+   "p_pos": 1.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.178
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "coin",
+  "dim": "вход",
+  "value": "шорт по тренду",
+  "status": "вредит",
+  "paper": {
+   "n": 22,
+   "p_win": 0.083,
+   "exp_r": -0.848,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.52,
+   "losses": 21,
+   "worst_r": -1.037
+  },
+  "history": {
+   "n": 267,
+   "p_win": 0.476,
+   "exp_r": 0.189,
+   "p_pos": 0.877,
+   "kelly_q": 0.016,
+   "payoff": 1.28,
+   "losses": 140,
+   "worst_r": -3.83,
+   "exp_r_haircut": 0.095
+  }
+ },
+ {
+  "bot": "dca",
+  "dim": "режим",
+  "value": "бурно, BTC растёт",
+  "status": "неясно: убытков ещё не было",
+  "paper": {
+   "n": 22,
+   "p_win": 0.958,
+   "exp_r": 0.253,
+   "p_pos": 1.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.178
+  },
+  "history": {
+   "n": 27,
+   "p_win": 0.897,
+   "exp_r": 0.07,
+   "p_pos": 0.722,
+   "kelly_q": 0.007,
+   "payoff": 0.12,
+   "losses": 2,
+   "worst_r": -2.745,
+   "exp_r_haircut": 0.035
+  }
+ },
+ {
+  "bot": "ladder·адаптив 15м",
+  "dim": "вход",
+  "value": "шорт по тренду",
+  "status": "работает",
+  "paper": {
+   "n": 22,
+   "p_win": 0.792,
+   "exp_r": 0.129,
+   "p_pos": 0.839,
+   "kelly_q": 0.061,
+   "payoff": 0.38,
+   "losses": 4,
+   "worst_r": -1.911
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "coin",
+  "dim": "вход",
+  "value": "лонг против тренда",
+  "status": "неясно: история против",
+  "paper": {
+   "n": 21,
+   "p_win": 0.478,
+   "exp_r": 0.333,
+   "p_pos": 0.974,
+   "kelly_q": 0.079,
+   "payoff": 3.19,
+   "losses": 11,
+   "worst_r": -0.576
+  },
+  "history": {
+   "n": 312,
+   "p_win": 0.363,
+   "exp_r": -0.312,
+   "p_pos": 0.014,
+   "kelly_q": 0.0,
+   "payoff": 1.36,
+   "losses": 199,
+   "worst_r": -4.405,
+   "exp_r_haircut": -0.156
+  }
+ },
+ {
+  "bot": "ladder·адаптив 5м",
+  "dim": "режим",
+  "value": "бурно, BTC растёт",
+  "status": "неясно",
+  "paper": {
+   "n": 21,
+   "p_win": 0.652,
+   "exp_r": -0.066,
+   "p_pos": 0.268,
+   "kelly_q": 0.0,
+   "payoff": 0.33,
+   "losses": 7,
+   "worst_r": -1.597
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
   "bot": "coin",
   "dim": "вход",
   "value": "лонг без тренда",
   "status": "вредит на истории",
   "paper": {
-   "n": 2,
-   "p_win": 0.75,
-   "exp_r": 0.96,
-   "p_pos": 0.977,
+   "n": 8,
+   "p_win": 0.3,
+   "exp_r": -0.231,
+   "p_pos": 0.213,
    "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.481
+   "payoff": 1.53,
+   "losses": 6,
+   "worst_r": -1.16
   },
   "history": {
    "n": 123,
@@ -1509,6 +2454,33 @@
    "losses": 84,
    "worst_r": -3.228,
    "exp_r_haircut": -0.324
+  }
+ },
+ {
+  "bot": "dca",
+  "dim": "режим",
+  "value": "бурно, BTC падает",
+  "status": "работает на истории",
+  "paper": {
+   "n": 2,
+   "p_win": 0.5,
+   "exp_r": -0.821,
+   "p_pos": 0.221,
+   "kelly_q": 0.0,
+   "payoff": 0.13,
+   "losses": 1,
+   "worst_r": -1.887
+  },
+  "history": {
+   "n": 843,
+   "p_win": 0.959,
+   "exp_r": 0.141,
+   "p_pos": 1.0,
+   "kelly_q": 0.188,
+   "payoff": 0.2,
+   "losses": 34,
+   "worst_r": -2.667,
+   "exp_r_haircut": 0.07
   }
  },
  {
@@ -1620,33 +2592,6 @@
   }
  },
  {
-  "bot": "dca",
-  "dim": "режим",
-  "value": "бурно, BTC падает",
-  "status": "работает на истории",
-  "paper": {
-   "n": 0,
-   "p_win": 0.5,
-   "exp_r": 0.0,
-   "p_pos": 0.5,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.0
-  },
-  "history": {
-   "n": 843,
-   "p_win": 0.959,
-   "exp_r": 0.141,
-   "p_pos": 1.0,
-   "kelly_q": 0.188,
-   "payoff": 0.2,
-   "losses": 34,
-   "worst_r": -2.667,
-   "exp_r_haircut": 0.07
-  }
- },
- {
   "bot": "coin",
   "dim": "вход",
   "value": "лонг по тренду",
@@ -1701,100 +2646,19 @@
   }
  },
  {
-  "bot": "coin",
+  "bot": "grid·адаптив 1м",
   "dim": "вход",
   "value": "шорт по тренду",
   "status": "мало данных",
   "paper": {
-   "n": 19,
-   "p_win": 0.095,
-   "exp_r": -0.947,
-   "p_pos": 0.0,
-   "kelly_q": 0.0,
-   "payoff": 0.47,
-   "losses": 18,
-   "worst_r": -1.037
-  },
-  "history": {
-   "n": 267,
-   "p_win": 0.476,
-   "exp_r": 0.189,
-   "p_pos": 0.877,
-   "kelly_q": 0.016,
-   "payoff": 1.28,
-   "losses": 140,
-   "worst_r": -3.83,
-   "exp_r_haircut": 0.095
-  }
- },
- {
-  "bot": "breakout·адаптив 1м",
-  "dim": "вход",
-  "value": "лонг против тренда",
-  "status": "мало данных",
-  "paper": {
    "n": 18,
-   "p_win": 0.05,
-   "exp_r": -0.257,
-   "p_pos": 0.0,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 18,
-   "worst_r": -0.597
-  },
-  "history": {
-   "n": 0,
-   "p_win": 0.5,
-   "exp_r": 0.0,
-   "p_pos": 0.5,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.0,
-   "exp_r_haircut": 0.0
-  }
- },
- {
-  "bot": "ladder",
-  "dim": "вход",
-  "value": "лонг против тренда",
-  "status": "мало данных",
-  "paper": {
-   "n": 17,
-   "p_win": 0.947,
-   "exp_r": 0.348,
-   "p_pos": 1.0,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.193
-  },
-  "history": {
-   "n": 0,
-   "p_win": 0.5,
-   "exp_r": 0.0,
-   "p_pos": 0.5,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.0,
-   "exp_r_haircut": 0.0
-  }
- },
- {
-  "bot": "grid·адаптив 5м",
-  "dim": "режим",
-  "value": "средне, BTC растёт",
-  "status": "мало данных",
-  "paper": {
-   "n": 17,
-   "p_win": 0.684,
-   "exp_r": 0.252,
-   "p_pos": 0.995,
-   "kelly_q": 0.142,
-   "payoff": 2.75,
+   "p_win": 0.65,
+   "exp_r": 0.098,
+   "p_pos": 0.963,
+   "kelly_q": 0.091,
+   "payoff": 1.23,
    "losses": 5,
-   "worst_r": -0.341
+   "worst_r": -0.357
   },
   "history": {
    "n": 0,
@@ -1814,13 +2678,13 @@
   "value": "бурно, BTC растёт",
   "status": "мало данных",
   "paper": {
-   "n": 16,
-   "p_win": 0.667,
-   "exp_r": 0.089,
-   "p_pos": 0.957,
-   "kelly_q": 0.092,
-   "payoff": 1.12,
-   "losses": 5,
+   "n": 18,
+   "p_win": 0.65,
+   "exp_r": 0.083,
+   "p_pos": 0.958,
+   "kelly_q": 0.088,
+   "payoff": 1.17,
+   "losses": 6,
    "worst_r": -0.4
   },
   "history": {
@@ -1836,19 +2700,235 @@
   }
  },
  {
-  "bot": "dca·v1",
+  "bot": "breakout·адаптив 15м",
   "dim": "вход",
-  "value": "шорт по тренду",
+  "value": "лонг против тренда",
+  "status": "мало данных",
+  "paper": {
+   "n": 18,
+   "p_win": 0.05,
+   "exp_r": -1.098,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 18,
+   "worst_r": -1.637
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "pyramid",
+  "dim": "режим",
+  "value": "средне, BTC боком",
+  "status": "мало данных",
+  "paper": {
+   "n": 17,
+   "p_win": 0.053,
+   "exp_r": -0.638,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 17,
+   "worst_r": -1.024
+  },
+  "history": {
+   "n": 18,
+   "p_win": 0.45,
+   "exp_r": 0.71,
+   "p_pos": 0.748,
+   "kelly_q": 0.044,
+   "payoff": 2.02,
+   "losses": 10,
+   "worst_r": -2.936,
+   "exp_r_haircut": 0.355
+  }
+ },
+ {
+  "bot": "ladder·адаптив 15м",
+  "dim": "режим",
+  "value": "бурно, BTC растёт",
+  "status": "мало данных",
+  "paper": {
+   "n": 17,
+   "p_win": 0.579,
+   "exp_r": -0.326,
+   "p_pos": 0.053,
+   "kelly_q": 0.0,
+   "payoff": 0.21,
+   "losses": 7,
+   "worst_r": -2.594
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "ladder",
+  "dim": "режим",
+  "value": "тихо, BTC растёт",
+  "status": "мало данных",
+  "paper": {
+   "n": 16,
+   "p_win": 0.722,
+   "exp_r": 0.479,
+   "p_pos": 1.0,
+   "kelly_q": 0.155,
+   "payoff": 2.68,
+   "losses": 4,
+   "worst_r": -0.464
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "pyramid",
+  "dim": "вход",
+  "value": "лонг против тренда",
+  "status": "мало данных",
+  "paper": {
+   "n": 16,
+   "p_win": 0.056,
+   "exp_r": -0.614,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 16,
+   "worst_r": -0.908
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "grid",
+  "dim": "вход",
+  "value": "шорт против тренда",
   "status": "мало данных",
   "paper": {
    "n": 16,
    "p_win": 0.944,
-   "exp_r": 0.453,
+   "exp_r": 0.439,
    "p_pos": 1.0,
    "kelly_q": 0.0,
    "payoff": 0.0,
    "losses": 0,
-   "worst_r": 0.18
+   "worst_r": 0.214
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "grid·адаптив 1м",
+  "dim": "режим",
+  "value": "средне, BTC растёт",
+  "status": "мало данных",
+  "paper": {
+   "n": 15,
+   "p_win": 0.588,
+   "exp_r": 0.047,
+   "p_pos": 0.813,
+   "kelly_q": 0.041,
+   "payoff": 0.97,
+   "losses": 5,
+   "worst_r": -0.357
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "grid·адаптив 15м",
+  "dim": "режим",
+  "value": "средне, BTC боком",
+  "status": "мало данных",
+  "paper": {
+   "n": 14,
+   "p_win": 0.25,
+   "exp_r": -0.333,
+   "p_pos": 0.025,
+   "kelly_q": 0.0,
+   "payoff": 0.89,
+   "losses": 11,
+   "worst_r": -1.789
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "dca·v1",
+  "dim": "режим",
+  "value": "бурно, BTC боком",
+  "status": "мало данных",
+  "paper": {
+   "n": 14,
+   "p_win": 0.938,
+   "exp_r": 0.267,
+   "p_pos": 1.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.214
   },
   "history": {
    "n": 0,
@@ -1865,152 +2945,17 @@
  {
   "bot": "grid·адаптив 1м",
   "dim": "вход",
-  "value": "шорт по тренду",
-  "status": "мало данных",
-  "paper": {
-   "n": 15,
-   "p_win": 0.765,
-   "exp_r": 0.139,
-   "p_pos": 0.989,
-   "kelly_q": 0.112,
-   "payoff": 0.74,
-   "losses": 2,
-   "worst_r": -0.357
-  },
-  "history": {
-   "n": 0,
-   "p_win": 0.5,
-   "exp_r": 0.0,
-   "p_pos": 0.5,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.0,
-   "exp_r_haircut": 0.0
-  }
- },
- {
-  "bot": "flush",
-  "dim": "режим",
-  "value": "средне, BTC боком",
-  "status": "мало данных",
-  "paper": {
-   "n": 14,
-   "p_win": 0.625,
-   "exp_r": 1.789,
-   "p_pos": 0.952,
-   "kelly_q": 0.13,
-   "payoff": 3.62,
-   "losses": 5,
-   "worst_r": -1.097
-  },
-  "history": {
-   "n": 146,
-   "p_win": 0.466,
-   "exp_r": 0.036,
-   "p_pos": 0.695,
-   "kelly_q": 0.01,
-   "payoff": 1.26,
-   "losses": 78,
-   "worst_r": -2.894,
-   "exp_r_haircut": 0.018
-  }
- },
- {
-  "bot": "ladder·адаптив 15м",
-  "dim": "режим",
-  "value": "средне, BTC боком",
-  "status": "мало данных",
-  "paper": {
-   "n": 14,
-   "p_win": 0.938,
-   "exp_r": 0.331,
-   "p_pos": 1.0,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.276
-  },
-  "history": {
-   "n": 0,
-   "p_win": 0.5,
-   "exp_r": 0.0,
-   "p_pos": 0.5,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.0,
-   "exp_r_haircut": 0.0
-  }
- },
- {
-  "bot": "breakout·адаптив 1м",
-  "dim": "режим",
-  "value": "средне, BTC растёт",
-  "status": "мало данных",
-  "paper": {
-   "n": 14,
-   "p_win": 0.188,
-   "exp_r": -0.19,
-   "p_pos": 0.002,
-   "kelly_q": 0.0,
-   "payoff": 1.05,
-   "losses": 12,
-   "worst_r": -0.597
-  },
-  "history": {
-   "n": 0,
-   "p_win": 0.5,
-   "exp_r": 0.0,
-   "p_pos": 0.5,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.0,
-   "exp_r_haircut": 0.0
-  }
- },
- {
-  "bot": "dca·v1",
-  "dim": "режим",
-  "value": "средне, BTC растёт",
-  "status": "мало данных",
-  "paper": {
-   "n": 14,
-   "p_win": 0.938,
-   "exp_r": 0.46,
-   "p_pos": 1.0,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.329
-  },
-  "history": {
-   "n": 0,
-   "p_win": 0.5,
-   "exp_r": 0.0,
-   "p_pos": 0.5,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.0,
-   "exp_r_haircut": 0.0
-  }
- },
- {
-  "bot": "grid",
-  "dim": "режим",
-  "value": "средне, BTC падает",
+  "value": "лонг против тренда",
   "status": "мало данных",
   "paper": {
    "n": 12,
-   "p_win": 0.929,
-   "exp_r": 0.914,
-   "p_pos": 1.0,
+   "p_win": 0.286,
+   "exp_r": -0.318,
+   "p_pos": 0.001,
    "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.747
+   "payoff": 0.2,
+   "losses": 9,
+   "worst_r": -0.908
   },
   "history": {
    "n": 0,
@@ -2052,19 +2997,19 @@
   }
  },
  {
-  "bot": "trend",
+  "bot": "ladder·адаптив 15м",
   "dim": "режим",
-  "value": "бурно, BTC растёт",
+  "value": "бурно, BTC боком",
   "status": "мало данных",
   "paper": {
    "n": 12,
-   "p_win": 0.786,
-   "exp_r": 0.086,
-   "p_pos": 0.917,
-   "kelly_q": 0.084,
-   "payoff": 0.47,
-   "losses": 2,
-   "worst_r": -0.374
+   "p_win": 0.714,
+   "exp_r": -0.084,
+   "p_pos": 0.315,
+   "kelly_q": 0.0,
+   "payoff": 0.23,
+   "losses": 3,
+   "worst_r": -1.385
   },
   "history": {
    "n": 0,
@@ -2079,46 +3024,19 @@
   }
  },
  {
-  "bot": "dca",
+  "bot": "grid·адаптив 5м",
   "dim": "режим",
   "value": "бурно, BTC растёт",
   "status": "мало данных",
   "paper": {
    "n": 12,
-   "p_win": 0.929,
-   "exp_r": 0.274,
-   "p_pos": 1.0,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.181
-  },
-  "history": {
-   "n": 27,
-   "p_win": 0.897,
-   "exp_r": 0.07,
-   "p_pos": 0.722,
-   "kelly_q": 0.007,
-   "payoff": 0.12,
-   "losses": 2,
-   "worst_r": -2.745,
-   "exp_r_haircut": 0.035
-  }
- },
- {
-  "bot": "trend",
-  "dim": "вход",
-  "value": "шорт без тренда",
-  "status": "мало данных",
-  "paper": {
-   "n": 11,
-   "p_win": 0.077,
-   "exp_r": -2.936,
-   "p_pos": 0.0,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 11,
-   "worst_r": -3.882
+   "p_win": 0.429,
+   "exp_r": 0.058,
+   "p_pos": 0.686,
+   "kelly_q": 0.035,
+   "payoff": 1.99,
+   "losses": 7,
+   "worst_r": -0.594
   },
   "history": {
    "n": 0,
@@ -2133,19 +3051,181 @@
   }
  },
  {
-  "bot": "grid·адаптив 1м",
+  "bot": "breakout·адаптив 15м",
   "dim": "режим",
   "value": "средне, BTC растёт",
   "status": "мало данных",
   "paper": {
+   "n": 12,
+   "p_win": 0.071,
+   "exp_r": -1.113,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 12,
+   "worst_r": -1.502
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "scalp",
+  "dim": "режим",
+  "value": "средне, BTC боком",
+  "status": "мало данных",
+  "paper": {
+   "n": 12,
+   "p_win": 0.143,
+   "exp_r": -0.816,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.04,
+   "losses": 11,
+   "worst_r": -1.4
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "ladder",
+  "dim": "режим",
+  "value": "тихо, BTC боком",
+  "status": "мало данных",
+  "paper": {
    "n": 11,
-   "p_win": 0.692,
-   "exp_r": 0.081,
-   "p_pos": 0.888,
-   "kelly_q": 0.049,
-   "payoff": 0.62,
-   "losses": 2,
-   "worst_r": -0.357
+   "p_win": 0.154,
+   "exp_r": -1.255,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.57,
+   "losses": 10,
+   "worst_r": -2.654
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "trend",
+  "dim": "режим",
+  "value": "бурно, BTC боком",
+  "status": "мало данных",
+  "paper": {
+   "n": 11,
+   "p_win": 0.077,
+   "exp_r": -1.433,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 11,
+   "worst_r": -2.476
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "pairs",
+  "dim": "вход",
+  "value": "лонг против тренда",
+  "status": "мало данных",
+  "paper": {
+   "n": 11,
+   "p_win": 0.077,
+   "exp_r": -0.822,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 11,
+   "worst_r": -1.688
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "scalp",
+  "dim": "вход",
+  "value": "лонг против тренда",
+  "status": "мало данных",
+  "paper": {
+   "n": 11,
+   "p_win": 0.154,
+   "exp_r": -0.852,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.04,
+   "losses": 10,
+   "worst_r": -1.4
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "ladder",
+  "dim": "режим",
+  "value": "бурно, BTC падает",
+  "status": "мало данных",
+  "paper": {
+   "n": 10,
+   "p_win": 0.333,
+   "exp_r": -0.367,
+   "p_pos": 0.006,
+   "kelly_q": 0.0,
+   "payoff": 0.37,
+   "losses": 7,
+   "worst_r": -0.821
   },
   "history": {
    "n": 0,
@@ -2187,73 +3267,73 @@
   }
  },
  {
-  "bot": "breakout·адаптив 15м",
-  "dim": "вход",
-  "value": "лонг против тренда",
-  "status": "мало данных",
-  "paper": {
-   "n": 10,
-   "p_win": 0.083,
-   "exp_r": -0.852,
-   "p_pos": 0.0,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 10,
-   "worst_r": -1.071
-  },
-  "history": {
-   "n": 0,
-   "p_win": 0.5,
-   "exp_r": 0.0,
-   "p_pos": 0.5,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.0,
-   "exp_r_haircut": 0.0
-  }
- },
- {
-  "bot": "ladder",
-  "dim": "режим",
-  "value": "средне, BTC падает",
-  "status": "мало данных",
-  "paper": {
-   "n": 9,
-   "p_win": 0.909,
-   "exp_r": 0.325,
-   "p_pos": 1.0,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.267
-  },
-  "history": {
-   "n": 0,
-   "p_win": 0.5,
-   "exp_r": 0.0,
-   "p_pos": 0.5,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.0,
-   "exp_r_haircut": 0.0
-  }
- },
- {
-  "bot": "ladder·адаптив 1м",
+  "bot": "grid·адаптив 5м",
   "dim": "режим",
   "value": "бурно, BTC боком",
   "status": "мало данных",
   "paper": {
-   "n": 9,
-   "p_win": 0.364,
-   "exp_r": -0.065,
-   "p_pos": 0.188,
+   "n": 10,
+   "p_win": 0.5,
+   "exp_r": 0.071,
+   "p_pos": 0.755,
+   "kelly_q": 0.055,
+   "payoff": 1.77,
+   "losses": 5,
+   "worst_r": -0.416
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
    "kelly_q": 0.0,
-   "payoff": 1.04,
-   "losses": 6,
-   "worst_r": -0.346
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "flush",
+  "dim": "режим",
+  "value": "средне, BTC растёт",
+  "status": "мало данных",
+  "paper": {
+   "n": 10,
+   "p_win": 0.917,
+   "exp_r": 1.151,
+   "p_pos": 1.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.661
+  },
+  "history": {
+   "n": 72,
+   "p_win": 0.284,
+   "exp_r": -0.26,
+   "p_pos": 0.001,
+   "kelly_q": 0.0,
+   "payoff": 1.25,
+   "losses": 52,
+   "worst_r": -1.324,
+   "exp_r_haircut": -0.13
+  }
+ },
+ {
+  "bot": "dca·v1",
+  "dim": "режим",
+  "value": "средне, BTC падает",
+  "status": "мало данных",
+  "paper": {
+   "n": 10,
+   "p_win": 0.083,
+   "exp_r": -0.613,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 10,
+   "worst_r": -1.184
   },
   "history": {
    "n": 0,
@@ -2296,18 +3376,18 @@
  },
  {
   "bot": "grid·адаптив 15м",
-  "dim": "вход",
-  "value": "лонг против тренда",
+  "dim": "режим",
+  "value": "бурно, BTC боком",
   "status": "мало данных",
   "paper": {
    "n": 9,
-   "p_win": 0.909,
-   "exp_r": 0.818,
-   "p_pos": 1.0,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.579
+   "p_win": 0.636,
+   "exp_r": 0.128,
+   "p_pos": 0.768,
+   "kelly_q": 0.054,
+   "payoff": 0.86,
+   "losses": 3,
+   "worst_r": -0.771
   },
   "history": {
    "n": 0,
@@ -2322,19 +3402,19 @@
   }
  },
  {
-  "bot": "breakout",
+  "bot": "fastbo·15м",
   "dim": "режим",
-  "value": "средне, BTC боком",
+  "value": "бурно, BTC растёт",
   "status": "мало данных",
   "paper": {
-   "n": 8,
-   "p_win": 0.1,
-   "exp_r": -1.638,
-   "p_pos": 0.0,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 8,
-   "worst_r": -2.987
+   "n": 9,
+   "p_win": 0.455,
+   "exp_r": 0.468,
+   "p_pos": 0.738,
+   "kelly_q": 0.051,
+   "payoff": 2.17,
+   "losses": 5,
+   "worst_r": -1.168
   },
   "history": {
    "n": 0,
@@ -2403,19 +3483,100 @@
   }
  },
  {
+  "bot": "coin·15м",
+  "dim": "режим",
+  "value": "средне, BTC растёт",
+  "status": "мало данных",
+  "paper": {
+   "n": 8,
+   "p_win": 0.3,
+   "exp_r": -0.464,
+   "p_pos": 0.124,
+   "kelly_q": 0.0,
+   "payoff": 1.28,
+   "losses": 6,
+   "worst_r": -1.12
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "relval",
+  "dim": "вход",
+  "value": "лонг против тренда",
+  "status": "мало данных",
+  "paper": {
+   "n": 8,
+   "p_win": 0.1,
+   "exp_r": -0.486,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 8,
+   "worst_r": -0.908
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "grid·v1",
+  "dim": "вход",
+  "value": "шорт по тренду",
+  "status": "мало данных",
+  "paper": {
+   "n": 8,
+   "p_win": 0.9,
+   "exp_r": 0.736,
+   "p_pos": 1.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.539
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
   "bot": "trend",
   "dim": "режим",
-  "value": "бурно, BTC боком",
+  "value": "тихо, BTC боком",
   "status": "мало данных",
   "paper": {
    "n": 7,
    "p_win": 0.111,
-   "exp_r": -1.566,
+   "exp_r": -2.451,
    "p_pos": 0.0,
    "kelly_q": 0.0,
    "payoff": 0.0,
    "losses": 7,
-   "worst_r": -2.028
+   "worst_r": -3.882
   },
   "history": {
    "n": 0,
@@ -2457,19 +3618,19 @@
   }
  },
  {
-  "bot": "ladder·адаптив 15м",
+  "bot": "grid·адаптив 1м",
   "dim": "режим",
-  "value": "бурно, BTC боком",
+  "value": "средне, BTC боком",
   "status": "мало данных",
   "paper": {
    "n": 7,
-   "p_win": 0.889,
-   "exp_r": 0.243,
-   "p_pos": 1.0,
+   "p_win": 0.222,
+   "exp_r": -0.475,
+   "p_pos": 0.004,
    "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.181
+   "payoff": 0.75,
+   "losses": 6,
+   "worst_r": -0.908
   },
   "history": {
    "n": 0,
@@ -2484,19 +3645,127 @@
   }
  },
  {
-  "bot": "fastbo·15м",
+  "bot": "breakout·адаптив 1м",
+  "dim": "режим",
+  "value": "бурно, BTC растёт",
+  "status": "мало данных",
+  "paper": {
+   "n": 7,
+   "p_win": 0.444,
+   "exp_r": -0.049,
+   "p_pos": 0.324,
+   "kelly_q": 0.0,
+   "payoff": 0.89,
+   "losses": 4,
+   "worst_r": -0.341
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "dca",
+  "dim": "вход",
+  "value": "шорт без тренда",
+  "status": "мало данных",
+  "paper": {
+   "n": 7,
+   "p_win": 0.556,
+   "exp_r": 0.012,
+   "p_pos": 0.524,
+   "kelly_q": 0.0,
+   "payoff": 0.79,
+   "losses": 3,
+   "worst_r": -0.667
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "coin·15м",
+  "dim": "вход",
+  "value": "лонг против тренда",
+  "status": "мало данных",
+  "paper": {
+   "n": 7,
+   "p_win": 0.222,
+   "exp_r": -0.73,
+   "p_pos": 0.018,
+   "kelly_q": 0.0,
+   "payoff": 1.26,
+   "losses": 6,
+   "worst_r": -1.12
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "ladder",
+  "dim": "вход",
+  "value": "шорт без тренда",
+  "status": "мало данных",
+  "paper": {
+   "n": 7,
+   "p_win": 0.667,
+   "exp_r": 0.007,
+   "p_pos": 0.513,
+   "kelly_q": 0.0,
+   "payoff": 0.41,
+   "losses": 2,
+   "worst_r": -0.973
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "grid·адаптив 15м",
   "dim": "режим",
   "value": "бурно, BTC растёт",
   "status": "мало данных",
   "paper": {
    "n": 7,
    "p_win": 0.333,
-   "exp_r": -0.421,
-   "p_pos": 0.201,
+   "exp_r": -0.26,
+   "p_pos": 0.163,
    "kelly_q": 0.0,
-   "payoff": 1.21,
+   "payoff": 0.96,
    "losses": 5,
-   "worst_r": -1.168
+   "worst_r": -1.102
   },
   "history": {
    "n": 0,
@@ -2511,19 +3780,73 @@
   }
  },
  {
-  "bot": "ladder·адаптив 5м",
+  "bot": "breakout",
+  "dim": "режим",
+  "value": "средне, BTC растёт",
+  "status": "мало данных",
+  "paper": {
+   "n": 7,
+   "p_win": 0.111,
+   "exp_r": -1.559,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 7,
+   "worst_r": -2.701
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "coin",
+  "dim": "вход",
+  "value": "шорт без тренда",
+  "status": "мало данных",
+  "paper": {
+   "n": 7,
+   "p_win": 0.111,
+   "exp_r": -0.37,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 7,
+   "worst_r": -0.672
+  },
+  "history": {
+   "n": 115,
+   "p_win": 0.444,
+   "exp_r": 0.099,
+   "p_pos": 0.657,
+   "kelly_q": 0.009,
+   "payoff": 1.36,
+   "losses": 64,
+   "worst_r": -4.518,
+   "exp_r_haircut": 0.05
+  }
+ },
+ {
+  "bot": "trend·v1",
   "dim": "режим",
   "value": "бурно, BTC растёт",
   "status": "мало данных",
   "paper": {
    "n": 7,
-   "p_win": 0.667,
-   "exp_r": 0.104,
-   "p_pos": 0.931,
-   "kelly_q": 0.104,
-   "payoff": 1.33,
-   "losses": 2,
-   "worst_r": -0.244
+   "p_win": 0.111,
+   "exp_r": -1.215,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 7,
+   "worst_r": -2.308
   },
   "history": {
    "n": 0,
@@ -2540,44 +3863,17 @@
  {
   "bot": "grid·адаптив 5м",
   "dim": "режим",
-  "value": "бурно, BTC растёт",
+  "value": "средне, BTC падает",
   "status": "мало данных",
   "paper": {
    "n": 7,
-   "p_win": 0.556,
-   "exp_r": 0.185,
-   "p_pos": 0.913,
-   "kelly_q": 0.103,
-   "payoff": 3.08,
-   "losses": 3,
-   "worst_r": -0.219
-  },
-  "history": {
-   "n": 0,
-   "p_win": 0.5,
-   "exp_r": 0.0,
-   "p_pos": 0.5,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.0,
-   "exp_r_haircut": 0.0
-  }
- },
- {
-  "bot": "breakout·адаптив 15м",
-  "dim": "режим",
-  "value": "средне, BTC растёт",
-  "status": "мало данных",
-  "paper": {
-   "n": 7,
-   "p_win": 0.111,
-   "exp_r": -0.919,
-   "p_pos": 0.0,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 7,
-   "worst_r": -1.071
+   "p_win": 0.444,
+   "exp_r": 0.123,
+   "p_pos": 0.768,
+   "kelly_q": 0.06,
+   "payoff": 2.74,
+   "losses": 4,
+   "worst_r": -0.346
   },
   "history": {
    "n": 0,
@@ -2594,71 +3890,71 @@
  {
   "bot": "flush",
   "dim": "режим",
-  "value": "средне, BTC растёт",
+  "value": "бурно, BTC растёт",
   "status": "мало данных",
   "paper": {
-   "n": 7,
-   "p_win": 0.889,
-   "exp_r": 0.885,
-   "p_pos": 1.0,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.831
+   "n": 6,
+   "p_win": 0.75,
+   "exp_r": 1.686,
+   "p_pos": 0.924,
+   "kelly_q": 0.158,
+   "payoff": 2.08,
+   "losses": 1,
+   "worst_r": -1.074
   },
   "history": {
-   "n": 72,
-   "p_win": 0.284,
-   "exp_r": -0.26,
-   "p_pos": 0.001,
+   "n": 98,
+   "p_win": 0.37,
+   "exp_r": -0.05,
+   "p_pos": 0.12,
    "kelly_q": 0.0,
-   "payoff": 1.25,
-   "losses": 52,
-   "worst_r": -1.324,
-   "exp_r_haircut": -0.13
+   "payoff": 1.34,
+   "losses": 62,
+   "worst_r": -0.626,
+   "exp_r_haircut": -0.025
   }
  },
  {
-  "bot": "grid·адаптив 15м",
+  "bot": "trend",
+  "dim": "вход",
+  "value": "лонг без тренда",
+  "status": "мало данных",
+  "paper": {
+   "n": 6,
+   "p_win": 0.125,
+   "exp_r": -0.866,
+   "p_pos": 0.003,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 6,
+   "worst_r": -1.919
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "pairs",
   "dim": "режим",
   "value": "средне, BTC растёт",
   "status": "мало данных",
   "paper": {
    "n": 6,
-   "p_win": 0.875,
-   "exp_r": 0.911,
-   "p_pos": 1.0,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.76
-  },
-  "history": {
-   "n": 0,
-   "p_win": 0.5,
-   "exp_r": 0.0,
-   "p_pos": 0.5,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.0,
-   "exp_r_haircut": 0.0
-  }
- },
- {
-  "bot": "trend",
-  "dim": "режим",
-  "value": "тихо, BTC боком",
-  "status": "мало данных",
-  "paper": {
-   "n": 5,
-   "p_win": 0.143,
-   "exp_r": -2.998,
+   "p_win": 0.125,
+   "exp_r": -0.629,
    "p_pos": 0.0,
    "kelly_q": 0.0,
    "payoff": 0.0,
-   "losses": 5,
-   "worst_r": -3.882
+   "losses": 6,
+   "worst_r": -0.945
   },
   "history": {
    "n": 0,
@@ -2673,73 +3969,262 @@
   }
  },
  {
-  "bot": "ladder·адаптив 15м",
+  "bot": "relval",
+  "dim": "режим",
+  "value": "средне, BTC боком",
+  "status": "мало данных",
+  "paper": {
+   "n": 6,
+   "p_win": 0.125,
+   "exp_r": -0.636,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 6,
+   "worst_r": -0.908
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "carry",
+  "dim": "режим",
+  "value": "средне, BTC боком",
+  "status": "мало данных",
+  "paper": {
+   "n": 6,
+   "p_win": 0.125,
+   "exp_r": -0.636,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 6,
+   "worst_r": -0.908
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "carry",
+  "dim": "вход",
+  "value": "лонг против тренда",
+  "status": "мало данных",
+  "paper": {
+   "n": 6,
+   "p_win": 0.125,
+   "exp_r": -0.636,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 6,
+   "worst_r": -0.908
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "rotation",
+  "dim": "режим",
+  "value": "средне, BTC боком",
+  "status": "мало данных",
+  "paper": {
+   "n": 6,
+   "p_win": 0.125,
+   "exp_r": -0.636,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 6,
+   "worst_r": -0.908
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "rotation",
+  "dim": "вход",
+  "value": "лонг против тренда",
+  "status": "мало данных",
+  "paper": {
+   "n": 6,
+   "p_win": 0.125,
+   "exp_r": -0.636,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 6,
+   "worst_r": -0.908
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "basis",
+  "dim": "режим",
+  "value": "средне, BTC боком",
+  "status": "мало данных",
+  "paper": {
+   "n": 6,
+   "p_win": 0.125,
+   "exp_r": -0.636,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 6,
+   "worst_r": -0.908
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "basis",
+  "dim": "вход",
+  "value": "лонг против тренда",
+  "status": "мало данных",
+  "paper": {
+   "n": 6,
+   "p_win": 0.125,
+   "exp_r": -0.636,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 6,
+   "worst_r": -0.908
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "breakout·v1",
+  "dim": "режим",
+  "value": "средне, BTC боком",
+  "status": "мало данных",
+  "paper": {
+   "n": 6,
+   "p_win": 0.125,
+   "exp_r": -0.636,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 6,
+   "worst_r": -0.908
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "breakout·v1",
+  "dim": "вход",
+  "value": "лонг против тренда",
+  "status": "мало данных",
+  "paper": {
+   "n": 6,
+   "p_win": 0.125,
+   "exp_r": -0.636,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 6,
+   "worst_r": -0.908
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "grid·адаптив 1м",
   "dim": "режим",
   "value": "бурно, BTC растёт",
   "status": "мало данных",
   "paper": {
    "n": 5,
-   "p_win": 0.857,
-   "exp_r": 0.234,
-   "p_pos": 1.0,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.227
-  },
-  "history": {
-   "n": 0,
-   "p_win": 0.5,
-   "exp_r": 0.0,
-   "p_pos": 0.5,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.0,
-   "exp_r_haircut": 0.0
-  }
- },
- {
-  "bot": "grid·адаптив 5м",
-  "dim": "вход",
-  "value": "шорт по тренду",
-  "status": "мало данных",
-  "paper": {
-   "n": 5,
-   "p_win": 0.571,
-   "exp_r": 0.131,
-   "p_pos": 0.777,
-   "kelly_q": 0.074,
-   "payoff": 1.55,
-   "losses": 2,
-   "worst_r": -0.341
-  },
-  "history": {
-   "n": 0,
-   "p_win": 0.5,
-   "exp_r": 0.0,
-   "p_pos": 0.5,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.0,
-   "exp_r_haircut": 0.0
-  }
- },
- {
-  "bot": "ladder·адаптив 15м",
-  "dim": "режим",
-  "value": "средне, BTC растёт",
-  "status": "мало данных",
-  "paper": {
-   "n": 5,
-   "p_win": 0.857,
-   "exp_r": 0.321,
-   "p_pos": 1.0,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.255
+   "p_win": 0.714,
+   "exp_r": 0.148,
+   "p_pos": 0.943,
+   "kelly_q": 0.157,
+   "payoff": 3.33,
+   "losses": 1,
+   "worst_r": -0.06
   },
   "history": {
    "n": 0,
@@ -2781,19 +4266,19 @@
   }
  },
  {
-  "bot": "grid·адаптив 1м",
+  "bot": "grid·v1",
   "dim": "режим",
-  "value": "бурно, BTC растёт",
+  "value": "средне, BTC растёт",
   "status": "мало данных",
   "paper": {
-   "n": 4,
-   "p_win": 0.833,
-   "exp_r": 0.2,
-   "p_pos": 0.977,
+   "n": 5,
+   "p_win": 0.857,
+   "exp_r": 0.817,
+   "p_pos": 1.0,
    "kelly_q": 0.0,
    "payoff": 0.0,
    "losses": 0,
-   "worst_r": 0.079
+   "worst_r": 0.743
   },
   "history": {
    "n": 0,
@@ -2808,30 +4293,219 @@
   }
  },
  {
-  "bot": "flush",
+  "bot": "pairs",
+  "dim": "режим",
+  "value": "бурно, BTC растёт",
+  "status": "мало данных",
+  "paper": {
+   "n": 5,
+   "p_win": 0.143,
+   "exp_r": -1.053,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 5,
+   "worst_r": -1.688
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "grid·адаптив 15м",
+  "dim": "вход",
+  "value": "шорт по тренду",
+  "status": "мало данных",
+  "paper": {
+   "n": 5,
+   "p_win": 0.571,
+   "exp_r": -0.129,
+   "p_pos": 0.393,
+   "kelly_q": 0.0,
+   "payoff": 0.49,
+   "losses": 2,
+   "worst_r": -1.789
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "coin",
+  "dim": "режим",
+  "value": "средне, BTC падает",
+  "status": "мало данных",
+  "paper": {
+   "n": 4,
+   "p_win": 0.333,
+   "exp_r": -0.469,
+   "p_pos": 0.095,
+   "kelly_q": 0.0,
+   "payoff": 0.6,
+   "losses": 3,
+   "worst_r": -1.026
+  },
+  "history": {
+   "n": 165,
+   "p_win": 0.431,
+   "exp_r": 0.015,
+   "p_pos": 0.529,
+   "kelly_q": 0.002,
+   "payoff": 1.34,
+   "losses": 94,
+   "worst_r": -3.83,
+   "exp_r_haircut": 0.007
+  }
+ },
+ {
+  "bot": "grid·адаптив 1м",
+  "dim": "режим",
+  "value": "бурно, BTC боком",
+  "status": "мало данных",
+  "paper": {
+   "n": 4,
+   "p_win": 0.333,
+   "exp_r": -0.065,
+   "p_pos": 0.07,
+   "kelly_q": 0.0,
+   "payoff": 0.26,
+   "losses": 3,
+   "worst_r": -0.178
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "breakout·адаптив 15м",
   "dim": "режим",
   "value": "бурно, BTC растёт",
   "status": "мало данных",
   "paper": {
    "n": 4,
-   "p_win": 0.667,
-   "exp_r": 0.528,
-   "p_pos": 0.832,
-   "kelly_q": 0.082,
-   "payoff": 0.99,
-   "losses": 1,
-   "worst_r": -1.074
+   "p_win": 0.167,
+   "exp_r": -1.292,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 4,
+   "worst_r": -1.637
   },
   "history": {
-   "n": 98,
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "dca",
+  "dim": "вход",
+  "value": "лонг по тренду",
+  "status": "мало данных",
+  "paper": {
+   "n": 4,
+   "p_win": 0.333,
+   "exp_r": -0.223,
+   "p_pos": 0.072,
+   "kelly_q": 0.0,
+   "payoff": 0.62,
+   "losses": 3,
+   "worst_r": -0.41
+  },
+  "history": {
+   "n": 41,
+   "p_win": 0.907,
+   "exp_r": 0.127,
+   "p_pos": 0.941,
+   "kelly_q": 0.084,
+   "payoff": 0.16,
+   "losses": 3,
+   "worst_r": -2.029,
+   "exp_r_haircut": 0.064
+  }
+ },
+ {
+  "bot": "breakout",
+  "dim": "режим",
+  "value": "бурно, BTC растёт",
+  "status": "мало данных",
+  "paper": {
+   "n": 4,
+   "p_win": 0.167,
+   "exp_r": -2.393,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 4,
+   "worst_r": -3.82
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "coin",
+  "dim": "режим",
+  "value": "средне, BTC растёт",
+  "status": "мало данных",
+  "paper": {
+   "n": 4,
+   "p_win": 0.167,
+   "exp_r": -0.302,
+   "p_pos": 0.001,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 4,
+   "worst_r": -0.576
+  },
+  "history": {
+   "n": 117,
    "p_win": 0.37,
-   "exp_r": -0.05,
-   "p_pos": 0.12,
+   "exp_r": -0.295,
+   "p_pos": 0.102,
    "kelly_q": 0.0,
    "payoff": 1.34,
-   "losses": 62,
-   "worst_r": -0.626,
-   "exp_r_haircut": -0.025
+   "losses": 74,
+   "worst_r": -4.405,
+   "exp_r_haircut": -0.147
   }
  },
  {
@@ -2891,28 +4565,28 @@
  {
   "bot": "coin",
   "dim": "режим",
-  "value": "средне, BTC падает",
+  "value": "бурно, BTC боком",
   "status": "мало данных",
   "paper": {
    "n": 3,
-   "p_win": 0.4,
-   "exp_r": -0.529,
-   "p_pos": 0.144,
+   "p_win": 0.2,
+   "exp_r": -0.842,
+   "p_pos": 0.0,
    "kelly_q": 0.0,
-   "payoff": 0.45,
-   "losses": 2,
-   "worst_r": -1.026
+   "payoff": 0.0,
+   "losses": 3,
+   "worst_r": -1.022
   },
   "history": {
-   "n": 165,
-   "p_win": 0.431,
-   "exp_r": 0.015,
-   "p_pos": 0.529,
-   "kelly_q": 0.002,
-   "payoff": 1.34,
-   "losses": 94,
-   "worst_r": -3.83,
-   "exp_r_haircut": 0.007
+   "n": 132,
+   "p_win": 0.396,
+   "exp_r": -0.177,
+   "p_pos": 0.175,
+   "kelly_q": 0.0,
+   "payoff": 1.29,
+   "losses": 80,
+   "worst_r": -3.156,
+   "exp_r_haircut": -0.088
   }
  },
  {
@@ -2943,19 +4617,19 @@
   }
  },
  {
-  "bot": "grid·адаптив 5м",
+  "bot": "relval",
   "dim": "режим",
-  "value": "бурно, BTC боком",
+  "value": "средне, BTC растёт",
   "status": "мало данных",
   "paper": {
    "n": 3,
-   "p_win": 0.6,
-   "exp_r": 0.17,
-   "p_pos": 0.792,
-   "kelly_q": 0.115,
-   "payoff": 2.86,
-   "losses": 1,
-   "worst_r": -0.108
+   "p_win": 0.4,
+   "exp_r": -0.009,
+   "p_pos": 0.349,
+   "kelly_q": 0.0,
+   "payoff": 1.08,
+   "losses": 2,
+   "worst_r": -0.048
   },
   "history": {
    "n": 0,
@@ -2970,46 +4644,100 @@
   }
  },
  {
-  "bot": "grid·адаптив 5м",
+  "bot": "grid·v1",
+  "dim": "режим",
+  "value": "бурно, BTC растёт",
+  "status": "мало данных",
+  "paper": {
+   "n": 3,
+   "p_win": 0.8,
+   "exp_r": 0.601,
+   "p_pos": 1.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.539
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "grid",
+  "dim": "вход",
+  "value": "лонг по тренду",
+  "status": "мало данных",
+  "paper": {
+   "n": 3,
+   "p_win": 0.8,
+   "exp_r": 0.355,
+   "p_pos": 0.998,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.114
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "scalp",
+  "dim": "вход",
+  "value": "шорт по тренду",
+  "status": "мало данных",
+  "paper": {
+   "n": 3,
+   "p_win": 0.6,
+   "exp_r": 0.662,
+   "p_pos": 0.891,
+   "kelly_q": 0.116,
+   "payoff": 2.91,
+   "losses": 1,
+   "worst_r": -0.413
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "dca·v1",
   "dim": "режим",
   "value": "средне, BTC боком",
   "status": "мало данных",
   "paper": {
    "n": 3,
-   "p_win": 0.6,
-   "exp_r": 0.222,
-   "p_pos": 0.807,
-   "kelly_q": 0.128,
-   "payoff": 4.61,
-   "losses": 1,
-   "worst_r": -0.081
-  },
-  "history": {
-   "n": 0,
-   "p_win": 0.5,
-   "exp_r": 0.0,
-   "p_pos": 0.5,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.0,
-   "exp_r_haircut": 0.0
-  }
- },
- {
-  "bot": "ladder",
-  "dim": "вход",
-  "value": "шорт без тренда",
-  "status": "мало данных",
-  "paper": {
-   "n": 3,
    "p_win": 0.8,
-   "exp_r": 0.322,
+   "exp_r": 0.427,
    "p_pos": 1.0,
    "kelly_q": 0.0,
    "payoff": 0.0,
    "losses": 0,
-   "worst_r": 0.307
+   "worst_r": 0.348
   },
   "history": {
    "n": 0,
@@ -3105,33 +4833,6 @@
   }
  },
  {
-  "bot": "coin",
-  "dim": "режим",
-  "value": "бурно, BTC боком",
-  "status": "мало данных",
-  "paper": {
-   "n": 2,
-   "p_win": 0.25,
-   "exp_r": -1.022,
-   "p_pos": 0.0,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 2,
-   "worst_r": -1.022
-  },
-  "history": {
-   "n": 132,
-   "p_win": 0.396,
-   "exp_r": -0.177,
-   "p_pos": 0.175,
-   "kelly_q": 0.0,
-   "payoff": 1.29,
-   "losses": 80,
-   "worst_r": -3.156,
-   "exp_r_haircut": -0.088
-  }
- },
- {
   "bot": "trend",
   "dim": "режим",
   "value": "средне, BTC падает",
@@ -3186,60 +4887,6 @@
   }
  },
  {
-  "bot": "grid·адаптив 1м",
-  "dim": "вход",
-  "value": "лонг против тренда",
-  "status": "мало данных",
-  "paper": {
-   "n": 2,
-   "p_win": 0.75,
-   "exp_r": 0.053,
-   "p_pos": 0.972,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.025
-  },
-  "history": {
-   "n": 0,
-   "p_win": 0.5,
-   "exp_r": 0.0,
-   "p_pos": 0.5,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.0,
-   "exp_r_haircut": 0.0
-  }
- },
- {
-  "bot": "grid·адаптив 15м",
-  "dim": "режим",
-  "value": "бурно, BTC боком",
-  "status": "мало данных",
-  "paper": {
-   "n": 2,
-   "p_win": 0.75,
-   "exp_r": 0.582,
-   "p_pos": 1.0,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.579
-  },
-  "history": {
-   "n": 0,
-   "p_win": 0.5,
-   "exp_r": 0.0,
-   "p_pos": 0.5,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.0,
-   "exp_r_haircut": 0.0
-  }
- },
- {
   "bot": "breakout·адаптив 5м",
   "dim": "режим",
   "value": "бурно, BTC растёт",
@@ -3253,33 +4900,6 @@
    "payoff": 0.0,
    "losses": 2,
    "worst_r": -0.539
-  },
-  "history": {
-   "n": 0,
-   "p_win": 0.5,
-   "exp_r": 0.0,
-   "p_pos": 0.5,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.0,
-   "exp_r_haircut": 0.0
-  }
- },
- {
-  "bot": "breakout·адаптив 1м",
-  "dim": "режим",
-  "value": "бурно, BTC растёт",
-  "status": "мало данных",
-  "paper": {
-   "n": 2,
-   "p_win": 0.5,
-   "exp_r": -0.026,
-   "p_pos": 0.445,
-   "kelly_q": 0.0,
-   "payoff": 0.76,
-   "losses": 1,
-   "worst_r": -0.219
   },
   "history": {
    "n": 0,
@@ -3321,46 +4941,154 @@
   }
  },
  {
+  "bot": "ladder·v1",
+  "dim": "режим",
+  "value": "бурно, BTC падает",
+  "status": "мало данных",
+  "paper": {
+   "n": 2,
+   "p_win": 0.5,
+   "exp_r": -1.093,
+   "p_pos": 0.205,
+   "kelly_q": 0.0,
+   "payoff": 0.1,
+   "losses": 1,
+   "worst_r": -2.416
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "coin·15м",
+  "dim": "вход",
+  "value": "шорт по тренду",
+  "status": "мало данных",
+  "paper": {
+   "n": 2,
+   "p_win": 0.5,
+   "exp_r": 0.166,
+   "p_pos": 0.554,
+   "kelly_q": 0.03,
+   "payoff": 1.31,
+   "losses": 1,
+   "worst_r": -1.066
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "relval",
+  "dim": "вход",
+  "value": "шорт по тренду",
+  "status": "мало данных",
+  "paper": {
+   "n": 2,
+   "p_win": 0.5,
+   "exp_r": 0.011,
+   "p_pos": 0.687,
+   "kelly_q": 0.082,
+   "payoff": 2.91,
+   "losses": 1,
+   "worst_r": -0.011
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
   "bot": "dca·v1",
+  "dim": "вход",
+  "value": "лонг по тренду",
+  "status": "мало данных",
+  "paper": {
+   "n": 2,
+   "p_win": 0.75,
+   "exp_r": 0.234,
+   "p_pos": 1.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.233
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "coin",
   "dim": "режим",
   "value": "бурно, BTC растёт",
   "status": "мало данных",
   "paper": {
    "n": 2,
-   "p_win": 0.75,
-   "exp_r": 0.405,
-   "p_pos": 0.964,
+   "p_win": 0.25,
+   "exp_r": -0.197,
+   "p_pos": 0.001,
    "kelly_q": 0.0,
    "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.18
+   "losses": 2,
+   "worst_r": -0.259
   },
   "history": {
-   "n": 0,
-   "p_win": 0.5,
-   "exp_r": 0.0,
-   "p_pos": 0.5,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.0,
-   "exp_r_haircut": 0.0
+   "n": 48,
+   "p_win": 0.44,
+   "exp_r": 0.059,
+   "p_pos": 0.564,
+   "kelly_q": 0.006,
+   "payoff": 1.35,
+   "losses": 27,
+   "worst_r": -2.98,
+   "exp_r_haircut": 0.029
   }
  },
  {
   "bot": "ladder·v1",
   "dim": "режим",
-  "value": "средне, BTC боком",
+  "value": "тихо, BTC боком",
   "status": "мало данных",
   "paper": {
    "n": 2,
-   "p_win": 0.75,
-   "exp_r": 0.369,
-   "p_pos": 1.0,
+   "p_win": 0.25,
+   "exp_r": -2.859,
+   "p_pos": 0.001,
    "kelly_q": 0.0,
    "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.369
+   "losses": 2,
+   "worst_r": -3.802
   },
   "history": {
    "n": 0,
@@ -3375,19 +5103,19 @@
   }
  },
  {
-  "bot": "ladder",
+  "bot": "grid",
   "dim": "режим",
   "value": "тихо, BTC боком",
   "status": "мало данных",
   "paper": {
-   "n": 1,
-   "p_win": 0.667,
-   "exp_r": 0.835,
-   "p_pos": 1.0,
+   "n": 2,
+   "p_win": 0.25,
+   "exp_r": -0.382,
+   "p_pos": 0.038,
    "kelly_q": 0.0,
    "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.835
+   "losses": 2,
+   "worst_r": -0.597
   },
   "history": {
    "n": 0,
@@ -3402,19 +5130,154 @@
   }
  },
  {
-  "bot": "ladder",
+  "bot": "trend·v1",
+  "dim": "вход",
+  "value": "шорт по тренду",
+  "status": "мало данных",
+  "paper": {
+   "n": 2,
+   "p_win": 0.25,
+   "exp_r": -0.727,
+   "p_pos": 0.001,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 2,
+   "worst_r": -0.963
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "coin",
   "dim": "режим",
   "value": "бурно, BTC падает",
   "status": "мало данных",
   "paper": {
-   "n": 1,
-   "p_win": 0.667,
-   "exp_r": 0.243,
+   "n": 2,
+   "p_win": 0.25,
+   "exp_r": -0.226,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 2,
+   "worst_r": -0.295
+  },
+  "history": {
+   "n": 115,
+   "p_win": 0.402,
+   "exp_r": -0.159,
+   "p_pos": 0.208,
+   "kelly_q": 0.0,
+   "payoff": 1.28,
+   "losses": 69,
+   "worst_r": -3.266,
+   "exp_r_haircut": -0.08
+  }
+ },
+ {
+  "bot": "trend·v1",
+  "dim": "режим",
+  "value": "тихо, BTC растёт",
+  "status": "мало данных",
+  "paper": {
+   "n": 2,
+   "p_win": 0.25,
+   "exp_r": -1.001,
+   "p_pos": 0.002,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 2,
+   "worst_r": -1.343
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "ladder·адаптив 1м",
+  "dim": "вход",
+  "value": "шорт против тренда",
+  "status": "мало данных",
+  "paper": {
+   "n": 2,
+   "p_win": 0.25,
+   "exp_r": -0.661,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 2,
+   "worst_r": -0.849
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "ladder·адаптив 1м",
+  "dim": "режим",
+  "value": "тихо, BTC боком",
+  "status": "мало данных",
+  "paper": {
+   "n": 2,
+   "p_win": 0.75,
+   "exp_r": 0.906,
    "p_pos": 1.0,
    "kelly_q": 0.0,
    "payoff": 0.0,
    "losses": 0,
-   "worst_r": 0.243
+   "worst_r": 0.839
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "scalp",
+  "dim": "режим",
+  "value": "средне, BTC падает",
+  "status": "мало данных",
+  "paper": {
+   "n": 2,
+   "p_win": 0.75,
+   "exp_r": 1.2,
+   "p_pos": 1.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 1.2
   },
   "history": {
    "n": 0,
@@ -3453,33 +5316,6 @@
    "losses": 100,
    "worst_r": -1.195,
    "exp_r_haircut": 0.008
-  }
- },
- {
-  "bot": "pyramid",
-  "dim": "режим",
-  "value": "средне, BTC боком",
-  "status": "мало данных",
-  "paper": {
-   "n": 1,
-   "p_win": 0.333,
-   "exp_r": -1.024,
-   "p_pos": 0.0,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 1,
-   "worst_r": -1.024
-  },
-  "history": {
-   "n": 18,
-   "p_win": 0.45,
-   "exp_r": 0.71,
-   "p_pos": 0.748,
-   "kelly_q": 0.044,
-   "payoff": 2.02,
-   "losses": 10,
-   "worst_r": -2.936,
-   "exp_r_haircut": 0.355
   }
  },
  {
@@ -3537,87 +5373,6 @@
   }
  },
  {
-  "bot": "grid·адаптив 1м",
-  "dim": "режим",
-  "value": "бурно, BTC боком",
-  "status": "мало данных",
-  "paper": {
-   "n": 1,
-   "p_win": 0.667,
-   "exp_r": 0.025,
-   "p_pos": 1.0,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.025
-  },
-  "history": {
-   "n": 0,
-   "p_win": 0.5,
-   "exp_r": 0.0,
-   "p_pos": 0.5,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.0,
-   "exp_r_haircut": 0.0
-  }
- },
- {
-  "bot": "grid·адаптив 1м",
-  "dim": "режим",
-  "value": "средне, BTC боком",
-  "status": "мало данных",
-  "paper": {
-   "n": 1,
-   "p_win": 0.667,
-   "exp_r": 0.475,
-   "p_pos": 1.0,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.475
-  },
-  "history": {
-   "n": 0,
-   "p_win": 0.5,
-   "exp_r": 0.0,
-   "p_pos": 0.5,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.0,
-   "exp_r_haircut": 0.0
-  }
- },
- {
-  "bot": "grid·адаптив 15м",
-  "dim": "режим",
-  "value": "средне, BTC боком",
-  "status": "мало данных",
-  "paper": {
-   "n": 1,
-   "p_win": 0.667,
-   "exp_r": 0.73,
-   "p_pos": 1.0,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.73
-  },
-  "history": {
-   "n": 0,
-   "p_win": 0.5,
-   "exp_r": 0.0,
-   "p_pos": 0.5,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.0,
-   "exp_r_haircut": 0.0
-  }
- },
- {
   "bot": "breakout·адаптив 5м",
   "dim": "вход",
   "value": "шорт по тренду",
@@ -3645,114 +5400,6 @@
   }
  },
  {
-  "bot": "dca",
-  "dim": "вход",
-  "value": "шорт без тренда",
-  "status": "мало данных",
-  "paper": {
-   "n": 1,
-   "p_win": 0.667,
-   "exp_r": 0.386,
-   "p_pos": 1.0,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.386
-  },
-  "history": {
-   "n": 0,
-   "p_win": 0.5,
-   "exp_r": 0.0,
-   "p_pos": 0.5,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.0,
-   "exp_r_haircut": 0.0
-  }
- },
- {
-  "bot": "coin·15м",
-  "dim": "режим",
-  "value": "средне, BTC растёт",
-  "status": "мало данных",
-  "paper": {
-   "n": 1,
-   "p_win": 0.333,
-   "exp_r": -1.047,
-   "p_pos": 0.0,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 1,
-   "worst_r": -1.047
-  },
-  "history": {
-   "n": 0,
-   "p_win": 0.5,
-   "exp_r": 0.0,
-   "p_pos": 0.5,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.0,
-   "exp_r_haircut": 0.0
-  }
- },
- {
-  "bot": "coin·15м",
-  "dim": "вход",
-  "value": "лонг против тренда",
-  "status": "мало данных",
-  "paper": {
-   "n": 1,
-   "p_win": 0.333,
-   "exp_r": -1.047,
-   "p_pos": 0.0,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 1,
-   "worst_r": -1.047
-  },
-  "history": {
-   "n": 0,
-   "p_win": 0.5,
-   "exp_r": 0.0,
-   "p_pos": 0.5,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.0,
-   "exp_r_haircut": 0.0
-  }
- },
- {
-  "bot": "breakout·адаптив 15м",
-  "dim": "режим",
-  "value": "бурно, BTC растёт",
-  "status": "мало данных",
-  "paper": {
-   "n": 1,
-   "p_win": 0.333,
-   "exp_r": -0.865,
-   "p_pos": 0.0,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 1,
-   "worst_r": -0.865
-  },
-  "history": {
-   "n": 0,
-   "p_win": 0.5,
-   "exp_r": 0.0,
-   "p_pos": 0.5,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.0,
-   "exp_r_haircut": 0.0
-  }
- },
- {
   "bot": "hedge",
   "dim": "режим",
   "value": "средне, BTC растёт",
@@ -3807,46 +5454,478 @@
   }
  },
  {
-  "bot": "dca",
+  "bot": "dca·v1",
   "dim": "режим",
-  "value": "средне, BTC растёт",
+  "value": "бурно, BTC падает",
   "status": "мало данных",
   "paper": {
    "n": 1,
-   "p_win": 0.667,
-   "exp_r": 0.326,
-   "p_pos": 1.0,
+   "p_win": 0.333,
+   "exp_r": -1.893,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 1,
+   "worst_r": -1.893
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
    "kelly_q": 0.0,
    "payoff": 0.0,
    "losses": 0,
-   "worst_r": 0.326
-  },
-  "history": {
-   "n": 94,
-   "p_win": 0.823,
-   "exp_r": -0.12,
-   "p_pos": 0.147,
-   "kelly_q": 0.0,
-   "payoff": 0.15,
-   "losses": 16,
-   "worst_r": -4.041,
-   "exp_r_haircut": -0.06
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
   }
  },
  {
-  "bot": "ladder",
+  "bot": "breakout·адаптив 1м",
   "dim": "режим",
   "value": "тихо, BTC растёт",
   "status": "мало данных",
   "paper": {
    "n": 1,
    "p_win": 0.333,
-   "exp_r": -0.255,
+   "exp_r": -0.399,
    "p_pos": 0.0,
    "kelly_q": 0.0,
    "payoff": 0.0,
    "losses": 1,
-   "worst_r": -0.255
+   "worst_r": -0.399
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "grid·адаптив 5м",
+  "dim": "режим",
+  "value": "тихо, BTC растёт",
+  "status": "мало данных",
+  "paper": {
+   "n": 1,
+   "p_win": 0.333,
+   "exp_r": -0.093,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 1,
+   "worst_r": -0.093
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "relval",
+  "dim": "режим",
+  "value": "бурно, BTC растёт",
+  "status": "мало данных",
+  "paper": {
+   "n": 1,
+   "p_win": 0.333,
+   "exp_r": -0.024,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 1,
+   "worst_r": -0.024
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "coin·15м",
+  "dim": "режим",
+  "value": "средне, BTC боком",
+  "status": "мало данных",
+  "paper": {
+   "n": 1,
+   "p_win": 0.333,
+   "exp_r": -1.066,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 1,
+   "worst_r": -1.066
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "grid·адаптив 15м",
+  "dim": "вход",
+  "value": "лонг по тренду",
+  "status": "мало данных",
+  "paper": {
+   "n": 1,
+   "p_win": 0.667,
+   "exp_r": 0.106,
+   "p_pos": 1.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.106
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "ladder·v1",
+  "dim": "вход",
+  "value": "лонг по тренду",
+  "status": "мало данных",
+  "paper": {
+   "n": 1,
+   "p_win": 0.667,
+   "exp_r": 0.184,
+   "p_pos": 1.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.184
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "grid·v1",
+  "dim": "режим",
+  "value": "бурно, BTC боком",
+  "status": "мало данных",
+  "paper": {
+   "n": 1,
+   "p_win": 0.667,
+   "exp_r": 0.476,
+   "p_pos": 1.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.476
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "grid·v1",
+  "dim": "вход",
+  "value": "лонг по тренду",
+  "status": "мало данных",
+  "paper": {
+   "n": 1,
+   "p_win": 0.667,
+   "exp_r": 0.476,
+   "p_pos": 1.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.476
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "grid·адаптив 1м",
+  "dim": "вход",
+  "value": "шорт против тренда",
+  "status": "мало данных",
+  "paper": {
+   "n": 1,
+   "p_win": 0.333,
+   "exp_r": -0.087,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 1,
+   "worst_r": -0.087
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "ladder·адаптив 15м",
+  "dim": "режим",
+  "value": "тихо, BTC растёт",
+  "status": "мало данных",
+  "paper": {
+   "n": 1,
+   "p_win": 0.667,
+   "exp_r": 0.779,
+   "p_pos": 1.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.779
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "ladder·адаптив 5м",
+  "dim": "режим",
+  "value": "тихо, BTC растёт",
+  "status": "мало данных",
+  "paper": {
+   "n": 1,
+   "p_win": 0.667,
+   "exp_r": 0.732,
+   "p_pos": 1.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.732
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "grid·адаптив 15м",
+  "dim": "вход",
+  "value": "шорт против тренда",
+  "status": "мало данных",
+  "paper": {
+   "n": 1,
+   "p_win": 0.667,
+   "exp_r": 0.471,
+   "p_pos": 1.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.471
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "ladder·адаптив 15м",
+  "dim": "вход",
+  "value": "шорт против тренда",
+  "status": "мало данных",
+  "paper": {
+   "n": 1,
+   "p_win": 0.667,
+   "exp_r": 0.183,
+   "p_pos": 1.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.183
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "ladder",
+  "dim": "вход",
+  "value": "шорт против тренда",
+  "status": "мало данных",
+  "paper": {
+   "n": 1,
+   "p_win": 0.667,
+   "exp_r": 0.191,
+   "p_pos": 1.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.191
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "grid·адаптив 5м",
+  "dim": "вход",
+  "value": "шорт против тренда",
+  "status": "мало данных",
+  "paper": {
+   "n": 1,
+   "p_win": 0.333,
+   "exp_r": -0.416,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 1,
+   "worst_r": -0.416
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "ladder·адаптив 15м",
+  "dim": "режим",
+  "value": "тихо, BTC боком",
+  "status": "мало данных",
+  "paper": {
+   "n": 1,
+   "p_win": 0.333,
+   "exp_r": -1.911,
+   "p_pos": 0.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 1,
+   "worst_r": -1.911
+  },
+  "history": {
+   "n": 0,
+   "p_win": 0.5,
+   "exp_r": 0.0,
+   "p_pos": 0.5,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.0,
+   "exp_r_haircut": 0.0
+  }
+ },
+ {
+  "bot": "dca",
+  "dim": "режим",
+  "value": "тихо, BTC растёт",
+  "status": "мало данных",
+  "paper": {
+   "n": 1,
+   "p_win": 0.667,
+   "exp_r": 0.819,
+   "p_pos": 1.0,
+   "kelly_q": 0.0,
+   "payoff": 0.0,
+   "losses": 0,
+   "worst_r": 0.819
   },
   "history": {
    "n": 0,
@@ -3917,33 +5996,6 @@
  {
   "bot": "dca",
   "dim": "вход",
-  "value": "лонг по тренду",
-  "status": "мало данных",
-  "paper": {
-   "n": 0,
-   "p_win": 0.5,
-   "exp_r": 0.0,
-   "p_pos": 0.5,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.0
-  },
-  "history": {
-   "n": 41,
-   "p_win": 0.907,
-   "exp_r": 0.127,
-   "p_pos": 0.941,
-   "kelly_q": 0.084,
-   "payoff": 0.16,
-   "losses": 3,
-   "worst_r": -2.029,
-   "exp_r_haircut": 0.064
-  }
- },
- {
-  "bot": "dca",
-  "dim": "вход",
   "value": "лонг без тренда",
   "status": "мало данных",
   "paper": {
@@ -3993,33 +6045,6 @@
    "losses": 9,
    "worst_r": -1.195,
    "exp_r_haircut": 0.045
-  }
- },
- {
-  "bot": "coin",
-  "dim": "режим",
-  "value": "средне, BTC растёт",
-  "status": "мало данных",
-  "paper": {
-   "n": 0,
-   "p_win": 0.5,
-   "exp_r": 0.0,
-   "p_pos": 0.5,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.0
-  },
-  "history": {
-   "n": 117,
-   "p_win": 0.37,
-   "exp_r": -0.295,
-   "p_pos": 0.102,
-   "kelly_q": 0.0,
-   "payoff": 1.34,
-   "losses": 74,
-   "worst_r": -4.405,
-   "exp_r_haircut": -0.147
   }
  },
  {
@@ -4077,33 +6102,6 @@
   }
  },
  {
-  "bot": "coin",
-  "dim": "вход",
-  "value": "шорт без тренда",
-  "status": "мало данных",
-  "paper": {
-   "n": 0,
-   "p_win": 0.5,
-   "exp_r": 0.0,
-   "p_pos": 0.5,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.0
-  },
-  "history": {
-   "n": 115,
-   "p_win": 0.444,
-   "exp_r": 0.099,
-   "p_pos": 0.657,
-   "kelly_q": 0.009,
-   "payoff": 1.36,
-   "losses": 64,
-   "worst_r": -4.518,
-   "exp_r_haircut": 0.05
-  }
- },
- {
   "bot": "flush",
   "dim": "вход",
   "value": "шорт без тренда",
@@ -4131,33 +6129,6 @@
   }
  },
  {
-  "bot": "coin",
-  "dim": "режим",
-  "value": "бурно, BTC падает",
-  "status": "мало данных",
-  "paper": {
-   "n": 0,
-   "p_win": 0.5,
-   "exp_r": 0.0,
-   "p_pos": 0.5,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.0
-  },
-  "history": {
-   "n": 115,
-   "p_win": 0.402,
-   "exp_r": -0.159,
-   "p_pos": 0.208,
-   "kelly_q": 0.0,
-   "payoff": 1.28,
-   "losses": 69,
-   "worst_r": -3.266,
-   "exp_r_haircut": -0.08
-  }
- },
- {
   "bot": "pyramid",
   "dim": "режим",
   "value": "бурно, BTC падает",
@@ -4182,33 +6153,6 @@
    "losses": 5,
    "worst_r": -1.963,
    "exp_r_haircut": -0.206
-  }
- },
- {
-  "bot": "coin",
-  "dim": "режим",
-  "value": "бурно, BTC растёт",
-  "status": "мало данных",
-  "paper": {
-   "n": 0,
-   "p_win": 0.5,
-   "exp_r": 0.0,
-   "p_pos": 0.5,
-   "kelly_q": 0.0,
-   "payoff": 0.0,
-   "losses": 0,
-   "worst_r": 0.0
-  },
-  "history": {
-   "n": 48,
-   "p_win": 0.44,
-   "exp_r": 0.059,
-   "p_pos": 0.564,
-   "kelly_q": 0.006,
-   "payoff": 1.35,
-   "losses": 27,
-   "worst_r": -2.98,
-   "exp_r_haircut": 0.029
   }
  },
  {

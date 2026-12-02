@@ -1,14 +1,24 @@
 {
- "time_utc": "2026-12-02T14:02:26+00:00",
+ "time_utc": "2026-12-02T17:30:00+00:00",
  "hours": 24,
  "books": {
   "основной": {
-   "trades": 16,
-   "losers": 2,
-   "net": 19.36,
+   "trades": 19,
+   "losers": 4,
+   "net": 12.51,
    "mismatch": 0,
    "examples": [],
    "loss_kinds": [
+    {
+     "kind": "ladder: мозг: золотой стоп М##-ladder-DOGE — убыток дошёл до # капит",
+     "n": 1,
+     "usd": -8.14
+    },
+    {
+     "kind": "ladder: ladder take #",
+     "n": 1,
+     "usd": -0.46
+    },
     {
      "kind": "grid: Центр: 🧭 Центр вмешался",
      "n": 1,
@@ -20,14 +30,14 @@
      "usd": -0.09
     }
    ],
-   "process_bad": 2,
+   "process_bad": 3,
    "was_green_lost": 0
   },
   "арена": {
-   "trades": 4110,
-   "losers": 1333,
-   "net": -11300.51,
-   "mismatch": 26,
+   "trades": 3655,
+   "losers": 1262,
+   "net": -11117.92,
+   "mismatch": 35,
    "examples": [
     {
      "id": "А-11668",
@@ -112,23 +122,8 @@
    "loss_kinds": [
     {
      "kind": "breakout_a15: breakout exit: #-day low",
-     "n": 18,
-     "usd": -445.48
-    },
-    {
-     "kind": "dca24: DCA-лесенка: стоп по времени #ч",
-     "n": 22,
-     "usd": -423.69
-    },
-    {
-     "kind": "fastbo_btcdown: Тень · быстрый пробой только при падающем BTC + трейлинг #R:",
-     "n": 23,
-     "usd": -338.44
-    },
-    {
-     "kind": "fastbo: Быстрый пробой: СТОП",
-     "n": 20,
-     "usd": -242.58
+     "n": 8,
+     "usd": -220.49
     },
     {
      "kind": "dca: мозг: золотой стоп П-dca-NEAR — убыток дошёл до # капитала б",
@@ -149,10 +144,25 @@
      "kind": "ladder_tight: мозг: золотой стоп П-ladder_tight-NEAR — убыток дошёл до # к",
      "n": 1,
      "usd": -198.25
+    },
+    {
+     "kind": "ladder_tight: мозг: золотой стоп П-ladder_tight-ARB — убыток дошёл до # ка",
+     "n": 1,
+     "usd": -192.06
+    },
+    {
+     "kind": "ladder_a15: разворот режима (лесенка): закрываю позицию против рынка",
+     "n": 36,
+     "usd": -153.9
+    },
+    {
+     "kind": "dca24: DCA-лесенка: стоп по времени #ч",
+     "n": 10,
+     "usd": -142.85
     }
    ],
-   "process_bad": 1046,
-   "was_green_lost": 75
+   "process_bad": 1043,
+   "was_green_lost": 82
   }
  },
  "book": "арена"

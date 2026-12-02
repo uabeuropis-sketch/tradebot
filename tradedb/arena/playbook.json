@@ -1,26 +1,29 @@
 {
  "бурно, BTC боком": {
   "включать": [
-   "dca"
+   "ladder",
+   "grid",
+   "dca",
+   "ladder·v1"
   ],
   "выключать": [],
   "неясно": [
-   "ladder",
    "fastbo·5м",
-   "grid",
    "fastbo",
-   "fastbo·15м",
    "flush",
    "ladder·адаптив 1м",
-   "ladder·адаптив 5м",
-   "breakout·адаптив 1м",
-   "trend",
+   "fastbo·15м",
+   "dca·v1",
    "ladder·адаптив 15м",
+   "trend",
    "grid·адаптив 5м",
-   "coin",
+   "ladder·адаптив 5м",
    "grid·адаптив 15м",
-   "breakout",
+   "breakout·адаптив 1м",
    "grid·адаптив 1м",
+   "coin",
+   "breakout",
+   "grid·v1",
    "pyramid"
   ]
  },
@@ -32,125 +35,156 @@
    "flush (история)"
   ],
   "неясно": [
+   "ladder",
    "fastbo·5м",
    "fastbo·15м",
    "grid",
-   "ladder",
-   "fastbo",
+   "ladder·v1",
    "coin",
+   "fastbo",
+   "dca·v1",
    "pyramid"
   ]
  },
  "бурно, BTC растёт": {
-  "включать": [],
-  "выключать": [],
-  "неясно": [
-   "ladder",
-   "grid",
-   "ladder·v1",
-   "ladder·адаптив 1м",
-   "trend",
-   "dca",
-   "fastbo·15м",
-   "ladder·адаптив 5м",
-   "grid·адаптив 5м",
-   "ladder·адаптив 15м",
-   "fastbo",
-   "grid·адаптив 1м",
-   "flush",
-   "breakout·адаптив 5м",
-   "breakout·адаптив 1м",
-   "dca·v1",
-   "breakout·адаптив 15м",
-   "coin",
-   "pyramid"
-  ]
- },
- "средне, BTC боком": {
-  "включать": [
-   "dca"
-  ],
-  "выключать": [
-   "fastbo·5м",
-   "fastbo",
-   "trend",
-   "breakout·адаптив 1м"
-  ],
-  "неясно": [
-   "ladder",
-   "fastbo·15м",
-   "grid",
-   "ladder·адаптив 1м",
-   "ladder·адаптив 5м",
-   "coin",
-   "flush",
-   "ladder·адаптив 15м",
-   "breakout",
-   "breakout·адаптив 5м",
-   "grid·адаптив 5м",
-   "breakout·адаптив 15м",
-   "ladder·v1",
-   "pyramid",
-   "grid·адаптив 1м",
-   "grid·адаптив 15м"
-  ]
- },
- "средне, BTC падает": {
-  "включать": [
-   "fastbo·5м",
-   "fastbo·15м",
-   "dca (история)",
-   "flush (история)"
-  ],
-  "выключать": [
-   "fastbo"
-  ],
-  "неясно": [
-   "grid",
-   "ladder",
-   "coin",
-   "trend",
-   "pyramid",
-   "breakout"
-  ]
- },
- "средне, BTC растёт": {
   "включать": [
    "ladder",
    "grid"
   ],
   "выключать": [
-   "fastbo",
-   "trend",
-   "fastbo·15м"
+   "trend"
   ],
   "неясно": [
-   "ladder·адаптив 1м",
    "ladder·v1",
-   "ladder·адаптив 5м",
-   "grid·адаптив 5м",
-   "breakout·адаптив 1м",
    "dca·v1",
+   "dca",
+   "ladder·адаптив 5м",
+   "ladder·адаптив 1м",
+   "ladder·адаптив 15м",
+   "grid·адаптив 5м",
+   "fastbo·15м",
+   "breakout·адаптив 1м",
+   "grid·адаптив 15м",
+   "trend·v1",
+   "flush",
    "grid·адаптив 1м",
+   "fastbo",
+   "pairs",
+   "breakout·адаптив 15м",
+   "breakout",
+   "grid·v1",
    "breakout·адаптив 5м",
+   "coin",
+   "relval",
+   "pyramid"
+  ]
+ },
+ "средне, BTC боком": {
+  "включать": [
+   "ladder",
+   "dca",
+   "grid",
+   "ladder·v1"
+  ],
+  "выключать": [
+   "fastbo·5м",
+   "fastbo",
+   "ladder·адаптив 1м",
+   "trend",
+   "breakout",
+   "coin",
+   "breakout·адаптив 1м"
+  ],
+  "неясно": [
+   "fastbo·15м",
+   "ladder·адаптив 15м",
+   "flush",
+   "grid·адаптив 5м",
+   "ladder·адаптив 5м",
+   "pyramid",
+   "grid·адаптив 15м",
+   "scalp",
+   "grid·адаптив 1м",
+   "relval",
+   "carry",
+   "rotation",
+   "basis",
+   "breakout·v1",
+   "breakout·адаптив 5м",
+   "dca·v1",
+   "breakout·адаптив 15м",
+   "coin·15м"
+  ]
+ },
+ "средне, BTC падает": {
+  "включать": [
+   "fastbo·5м",
+   "ladder",
+   "grid",
+   "fastbo·15м",
+   "dca",
+   "flush (история)"
+  ],
+  "выключать": [
+   "fastbo",
+   "ladder·v1"
+  ],
+  "неясно": [
+   "dca·v1",
+   "grid·адаптив 5м",
+   "coin",
+   "trend",
+   "pyramid",
+   "scalp",
+   "breakout"
+  ]
+ },
+ "средне, BTC растёт": {
+  "включать": [
+   "ladder·v1",
+   "grid",
+   "fastbo·15м",
+   "grid·адаптив 15м",
+   "grid·адаптив 5м"
+  ],
+  "выключать": [
+   "trend",
+   "ladder·адаптив 5м",
+   "fastbo",
+   "ladder·адаптив 15м",
+   "breakout·адаптив 1м",
+   "trend·v1"
+  ],
+  "неясно": [
+   "ladder",
+   "dca·v1",
+   "ladder·адаптив 1м",
+   "dca",
+   "grid·адаптив 1м",
    "breakout·адаптив 15м",
    "flush",
-   "grid·адаптив 15м",
-   "ladder·адаптив 15м",
+   "breakout·адаптив 5м",
    "coin·15м",
-   "hedge",
-   "dca",
-   "coin"
+   "breakout",
+   "pairs",
+   "grid·v1",
+   "coin",
+   "relval",
+   "hedge"
   ]
  },
  "тихо, BTC боком": {
   "включать": [],
   "выключать": [],
   "неясно": [
+   "ladder",
    "trend",
    "dca",
    "coin",
-   "ladder",
+   "ladder·v1",
+   "grid",
+   "ladder·адаптив 1м",
+   "ladder·адаптив 15м",
    "fastbo",
    "pyramid"
   ]
@@ -168,9 +202,17 @@
  },
  "тихо, BTC растёт": {
   "включать": [],
-  "выключать": [],
+  "выключать": [
+   "trend"
+  ],
   "неясно": [
    "ladder",
+   "trend·v1",
+   "breakout·адаптив 1м",
+   "grid·адаптив 5м",
+   "ladder·адаптив 15м",
+   "ladder·адаптив 5м",
+   "dca",
    "fastbo",
    "coin"
   ]

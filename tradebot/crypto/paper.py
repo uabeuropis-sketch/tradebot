@@ -44,6 +44,14 @@ class Sleeve:
         return sum(abs(p.qty) * prices[c] for c, p in self.positions.items() if p.qty and c in prices)
 
 
+def _close_qty(a: str, b: str, tol: float = 0.05) -> bool:
+    try:
+        x, y = float(a), float(b)
+    except ValueError:
+        return False
+    return x > 0 and y > 0 and abs(x / y - 1) <= tol
+
+
 class PaperAccount:
     def __init__(self, capital_by_bot: dict, maker: float, taker: float, slippage: float,
                  journal: Path | None = None, clock=None):
@@ -121,6 +129,15 @@ class PaperAccount:
             exact = next((k for k, n in self.replay.items() if n and k[1:] == key[1:]), None)
             if exact is not None:
                 self.replaying, key = True, exact
+        if not self.replaying and self.replay:
+            # 02.12 ошибка (ревизия Т-279): при зависании машины процесс убивали и поднимали 4 раза, каждый раз минута
+            # 16:08 прогонялась снова — а размер входа считается от текущего капитала и чуть плавал ($115.14–115.17).
+            # Точный ключ с объёмом не совпадал, вход писался в журнал 4 раза, итог в базе расходился с пересчётом.
+            # Та же минута, бот, монета, сторона и цена, объём в пределах 5% — это повтор, а не новая сделка.
+            near = next((k for k, n in self.replay.items() if n and k[0] == key[0] and k[1:4] == key[1:4]
+                         and k[5] == key[5] and _close_qty(k[4], key[4])), None)
+            if near is not None:
+                self.replaying, key = True, near
         if self.replaying:
             self.replay[key] -= 1
             self.replay_loose[key[1:]] = self.replay_loose.get(key[1:], 1) - 1

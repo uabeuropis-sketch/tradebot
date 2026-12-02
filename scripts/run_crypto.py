@@ -359,15 +359,18 @@ def notes_loop(panel, state_dir) -> None:
                 if vote_ref(name):
                     panel.post_vote(vote_ref(name), text)
                     continue
+                # 02.12 Т-288/289/295: заметка Центра (ответ Сергею о результатах) шла через send() → очередь тревог,
+                # и слова «стоп», «убыток» в объяснении стали инцидентами С1 и вызовами Центра самому себе.
+                # Слова Центра — не тревога: в группу без очереди (как отчёт Д-62).
                 if chart_ref(name):                              # пример/разбор сделки картинкой в общую группу
-                    panel.send(text)
+                    panel.send_to_team(text)
                     rest = panel.send_trade_chart(chart_ref(name), panel.group_id or panel.chat_id)
                     if rest:
-                        panel.send(rest)
+                        panel.send_to_team(rest)
                     continue
                 q = answer_ref(name)
                 if not (q and panel.answer_question(q, text)):   # вопрос не найден — просто в общую ленту
-                    panel.send(text)
+                    panel.send_to_team(text)
         except Exception as e:  # noqa: BLE001 — журнал не должен мешать торговле
             print(f"notes error: {type(e).__name__}: {e}", flush=True)
         time.sleep(every)

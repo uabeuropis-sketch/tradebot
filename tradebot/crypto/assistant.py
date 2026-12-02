@@ -55,6 +55,7 @@ KNOWLEDGE_DOCS = [("BOT_KNOWLEDGE_RU.md", 9000), ("CODEX_RU.md", 14000), ("TEXTB
                   ("STOCKS_RU.md", 6500), ("MARKETS_RU.md", 4000),
                   ("STRATEGY_PROCESS_RU.md", 5000), ("CENTER_DAILY_RU.md", 6500)]
 HANDOFF_DECISIONS = 15
+KNOWLEDGE_MAX = 118_000          # потолок базы знаний в символах (тест test_knowledge — 120 тыс.)
 _KB_CACHE: dict = {}
 
 
@@ -74,19 +75,33 @@ def knowledge_text() -> str:
     key = tuple(f.stat().st_mtime if f.exists() else 0 for f in files)
     if _KB_CACHE.get("key") == key:
         return _KB_CACHE["text"]
-    parts = []
-    for name, limit in KNOWLEDGE_DOCS:
-        t = _doc(name, limit)
-        if t:
-            parts.append(f"===== docs/{name} =====\n{t}")
+    tail = ""
     try:
         rows = [ln for ln in (REPO / "docs" / "HANDOFF.md").read_text(encoding="utf-8").splitlines()
                 if re.match(r"\| \d\d\.\d\d\.20\d\d \|", ln)]
         if rows:
-            parts.append("===== Журнал решений (docs/HANDOFF.md, последние) =====\n"
-                         + "\n".join(r[:700] for r in rows[-HANDOFF_DECISIONS:]))
+            tail = ("===== Журнал решений (docs/HANDOFF.md, последние) =====\n"
+                    + "\n".join(r[:700] for r in rows[-HANDOFF_DECISIONS:]))
     except OSError:
         pass
+    # 02.12: сумма лимитов документов 151 тыс. знаков, а потолок базы 120 тыс. — каждый новый раздел комментария
+    # Центра ронял тест и сервер отклонял выпуск (190edb96). Общий бюджет: журнал решений целиком, документы — пока
+    # влезают, последний обрезается с пометкой, где читать дальше.
+    budget = KNOWLEDGE_MAX - len(tail) - 200
+    parts = []
+    for name, limit in KNOWLEDGE_DOCS:
+        t = _doc(name, limit)
+        if not t:
+            continue
+        block = f"===== docs/{name} =====\n{t}"
+        if len(block) > budget:
+            if budget < 500:
+                break
+            block = block[:budget - 60] + "\n…(дальше — в docs/" + name + ")"
+        parts.append(block)
+        budget -= len(block) + 2
+    if tail:
+        parts.append(tail)
     text = "БАЗА ЗНАНИЙ MERCURY (документы модели, обновляются с каждым выпуском):\n\n" + "\n\n".join(parts)
     _KB_CACHE.update(key=key, text=text)
     return text

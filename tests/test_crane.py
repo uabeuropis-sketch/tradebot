@@ -39,7 +39,7 @@ def main_engine(tmp_path):
 def hit(e, bot, frac):
     """Убыток капсулы на долю frac от её текущего счёта."""
     sl = e.account.sleeves[bot]
-    sl.capital -= frac * sl.equity(e.prices)
+    sl.realized -= frac * sl.equity(e.prices)
 
 
 def test_half_at_minus_5(tmp_path):
@@ -88,7 +88,7 @@ def test_recover_to_full(tmp_path):
     e.crane.tick(e)
     hit(e, "grid", 0.06)
     e.crane.tick(e)
-    e.account.sleeves["grid"].capital += 0.06 * e.account.sleeves["grid"].equity(e.prices)
+    e.account.sleeves["grid"].realized += 0.06 * e.account.sleeves["grid"].equity(e.prices)
     ev = e.crane.tick(e)
     assert e.crane.mult("grid") == 1.0 and any("полный" in x for x in ev)
 
@@ -103,7 +103,7 @@ def test_arena_quarter_then_second_strike_and_spares_controls(tmp_path, monkeypa
     ev = e.crane.tick(e)
     assert "fastbo" not in e.bot_paused and e.crane.mult("fastbo") == 0.25 and any("четверть" in x for x in ev)
     assert e.crane.level.get("orig_grid", 0) == 0          # контроль v2 живёт по правилам основного
-    e.account.sleeves["fastbo"].capital += 0.03 * e.account.sleeves["fastbo"].equity(e.prices)
+    e.account.sleeves["fastbo"].realized += 0.03 * e.account.sleeves["fastbo"].equity(e.prices)
     e.crane.tick(e)
     assert e.crane.mult("fastbo") == 0.5
     e.crane.level["fastbo"] = 3                            # второй удар на четверти — выключение на 7 дней
@@ -129,3 +129,32 @@ def test_off(tmp_path, monkeypatch):
     e.crane.tick(e)
     hit(e, "grid", 0.2)
     assert e.crane.tick(e) == []
+
+
+def test_capital_transfer_is_not_drawdown(tmp_path):
+    """02.12: книга режимов забрала у сетки 10% капитала — это перевод, а не убыток: стоп-кран не урезает сетку.
+    А настоящий убыток после перевода считается от сдвинутого пика."""
+    e = main_engine(tmp_path)
+    e.crane.tick(e)
+    sl = e.account.sleeves["grid"]
+    move = 0.10 * sl.equity(e.prices)
+    sl.capital -= move
+    e.account.sleeves["ladder"].capital += move
+    e.crane.tick(e)
+    assert e.crane.level.get("grid", 0) == 0 and e.crane.mult("grid") == 1.0
+    hit(e, "grid", 0.06)
+    e.crane.tick(e)
+    assert e.crane.level["grid"] == 1
+
+
+def test_false_half_from_transfer_lifted_on_upgrade(tmp_path, monkeypatch):
+    """Старое состояние без учёта переводов: сетка «вдвое», а к выданному капиталу она в плюсе — снимаем."""
+    import json
+    e = main_engine(tmp_path)
+    sl = e.account.sleeves["grid"]
+    (tmp_path / "crane.json").write_text(json.dumps({"peak": {"grid": sl.equity(e.prices) * 1.2},
+                                                    "level": {"grid": 1}, "need": {"grid": 1e9}}))
+    e.crane.folder = tmp_path
+    e.crane.load()
+    ev = e.crane.tick(e)
+    assert e.crane.level["grid"] == 0 and any("перевода капитала" in x for x in ev)

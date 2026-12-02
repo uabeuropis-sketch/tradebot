@@ -16,7 +16,7 @@ import re
 import os
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import requests
@@ -31,6 +31,8 @@ HELP = """Команды крипто-ботов:
 /status — счёт, просадка, плечо, паузы
 /positions — открытые позиции
 /trades — последние сделки с пояснениями (/trades 20 — больше)
+/diary — дневник трейдера за сутки: итог, кривая прибыли, ключевые сделки с обоснованием и уроком
+/export 5 — CSV-файл всех сделок за 5 дней с обоснованием входа (для Excel)
 /trade 15 — карточка сделки по её номеру
 /report — отчёт по каждому боту
 /week — недельный разбор
@@ -71,6 +73,8 @@ PARTNER_HELP = """Ты партнёр: всё видишь и можешь сп�
 /status — счёт, просадка, плечо, паузы
 /positions — открытые позиции
 /trades — последние сделки с пояснениями (/trades 20 — больше)
+/diary — дневник трейдера за сутки: итог, кривая прибыли, ключевые сделки с обоснованием и уроком
+/export 5 — CSV-файл всех сделок за 5 дней с обоснованием входа (для Excel)
 /trade 15 — карточка сделки по её номеру
 /report — отчёт по каждому боту
 /week — недельный разбор
@@ -104,6 +108,8 @@ VIEW_HELP = """У тебя доступ только на просмотр. Ко
 /status — счёт, просадка, плечо, паузы
 /positions — открытые позиции
 /trades — последние сделки с пояснениями
+/diary — дневник трейдера за сутки: итог, кривая прибыли, ключевые сделки с обоснованием и уроком
+/export 5 — CSV-файл всех сделок за 5 дней с обоснованием входа (для Excel)
 /report — отчёт по каждому боту
 /week — недельный разбор
 /brain — последние решения мозга по заявкам ботов
@@ -125,7 +131,7 @@ VIEW_HELP = """У тебя доступ только на просмотр. Ко
 /model — как строится модель: что сделано сегодня в каждом отделе и оценка Центра
 Дневные и недельные отчёты и тревоги будут приходить сами."""
 
-VIEW_CMDS = {"/start", "/help", "/status", "/positions", "/trades", "/trade", "/report", "/week", "/brain", "/arena", "/stocks", "/health", "/risk", "/center", "/desks", "/coins", "/exam", "/model", "/intro", "/market", "/ta", "/heads", "/checkup", "/case", "/promises", "/alerts", "/roster", "/deputy", "/inquest", "/platform", "/scout", "/book"}
+VIEW_CMDS = {"/start", "/help", "/status", "/positions", "/trades", "/trade", "/report", "/week", "/brain", "/arena", "/stocks", "/health", "/risk", "/center", "/desks", "/coins", "/exam", "/model", "/intro", "/market", "/ta", "/heads", "/checkup", "/case", "/promises", "/alerts", "/roster", "/deputy", "/inquest", "/platform", "/scout", "/book", "/diary", "/export"}
 
 RELEASE = "v1.14"   # при смене версии бот один раз присылает команде вводное письмо
 
@@ -493,6 +499,25 @@ def handle(eng: Engine, text: str, state: dict, viewer: bool = False) -> str:
     return "Не понял команду. /help"
 
 
+DIARY_PAGE_CAPTION = ("📔 Дневник трейдера страницей, как в TradersDiaries: открой файл в браузере. Кривая прибыли, "
+                      "открытые позиции, сделки по неделям и дням; нажми на сделку — график, исполнения и обоснование.")
+
+
+def diary_page(eng) -> bytes | None:
+    """Страница дневника (diary_html) из живого движка: позиции, счёт, сделки за 30 дней."""
+    try:
+        from . import diary_html
+        try:
+            eq = eng.account.equity(eng.prices)
+        except Exception:  # noqa: BLE001
+            eq = None
+        return diary_html.render(eng.cfg.state_dir, diary_html.open_positions(eng), eq,
+                                 getattr(eng.cfg, "paper_capital", 10000)).encode("utf-8")
+    except Exception as e:  # noqa: BLE001
+        print(f"diary page error: {type(e).__name__}: {e}", flush=True)
+        return None
+
+
 class CryptoPanel:
     def __init__(self, eng: Engine, token: str | None = None, chat_id: str | None = None,
                  viewer_ids: str | None = None, partner_ids: str | None = None, group_id: str | None = None):
@@ -646,6 +671,64 @@ class CryptoPanel:
             print("→ Центру и мозгу:\n" + body, flush=True)
         if keep:
             self.send("\n\n".join(keep))
+
+    def send_document(self, chat_id: str, name: str, data: bytes, caption: str = "", reply_to=None,
+                      mime: str = "text/csv") -> bool:
+        """Файл (CSV дневника) в чат. Токен в лог не пишем."""
+        if not self.enabled:
+            print(f"[файл {name}, {len(data)} байт] {caption}", flush=True)
+            return True
+        body = {"chat_id": chat_id, "caption": caption[:1000]}
+        if reply_to:
+            body["reply_parameters"] = json.dumps({"message_id": int(reply_to), "allow_sending_without_reply": True})
+        try:
+            r = requests.post(API.format(token=self.token, method="sendDocument"), data=body,
+                              files={"document": (name, data, mime)}, timeout=60)
+        except requests.RequestException as e:
+            print(f"telegram sendDocument failed: {type(e).__name__} (чат {chat_id})", flush=True)
+            return False
+        if r.status_code != 200:
+            print(f"telegram sendDocument -> {r.status_code} (чат {chat_id})", flush=True)
+        return r.status_code == 200
+
+    def send_photo_to(self, chat_id: str, png: bytes, caption: str, reply_to=None) -> bool:
+        if not self.enabled:
+            print(caption, flush=True)
+            return True
+        body = {"chat_id": chat_id, "caption": caption[:1000]}
+        if reply_to:
+            body["reply_parameters"] = json.dumps({"message_id": int(reply_to), "allow_sending_without_reply": True})
+        try:
+            r = requests.post(API.format(token=self.token, method="sendPhoto"), data=body,
+                              files={"photo": ("diary.png", png, "image/png")}, timeout=60)
+        except requests.RequestException as e:
+            print(f"telegram sendPhoto failed: {type(e).__name__} (чат {chat_id})", flush=True)
+            return False
+        return r.status_code == 200
+
+    def team_chats(self) -> list:
+        team = [self.group_id] if self.group_id else [self.chat_id, *sorted(self.partners)]
+        return [c for c in [*team, *sorted(self.viewers)] if c]
+
+    def diary_reply(self, text: str, chat: str, reply_to=None) -> str:
+        """/diary — запись дневника за сутки с кривой прибыли; /export N — CSV сделок за N дней (1–30)."""
+        from . import diary
+        cmd, arg = _cmd(text)
+        if cmd == "/export":
+            days = max(1, min(int(arg), 30)) if arg.isdigit() else 5
+            files = diary.export_files(self.eng.cfg.state_dir, days)
+            ok = all(self.send_document(chat, n, d, c, reply_to) for n, d, c in files)
+            return "" if ok else "Не смог отправить файл, попробуй ещё раз через минуту."
+        body, rows, _st = diary.build(self.eng)
+        week = diary.trades_since(self.eng.cfg.state_dir, datetime.now(timezone.utc) - timedelta(days=30))
+        png = diary.curve_png(week, "Mercury · основной крипто-счёт · закрытые сделки за 30 дней",
+                              getattr(self.eng.cfg, "paper_capital", 10000))
+        if png is not None:
+            self.send_photo_to(chat, png, "📔 Дневник трейдера: кривая прибыли за 30 дней", reply_to)
+        page = diary_page(self.eng)
+        if page:
+            self.send_document(chat, "mercury-diary.html", page, DIARY_PAGE_CAPTION, reply_to, "text/html")
+        return body
 
     def send_photo(self, png: bytes, caption: str) -> bool:
         """Картинка (график сделки) туда же, куда отчёты: в группу (или владельцу и партнёрам) и зрителям."""
@@ -1272,6 +1355,8 @@ class CryptoPanel:
             return self.questions_text()
         if _cmd(text)[0] == "/intro":
             return self.intro_text(who)
+        if _cmd(text)[0] in ("/diary", "/export"):   # 02.12 дневник трейдера и выгрузка CSV — всем ролям, только чтение
+            return heard + self.diary_reply(text, ctx.get("chat", cid), msg.get("message_id"))
         if _cmd(text)[0] in ("/market", "/ta"):
             return heard + self.insight_reply(text, ctx.get("chat", cid), msg.get("message_id"))
         if _cmd(text)[0] in ("/report", "/model") and role != "viewer":

@@ -99,6 +99,53 @@ class AlpacaPaperAPI:
         px = float(o.filled_avg_price or 0)
         return (done if qty > 0 else -done), px
 
+    # --- стоп-ордера у брокера (03.12.2026: позиция защищена, даже если наш сервер упал; stocks/stops.py) ---
+    @staticmethod
+    def _order_dict(o) -> dict:
+        f = lambda x: float(x) if x not in (None, "") else 0.0  # noqa: E731
+        return {"id": str(o.id), "client_order_id": o.client_order_id or "", "symbol": o.symbol,
+                "side": str(getattr(o.side, "value", o.side)).lower(), "qty": f(o.qty),
+                "stop_price": f(o.stop_price), "status": str(getattr(o.status, "value", o.status)).lower(),
+                "filled_qty": f(o.filled_qty), "filled_avg_price": f(o.filled_avg_price),
+                "tif": str(getattr(o.time_in_force, "value", o.time_in_force)).lower()}
+
+    def stop_order(self, symbol: str, qty: float, stop_price: float, tif: str, client_id: str) -> dict:
+        """Стоп-ордер: qty со знаком (− продать при падении для лонга, + купить при росте для шорта).
+        tif 'gtc' (целые акции, живёт и ночью, и при упавшем сервере) или 'day' (дробная часть: Alpaca даёт только DAY)."""
+        from alpaca.trading.enums import OrderSide, TimeInForce
+        from alpaca.trading.requests import StopOrderRequest
+
+        q = abs(qty)
+        req = StopOrderRequest(symbol=symbol, qty=int(q) if q == int(q) else round(q, 3),
+                               side=OrderSide.BUY if qty > 0 else OrderSide.SELL, stop_price=stop_price,
+                               time_in_force=TimeInForce.GTC if tif == "gtc" else TimeInForce.DAY,
+                               client_order_id=client_id)
+        return self._order_dict(self.trading.submit_order(req))
+
+    def get_order(self, order_id: str) -> dict:
+        return self._order_dict(self.trading.get_order_by_id(order_id))
+
+    def open_orders(self) -> list[dict]:
+        from alpaca.trading.enums import QueryOrderStatus
+        from alpaca.trading.requests import GetOrdersRequest
+
+        return [self._order_dict(o) for o in
+                self.trading.get_orders(GetOrdersRequest(status=QueryOrderStatus.OPEN, limit=500))]
+
+    def cancel_order(self, order_id: str, wait_s: float = 6.0) -> dict:
+        """Снять заявку и дождаться итога: canceled / filled / expired. Возвращает заявку в последнем состоянии
+        (filled_qty > 0 — стоп успел сработать до снятия)."""
+        try:
+            self.trading.cancel_order_by_id(order_id)
+        except Exception:  # noqa: BLE001 — уже исполнена или снята: смотрим состояние ниже
+            pass
+        t_end = time.time() + wait_s
+        while True:
+            o = self.get_order(order_id)
+            if o["status"] in ("canceled", "filled", "expired", "rejected", "replaced") or time.time() > t_end:
+                return o
+            time.sleep(0.5)
+
     # --- опционы (01.12.2026: продажа опционов на бумаге по «да» Станислава; только с покрытием) ---
     def option_chain(self, underlying: str, kind: str, dte_min: int, dte_max: int) -> list[dict]:
         """Цепочка опционов: [{symbol, strike, exp (ГГГГ-ММ-ДД), delta, bid, ask}] для kind 'put'/'call'."""

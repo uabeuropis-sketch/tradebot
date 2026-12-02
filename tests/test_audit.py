@@ -115,3 +115,13 @@ def test_lost_close_after_sigkill_not_double_counted(tmp_path):
         rows = list(csv.DictReader(fh))
     assert [r["id"] for r in rows] == ["5"] and abs(float(rows[0]["pnl"]) - early["pnl"]) < 0.01
     assert audit.run(tmp_path, T0 + 6 * H)["books"]["основной"]["trades"] == 1
+
+
+def test_lost_add_after_sigkill_dropped():
+    """02.12 (А-32044): добор записан в журнал, состояние потеряно — закрытие идёт со средней до добора."""
+    fills, _ = _ladder()
+    fills = [dict(f, id=str(i)) for i, f in enumerate(fills)]
+    lost = dict(fills[2], id="lost", price="80", avg_entry="88")    # добор, которого счёт не помнит
+    out = tradedb.drop_lost_closes(fills[:3] + [lost] + fills[3:])
+    assert [f["id"] for f in out] == [f["id"] for f in fills]
+    assert tradedb.drop_lost_closes(fills) == fills                 # честная лесенка не трогается

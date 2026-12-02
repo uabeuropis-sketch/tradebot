@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import csv
 import math
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -330,6 +331,26 @@ class Trust:
             f"{s} {self.p(s):.0%}/{self.n(s)}" + ("" if self.trusted(s) else " ⚠️ хуже монетки — к Центру") for s in SOURCES)
 
 
+CUT_MIN = int(os.getenv("BRAIN_CUT_MIN", "20"))   # урезанных сделок, после которых судим об источнике урезания
+
+
+def cut_useful(trust: Trust, src: str) -> tuple[bool, str]:
+    """02.12 (аудит): урезание полезно, если урезанные им сделки выигрывают реже, чем все решения мозга.
+    На арене «ученик» урезал сделки, которые выиграли в 94% случаев, «решение мозга» — в 81%, при обычных 61%:
+    они резали победителей. «Сценарии» (31%) и «волатильность» (20%) резали правильно."""
+    k = f"урезания: {src}"
+    n = trust.n(k)
+    if n < CUT_MIN:
+        return True, f"{n} урезанных сделок, судить рано"
+    a = trust.st[k]
+    cut_win = a["miss"] / n                       # mark(hit = сделка в минусе) → miss = урезанная сделка выиграла
+    b = trust.st.get("решения мозга") or {"hit": 0, "miss": 0}
+    nb = b["hit"] + b["miss"]
+    base = b["hit"] / nb if nb else 0.5
+    line = f"урезанные сделки выигрывают {cut_win:.0%} из {n}, обычные {base:.0%}"
+    return cut_win < base, line
+
+
 def check(trust: Trust, dec: dict, pnl: float) -> list[str]:
     """Сверка решения с итогом сделки. Возвращает строки «что мозг понял» для паспорта сделки."""
     out = []
@@ -356,6 +377,8 @@ def check(trust: Trust, dec: dict, pnl: float) -> list[str]:
         # 01.12 (deputy.py): «одобренный вход в плюс» — это больше качество бота, чем мозга. Вклад мозга виден там,
         # где он вмешался: урезал — и сделка ушла в минус (верно) или в плюс (зря недобрал).
         trust.mark("урезания мозга", not win)
+    for src in dec.get("cuts") or []:            # 02.12: экзамен каждого источника урезаний, даже пропущенного
+        trust.mark(f"урезания: {src}", not win)
     from .deputy import score
     sc = score(trust, dec, pnl)
     if sc:
@@ -373,8 +396,9 @@ class Advisor:
         self.decisions: dict[str, dict] = {}    # номер решения → что говорили отчёты (для проверки после закрытия)
         self.trust = Trust(eng.cfg.state_dir if eng.persist else None)
 
-    def note(self, did: str, verdict: str, learn: dict, risk: dict | None, votes: list | None = None) -> None:
-        self.decisions[did] = {"verdict": verdict, "learn": learn["verdict"],
+    def note(self, did: str, verdict: str, learn: dict, risk: dict | None, votes: list | None = None,
+             cuts: list | None = None) -> None:
+        self.decisions[did] = {"verdict": verdict, "learn": learn["verdict"], "cuts": cuts or [],
                                "against": bool(risk and risk.get("against")),
                                "worst5_usd": (risk or {}).get("worst5_usd"), "votes": votes or []}
         if len(self.decisions) > 5000:

@@ -893,3 +893,206 @@ PROMISES += [
      "каждый час отчёт Центра, новости модели; метки у каждой сделки и поиск /find; вопрос без ответа — «секунду, спрошу "
      "Claude», ответ за 3–7 мин", "02.12 20:26 (Станислав)", "Центр", p_group_feed),
 ]
+
+
+# ---------------- 02.12: всё, о чём договорились за день (ветка «Внедрить все договорённости за 02.12») ----------------
+# Станислав 02.12 21:31: «всё, что проговорили, внедри, не забудь ничего». Каждая договорённость дня — строка с живым
+# доказательством, чтобы «договорились, а в коде нет» (как исключение сетки от 01.12) краснело в тот же час.
+UTIL_MIN = float(os.getenv("UTIL_MIN", "0.5"))
+QUESTION_MAX_MIN = float(os.getenv("PROMISE_QUESTION_MAX_MIN", "30"))
+
+
+def p_no_hang(c):
+    """Д-65: боты не зависают никогда. Доказательство — свежий снимок основного (сторож видит пульс), сторож не держит
+    отметку простоя, у службы ботов потолок памяти (MemoryMax), чтобы нехватка памяти не клала всю машину."""
+    unit = Path(__file__).resolve().parents[2] / "deploy" / "tradebot-crypto.service"
+    try:
+        capped = "MemoryMax=" in unit.read_text()
+    except OSError:
+        capped = False
+    if not capped:
+        return "red", "у службы ботов нет потолка памяти (MemoryMax) — нехватка памяти снова положит всю машину"
+    memo = _json(c["sd"] / "sentinel.json") or {}
+    if memo.get("down_since"):
+        return "red", f"сторож: боты не отвечают {(c['now'] - float(memo['down_since'])) / 60:.0f} мин"
+    g = _json(c["sd"] / "guard.json") or {}
+    if g.get("wall") and c["now"] - float(g["wall"]) > 900:
+        return "red", f"снимок для сторожа не обновлялся {(c['now'] - float(g['wall'])) / 60:.0f} мин — цикл ботов стоит"
+    return "ok", "пульс ботов свежий, сторож простоя не видит, потолок памяти ботам стоит"
+
+
+def p_no_conflict(c):
+    """Д-66: по одной монете на основном нет одновременно лонга и шорта разных ботов (решение 02.12 20:37);
+    при развороте старая сторона закрывается, новая открывается, альтернатива — тенью."""
+    if not _env_on("CRYPTO_NO_CONFLICT", "on"):
+        return "red", "запрет встречных позиций выключен (CRYPTO_NO_CONFLICT=off)"
+    eng = c.get("eng")
+    if eng is None:
+        return "ok", "запрет встречных позиций включён"
+    sides: dict[str, set] = {}
+    for bot, sl in (getattr(eng.account, "sleeves", None) or {}).items():
+        for coin, p in (getattr(sl, "positions", None) or {}).items():
+            q = float(getattr(p, "qty", 0) or 0)
+            if abs(q) > 1e-12:
+                sides.setdefault(coin, set()).add(1 if q > 0 else -1)
+    both = sorted(k for k, v in sides.items() if len(v) > 1)
+    if not both:
+        return "ok", "запрет включён, встречных позиций по монетам нет"
+    return _due(c, "2026-12-03", "встречные позиции, открытые до запрета, выходят по своим целям и стопам", False,
+                "лонг и шорт одновременно: " + ", ".join(both))
+
+
+def p_cull(c):
+    """Д-67: каждый час четыре цифры по каждому боту (средний плюс, средний минус, доля плюсовых, итог на сделку) и
+    отсев ботов с минусовым ожиданием на 20+ сделках. Доказательство — блок «📊» в свежем пакете Центра."""
+    p = c["sd"] / "center_pack.md"
+    a = _age_h(p, c["now"])
+    if a is None:
+        return "red", "пакета Центра center_pack.md нет — четырёх цифр по ботам никто не видит"
+    try:
+        txt = p.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        txt = ""
+    if "📊" not in txt:
+        return "red", "в пакете Центра нет блока «📊» с цифрами по ботам"
+    if a > 1.5:
+        return "red", f"пакет Центра с цифрами по ботам старый: {a:.1f} ч"
+    return "ok", f"цифры по ботам в пакете Центра {a * 60:.0f} мин назад, отсев убыточных раз в час"
+
+
+def p_deposit(c):
+    """Д-68: весь депозит работает (01.12, подтверждено 02.12 21:23): в работе ≥ UTIL_MIN капитала основного без плеча;
+    ниже нормы дольше часа — красная строка, Центр обязан найти причину и починить в том же обходе."""
+    u = _json(c["sd"] / "utilization.json")
+    if not u:
+        return "red", "utilization.json нет — загрузку капитала никто не считает"
+    g = u.get("gross1", u.get("gross"))
+    if g is None:
+        return "red", "в utilization.json нет доли капитала в работе"
+    if g >= UTIL_MIN:
+        return "ok", f"в работе {g:.0%} капитала основного (норма ≥ {UTIL_MIN:.0%})"
+    since = u.get("low_since")
+    h = (c["now"] - float(since)) / 3600 if since else None
+    why = u.get("why")
+    why_txt = (" — " + "; ".join(str(x) for x in why[:3])) if isinstance(why, list) and why else ""
+    if h is not None and h < 1:
+        return "wait", f"в работе {g:.0%} (норма {UTIL_MIN:.0%}) {h * 60:.0f} мин — мозг перекладывает деньги{why_txt}"
+    return "red", (f"в работе {g:.0%} капитала основного (норма {UTIL_MIN:.0%})"
+                   + (f" уже {h:.1f} ч" if h is not None else "") + why_txt)
+
+
+def p_questions(c):
+    """Д-69: Сергей и Станислав на равных — каждый вопрос в группе получает полный ответ; не знает мозг — «секунду,
+    спрошу Claude», ответ Центра за 3–7 мин. Доказательство — нет вопроса со статусом «открыт» дольше 30 минут."""
+    import csv
+    p = c["sd"] / "questions.csv"
+    if not p.exists():
+        return "ok", "вопросов в группе пока не было"
+    last: dict[str, dict] = {}
+    first: dict[str, str] = {}
+    try:
+        with p.open(newline="", encoding="utf-8") as fh:
+            for r in csv.DictReader(fh):
+                first.setdefault(r.get("id", ""), r.get("time_utc", ""))
+                last[r.get("id", "")] = r
+    except OSError as e:
+        return "red", f"questions.csv не читается: {e}"
+    late = []
+    for qid, r in last.items():
+        if r.get("status") != "открыт":
+            continue
+        try:
+            t = datetime.fromisoformat(first[qid]).timestamp()
+        except ValueError:
+            continue
+        m = (c["now"] - t) / 60
+        if m > QUESTION_MAX_MIN:
+            late.append(f"{qid} ({r.get('from', '')}, {m:.0f} мин)")
+    if late:
+        return "red", "без ответа дольше 30 мин: " + ", ".join(late[:6])
+    return "ok", f"все вопросы отвечены (всего {len(last)})"
+
+
+def p_mirror(c):
+    """Д-70: сделки основного дублируются на демо-счёт биржи Сергея (TradersDiaries) с меткой в номере ордера.
+    Ждёт ключа демо-счёта (Сергей → Станислав лично → `tradebot-key binance`); ключи в чат не просим."""
+    if not _env_on("MIRROR", "on"):
+        return "wait", "зеркало выключено (MIRROR=off)"
+    if not (os.getenv("BINANCE_DEMO_API_KEY") and os.getenv("BINANCE_DEMO_SECRET")):
+        return "wait", "ждёт ключ демо-счёта от Сергея: Станислав вписывает его на сервере командой tradebot-key binance"
+    m = _json(c["sd"] / "mirror.json") or {}
+    if m.get("connected") is False and m.get("last_error"):
+        return "red", f"демо-биржа не принимает: {m.get('last_error')}"
+    if not m.get("sent"):
+        return "wait", "ключ есть, первых ордеров на демо-счёте ещё нет"
+    return "ok", f"на демо-счёте {m.get('sent')} ордеров, последний {m.get('last_order', '')}"
+
+
+def _journal_names(c) -> list[str]:
+    d = _home_file("journal_repo") / "outbox"
+    names = [f.name for f in d.glob("20*.md")] if d.is_dir() else []
+    try:
+        names += [Path(x).name for x in (Path(c["sd"]) / "journal_seen.txt").read_text().split()]
+    except (OSError, KeyError, TypeError):
+        pass
+    return names
+
+
+def _last_kind(names: list[str], kind: str) -> float:
+    last = 0.0
+    for n in names:
+        if n.endswith(f"-{kind}.md"):
+            try:
+                last = max(last, datetime.strptime(n[:15], "%Y-%m-%d-%H%M").replace(tzinfo=timezone.utc).timestamp())
+            except ValueError:
+                continue
+    return last
+
+
+def p_plan(c):
+    """Д-71: каждый вечер план Claude на завтра в группу (≈21:52 Минск): стратегия под режим, план исправления ошибок,
+    изменения, обучение, ревизия каждого отдела. Доказательство — outbox/…-plan.md не старше 26 ч."""
+    last = _last_kind(_journal_names(c), "plan")
+    ok = bool(last) and (c["now"] - last) / 3600 <= 26
+    ev = (f"последний план {(c['now'] - last) / 3600:.1f} ч назад" if last else "плана на завтра ещё не было")
+    return _due(c, "2026-12-03", "план на завтра от Claude каждый вечер", ok, ev)
+
+
+def p_rule_one(c):
+    """Д-72: правило №1 (02.12 21:25) — каждый час Claude сам торгует «в уме», сравнивает с моделью, смотрит ошибки,
+    отказы и загрузку, чинит и учит мозг в том же обходе, в отчёте «мой расчёт против модели». Доказательство —
+    отчёт обхода (outbox/…-report.md) не старше 75 мин и строка загрузки капитала свежая (её сверяет обход)."""
+    last = _last_kind(_journal_names(c), "report")
+    if not last:
+        return "red", "ежечасных отчётов «мой расчёт против модели» в журнале нет"
+    m = (c["now"] - last) / 60
+    u = _age_h(c["sd"] / "utilization.json", c["now"])
+    if m > 75:
+        return "red", f"последний отчёт обхода {m:.0f} мин назад (норма ≤ 75)"
+    if u is None or u > 1.5:
+        return "red", "загрузка капитала не считается (utilization.json старый) — сверять обходу нечего"
+    return "ok", f"отчёт обхода {m:.0f} мин назад, загрузка капитала свежая"
+
+
+PROMISES += [
+    ("Д-65", "боты не зависают и не отваливаются никогда: потолок памяти ботам, сторож перезапускает зависшую службу "
+     "и держит стопы сам, пульс в ветке heartbeat, тревога Центру за минуты", "02.12 17:18 (Станислав)",
+     "Дежурная часть", p_no_hang),
+    ("Д-66", "по одной монете не держим лонг и шорт одновременно; при развороте мозг закрывает старую сторону и "
+     "открывает новую, альтернатива — тенью", "02.12 20:37 (Станислав)", "Мозг", p_no_conflict),
+    ("Д-67", "каждый час по каждому боту четыре цифры (средний плюс, средний минус, доля плюсовых, итог на сделку); "
+     "бот с минусом на 20+ сделках выключается, деньги — ботам в плюсе", "02.12 00:00 (Станислав)", "Мозг / Центр",
+     p_cull),
+    ("Д-68", "весь депозит работает: в работе ≥50% капитала основного; ниже дольше часа — красная зона, мозг "
+     "перекладывает деньги за минуты, Центр чинит в том же обходе", "01.12, 02.12 21:23 (Станислав)", "Мозг / Центр",
+     p_deposit),
+    ("Д-69", "Сергей — равный партнёр: на каждый вопрос в группе полный ответ; мозг не знает — «секунду, спрошу "
+     "Claude», ответ Центра за минуты", "02.12 20:26 (Станислав)", "Центр", p_questions),
+    ("Д-70", "сделки основного дублируются на демо-счёт биржи Сергея для TradersDiaries, метка в номере ордера; "
+     "ключ только через tradebot-key, не в чат", "02.12 19:29 (Станислав)", "Центр", p_mirror),
+    ("Д-71", "каждый вечер план Claude на завтра в группу: стратегия под режим, исправления, изменения, обучение, "
+     "ревизия каждого отдела", "02.12 20:26 (Станислав)", "Центр", p_plan),
+    ("Д-72", "ПРАВИЛО №1: каждый час Claude сам торгует «в уме», сравнивает с моделью за час, смотрит ошибки, отказы "
+     "и загрузку, чинит и учит мозг в том же обходе; в отчёте «мой расчёт против модели, что исправил»",
+     "02.12 21:25 (Станислав)", "Центр", p_rule_one),
+]

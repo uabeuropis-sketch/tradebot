@@ -180,7 +180,9 @@ class GridBot(Bot):
         self.stop, self.cool = stop, cooldown_h * 3600   # v1.10: стоп за самым дальним лотом (0 = нет)
 
     def on_hour(self, coin, hist, ctx):
-        if self.side:
+        if getattr(self, "mkt_flip_h", 0) and self.st[coin].get("mkt_d"):
+            self.st[coin]["want"] = self.st[coin]["mkt_d"]   # 02.12 копия grid_flip: пока фильтр BTC стоит — по нему
+        elif self.side:
             self.st[coin]["want"] = self.side
         elif self.desk is not None:
             # v2: сторона по режиму рынка; в боковике — по медленному режиму своей монеты (портфель почти нейтрален)

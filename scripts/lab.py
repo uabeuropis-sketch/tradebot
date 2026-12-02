@@ -48,3 +48,11 @@ try:                                  # 01.12 лестница стратеги�
     print(md.split("\n## ")[0][:1500])
 except Exception as e:  # noqa: BLE001 — отчёт не должен ломать ночной прогон
     print(f"🪜 Лестница стратегий: расчёт не удался ({type(e).__name__}: {e})")
+try:                                  # 02.12 Р-10: пробой утра на акциях с подтверждением, только отчёт (lab/orb_study.md)
+    import tradebot.config  # noqa: E402,F401 — подтягивает .env (ключи Alpaca)
+    from tradebot.stocks import orb_study  # noqa: E402
+    if os.getenv("ORB_STUDY", "on").lower() not in ("off", "no", "0") and os.getenv("ALPACA_API_KEY"):
+        print()
+        print(orb_study.nightly(CryptoConfig().state_dir / "arena")[:1500])
+except Exception as e:  # noqa: BLE001 — исследование не должно ломать ночной прогон
+    print(f"📈 Р-10 пробой утра: прогон не удался ({type(e).__name__}: {e})")

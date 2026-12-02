@@ -25,6 +25,7 @@ from dataclasses import replace
 
 from .config import CryptoConfig
 from .engine import NAMES, Engine
+from . import regime_book
 from .market import Bar
 from .strategies import BREADTH, Bot, BreakoutBot, Ctx, GridBot, LadderBot, TrendBot, market_regime, path
 
@@ -929,6 +930,9 @@ SHADOWS: dict[str, tuple[str, str, dict]] = {
     "ladder_noadd": ("ladder", "лесенка без доборов против рынка", {"no_add_against": True}),
     "dca_noadd": ("dca", "DCA-лесенка без доборов против рынка", {"no_add_against": True}),
     "grid_noadd": ("grid", "сетка без доборов против рынка", {"no_add_against": True}),
+    # 02.12 (ветка надзора, вызов №107): при фильтре BTC против стороны 2+ ч сетка закрывает лоты и идёт по рынку
+    "grid_flip": ("grid", "сетка-разворот: фильтр BTC против стороны 2 ч — закрыть лоты и сменить сторону",
+                  {"mkt_flip_h": 2.0}),
     "trend_guard": ("trend", "тренд: после +2 диапазонов стоп в безубыток", {"guard_be": 2.0}),
     # 1.12 ведущий позиции (pilot.py, просьба Станислава «мозг ведёт сделку в процессе»): мозг закрывает по плану
     # сделки — безубыток после +1.5 диапазона, отмена тезиса (−1 и рынок против), застой 12 ч, отдача прибыли
@@ -982,6 +986,10 @@ SHADOWS: dict[str, tuple[str, str, dict]] = {
     "ladder_tight": ("ladder", "лесенка шаг 1.5%", {"step": 0.015}),
     # 1.12 (разбор 30.11): лесенка не добирает в импульс против себя (> 2 средних часовых диапазонов за 4 ч)
     "ladder_brake": ("ladder", "лесенка с тормозом доборов в импульс", {"add_brake": 2.0}),
+    # 02.12 (Р-9): тормоз — лучшая лесенка суток (157/6, +$208); место близнецов отдано вариантам тормоза
+    "ladder_brake15": ("ladder", "лесенка, тормоз доборов чувствительнее (1,5 диапазона)", {"add_brake": 1.5}),
+    "ladder_brake3": ("ladder", "лесенка, тормоз доборов мягче (3 диапазона)", {"add_brake": 3.0}),
+    "ladder_brake_tight": ("ladder", "лесенка шаг 1,5% с тормозом доборов", {"add_brake": 2.0, "step": 0.015}),
     # 1.12 «цена ошибки — капля в море»: та же логика, но позиция не теряет больше 1% своего счёта (предохранитель)
     "ladder_cap": ("ladder", "лесенка с предохранителем 1% на позицию", {"loss_cap": 0.01}),
     "grid_cap": ("grid", "сетка с предохранителем 1% на позицию", {"loss_cap": 0.01}),
@@ -1185,7 +1193,11 @@ RETIRED_DEFAULT = ("fastbo_m5,fastbo_take3,fastbo_trail,fastbo_stall,fastbo_n4,"
                    "fastbo,fastbo_m15,fastbo_btcdown,fastbo_n24,fastbo_nochase,fastbo_beta,fastbo_pilot,"
                    "trend_fast,breakout_fast,breakout_a1,breakout_a5,breakout_a15,dca24,pyramid120,"
                    "coin_stall,coin_m15,fastbo_crowd,"
-                   "v1_grid,v1_trend,v1_breakout")    # 02.12: v1 — только ночной двойник (twins.py)
+                   "v1_grid,v1_trend,v1_breakout,"    # 02.12: v1 — только ночной двойник (twins.py)
+                   # 02.12 (Р-9): близнецы — за сутки результат до цента как у оставленной копии того же семейства
+                   "trend_situ,trend_trail3,trend_kb,trend_beta,trend_sc,"
+                   "breakout_situ,breakout_trail3,breakout_kb,breakout_sc,"
+                   "grid_situ,grid_vol,ladder_trail3,ladder_cap")
 
 
 def retired() -> set[str]:
@@ -1371,6 +1383,7 @@ ARENA_EXTRA_DEFAULT = ("XRP,ADA,AVAX,LINK,LTC,SUI,"            # с 28.11
 STANDBY_H = float(os.getenv("ARENA_STANDBY_H", "6"))
 STANDBY_COINS = [c.strip().upper() for c in os.getenv("ARENA_STANDBY_COINS", "BTC,ETH,SOL").split(",") if c.strip()]
 STANDBY_RISK, STANDBY_STOP, STANDBY_TAKE = 0.01, 0.03, 0.06
+STANDBY_FAMILIES = ("trend", "breakout", "momentum")
 
 
 def standby_on() -> bool:
@@ -1428,8 +1441,9 @@ class ArenaEngine(Engine):
         self.standby: dict[str, dict] = {}          # бот -> {монета: дежурная позиция}
         self.flat_since: dict[str, float] = {}      # бот -> с какого момента без позиций
 
-    def end_of_slice(self, hours: float) -> None:
-        super().end_of_slice(hours)
+    def _pods_hour(self) -> None:
+        # 02.12 ошибка: этот метод назывался end_of_slice, а ниже (#111, дежурство) появился второй end_of_slice —
+        # Python оставил только второй, и платформа капсул с 01.12 ни разу не считалась. Теперь зовётся из него.
         # 01.12 многостратегийная платформа (pods.py): раз в час мозг платформы выбирает капсулы по режиму рынка,
         # распределитель даёт доли, виртуальный счёт платформы копит результат. Ничего не торгует сам.
         if self.now % 3600 or os.getenv("PODS", "on").lower() in ("off", "no", "0"):
@@ -1474,8 +1488,15 @@ class ArenaEngine(Engine):
     # ---------- дежурство (01.12) ----------
     def _standby_ok(self, b) -> bool:
         n = b.name
-        return not (n == "coin" or n.startswith("orig_") or isinstance(b, (PairsBot, HedgeBot, CoinFlipBot))
-                    or getattr(ARENA_BOTS.get(n), "base", None) in ("pairs", "hedge", "coin"))
+        if n == "coin" or n.startswith("orig_") or isinstance(b, (PairsBot, HedgeBot, CoinFlipBot)) \
+                or getattr(ARENA_BOTS.get(n), "base", None) in ("pairs", "hedge", "coin"):
+            return False
+        # 02.12 (Р-9): дежурство — сделка «по стороне рынка», она только для направленных семей. Нейтральные
+        # (carry, basis, relval…), сетка и лесенка в направленный лонг не превращаются: 01.12 в 22:03 17 разных
+        # ботов открыли одни и те же лонги BTC/ETH/SOL по $3 335 и стали близнецами (−$247 у каждого).
+        if regime_book.on() and regime_book.family(b) not in STANDBY_FAMILIES:
+            return False
+        return True
 
     def _sb_release(self, b, coin: str) -> None:
         self.standby.get(b.name, {}).pop(coin, None)
@@ -1516,12 +1537,46 @@ class ArenaEngine(Engine):
 
     def end_of_slice(self, hours: float) -> None:
         super().end_of_slice(hours)
+        self._pods_hour()
+        if getattr(self, "_hour_now", False):
+            with self.lock:
+                try:
+                    self._grid_flip_hour()
+                except Exception as e:  # noqa: BLE001 — разворот копии сетки не должен мешать торговле
+                    print(f"grid flip error: {type(e).__name__}: {e}", flush=True)
         if getattr(self, "_hour_now", False) and standby_on():
             with self.lock:
                 try:
                     self._standby_hour()
                 except Exception as e:  # noqa: BLE001 — дежурство не должно мешать торговле
                     print(f"standby error: {type(e).__name__}: {e}", flush=True)
+
+    def _grid_flip_hour(self) -> None:
+        """02.12 копия grid_flip (идея ветки надзора, вызов №107): основная сетка меняет сторону, только когда лотов нет,
+        поэтому на развороте BTC держит лонги и просит одни доборы, а их режет фильтр «против рынка» (#121) — 3 ч без
+        входов. Копия: фильтр BTC против стороны сетки держится flip_h часов — лоты закрываются, сетка идёт по
+        разрешённой стороне, пока фильтр стоит. Сравниваем с базовой сеткой по ожиданию на сделку."""
+        acc, p = self.account, self.prices
+        for b in self.bots:
+            fh = getattr(b, "mkt_flip_h", 0)
+            if not fh or not isinstance(b, GridBot) or b.name not in acc.sleeves:
+                continue
+            for c in b.coins:
+                s = b.st.setdefault(c, {})
+                bside = self.brain._btc_side(c)[0]
+                s["mkt_d"] = bside
+                q = acc.sleeves[b.name].pos(c).qty
+                d = 1 if q > 0 else -1 if q < 0 else 0
+                if not (bside and d and d != bside):
+                    s.pop("against_since", None)
+                    continue
+                t0 = s.setdefault("against_since", self.now)
+                if self.now - t0 >= fh * 3600 and c in p:
+                    acc.close(b.name, c, p[c], f"сетка-разворот: BTC против стороны сетки {fh:g}+ ч, "
+                                               f"лоты закрыты, дальше — {'лонг' if bside > 0 else 'шорт'}")
+                    s["lots"], s["want"] = [], bside
+                    s.pop("nb", None)
+                    s.pop("against_since", None)
 
     def _standby_hour(self) -> None:
         """Раз в час: развернуть дежурные позиции против рынка, открыть дежурство ботам, которые простаивают."""
@@ -1560,6 +1615,8 @@ class ArenaEngine(Engine):
                           eq * self.mult / max(len(STANDBY_COINS), 1))
                 if usd <= 5:
                     continue
+                if regime_book.refuse(self, b.name, c, side * usd / px):
+                    continue                          # 02.12 (Р-9): мозг выключил бота по книге/плану — это не простой
                 what = "рост" if side > 0 else "падение"
                 fill = acc.fill(b.name, c, side * usd / px, px, False,
                                 f"дежурство: бот без позиций {(self.now - fs) / 3600:.0f} ч, рынок на {what} — "

@@ -21,7 +21,7 @@ def test_arena_v2_copies_follow_main_desk_and_v1_shadows_do_not(tmp_path, monkey
     assert "v1_grid" not in by and by["orig_ladder"].desk is None and by["grid_long"].desk is None   # 02.12: v1 сняты
     e.desk.t, e.desk.state = 1.0, -1                     # основной отдел режима: падение
     a._desk_follow()
-    assert by["orig_grid"].desk == -1 and by["trend_kb"].desk == -1
+    assert by["orig_grid"].desk == -1 and by["trend_cap"].desk == -1
     assert A.DESK_BASE.get("ladder_kb", "").find("v1") < 0     # 02.12: лесенка — часть v2 (книга режимов)
 
 

@@ -80,7 +80,7 @@ def account_issues(eng) -> list[str]:
             continue
         if not math.isfinite(eq):
             out.append(f"{name}: капитал не число")
-        elif eq < 0:
+        elif eq < -1.0:     # 02.12 (Р-8): книга режимов отдаёт весь свободный капитал, у бота остаётся ~$0 — это не тревога
             out.append(f"{name}: отрицательный капитал {eq:,.0f}$")
     return out
 

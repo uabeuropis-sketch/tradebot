@@ -92,3 +92,86 @@ def test_external_audit_readiness(tmp_path):
     assert st == "wait" and "4.12" in ev
     st, ev = promises.p_ext_audit({"sd": tmp_path, "now": t + 3 * 86400})
     assert st == "red" and "учебные тревоги" in ev
+
+
+def test_dec2_agreements_have_live_proof(tmp_path, monkeypatch):
+    """02.12 «внедри всё, не забудь ничего»: каждая договорённость дня — строка реестра с живым доказательством."""
+    import json
+    from types import SimpleNamespace
+    ids = {p[0] for p in promises.PROMISES}
+    assert {"Д-65", "Д-66", "Д-67", "Д-68", "Д-69", "Д-70", "Д-71", "Д-72"} <= ids
+    now = time.mktime((2026, 12, 4, 12, 0, 0, 0, 0, 0)) - time.timezone
+    c = {"sd": tmp_path, "now": now, "eng": None}
+    # Д-65: пульс сторожа старый — красное, свежий — зелёное
+    (tmp_path / "guard.json").write_text(json.dumps({"wall": now - 3600}))
+    assert promises.p_no_hang(c)[0] == "red"
+    (tmp_path / "guard.json").write_text(json.dumps({"wall": now - 60}))
+    assert promises.p_no_hang(c)[0] == "ok"
+    # Д-66: лонг и шорт по одной монете у разных ботов — видно, после срока красное
+    pos = lambda q: SimpleNamespace(qty=q)                                     # noqa: E731
+    acc = SimpleNamespace(sleeves={"grid": SimpleNamespace(positions={"PEPE": pos(5)}),
+                                   "ladder": SimpleNamespace(positions={"PEPE": pos(-3), "BNB": pos(1)})})
+    c["eng"] = SimpleNamespace(account=acc)
+    st, ev = promises.p_no_conflict(c)
+    assert st == "red" and "PEPE" in ev and "BNB" not in ev
+    monkeypatch.setenv("CRYPTO_NO_CONFLICT", "off")
+    assert "выключен" in promises.p_no_conflict(c)[1]
+    monkeypatch.delenv("CRYPTO_NO_CONFLICT")
+    c["eng"] = None
+    # Д-68: весь депозит — ниже 50% дольше часа красное, выше — зелёное
+    (tmp_path / "utilization.json").write_text(json.dumps({"gross1": 0.21, "low_since": now - 7200,
+                                                           "why": ["фильтр BTC: 233 отказа"]}))
+    st, ev = promises.p_deposit(c)
+    assert st == "red" and "21%" in ev and "фильтр BTC" in ev
+    (tmp_path / "utilization.json").write_text(json.dumps({"gross1": 0.3, "low_since": now - 600}))
+    assert promises.p_deposit(c)[0] == "wait"
+    (tmp_path / "utilization.json").write_text(json.dumps({"gross1": 0.62, "low_since": None}))
+    assert promises.p_deposit(c)[0] == "ok"
+    # Д-69: вопрос Сергея без ответа 2 часа — красное; ответили — зелёное
+    q = tmp_path / "questions.csv"
+    q.write_text("time_utc,id,from,chat,message_id,kind,text,status\n"
+                 "2026-12-04T10:00:00+00:00,В-20,Siarhei,1,1,к куратору,почему стоп?,открыт\n")
+    st, ev = promises.p_questions(c)
+    assert st == "red" and "В-20" in ev
+    with q.open("a") as fh:
+        fh.write("2026-12-04T10:05:00+00:00,В-20,Siarhei,1,1,к куратору,,отвечен\n")
+    assert promises.p_questions(c)[0] == "ok"
+    # Д-70: без ключа демо-счёта — ждёт, не красное
+    monkeypatch.delenv("BINANCE_DEMO_API_KEY", raising=False)
+    assert promises.p_mirror(c)[0] == "wait"
+    # Д-71/Д-72: план и ежечасный отчёт по именам файлов журнала
+    monkeypatch.setattr(promises, "_home_file", lambda n: tmp_path / "nohome" / n)
+    (tmp_path / "journal_seen.txt").write_text("outbox/2026-12-03-1852-plan.md\noutbox/2026-12-04-1104-report.md\n")
+    assert promises.p_plan(c)[0] == "ok"
+    (tmp_path / "utilization.json").touch()
+    import os
+    os.utime(tmp_path / "utilization.json", (now - 600, now - 600))
+    assert promises.p_rule_one(c)[0] == "ok"
+    (tmp_path / "journal_seen.txt").write_text("outbox/2026-12-04-0804-report.md\n")
+    assert promises.p_rule_one(c)[0] == "red" and promises.p_plan(c)[0] == "red"
+    # Д-67: четыре цифры по ботам в свежем пакете Центра
+    (tmp_path / "center_pack.md").write_text("📊 основной за сутки (прибыль / убыток / плюсовых / ожидание):\n")
+    os.utime(tmp_path / "center_pack.md", (now - 600, now - 600))
+    assert promises.p_cull(c)[0] == "ok"
+
+
+def test_textbook_long_horizon_and_brain_hint():
+    """У-19: месячный тренд BTC и долгий коридор голосуют; мозгу — одна строка главного без шума."""
+    from types import SimpleNamespace
+    from tradebot.crypto import decide, textbook
+    mk = lambda p: SimpleNamespace(open=p, high=p * 1.01, low=p * 0.99, close=p)   # noqa: E731
+    down = [mk(100000 - i * 40) for i in range(800)]               # −32% за ~месяц: медвежий месяц
+    e = SimpleNamespace(hist={"BTC": down})
+    v = textbook.horizon(e, +1, True, False)
+    assert v and v[0][0] == "У-19" and v[0][1] == -1 and "медвежий" in v[0][2]
+    assert textbook.horizon(e, -1, True, False)[0][1] == 1
+    flat = [mk(60000 + (i % 24) * 20) for i in range(800)]           # коридор: сетке «за»
+    v = textbook.horizon(SimpleNamespace(hist={"BTC": flat}), 1, False, True)
+    assert v and v[-1][1] == 1 and "коридоре" in v[-1][2]
+    assert "У-19" in textbook.brief()
+    h = decide.hint_line([("режим", 1, "боковик"), ("риск", -1, "перекос"), ("риск", -1, "перекос-2"),
+                          ("критик", 0, "шум")])
+    assert "режим — боковик" in h and "риск — перекос" in h and "критик" not in h
+    r = decide.decide({"bot": "grid", "coin": "ADA", "side": "лонг", "price": 1, "atr": 0.01,
+                       "votes": [("режим", 1, "боковик"), ("риск", -1, "перекос"), ("обучение", 1, "плюс")]})
+    assert "главное: за —" in r["text"] and not decide.quality(r["text"])

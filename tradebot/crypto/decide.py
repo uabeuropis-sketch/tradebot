@@ -53,6 +53,7 @@ def decide(ctx: dict) -> dict:
         lines.append(f"{d}: {'за' if v > 0 else 'против' if v < 0 else 'воздерживается'}"
                      + (f" (вес {w:.1f})" if w != 1.0 else "") + f" — {why}")
     argued = sum(1 for _, v, _ in vs if v)
+    hint = hint_line(vs, trust)
     # 2) ожидаемый итог похожих сделок и хвост риска
     mean = learn.get("mean")
     ev_txt = (f"похожие сделки ({learn.get('n')}, {learn.get('src')}) в среднем {mean:+.2%}, в плюс {learn.get('win') or 0:.0%}"
@@ -93,6 +94,7 @@ def decide(ctx: dict) -> dict:
     tail = f"худшие 5% сценариев {w5:+,.0f}$ на {usd:,.0f}$" if w5 is not None else "сценариев нет"
     text = "\n".join(
         [f"🧠 Решение мозга: {ctx.get('bot')} {ctx.get('side')} {ctx.get('coin')} по {px:.6g} — «{best}»",
+         f"   {hint}",
          "   доклады отделов:"] + [f"     • {x}" for x in lines] +
         [f"   ожидание: {ev_txt}; хвост риска: {tail}"
          + (f"; эффективность бота: {eff.get('hint')}" if eff.get("hint") else ""),
@@ -105,6 +107,24 @@ def decide(ctx: dict) -> dict:
          + ("" if ctx.get("may_act", True) else "\n   (права урезать у этого бота нет — решение записано, вход по правилам бота)")])
     return {"choice": best, "options": opts, "score": score, "argued": argued, "text": text,
             "mult": {FULL: 1.0, HALF: 0.5, SKIP: 0.0}[best], "contested": abs(score) < 1 and argued >= 3}
+
+
+def hint_line(vs, trust=None, top: int = 2) -> str:
+    """Подсказка мозгу без шума (Станислав 02.12 21:30: «мозгу подсказчиков, но чтобы не шумели»): из всех докладов —
+    по два самых весомых довода «за» и «против» одной строкой, воздержавшиеся и повторы одного отдела не попадают."""
+    best: dict[str, tuple[float, int, str]] = {}
+    for d, v, why in vs:
+        if not v:
+            continue
+        w = abs(v) * _w(trust, d)
+        if d not in best or w > best[d][0]:
+            best[d] = (w, v, why)
+    pro = sorted(((w, d, why) for d, (w, v, why) in best.items() if v > 0), reverse=True)[:top]
+    con = sorted(((w, d, why) for d, (w, v, why) in best.items() if v < 0), reverse=True)[:top]
+
+    def fmt(xs):
+        return "; ".join(f"{d} — {why[:90]}" for _, d, why in xs) or "нет"
+    return f"главное: за — {fmt(pro)} | против — {fmt(con)}"
 
 
 def quality(text: str) -> list[str]:

@@ -394,7 +394,7 @@ def d_roster(tmp):
     e = _engine(tmp)
     if not e.v2:
         return "off", "основной счёт не на v2"
-    a = ArenaEngine(CryptoConfig(state_dir=tmp), persist=False, bots=["orig_grid", "v1_grid"])
+    a = ArenaEngine(CryptoConfig(state_dir=tmp), persist=False, bots=["orig_grid", "orig_ladder"])
     a.main = e
     if not roster.check(roster.build(e, a))["ok"]:
         return "fail", "опись видит расхождение там, где его нет"

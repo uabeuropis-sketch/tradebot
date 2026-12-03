@@ -128,20 +128,20 @@ def wallet(account, prices) -> float:
 
 
 def slots() -> int:
-    """На сколько монет одновременно рассчитан размер учебного рукава (SCHOOL_SLOTS, по умолчанию 6)."""
+    """На сколько монет одновременно рассчитан размер учебного рукава (SCHOOL_SLOTS, по умолчанию 10)."""
     try:
-        return max(1, int(float(os.getenv("SCHOOL_SLOTS", "6"))))
+        return max(1, int(float(os.getenv("SCHOOL_SLOTS", "10"))))
     except ValueError:
-        return 6
+        return 10
 
 
 def book_risk() -> float:
-    """Потолок общего открытого риска ВСЕХ учебных рукавов до золотых стопов, доля кошелька (SCHOOL_BOOK_RISK, 3%
-    кошелька ≈ 0,6% счёта основного при доле 20%). Выше 5% нельзя."""
+    """Потолок общего открытого риска ВСЕХ учебных рукавов до золотых стопов, доля кошелька (SCHOOL_BOOK_RISK, 2%
+    кошелька ≈ 0,4% счёта основного при доле 20%). Выше 5% нельзя."""
     try:
-        v = float(os.getenv("SCHOOL_BOOK_RISK", "0.03"))
+        v = float(os.getenv("SCHOOL_BOOK_RISK", "0.02"))
     except ValueError:
-        v = 0.03
+        v = 0.02
     return max(0.0, min(v, 0.05))
 
 

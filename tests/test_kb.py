@@ -192,3 +192,10 @@ def test_decide_weights_journal_and_trust(tmp_path, monkeypatch):
     assert toolkit.kb_fit(e, "sch_rally_short")[0] == 1.0
     monkeypatch.setenv("KB_FIT", "on")
     assert toolkit.kb_fit(e, "sch_rally_short")[0] > toolkit.kb_fit(e, "sch_grid_short")[0]
+
+
+def test_decide_trusts_strategy_inside_its_shelf():
+    from tradebot.kb import decide
+    pr = {"verdict": "не подтверждено", "sits": [], "line": "", "in_shelf": {"capitulation": "в полке capitulation: 80"}}
+    assert decide.p_factor(pr, "down", ["capitulation"])[0] == decide.P_SIT
+    assert decide.p_factor(pr, "down", ["down_strong"])[0] == decide.P_FAILED

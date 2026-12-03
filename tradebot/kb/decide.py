@@ -43,7 +43,7 @@ def proof(strategy: str) -> dict:
         from .proven import STRATEGIES as PS
     except ImportError:                  # таблица ещё не сгенерирована
         PS = {}
-    r = PS.get(PROOF_OF.get(strategy, strategy))
+    r = None if strategy in SIMILAR else PS.get(PROOF_OF.get(strategy, strategy))
     if r:
         return r
     sim = PS.get(SIMILAR.get(strategy, ""))
@@ -61,8 +61,11 @@ def shelf_proof(sid: str) -> str:
     return (PH.get(sid) or {}).get("verdict", "не проверена")
 
 
-def p_factor(pr: dict, key: str) -> tuple[float, str]:
+def p_factor(pr: dict, key: str, shelves: list[str] | None = None) -> tuple[float, str]:
     v = pr["verdict"]
+    inside = [sh for sh in (shelves or []) if sh in (pr.get("in_shelf") or {})]
+    if inside and v != "проверено":
+        return P_SIT, "проверено внутри действующей полки: " + "; ".join(pr["in_shelf"][sh] for sh in inside)
     if v == "проверено":
         return P_PROVEN, "проверено на истории"
     if v.startswith("работает в ситуации"):
@@ -185,7 +188,7 @@ def decide(e, key: str, hits: list[dict], table: dict | None = None, trust: floa
             off[n] = f"не для режима «{RN.get(key, key)}»"
             continue
         pr = proof(s["id"])
-        pf, pwhy = p_factor(pr, key)
+        pf, pwhy = p_factor(pr, key, [h["id"] for h in mk])
         adv = [h for h in mk if s["id"] in (SHELF.get(h["id"]) or {}).get("strategies", [])]
         sf = min(2.0, 1 + sum(0.5 * h["score"] * (1.0 if h in sh_ok else 0.5) for h in adv))
         lf, live = 1.0, ""

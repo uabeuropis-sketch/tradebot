@@ -25,7 +25,10 @@ def build(d: dict) -> str:
                 f"половины PF {h1['pf']} / {h2['pf']}")
         if sits:
             line += "; " + "; ".join(f"{k}: PF {r['by'][k]['pf']} на {r['by'][k]['n']}" for k in sits)
-        st[r["id"]] = {"verdict": v, "sits": sits, "line": line, "name": r["name"]}
+        ok = {sh: x for sh, x in (r.get("shelves") or {}).items() if x["verdict"] == "проверено в полке"}
+        in_shelf = {sh: f"в полке {sh}: {x['all']['n']} сделок, PF {x['all']['pf']}, половины "
+                        f"{x['h1']['exp']:+.2f}% / {x['h2']['exp']:+.2f}%" for sh, x in ok.items()}
+        st[r["id"]] = {"verdict": v, "sits": sits, "line": line, "name": r["name"], "in_shelf": in_shelf}
     sh = {r["id"]: {"verdict": r["verdict"], "line": r.get("metric", ""), "episodes": r.get("episodes", 0)}
           for r in d["shelves"]}
     return (f'"""Сгенерировано scripts/kb_proven.py из проверки на истории ({d["period"]}). Руками не править."""\n'

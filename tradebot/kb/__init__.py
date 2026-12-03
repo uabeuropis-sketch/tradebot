@@ -107,10 +107,14 @@ def _cut(text: str, limit: int) -> str:
     return b[:limit - 4].decode("utf-8", "ignore").rstrip() + " …"
 
 
-def proof_mark(sid: str) -> str:
-    """Отметка проверки на истории для мозга: ✓ проверено, ◐ работает в ситуации, ? гипотеза, ✗ не подтвердилось."""
+def proof_mark(sid: str, shelf_id: str = "") -> str:
+    """Отметка проверки на истории для мозга: ✓ проверено, ◐ работает в ситуации (или внутри этой полки),
+    ? гипотеза, ✗ не подтвердилось."""
     from .decide import proof
-    v = proof(sid)["verdict"]
+    pr = proof(sid)
+    v = pr["verdict"]
+    if shelf_id and v != "проверено" and shelf_id in (pr.get("in_shelf") or {}):
+        return "◐"
     return "✓" if v == "проверено" else "◐" if v.startswith("работает") else "?" if v in ("гипотеза", "мало сделок") \
         else "≈" if v == "слабо" else "✗"
 
@@ -132,7 +136,7 @@ def brief(sid: str, limit: int = 3000) -> str:
              "Признаки: " + h["signs"],
              "Игроки: " + "; ".join(h["players"][:4]),
              "Стратегии (✓ проверено, ◐ в своей ситуации, ? гипотеза, ✗ история против): "
-             + ", ".join(f"{proof_mark(s)}{STRAT[s]['name']} [{s}]" for s in h["strategies"][:6]),
+             + ", ".join(f"{proof_mark(s, sid)}{STRAT[s]['name']} [{s}]" for s in h["strategies"][:6]),
              "Правила: " + " | ".join(h["rules"][:4]),
              "Лайфхаки: " + " | ".join(h["hacks"][:3]),
              "Ловушки: " + " | ".join(h["traps"][:3]),

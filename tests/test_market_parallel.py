@@ -57,3 +57,17 @@ def test_429_is_retried_and_pace_is_shared(monkeypatch):
     [th.start() for th in threads]
     [th.join() for th in threads]
     assert time.monotonic() - t >= 0.2                 # 6 запросов при 20/с — не быстрее 0,25 с (с запасом)
+
+
+def test_slow_coin_does_not_hold_the_pass():
+    """03.12 (#202: пики прохода цен 24–83 с при медиане 1,3 с): монета, что не успела за срок, возвращается
+    как PriceLate (догонит в следующем цикле), остальные — сразу."""
+    from tradebot.crypto.market import PriceLate
+
+    def fetch(c):
+        time.sleep(1.5 if c == "SLOW" else 0.01)
+        return [c]
+    t = time.time()
+    got = closed_minutes_many(["A", "B", "SLOW"], {}, workers=4, fetch=fetch, deadline=0.3)
+    assert time.time() - t < 1.0
+    assert got["A"] == ["A"] and isinstance(got["SLOW"], PriceLate)

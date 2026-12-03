@@ -47,6 +47,14 @@ class _Pace:
 
 PACE = _Pace(float(os.getenv("PRICE_RPS", "8")))
 RETRY_429 = int(os.getenv("PRICE_RETRY_429", "2"))
+# 03.12 (замер #202 в 04:50: медиана прохода 1,3 с, но пики 24–83 с): один подвисший запрос с timeout=20 держал весь
+# проход. Короткий срок на запрос и общий срок на проход; монета, что не успела, догоняет в следующем цикле.
+TIMEOUT_S = float(os.getenv("PRICE_TIMEOUT", "5"))
+DEADLINE_S = float(os.getenv("PRICE_DEADLINE", "15"))
+
+
+class PriceLate(Exception):
+    """Монета не успела в срок прохода цен: не ошибка биржи, догонит в следующем цикле (last не сдвинут)."""
 
 
 class CoinbaseMarket:
@@ -63,7 +71,8 @@ class CoinbaseMarket:
             for attempt in range(RETRY_429 + 1):
                 PACE.wait()
                 r = self.s.get(f"{BASE}/{product_id(coin)}/candles",
-                               params={"start": str(a), "end": str(b), "granularity": GRAN[seconds]}, timeout=20)
+                               params={"start": str(a), "end": str(b), "granularity": GRAN[seconds]},
+                               timeout=TIMEOUT_S)
                 if getattr(r, "status_code", 200) != 429 or attempt == RETRY_429:
                     break
                 time.sleep(0.5 * (attempt + 1))         # 429: короткая пауза и повтор (лимит Coinbase — на секунду)
@@ -94,7 +103,7 @@ def _thread_market() -> "CoinbaseMarket":
 
 
 def closed_minutes_many(coins: list[str], last: dict, workers: int | None = None,
-                        fetch=None, now: int | None = None) -> dict:
+                        fetch=None, now: int | None = None, deadline: float | None = None) -> dict:
     """03.12 (журнал 00:12–00:55: «цикл 71–102 с — цены 55–99 с»): ~50 монет опрашивались по очереди, и свеча
     доходила до мозга через 1–1,5 мин. Теперь параллельно пулом из 4 потоков (сеть, а не процессор; 4 — с запасом к лимиту Coinbase 10 запросов/с): {монета: свечи
     или исключение}. Порядок обработки задаёт вызывающий — как раньше. PRICE_WORKERS=1 — по очереди."""
@@ -109,6 +118,10 @@ def closed_minutes_many(coins: list[str], last: dict, workers: int | None = None
             return c, e
     if workers <= 1 or len(coins) <= 1:
         return dict(one(c) for c in coins)
-    from concurrent.futures import ThreadPoolExecutor
-    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="prices") as ex:
-        return dict(ex.map(one, coins))
+    from concurrent.futures import ThreadPoolExecutor, wait
+    ex = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="prices")
+    futs = {c: ex.submit(one, c) for c in coins}
+    wait(futs.values(), timeout=deadline if deadline is not None else DEADLINE_S)
+    ex.shutdown(wait=False, cancel_futures=True)     # опоздавшие не держат проход: их свечи — в следующем цикле
+    return {c: (f.result()[1] if f.done() and not f.cancelled() else PriceLate(f"{c}: не успела за срок прохода"))
+            for c, f in futs.items()}

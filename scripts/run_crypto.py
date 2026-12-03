@@ -16,7 +16,7 @@ from tradebot.crypto.config import CryptoConfig  # noqa: E402
 from tradebot.crypto.arena import ArenaEngine  # noqa: E402
 from tradebot.crypto.engine import HIST_HOURS, Engine  # noqa: E402
 from tradebot.crypto.lock import acquire, holder  # noqa: E402
-from tradebot.crypto.market import CoinbaseMarket, closed_minutes_many  # noqa: E402
+from tradebot.crypto.market import CoinbaseMarket, PriceLate, closed_minutes_many  # noqa: E402
 from tradebot.crypto.panel import CryptoPanel  # noqa: E402
 from tradebot.crypto import center_pack, oversight, riskoffice, watchdog  # noqa: E402
 from tradebot.crypto import speed  # noqa: E402
@@ -892,6 +892,9 @@ def main() -> None:
             got = closed_minutes_many(list(feed), last)     # 03.12: параллельно, порядок обработки прежний
             for c in feed:
                 new_bars = got.get(c, [])
+                if isinstance(new_bars, PriceLate):     # 03.12: не успела за срок прохода — догонит в следующем
+                    watchdog.note_error("цены: монета не успела")
+                    continue
                 if isinstance(new_bars, Exception):     # сбой одной монеты арены не останавливает остальные
                     if c in eng.all_coins:
                         raise new_bars

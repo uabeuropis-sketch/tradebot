@@ -141,3 +141,11 @@ def test_market_move_is_not_daily_loss():
     assert alertq.anomaly("Тезис входа спорный: BTC за сутки −6%, страх 13") == ""
     assert alertq.anomaly("рынок за сутки -5%") == ""
     assert "глубже дневного стопа" in alertq.anomaly("Основной: убыток за день −6% счёта")
+
+
+def test_trade_plan_is_not_an_alert():
+    """03.12 Т-435…441: «📋 План сделки … веду в тени» попадал в очередь тревог как «сбой» С2 — шум Центру."""
+    from tradebot.crypto import alertq
+    txt = ("📋 План сделки М-0312-1003-sch_grid_short-SOL: sch_grid_short шорт SOL по 65.24 (1 диапазон = 1.60%)"
+           " — веду в тени: пишу, что сделал бы\n   почему: сбой сетки не наблюдается, золотой стоп 75")
+    assert alertq.classify(txt) is None

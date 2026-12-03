@@ -548,6 +548,14 @@ def from_env(state_dir: Path) -> MirrorSet | None:
         y = None
     if y is not None:
         ms.append(y)
+    try:                                         # 03.12: второй демо Bybit — счёт Сергея (tradebot-key bybit2)
+        from .bybit_mirror import from_env as _byb2
+        y2 = _byb2(state_dir, "2")
+    except Exception as e:  # noqa: BLE001
+        print(f"mirror: bybit2 не запущен: {e}", flush=True)
+        y2 = None
+    if y2 is not None:
+        ms.append(y2)
     try:
         from .alpaca_mirror import from_env as _alp
         a = _alp(state_dir)

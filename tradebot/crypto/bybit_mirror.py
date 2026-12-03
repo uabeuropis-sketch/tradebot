@@ -557,9 +557,11 @@ class BybitDemoMirror(AutoScale):
                 + (f"\n   ошибка: {s['last_error']}" if s["last_error"] else ""))
 
 
-def from_env(state_dir: Path) -> BybitDemoMirror | None:
-    key, sec = os.getenv("BYBIT_DEMO_API_KEY", ""), os.getenv("BYBIT_DEMO_SECRET", "")
+def from_env(state_dir: Path, slot: str = "") -> BybitDemoMirror | None:
+    """slot "" — демо Bybit Станислава (tradebot-key bybit); "2" — второй демо-счёт, Сергея (tradebot-key bybit2, 03.12).
+    У каждого счёта свой ключ, свой масштаб от своего баланса, свои файлы mirror_bybit<slot>.json/_orders.csv."""
+    key, sec = os.getenv(f"BYBIT{slot}_DEMO_API_KEY", ""), os.getenv(f"BYBIT{slot}_DEMO_SECRET", "")
     if not key or not sec:
         return None
-    scale, auto = scale_from_env("BYBIT")
-    return BybitDemoMirror(state_dir, key, sec, scale, auto=auto)
+    scale, auto = scale_from_env(f"BYBIT{slot}")
+    return BybitDemoMirror(state_dir, key, sec, scale, auto=auto, name=f"bybit{slot}")

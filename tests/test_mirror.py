@@ -609,3 +609,22 @@ def test_farthest_stops_capped_for_exchange():
     assert abs(out[("BNB", "LONG")] - 540.0 * cap) < 1e-9
     assert abs(out[("ADA", "LONG")] - cap) < 1e-12
     assert out[("ETH", "SHORT")] == 2100.0                     # близкий стоп бота не трогаем
+
+
+def test_second_bybit_demo_slot_from_env(tmp_path, monkeypatch):
+    """03.12: второй демо-счёт Bybit (Сергея) — свой ключ, своё имя и файлы, оба в наборе зеркал."""
+    from tradebot.crypto import bybit_mirror, mirror
+    for k in ("BINANCE_DEMO_API_KEY", "BINANCE_DEMO_SECRET", "ALPACA_CRYPTO_API_KEY", "ALPACA_CRYPTO_SECRET"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.delenv("BYBIT_DEMO_API_KEY", raising=False)
+    monkeypatch.setenv("BYBIT2_DEMO_API_KEY", "k2")
+    monkeypatch.setenv("BYBIT2_DEMO_SECRET", "s2")
+    assert bybit_mirror.from_env(tmp_path) is None                  # первого ключа нет — первого счёта нет
+    m2 = bybit_mirror.from_env(tmp_path, "2")
+    assert m2.name == "bybit2" and m2.key == "k2" and m2.auto
+    monkeypatch.setenv("BYBIT_DEMO_API_KEY", "k1")
+    monkeypatch.setenv("BYBIT_DEMO_SECRET", "s1")
+    monkeypatch.setattr(bybit_mirror.BybitDemoMirror, "start", lambda self: None)   # без сети в тесте
+    ms = mirror.from_env(tmp_path)
+    names = [x.name for x in ms.mirrors]
+    assert "bybit" in names and "bybit2" in names

@@ -543,8 +543,18 @@ class Engine:
 
     # ---------- контекст для ботов ----------
     def _ctx(self, bot: str | None = None, coin: str | None = None) -> Ctx:
-        eq = self.account.equity(self.prices) if self.prices else self.cfg.paper_capital
-        room = self.account.notional(self.prices) < 1.25 * self.mult * max(eq, 0)
+        # 03.12 (пульс 10:00: проход цен 116–400 с, замер: 85% времени — здесь): капитал и объём всего счёта
+        # пересчитывались на КАЖДЫЙ вызов бота — у арены сотни рукавов × монеты × боты на каждую свечу. Внутри
+        # прохода ботов по одной свече цены не меняются, поэтому считаем один раз и заново — только после сделки.
+        memo = getattr(self, "_room_memo", None)
+        rev = getattr(self.account, "rev", None)
+        if memo is not None and rev is not None and memo[0] == rev:
+            room = memo[1]
+        else:
+            eq = self.account.equity(self.prices) if self.prices else self.cfg.paper_capital
+            room = self.account.notional(self.prices) < 1.25 * self.mult * max(eq, 0)
+            if memo is not None:
+                self._room_memo = (rev, room)
         ok = (not self.paused and not self.stale and room
               and (bot is None or bot not in self.bot_paused)
               and (coin is None or self.blocked.get(coin, 0) <= self.now))
@@ -593,9 +603,13 @@ class Engine:
             self.prices[coin] = bar.close
             self.bar_now[coin] = bar
             self._watch_move(coin, bar)
-            for bot in self.bots:
-                if coin in bot.coins:
-                    self._safe(bot, "on_bar", coin, bar)
+            self._room_memo = (None, None)          # кэш «есть ли место» только на проход ботов по этой свече
+            try:
+                for bot in self.bots:
+                    if coin in bot.coins:
+                        self._safe(bot, "on_bar", coin, bar)
+            finally:
+                self._room_memo = None
             self._loss_cap(coin, bar)
             self._trail(coin, bar)
             if getattr(self, "pilot", None) is not None:
@@ -821,13 +835,48 @@ class Engine:
         src = getattr(main, "desk", None) if main is not None and getattr(main, "v2", False) else None
         if src is None or src.t is None:
             fresh = self.desk.t is None
-            self.desk.update(self.hist, self.all_coins)
+            self.desk.update(self._closed_hist(), self.all_coins)
             if fresh and self.desk.t is not None:
                 d = self.desk
                 d.state = 1 if d.score >= d.up_th else (-1 if d.score <= -d.up_th else 0)
             src = self.desk
         for b in mine:
             b.desk = src.state
+
+    def _closed_hist(self) -> dict:
+        """03.12 (errors.csv): только закрытые часы. При запуске догрузка истории берёт незакрытый час; отдел режима
+        засчитывал его, а закрытая свеча того же часа приходила с тем же временем и уже не пересчитывалась —
+        терялся час подтверждения. Незакрытую последнюю свечу отдел теперь не видит."""
+        now = self.now or 0
+        if not now:
+            return self.hist
+        return {c: (h[:-1] if h and h[-1].t + 3600 > now else h) for c, h in self.hist.items()}
+
+    def _desk_due(self) -> bool:
+        """Есть закрытый час BTC новее последнего учтённого отделом режима."""
+        h = self.hist.get("BTC") or []
+        now = self.now or 0
+        if not h:
+            return False
+        last = h[-1].t if h[-1].t + 3600 <= now or not now else (h[-2].t if len(h) > 1 else None)
+        return last is not None and last > self.desk.t
+
+    def _desk_catchup(self) -> bool:
+        """03.12: отдел режима догоняет пропущенные закрытые часы (перезапуск службы, простой процесса) — каждый час
+        засчитывается по своей свече, подтверждение не теряется и не ждёт часами после старта. Не больше 48 часов."""
+        import bisect
+        H = self._closed_hist()
+        btc = H.get("BTC") or []
+        d = self.desk
+        changed = False
+        if d.t is not None and btc:
+            missed = [b.t for b in btc if b.t > d.t][-48:]
+            if len(missed) > 1:
+                ts = {c: [x.t for x in h] for c, h in H.items()}
+                for t in missed[:-1]:
+                    sub = {c: h[:bisect.bisect_right(ts[c], t)] for c, h in H.items()}
+                    changed = d.update(sub, self.all_coins) or changed
+        return d.update(H, self.all_coins) or changed
 
     def _v2_hour(self) -> None:
         """Раз в час: отдел режима рынка пересчитывает режим, боты получают его; при первом запуске v2 —
@@ -838,7 +887,7 @@ class Engine:
         if not self.v2_migrated:
             self._v2_migrate()
         fresh = self.desk.t is None
-        changed = self.desk.update(self.hist, self.all_coins)
+        changed = self._desk_catchup()
         if fresh and self.desk.t is not None:
             # первый расчёт: не ждём суток подтверждения, берём режим по текущему счёту голосов
             d = self.desk
@@ -1100,14 +1149,20 @@ class Engine:
             # только запоминал час — отдел режима пропускал 2 часа подряд. Теперь при запуске, если режим старше 2 ч,
             # часовые дела идут сразу.
             desk_t = getattr(getattr(self, "desk", None), "t", None)
-            stale = bool(getattr(self, "v2", False)) and desk_t is not None and (self.now or 0) - desk_t > 2 * 3600
+            stale = bool(getattr(self, "v2", False)) and desk_t is not None and (self.now or 0) - desk_t >= 2 * 3600
             return int(self.now or 0) % 3600 == 0 or stale
         return hr != last
 
     def end_of_slice(self, hours: float) -> None:
         with self.lock:
             self._hour_now = self.hour_tick()
-            if self._hour_now:
+            run_v2 = self._hour_now
+            if getattr(self, "v2", False) and self.desk.t is not None:
+                # 03.12: отдел режима идёт по закрытой свече BTC, а не по первому проходу часа. Минутные свечи монет
+                # приходят в разных проходах: час уже начался, а BTC свой час ещё не закрыл — отдел видел старую
+                # свечу, и час подтверждения терялся до следующего часа. Теперь — в первом проходе с новой свечой BTC.
+                run_v2 = self._desk_due() or (self._hour_now and (self.now or 0) - self.desk.t >= 3 * 3600)
+            if run_v2:
                 try:
                     self._v2_hour()
                 except Exception as e:  # noqa: BLE001

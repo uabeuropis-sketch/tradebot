@@ -233,3 +233,16 @@ def test_s5_judges_only_current_rules_on_main(tmp_path, monkeypatch):
     monkeypatch.delenv("CODEX_EXP_SINCE_MAIN")
     main2 = SimpleNamespace(now=now, account=SimpleNamespace(journal=j))
     assert codex.expectancy(main2, "ladder")[0] == 35
+
+
+def test_t2_lets_school_counter_trend_pass(tmp_path):
+    """03.12 (вызов №319): «лонг после капитуляции» учебного кошелька 3 ч отклонялся законом Т-2 — по паспорту он
+    против рынка. Свод его не держит; обычный направленный бот — по-прежнему держит."""
+    class B:
+        pass
+    b = B()
+    b.eng = Engine(CryptoConfig(coins=["SOL"], trend_coins=["SOL"], state_dir=tmp_path), persist=False)
+    bars = [Bar(x.t, 200 - x.open, 200 - x.low, 200 - x.high, 200 - x.close) for x in _trend()]   # падение
+    b.eng.hist["SOL"], b.eng.prices, b.eng.now = bars, {"SOL": bars[-1].close}, T0
+    assert codex.check(b, "trend", "SOL", 1.0, bars[-1].close)[0] == "Т-2"
+    assert codex.check(b, "sch_capit_bounce", "SOL", 1.0, bars[-1].close) is None

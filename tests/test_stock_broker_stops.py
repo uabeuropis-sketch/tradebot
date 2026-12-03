@@ -283,3 +283,26 @@ def test_broker_error_does_not_break_trading():
     api.stop_order = boom
     enter_long(api, e)
     assert any("стоп-ордера Alpaca: сбой" in x for x in e.events)
+
+
+def test_rejected_stop_on_one_symbol_does_not_leave_others_unprotected():
+    """03.12 Т-509: Alpaca отказала «stop price must be less than current price» по одной бумаге — исключение
+    обрывало весь цикл, и стопы остальных бумаг не ставились. Теперь отказ по одной бумаге — только по ней."""
+    api = Broker()
+    api.px.update({"LLY": 900.0, "SPY": 600.0})
+    bot = RSI2Bot("rsi2", "Откат", 1.0, symbols=["LLY", "SPY"])
+    e = StockEngine(api, "/nonexistent", bots=[bot], persist=False)
+    e.start()
+    e.step(ts(1, 10, 0))
+    real = api.stop_order
+
+    def picky(symbol, qty, stop_price, tif, client_id):
+        if symbol == "LLY":
+            raise RuntimeError('{"code":42210000,"message":"stop price must be less than current price"}')
+        return real(symbol, qty, stop_price, tif, client_id)
+    api.stop_order = picky
+    e.trade(bot, "LLY", 2, "вход", stop=870.0)
+    e.trade(bot, "SPY", 3, "вход", stop=590.0)
+    o = api.open_orders()
+    assert [(x["symbol"], x["qty"]) for x in o] == [("SPY", 3)]
+    assert any("уже за стопом" in x for x in e.events)

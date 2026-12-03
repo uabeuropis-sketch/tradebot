@@ -106,6 +106,18 @@ def knowledge_text() -> str:
     text = "БАЗА ЗНАНИЙ MERCURY (документы модели, обновляются с каждым выпуском):\n\n" + "\n\n".join(parts)
     _KB_CACHE.update(key=key, text=text)
     return text
+def _kb_snippet(question: str) -> str:
+    """03.12 база трейдера: полки, стратегии и игроки, найденные по вопросу (до 6 КБ), и текущая ситуация."""
+    try:
+        from .. import kb
+        t = kb.for_question(question)
+        now = kb.LAST.get("text") or ""
+        out = (now + "\n\n" if now else "") + t
+        return out + "\n\n" if out else ""
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 FAIL_PREFIXES = ("🤖 Нет связи", "🤖 ИИ ответил ошибкой", "🤖 Пустой ответ", "🤖 На этот вопрос не могу")
 
 
@@ -364,7 +376,8 @@ def ask(question: str, context: str, who: str = "") -> str:
             system=[{"type": "text", "text": SYSTEM},          # база знаний меняется только с выпуском — кэшируется
                     {"type": "text", "text": knowledge_text(), "cache_control": {"type": "ephemeral"}}],
             messages=[{"role": "user", "content":
-                       f"Данные бота сейчас:\n{context}\n\nВопрос{(' от ' + who) if who else ''}: {question}"}],
+                       f"Данные бота сейчас:\n{context}\n\n{_kb_snippet(question)}"
+                       f"Вопрос{(' от ' + who) if who else ''}: {question}"}],
         )
         from tradebot import llm_ledger
         llm_ledger.note("ответы людям", llm_ledger.OTHER, MODEL, getattr(msg, "usage", None))

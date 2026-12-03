@@ -153,6 +153,25 @@ def test_heartbeat_push_is_single_commit(tmp_path, monkeypatch):
     assert d["epoch"] == 1400 and d["bots_age_s"]["main"] == 400 and d["service_active"] is True
 
 
+def test_heartbeat_carries_mirror_summary(tmp_path, monkeypatch):
+    """03.12: сводка зеркал бирж в пульсе — сверка демо-счетов раз в 5 мин без ожидания часового отчёта."""
+    monkeypatch.setattr(sentinel, "service_alive", lambda name="tradebot-crypto": True)
+    remote = tmp_path / "remote.git"
+    subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True)
+    sd = tmp_path / "state"
+    sd.mkdir()
+    (sd / "mirror_bybit.json").write_text(json.dumps({
+        "connected": True, "positions": 6, "stops": 6, "unprotected": [], "stops_t": 1390, "errors": 0,
+        "maker_sent": 2, "maker_market": 1, "equity": 49790.9, "queue": 0, "base": "secret-url-not-needed"}))
+    (sd / "mirror_broken.json").write_text("{not json")
+    assert sentinel.push_heartbeat(tmp_path / "w", str(remote), None, sd, 1400) == "пульс отправлен"
+    body = subprocess.run(["git", "-C", str(remote), "show", "heartbeat:heartbeat.json"], capture_output=True, text=True)
+    m = json.loads(body.stdout)["mirrors"]
+    assert set(m) == {"bybit"}
+    assert m["bybit"]["positions"] == 6 and m["bybit"]["stops"] == 6 and m["bybit"]["maker_sent"] == 2
+    assert "base" not in m["bybit"] and "queue" not in m["bybit"]       # только белый список полей
+
+
 def test_close_order_does_not_reopen_after_brain_closed_position(tmp_path):
     """30.11 (найдено экзаменом): мозг во время проверки заявки на закрытие ставит бота на автопаузу и сам закрывает
     позицию — исходная заявка не должна открыть встречную позицию без стопа."""

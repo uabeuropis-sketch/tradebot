@@ -14,8 +14,9 @@ from pathlib import Path
 KEEP = int(os.getenv("SPEED_KEEP", "120"))
 
 
-def note(folder, t0: float, marks: list) -> dict:
-    """marks — [(этап, время конца)], первый этап — «цены». Дописывает цикл и пересчитывает сводку."""
+def note(folder, t0: float, marks: list, main_t: float | None = None) -> dict:
+    """marks — [(этап, время конца)], первый этап — «цены». Дописывает цикл и пересчитывает сводку.
+    main_t — когда основной счёт закончил свою свечу (03.12: основной идёт первым, арена — после него)."""
     p = Path(folder) / "speed.json"
     try:
         d = json.loads(p.read_text())
@@ -23,12 +24,28 @@ def note(folder, t0: float, marks: list) -> dict:
         d = {}
     price = marks[0][1] - t0 if marks else 0.0
     loop = marks[-1][1] - t0 if marks else 0.0
-    rows = [r for r in (d.get("rows") or []) if r[0] > t0 - 3600][-KEEP + 1:] + [[round(t0), round(price, 1),
-                                                                                   round(loop, 1)]]
+    main = (main_t - t0) if main_t else None
+    rows = [r for r in (d.get("rows") or []) if r[0] > t0 - 3600][-KEEP + 1:] + [
+        [round(t0), round(price, 1), round(loop, 1)] + ([round(main, 2)] if main is not None else [])]
     ps = sorted(r[1] for r in rows)
     out = {"t": round(t0), "price_s": round(price, 1), "loop_s": round(loop, 1),
            "price_med_1h": ps[len(ps) // 2], "price_max_1h": ps[-1],
            "loop_max_1h": max(r[2] for r in rows), "n_1h": len(rows), "rows": rows}
+    ms = sorted(r[3] for r in rows if len(r) > 3)
+    if ms:                                                  # 03.12: свеча → решение основного счёта (без арены)
+        out.update(main_s=round(main, 2) if main is not None else None, main_med_1h=ms[len(ms) // 2],
+                   main_max_1h=ms[-1])
+    try:                                                    # 03.12: WebSocket цен — режим, связь, сверка с REST
+        from . import ws_prices
+        w = ws_prices.stats()
+        if w:
+            out["ws"] = w
+        from . import ws_bybit                              # 03.12: поток Bybit (будущий основной источник), тень
+        wb = ws_bybit.stats()
+        if wb:
+            out["ws_bybit"] = wb
+    except Exception:  # noqa: BLE001
+        pass
     tmp = p.with_suffix(".tmp")
     tmp.write_text(json.dumps(out))
     tmp.replace(p)

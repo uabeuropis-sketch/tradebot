@@ -23,6 +23,7 @@ KINDS = {"no_long": "не входить в лонг", "no_short": "не вхо�
          "no_add": "не доливать в позицию", "trail": "скользящий стоп", "note": "учесть",
          "lock": "замок прибыли: отдача от пика"}
 MAX_H = 72
+SAVE_EVERY_S = 30          # 03.12: счётчики применений — в файл не чаще раза в 30 с
 ENTRY_KINDS = ("no_long", "no_short", "half")   # правила входа бота: «вдвое» заменяет запреты, тот же вид — освежает
 DIR_RE = re.compile(r"^!directive\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+([\d.]+)\s+(.+)$", re.I)
 UNDIR_RE = re.compile(r"^!undirective\s+(\S+)\s+(Ц-\d+)\s*$", re.I)
@@ -60,6 +61,8 @@ class Book:
     def save(self) -> None:
         if not self.path:
             return
+        import time as _t
+        self._saved_at = _t.time()
         try:
             tmp = self.path.with_suffix(".tmp")
             tmp.write_text(json.dumps({"items": self.items[-200:], "n": self.n}, ensure_ascii=False))
@@ -146,8 +149,10 @@ class Book:
                 refuse = f"директива Центра {d['id']}: {self.label(d)} — {d['why']}"
             elif k == "half":
                 q *= 0.5
-        if notes:
-            self.save()
+        if notes:                          # 03.12 скорость: счётчик «применена N раз» — в файл не чаще раза в 30 с
+            import time as _t               # (раньше файл переписывался на каждую заявку: сотни раз в минуту)
+            if _t.time() - self.__dict__.get("_saved_at", 0.0) >= SAVE_EVERY_S:
+                self.save()
         return (0.0 if refuse else q), notes, refuse
 
     def trail(self, now: float, bot: str, coin: str) -> float | None:

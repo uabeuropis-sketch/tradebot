@@ -134,3 +134,28 @@ def test_trade_plan_with_golden_stop_is_not_sev1():
     t = "📋 План сделки М-0312-0009-grid-OP: grid лонг OP по 0.07173 — веду в тени; золотой стоп 0.0700"
     assert alertq.severity(t) == "С2"
     assert alertq.severity("🛡 позиция без стопа: OP") == "С1"
+
+
+def test_market_move_is_not_daily_loss():
+    """03.12 (Т-421): «BTC за сутки −6%» в размышлении мозга — ход рынка, а чекап принял его за убыток счёта."""
+    assert alertq.anomaly("Тезис входа спорный: BTC за сутки −6%, страх 13") == ""
+    assert alertq.anomaly("рынок за сутки -5%") == ""
+    assert "глубже дневного стопа" in alertq.anomaly("Основной: убыток за день −6% счёта")
+
+
+def test_trade_plan_is_not_an_alert():
+    """03.12 Т-435…441: «📋 План сделки … веду в тени» попадал в очередь тревог как «сбой» С2 — шум Центру."""
+    from tradebot.crypto import alertq
+    txt = ("📋 План сделки М-0312-1003-sch_grid_short-SOL: sch_grid_short шорт SOL по 65.24 (1 диапазон = 1.60%)"
+           " — веду в тени: пишу, что сделал бы\n   почему: сбой сетки не наблюдается, золотой стоп 75")
+    assert alertq.classify(txt) is None
+
+
+def test_call_echo_of_open_alert_is_not_new_alert():
+    """03.12 Т-492: «📞 Вызов Центра №363: Т-490 инцидент С1: …» стал новой С1 — двойной учёт одной тревоги."""
+    from tradebot.crypto import alertq
+    echo = ("📞 Вызов Центра №363: Т-490 инцидент С1: 🛑 Мозг: золотой стоп trend SOL по 66.5042 — убыток дошёл "
+            "до 1.0% капитала бота. Монета у бота на паузе 24 ч.")
+    assert alertq.classify(echo) is None
+    own = "📞 Вызов Центра №335: чекап: «сделки пересчитаны независимо» не выполнено — расхождения: арена 51"
+    assert alertq.classify(own) is not None

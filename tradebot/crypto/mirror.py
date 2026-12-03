@@ -87,13 +87,22 @@ def _decimals(step: float) -> int:
 STOP_MOVE = 0.002          # стоп переставляем, если уровень ушёл больше чем на 0,2%
 
 
+EXCH_STOP_MAX = float(os.getenv("EXCH_STOP_MAX", "0.15"))   # стоп у биржи не дальше 15% от входа (ниже — ликвидация)
+
+
 def farthest_stops(positions: list[dict]) -> dict[tuple[str, str], float]:
     """Снимок сторожа (bot, coin, qty, stop) → {(монета, LONG/SHORT): самый дальний стоп}. Стоп биржи закрывает всю
     сторону счёта, поэтому он не должен сработать раньше стопа любого бота: для лонга — самый низкий, для шорта — высокий."""
     out: dict[tuple[str, str], float] = {}
     for p in positions:
         q, st = float(p.get("qty") or 0), p.get("stop")
-        if not q or not st:
+        if not q:
+            continue
+        avg = float(p.get("avg") or 0)
+        if avg > 0:     # 03.12: золотой стоп мелкой позиции сетки уходил на −50…−100% (у PEPE ниже нуля) — биржа такой
+            cap = avg * (1 - EXCH_STOP_MAX) if q > 0 else avg * (1 + EXCH_STOP_MAX)   # не ставит, позиция голая
+            st = cap if not st else (max(float(st), cap) if q > 0 else min(float(st), cap))
+        if not st:
             continue
         k = (str(p["coin"]).upper(), "LONG" if q > 0 else "SHORT")
         out[k] = min(out.get(k, st), st) if q > 0 else max(out.get(k, st), st)
@@ -495,6 +504,17 @@ class MirrorSet:
         for m in self.mirrors:
             if hasattr(m, "set_ref_equity"):
                 m.set_ref_equity(eq)
+
+    def close_all(self, why: str = "kill") -> dict:
+        """Выключатель: закрыть всё на каждом счёте биржи, который это умеет. {имя счёта: заявок или текст ошибки}."""
+        out = {}
+        for m in self.mirrors:
+            if hasattr(m, "close_all"):
+                try:
+                    out[getattr(m, "name", type(m).__name__)] = m.close_all(why)
+                except Exception as e:  # noqa: BLE001
+                    out[getattr(m, "name", type(m).__name__)] = f"ошибка: {type(e).__name__}: {e}"[:200]
+        return out
 
     def text(self) -> str:
         return "\n".join(m.text() for m in self.mirrors)

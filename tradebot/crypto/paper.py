@@ -10,11 +10,20 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
+# 03.12 скорость: капитал и объём всего счёта у арены — сумма по сотням рукавов × десяткам монет, а спрашивают их
+# тысячи раз в минуту (контекст ботов, мозг, ведущий). Любое изменение позиции или рукава двигает этот счётчик;
+# PaperAccount.equity/notional пересчитывают сумму, только если сдвинулся счётчик или цены.
+_VER = [0]
+
 
 @dataclass
 class Position:
     qty: float = 0.0     # >0 лонг, <0 шорт, в монетах
     avg: float = 0.0
+
+    def __setattr__(self, k, v):
+        _VER[0] += 1
+        object.__setattr__(self, k, v)
 
     def to_dict(self):
         return {"qty": self.qty, "avg": self.avg}
@@ -31,8 +40,15 @@ class Sleeve:
     losses: int = 0
     slip_usd: float = 0.0      # 01.12 потеря на исполнении: |цена исполнения − цена решения| × объём (уже внутри итога)
 
+    def __setattr__(self, k, v):
+        _VER[0] += 1
+        object.__setattr__(self, k, v)
+
     def pos(self, coin: str) -> Position:
-        return self.positions.setdefault(coin, Position())
+        p = self.positions.get(coin)            # 03.12: без новой пустой позиции на каждое чтение
+        if p is None:
+            p = self.positions[coin] = Position()
+        return p
 
     def unrealized(self, prices: dict) -> float:
         return sum(p.qty * (prices[c] - p.avg) for c, p in self.positions.items() if p.qty and c in prices)
@@ -74,12 +90,14 @@ class PaperAccount:
         self.replay_loose: dict = {}
         self.replaying = False
         self.levels_fn = None     # (bot, coin) -> {"stop": цена, "target": цена} для картинки сделки, если бот их знает
+        self.rev = 0              # 03.12: счётчик изменений счёта (сделки, фандинг) — по нему движок кэширует капитал
 
     # ---- исполнение ----
     def fill(self, bot: str, coin: str, qty: float, price: float, maker: bool, reason: str,
              edge: float | None = None) -> float:
         """qty > 0 купить, < 0 продать. Маркет-заявки получают проскальзывание. Возвращает цену исполнения.
         Если подключён мозг, он может урезать или отклонить открывающую часть заявки (см. last_filled)."""
+        self.rev += 1
         if qty and self.gate is not None:
             pre = self.sleeves[bot].pos(coin).qty
             self.cur_edge = edge      # ожидаемое движение сделки (доля), мозг сравнивает его с комиссиями
@@ -152,7 +170,8 @@ class PaperAccount:
                     except Exception:  # noqa: BLE001
                         lv = {}
                 self.on_fill(dict(**lv, bot=bot, coin=coin, qty=qty, price=price, fee=fee, pnl=pnl, reason=reason,
-                                  before_qty=before_qty, before_avg=before_avg, after_qty=p.qty, after_avg=p.avg))
+                                  before_qty=before_qty, before_avg=before_avg, after_qty=p.qty, after_avg=p.avg,
+                                  maker=bool(maker)))
             except Exception as e:  # noqa: BLE001 — отчёт не должен ломать сделку
                 print(f"on_fill failed: {type(e).__name__}: {e}", flush=True)
         return price
@@ -164,17 +183,33 @@ class PaperAccount:
 
     def charge_funding(self, prices: dict, annual: float, hours: float) -> None:
         rate = annual / (365 * 24) * hours
+        self.rev += 1
         for s in self.sleeves.values():
             for c, p in s.positions.items():
                 if p.qty and c in prices:
                     s.funding += p.qty * prices[c] * rate   # лонг платит, шорт получает
 
     # ---- отчёты ----
+    def _memo_key(self, prices: dict) -> tuple:
+        return (_VER[0], id(self.sleeves), len(self.sleeves), id(prices), len(prices), tuple(prices.values()))
+
     def equity(self, prices: dict) -> float:
-        return sum(s.equity(prices) for s in self.sleeves.values())
+        k = self._memo_key(prices)
+        m = self.__dict__.get("_eq_memo")
+        if m is not None and m[0] == k:
+            return m[1]
+        v = sum(s.equity(prices) for s in self.sleeves.values())
+        self._eq_memo = (k, v)
+        return v
 
     def notional(self, prices: dict) -> float:
-        return sum(s.notional(prices) for s in self.sleeves.values())
+        k = self._memo_key(prices)
+        m = self.__dict__.get("_nt_memo")
+        if m is not None and m[0] == k:
+            return m[1]
+        v = sum(s.notional(prices) for s in self.sleeves.values())
+        self._nt_memo = (k, v)
+        return v
 
     def _key(self, bot, coin, qty, price) -> tuple:
         return (self.clock().isoformat(timespec="seconds"), bot, coin, "buy" if qty > 0 else "sell",

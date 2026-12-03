@@ -23,7 +23,7 @@ from .. import repo_settings
 
 EXPORT_FILES = ("journal.csv", "decisions.csv", "state.json",
                 "chat.csv", "requests.csv", "feedback.csv", "survey.csv", "trades.csv", "questions.csv", "votes.csv",
-                "features.csv", "virtual.csv", "oversight.json", "oversight.csv", "lookout.csv", "scenarios.json", "situations.csv", "dossiers.csv", "growth.csv", "brain_trust.json", "turn_shadows.csv", "turn_shadows.json", "execution.json", "heads.json", "checkup.json", "library.json", "audit.json", "audit.csv", "drills.json", "promises.json", "alert_queue.json", "roster.json", "debate.csv", "fast_rules.json", "fast_log.csv", "plans.json", "pilot_log.csv", "think.csv", "think.json", "playbook_journal.csv", "chronicle.csv", "brain_reports.csv", "efficiency.csv", "efficiency.json", "center_feed.log", "fan.csv", "center_pack.json", "center_pack.md", "center_report.json", "directives.json", "brain_proc.json", "brain_calls.json", "mirror.json", "mirror_bybit.json", "mirror_bybit_orders.csv", "scout/pool.json", "scout/last.json", "speed.json", "benchmarks.json", "benchmarks_log.csv", "llm_ledger.csv")   # переписка Telegram, заявки и отзывы партнёра (v1.11); features.csv — база признаков рынка (29.11)
+                "features.csv", "virtual.csv", "oversight.json", "oversight.csv", "lookout.csv", "scenarios.json", "situations.csv", "dossiers.csv", "growth.csv", "brain_trust.json", "turn_shadows.csv", "turn_shadows.json", "execution.json", "heads.json", "checkup.json", "library.json", "audit.json", "audit.csv", "drills.json", "promises.json", "alert_queue.json", "roster.json", "scoreboard.json", "passport.json", "debate.csv", "fast_rules.json", "fast_log.csv", "plans.json", "pilot_log.csv", "think.csv", "think.json", "playbook_journal.csv", "chronicle.csv", "brain_reports.csv", "efficiency.csv", "efficiency.json", "center_feed.log", "fan.csv", "center_pack.json", "center_pack.md", "center_report.json", "directives.json", "brain_proc.json", "brain_calls.json", "mirror.json", "mirror_bybit.json", "mirror_bybit_orders.csv", "scout/pool.json", "scout/last.json", "speed.json", "benchmarks.json", "benchmarks_log.csv", "llm_ledger.csv", "kb_wallets.json", "kb_outcomes.json", "kb_hours.csv", "kb_decisions.csv", "kb_decide.json", "price_source.json")   # переписка Telegram, заявки и отзывы партнёра (v1.11); features.csv — база признаков рынка (29.11)
 LOG_LINES = 400
 
 # Telegram-токен, ключи Anthropic/OpenAI/GitHub, PEM-ключи, токен в адресе api.telegram.org/bot...
@@ -378,8 +378,12 @@ def push(repo: Path, remote: str, key: Path | None, branch: str = "reports") -> 
     _git(repo, "remote", "set-url", "origin", remote)
     for rel in guard_sizes(repo):
         print(f"export: {rel} больше предела GitHub — урезан или убран", flush=True)
+    stuck = _ahead(repo, branch, env)
+    if stuck:   # 03.12: прошлые выгрузки не ушли (в них мог остаться файл >100 МБ) — не шлём их историю заново,
+        _git(repo, "reset", "-q", "--soft", f"origin/{branch}")   # а сворачиваем в один коммит: быстро и без старых блобов
+        print(f"export: {stuck} неотправленных коммитов свёрнуто в один", flush=True)
     _git(repo, "add", "-A")
-    if _git(repo, "diff", "--cached", "--quiet").returncode == 0 and _ahead(repo, branch, env) == 0:
+    if _git(repo, "diff", "--cached", "--quiet").returncode == 0:
         return "нет изменений"
     _git(repo, "commit", "-q", "-m", f"отчёт {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC")
     r = _git(repo, "push", "-q", "origin", f"HEAD:{branch}", env=env)

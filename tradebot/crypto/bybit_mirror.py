@@ -39,6 +39,8 @@ from .mirror import STOP_MOVE, AutoScale, _decimals, client_id, close_fraction, 
 
 DEMO_URL = "https://api-demo.bybit.com"
 RECV = "10000"
+# Золотое правило на бирже (03.12): позиция без стопа ботов (сетка) всё равно получает аварийный стоп у биржи
+FALLBACK_STOP = float(os.environ.get("BYBIT_FALLBACK_STOP_PCT", "15")) / 100
 
 
 def candidates(coin: str) -> list[tuple[str, float]]:
@@ -63,13 +65,18 @@ class BybitDemoMirror(AutoScale):
         self.q: queue.Queue = queue.Queue(maxsize=2000)
         self.rules: dict[str, dict] = {}
         self.rest: dict[tuple, float] = {}
-        self.targets: dict = {}              # (монета, сторона) -> (позиция всех ботов основного, цена)
+        self.targets: dict | None = None     # (монета, сторона) -> (позиция всех ботов основного, цена); None — ещё не знаем
         self.drift: dict[tuple, int] = {}    # (символ, сторона) -> сколько сверок подряд позиция не та
         self.last_fill: dict[str, float] = {}
         self.sync = os.getenv("BYBIT_SYNC", "on").strip().lower() not in ("off", "no", "0")
+        # 03.12: сделки, которые модель считает maker (сетка, тейки лесенки), — лимиткой PostOnly по лучшей цене стакана;
+        # не исполнилась за BYBIT_MAKER_WAIT_S или биржа отклонила (цена ушла) — остаток по рынку. Стопы — всегда рынок.
+        self.maker_mode = os.getenv("BYBIT_MAKER", "on").strip().lower() not in ("off", "no", "0")
+        self.maker_wait = float(os.getenv("BYBIT_MAKER_WAIT_S", "60"))
+        self.pending: dict[str, dict] = {}   # orderLinkId -> лимитка, ждущая исполнения
         self.stat = {"sent": 0, "errors": 0, "skipped": 0, "no_coin": 0, "last_error": "", "last_order": "",
                      "base": "", "stops": 0, "positions": 0, "stops_placed": 0, "stops_error": "",
-                     "unprotected": [], "stops_t": 0}
+                     "unprotected": [], "stops_t": 0, "maker_sent": 0, "maker_market": 0}
         self.thread: threading.Thread | None = None
 
     # ---------- биржа ----------
@@ -149,7 +156,7 @@ class BybitDemoMirror(AutoScale):
                 return float(p["size"])
         return 0.0
 
-    def _close(self, sym: str, side: str, pos_side: str, frac: float, cid: str) -> None:
+    def _close(self, sym: str, side: str, pos_side: str, frac: float, cid: str, maker: bool = False) -> None:
         """Закрыть ту же долю позиции биржи, что закрыл основной счёт."""
         size = self._pos_size(sym, pos_side)
         if size <= 0:
@@ -162,13 +169,10 @@ class BybitDemoMirror(AutoScale):
             self.stat["skipped"] += 1
             self._log(cid, sym, side, pos_side, size * frac, "пропуск: доля меньше шага биржи")
             return
-        self._req("POST", "/v5/order/create", {
-            "category": "linear", "symbol": sym, "side": "Buy" if side == "BUY" else "Sell", "orderType": "Market",
-            "qty": f"{n:.{_decimals(step)}f}", "positionIdx": 1 if pos_side == "LONG" else 2,
-            "reduceOnly": True, "orderLinkId": cid})
+        kind = self._send(sym, side, pos_side, n, True, cid, maker)
         self.stat["sent"] += 1
         self.stat["last_order"] = f"{time.strftime('%m-%d %H:%M', time.gmtime())} {side} {pos_side} {n:g} {sym} ({cid})"
-        self._log(cid, sym, side, pos_side, n, f"отправлен (закрытие {frac:.0%} позиции биржи)")
+        self._log(cid, sym, side, pos_side, n, f"отправлен{kind} (закрытие {frac:.0%} позиции биржи)")
 
     def resolve(self, coin: str) -> tuple[str, float] | None:
         for sym, mult in candidates(coin):
@@ -176,7 +180,8 @@ class BybitDemoMirror(AutoScale):
                 return sym, mult
         return None
 
-    def _order(self, sym: str, side: str, pos_side: str, contracts: float, price: float, cid: str) -> None:
+    def _order(self, sym: str, side: str, pos_side: str, contracts: float, price: float, cid: str,
+               maker: bool = False) -> None:
         rule = self.rules[sym]
         k = (sym, side, pos_side)
         want = contracts + self.rest.get(k, 0.0)
@@ -189,13 +194,81 @@ class BybitDemoMirror(AutoScale):
             return
         self.rest[k] = want - n
         closing = (side == "SELL") == (pos_side == "LONG")
-        self._req("POST", "/v5/order/create", {
-            "category": "linear", "symbol": sym, "side": "Buy" if side == "BUY" else "Sell", "orderType": "Market",
-            "qty": f"{n:.{_decimals(step)}f}", "positionIdx": 1 if pos_side == "LONG" else 2,
-            "reduceOnly": closing, "orderLinkId": cid})
+        kind = self._send(sym, side, pos_side, n, closing, cid, maker)
         self.stat["sent"] += 1
         self.stat["last_order"] = f"{time.strftime('%m-%d %H:%M', time.gmtime())} {side} {pos_side} {n:g} {sym} ({cid})"
-        self._log(cid, sym, side, pos_side, n, "отправлен")
+        self._log(cid, sym, side, pos_side, n, "отправлен" + kind)
+
+    def _best(self, sym: str, side: str) -> float:
+        """Лучшая цена своей стороны стакана: покупка — лучший бид, продажа — лучший аск (так лимитка встаёт maker)."""
+        ob = self._req("GET", "/v5/market/orderbook", {"category": "linear", "symbol": sym, "limit": 1})
+        row = (ob.get("b") if side == "BUY" else ob.get("a")) or []
+        return float(row[0][0]) if row else 0.0
+
+    def _send(self, sym: str, side: str, pos_side: str, n: float, reduce: bool, cid: str, maker: bool) -> str:
+        """Одна заявка на биржу. maker — лимитка PostOnly по лучшей цене (запоминается в pending), иначе рынок."""
+        step = self.rules[sym]["step"]
+        body = {"category": "linear", "symbol": sym, "side": "Buy" if side == "BUY" else "Sell",
+                "qty": f"{n:.{_decimals(step)}f}", "positionIdx": 1 if pos_side == "LONG" else 2,
+                "reduceOnly": reduce, "orderLinkId": cid}
+        if maker and self.maker_mode:
+            try:
+                px = self._best(sym, side)
+            except Exception:  # noqa: BLE001 — нет стакана: по рынку
+                px = 0.0
+            tick = (self.rules[sym] or {}).get("tick") or 0
+            if px > 0:
+                self._req("POST", "/v5/order/create", dict(body, orderType="Limit", timeInForce="PostOnly",
+                                                           price=f"{px:.{_decimals(tick) if tick else 8}f}"))
+                self.pending[cid] = {"sym": sym, "side": side, "pos_side": pos_side, "qty": n, "reduce": reduce,
+                                     "t": time.time()}
+                self.stat["maker_sent"] += 1
+                return f" лимиткой maker {px:g}"
+        self._req("POST", "/v5/order/create", dict(body, orderType="Market"))
+        return ""
+
+    def check_pending(self, now: float | None = None) -> int:
+        """Лимитки maker: исполнилась — забыть; отклонена (PostOnly пересёк цену) или ждёт дольше maker_wait —
+        снять и добрать остаток по рынку. Возвращает число заявок, добранных по рынку."""
+        now = time.time() if now is None else now
+        n_mkt = 0
+        for cid, o in list(self.pending.items()):
+            try:
+                lst = self._req("GET", "/v5/order/realtime", {"category": "linear", "symbol": o["sym"],
+                                                               "orderLinkId": cid}).get("list", [])
+            except Exception:  # noqa: BLE001 — попробуем через минуту
+                continue
+            if not lst:
+                if now - o["t"] > 600:                    # биржа уже не помнит — сверка позиций доделает
+                    self.pending.pop(cid, None)
+                continue
+            st = lst[0].get("orderStatus", "")
+            done = float(lst[0].get("cumExecQty") or 0)
+            left = max(0.0, o["qty"] - done)
+            if st == "Filled" or left <= 0:
+                self.pending.pop(cid, None)
+                continue
+            live = st in ("New", "PartiallyFilled", "Untriggered", "Created")
+            if live and now - o["t"] < self.maker_wait:
+                continue
+            if live:
+                try:
+                    self._req("POST", "/v5/order/cancel", {"category": "linear", "symbol": o["sym"], "orderLinkId": cid})
+                except Exception:  # noqa: BLE001 — уже исполнилась между запросами: в следующий раз увидим Filled
+                    continue
+            self.pending.pop(cid, None)
+            step = self.rules[o["sym"]]["step"]
+            left = math.floor(left / step + 1e-6) * step
+            if left <= 0:
+                continue
+            mcid = (cid[:30] + "-mkt")[:36]
+            self._send(o["sym"], o["side"], o["pos_side"], left, o["reduce"], mcid, False)
+            self.last_fill[o["sym"]] = now
+            self.stat["maker_market"] += 1
+            self._log(mcid, o["sym"], o["side"], o["pos_side"], left,
+                      f"лимитка {'не исполнилась' if live else 'отклонена (' + st + ')'} — остаток по рынку")
+            n_mkt += 1
+        return n_mkt
 
     def handle(self, f: dict, tid: str) -> None:
         r = self.resolve(f["coin"])
@@ -209,10 +282,10 @@ class BybitDemoMirror(AutoScale):
             sym, mult = r
             self.last_fill[sym] = time.time()
             if (side == "SELL") == (pos_side == "LONG"):           # закрытие: доля позиции основного
-                self._close(sym, side, pos_side, close_fraction(qty, f), cid)
+                self._close(sym, side, pos_side, close_fraction(qty, f), cid, bool(f.get("maker")))
                 continue
             k = self.entry_scale()
-            self._order(sym, side, pos_side, qty * k / mult, float(f["price"]) * mult, cid)
+            self._order(sym, side, pos_side, qty * k / mult, float(f["price"]) * mult, cid, bool(f.get("maker")))
 
     # ---------- стопы у биржи ----------
     def set_stops(self, want: dict) -> None:
@@ -267,10 +340,76 @@ class BybitDemoMirror(AutoScale):
             sent += 1
         return sent
 
+    def close_all(self, why: str = "kill") -> int:
+        """Аварийно закрыть ВСЕ позиции на демо-счёте (выключатель /kill, учение). Рыночные reduceOnly, без сверки и
+        задержек; после — цель «пусто», чтобы сверка не догоняла закрытое. Возвращает число отправленных заявок."""
+        if self.base is None:
+            return 0
+        self.targets = {}
+        res = self._req("GET", "/v5/position/list", {"category": "linear", "settleCoin": "USDT", "limit": 200})
+        n = 0
+        for p in res.get("list", []):
+            if float(p.get("size") or 0) <= 0:
+                continue
+            sym = p["symbol"]
+            ps = "LONG" if p.get("side") == "Buy" else "SHORT"
+            try:
+                self._close(sym, "SELL" if ps == "LONG" else "BUY", ps, 1.0, f"kill-{sym}-{ps[0]}-{int(time.time())}"[:36])
+                self.last_fill[sym] = time.time()
+                n += 1
+            except Exception as e:  # noqa: BLE001 — одна монета не останавливает закрытие остальных
+                self.stat["last_error"] = f"{time.strftime('%m-%d %H:%M', time.gmtime())} {why} {sym}: {e}"[:300]
+        self._save()
+        return n
+
+    def _sl_orders(self) -> set:
+        """Стоп-заявки, которые биржа держит отдельно от поля stopLoss позиции (частичный режим TP/SL)."""
+        out = set()
+        try:
+            res = self._req("GET", "/v5/order/realtime", {"category": "linear", "settleCoin": "USDT",
+                                                          "orderFilter": "StopOrder", "limit": 50})
+        except RuntimeError:
+            return out
+        for o in res.get("list", []):
+            if str(o.get("stopOrderType", "")) in ("StopLoss", "PartialStopLoss") and o.get("reduceOnly", True):
+                out.add((o.get("symbol"), int(o.get("positionIdx") or 0)))
+        return out
+
+    def _place_stop(self, sym: str, ps: str, idx: int, px: float, tick: float, size: float) -> str:
+        """Стоп позиции у биржи. Ответ 34040 «not modified» (03.12: PEPE, BNB, SUI без стопа) не считаем успехом:
+        сдвигаем уровень на тик дальше и повторяем, а если и так нет — ставим частичный стоп на весь объём."""
+        d = _decimals(tick)
+        base = {"category": "linear", "symbol": sym, "positionIdx": idx, "slTriggerBy": "MarkPrice"}
+        try:
+            self._req("POST", "/v5/position/trading-stop", dict(base, tpslMode="Full", stopLoss=f"{px:.{d}f}"))
+            return ""
+        except RuntimeError as e:
+            if "34040" not in str(e):
+                return str(e)
+        far = px - tick if ps == "LONG" else px + tick
+        try:
+            self._req("POST", "/v5/position/trading-stop", dict(base, tpslMode="Full", stopLoss=f"{far:.{d}f}"))
+            return ""
+        except RuntimeError:
+            pass
+        step = (self.rules.get(sym) or {}).get("step") or 0
+        try:
+            self._req("POST", "/v5/position/trading-stop", dict(
+                base, tpslMode="Partial", stopLoss=f"{px:.{d}f}", slOrderType="Market",
+                slSize=f"{size:.{_decimals(step) if step else 8}f}"))
+            return ""
+        except RuntimeError as e:
+            return f"34040 и повторы не прошли: {e}"
+
     def sync_stops(self, want: dict) -> None:
         if self.base is None:
             return
-        if self.targets:
+        if self.pending:
+            try:
+                self.check_pending()
+            except Exception as e:  # noqa: BLE001 — лимитки не мешают стопам
+                self.stat["last_error"] = f"{time.strftime('%m-%d %H:%M', time.gmtime())} лимитки: {e}"[:300]
+        if self.targets is not None:         # пустой словарь — основной без позиций: всё лишнее на бирже закрыть
             try:
                 lst = self._req("GET", "/v5/position/list", {"category": "linear", "settleCoin": "USDT", "limit": 200})
                 self.reconcile(lst.get("list", []))
@@ -288,6 +427,7 @@ class BybitDemoMirror(AutoScale):
                     v = round((math.floor(n + 1e-6) if ps == "LONG" else math.ceil(n - 1e-6)) * tick, _decimals(tick))
                 target[(sym, ps)] = v
         res = self._req("GET", "/v5/position/list", {"category": "linear", "settleCoin": "USDT", "limit": 200})
+        sl_orders = self._sl_orders()
         unprotected, n_ok, n_pos = [], 0, 0
         for p in res.get("list", []):
             if float(p.get("size") or 0) <= 0:
@@ -296,27 +436,34 @@ class BybitDemoMirror(AutoScale):
             sym = p["symbol"]
             ps = "LONG" if p.get("side") == "Buy" else "SHORT"
             have = float(p.get("stopLoss") or 0)
+            idx = 1 if ps == "LONG" else 2
             px = target.get((sym, ps))
+            tick = (self.rules.get(sym) or {}).get("tick") or 1e-8
             if px is None:
-                if have:
+                if have or (sym, idx) in sl_orders:
                     n_ok += 1
-                else:
+                    continue
+                # у ботов стопа нет (сетка) — аварийный стоп у биржи, ни одной позиции без стопа
+                mark = float(p.get("markPrice") or p.get("avgPrice") or 0)
+                if mark <= 0:
                     unprotected.append(f"{sym} {ps}")
-                continue
-            if have and abs(have / px - 1) <= STOP_MOVE:
+                    continue
+                v = mark * (1 - FALLBACK_STOP) if ps == "LONG" else mark * (1 + FALLBACK_STOP)
+                n = v / tick
+                px = round((math.floor(n + 1e-6) if ps == "LONG" else math.ceil(n - 1e-6)) * tick, _decimals(tick))
+            elif have and abs(have / px - 1) <= STOP_MOVE:
                 n_ok += 1
                 continue
-            tick = (self.rules.get(sym) or {}).get("tick") or 1e-8
-            try:
-                self._req("POST", "/v5/position/trading-stop", {
-                    "category": "linear", "symbol": sym, "tpslMode": "Full",
-                    "positionIdx": 1 if ps == "LONG" else 2, "stopLoss": f"{px:.{_decimals(tick)}f}",
-                    "slTriggerBy": "MarkPrice"})
+            elif not have and (sym, idx) in sl_orders:
+                n_ok += 1                                # стоп уже стоит отдельной заявкой (частичный режим)
+                continue
+            err = self._place_stop(sym, ps, idx, px, tick, float(p.get("size") or 0))
+            if err:
+                unprotected.append(f"{sym} {ps}")
+                self.stat["stops_error"] = f"{time.strftime('%m-%d %H:%M', time.gmtime())} {sym} {ps}: {err}"[:300]
+            else:
                 n_ok += 1
                 self.stat["stops_placed"] += 1
-            except RuntimeError as e:
-                unprotected.append(f"{sym} {ps}")
-                self.stat["stops_error"] = f"{time.strftime('%m-%d %H:%M', time.gmtime())} {sym} {ps}: {e}"[:300]
         self.stat.update(stops=n_ok, positions=n_pos, unprotected=unprotected[:10], stops_t=int(time.time()))
 
     def set_balance(self, usd: float) -> str:
@@ -400,6 +547,8 @@ class BybitDemoMirror(AutoScale):
         s = self.stat
         sc = self.scale_text("демо")
         sy = f"\n   🔄 сверка позиций: {s.get('synced', 0)} заявок" + (f", последняя {s['last_sync']}" if s.get("last_sync") else "")
+        if s.get("maker_sent"):
+            sy += f"\n   💸 лимитками maker: {s['maker_sent']}, добрано по рынку {s.get('maker_market', 0)}"
         return (f"🪞 Демо Bybit{sc}: {'связь есть' if self.base else 'нет связи'}, ордеров {s['sent']}, пропущено "
                 f"{s['skipped']} (монет нет на Bybit {s['no_coin']}), ошибок {s['errors']}"
                 f"\n   🛡 стопов у биржи {s.get('stops', 0)} из {s.get('positions', 0)} позиций"

@@ -50,8 +50,12 @@ class VirtualBook:
         k = (bot, coin, side)
         if now - self.seen.get(k, -10 ** 12) < 3600:
             return False
-        if sum(1 for r in self.rows if r["status"] == "открыта") >= MAX_OPEN:
+        n_open = self.__dict__.get("_n_open")
+        if n_open is None:                      # 03.12 скорость: счёт открытых раз, дальше — счётчиком (не 20 000 строк
+            n_open = self._n_open = sum(1 for r in self.rows if r["status"] == "открыта")   # на каждый отказ мозга)
+        if n_open >= MAX_OPEN:
             return False
+        self._n_open = n_open + 1
         self.seen[k] = now
         if callable(atr):
             atr = atr()
@@ -68,6 +72,7 @@ class VirtualBook:
     def tick(self, hist: dict, now: int) -> int:
         """Раз в час: закрыть виртуальные сделки, которым прошли сутки. Возвращает сколько закрыто."""
         done = 0
+        self._n_open = None                     # статусы меняются — счётчик открытых пересчитается при следующем add
         for r in self.rows:
             if r["status"] != "открыта":
                 continue

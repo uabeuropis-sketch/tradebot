@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import time
 from pathlib import Path
 
@@ -47,6 +48,39 @@ def snapshot(eng) -> dict:
             pos.append({"bot": b.name, "coin": c, "qty": p.qty, "avg": p.avg,
                         "stop": round(float(stop), 10) if stop else None})
     return {"wall": time.time(), "now": int(eng.now or 0), "positions": pos}
+
+
+PROGRESS = "progress.json"
+PROGRESS_FRESH_S = 120                     # файл хода старше — поток записи мёртв, значит и процесс
+
+
+def write_progress(state_dir, engines) -> None:
+    """03.12: ход цикла отдельно от пульса. Поток пишет раз в 20 с время свечи каждого счёта: при догоне после простоя
+    проход длится минуты, пульс стоит, а время свечи идёт вперёд — это не зависание, перезапуск начал бы догон заново."""
+    try:
+        vals = [int(getattr(e, "now", 0) or 0) for e in engines if e is not None]
+        (Path(state_dir) / PROGRESS).write_text(json.dumps({"wall": time.time(), "bar": sum(vals)}))
+    except (OSError, TypeError, ValueError):
+        pass
+
+
+def progressing(state_dir: Path, now: float, memo: dict) -> bool:
+    """True — время свечи сдвигалось за последние RESTART_AFTER_S секунд (цикл догоняет, а не висит)."""
+    try:
+        p = json.loads((Path(state_dir) / PROGRESS).read_text())
+    except (OSError, ValueError):
+        return False
+    if now - float(p.get("wall", 0)) > PROGRESS_FRESH_S:
+        return False
+    bar = int(p.get("bar", 0))
+    last = memo.get("prog")
+    if not last:                                  # первое наблюдение — сравнить не с чем
+        memo["prog"] = [bar, now]
+        return False
+    if last[0] != bar:
+        last = [bar, now]
+    memo["prog"] = last
+    return now - last[1] < RESTART_AFTER_S
 
 
 def write_snapshot(eng) -> None:
@@ -201,8 +235,111 @@ def dump_stacks(name: str = "tradebot-crypto") -> bool:
     return False
 
 
+CRASH_N = int(os.getenv("SENTINEL_CRASH_N", "3"))         # перезапусков службы за CRASH_WIN_S — уже «падает по кругу»
+CRASH_WIN_S = int(os.getenv("SENTINEL_CRASH_WIN_S", "900"))
+
+
+def service_restarts(name: str = "tradebot-crypto") -> tuple[int | None, str]:
+    """Сколько раз systemd перезапускал службу (NRestarts) и почему она упала последний раз (Result)."""
+    try:
+        r = subprocess.run(["/usr/bin/systemctl", "show", name, "-p", "NRestarts", "-p", "Result"],
+                           capture_output=True, text=True, timeout=10)
+        kv = dict(x.split("=", 1) for x in r.stdout.splitlines() if "=" in x)
+        return int(kv.get("NRestarts", "")), kv.get("Result", "")
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None, ""
+
+
+def crashloop(state_dir: Path, now: float, probe=service_restarts) -> str | None:
+    """03.12 (ошибка): служба 45 мин падала по памяти каждые 90 с, а сторож молчал — между падениями пульс свежий.
+    Теперь: CRASH_N и больше перезапусков за CRASH_WIN_S → тревога С1 (не чаще раза в час), с причиной от systemd."""
+    n, why = probe()
+    if n is None:
+        return None
+    f = state_dir / "sentinel_restarts.json"
+    try:
+        mem = json.loads(f.read_text())
+    except (OSError, ValueError):
+        mem = {}
+    pts = [p for p in mem.get("pts", []) if now - p[0] <= CRASH_WIN_S] + [[now, n]]
+    mem["pts"] = pts
+    grew = n - min(p[1] for p in pts) if pts else 0
+    out = None
+    if grew >= CRASH_N and now - mem.get("alert_at", 0) >= 3600:
+        mem["alert_at"] = now
+        reason = {"oom-kill": "не хватает памяти (OOM)", "exit-code": "падает с ошибкой",
+                  "signal": "убита сигналом"}.get(why, why or "причина неизвестна")
+        out = (f"🚨 Сторож: сбой — служба ботов падает по кругу: {grew} перезапусков за {CRASH_WIN_S // 60} мин, "
+               f"причина: {reason}. Торговля фактически стоит, стопы держу сам. Нужен Центр.")
+    try:
+        f.write_text(json.dumps(mem))
+    except OSError:
+        pass
+    return out
+
+
+INCIDENTS = "incidents.jsonl"      # 03.12: события сторожа с диагнозом — мозгу (run_brain читает) и Центру
+BRAIN_QUIET_S = 600                # мозг-процесс молчит дольше — он тоже не видит аварию, тревога Центру
+
+PLAYBOOK = {   # диагноз → что делает сторож (готовый сценарий, без самодеятельности)
+    "oom": "памяти не хватает: не перезапускаю (systemd поднимает сам, мой перезапуск ничего не даст), "
+           "стопы держу сам; нужна починка причины — Центр",
+    "crash": "служба падает с ошибкой: не перезапускаю поверх systemd, стопы держу сам; нужен Центр",
+    "down": "служба остановлена: поднимаю сразу",
+    "starting": "служба только что запущена и грузит историю: жду до 15 мин, не трогаю",
+    "catchup": "цикл догоняет пропущенные минуты (время свечи идёт): жду, не перезапускаю",
+    "hung": "цикл стоит, время свечи не двигается: снимок потоков в журнал и перезапуск",
+}
+
+
+def diagnose(age: float, alive, prog: bool, uptime, why: str = "") -> str:
+    """03.12 (Станислав: «дать сторожу больше ума»): сначала диагноз, потом действие по PLAYBOOK.
+    why — последняя причина падения от systemd (Result)."""
+    if why == "oom-kill":
+        return "oom"
+    if alive is False:
+        return "crash" if why in ("exit-code", "signal", "core-dump") else "down"
+    if prog:
+        return "catchup"
+    if uptime is not None and uptime < START_GRACE_S:
+        return "starting"
+    return "hung"
+
+
+def brain_quiet(state_dir: Path, now: float) -> float | None:
+    """Сколько секунд молчит мозг-процесс (None — его нет или не узнать)."""
+    try:
+        from . import brainproc
+        if not brainproc.enabled():
+            return None
+        ls = brainproc.lease(state_dir)
+        return now - float(ls["t"]) if ls.get("t") else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def record_incident(state_dir: Path, now: float, code: str, age: float, text: str) -> None:
+    """Событие с диагнозом — в incidents.jsonl (мозг читает раз в 30 с, пишет в книгу опыта)."""
+    try:
+        f = Path(state_dir) / INCIDENTS
+        old = f.read_text().splitlines()[-199:] if f.exists() else []
+        row = json.dumps({"t": now, "diag": code, "age": round(age), "action": PLAYBOOK.get(code, ""),
+                          "text": text}, ensure_ascii=False)
+        f.write_text("\n".join(old + [row]) + "\n")
+    except OSError:
+        pass
+
+
+def read_incidents(state_dir: Path, since: float) -> list[dict]:
+    try:
+        rows = [json.loads(x) for x in (Path(state_dir) / INCIDENTS).read_text().splitlines() if x.strip()]
+    except (OSError, ValueError):
+        return []
+    return [r for r in rows if float(r.get("t", 0)) > since]
+
+
 def run_once(state_dir: Path, mkt, send, now: float | None = None, restart=restart_service,
-             dump=dump_stacks) -> list[str]:
+             dump=dump_stacks, restarts_probe=service_restarts) -> list[str]:
     """Проверка основного портфеля и арены, тревоги один раз на случай простоя. Возвращает отправленное.
     Основной портфель и арена живут в одном процессе, поэтому «завис» решаем по основному: если он свежий,
     а файл арены старый, значит арену выключили, и тревоги нет."""
@@ -213,6 +350,7 @@ def run_once(state_dir: Path, mkt, send, now: float | None = None, restart=resta
     except (OSError, ValueError):
         memo = {}
     msgs = []
+    moving = progressing(Path(state_dir), now, memo)      # память хода ведём всегда, чтобы при простое было с чем сравнить
     main = check(Path(state_dir), mkt, now)
     results = [("основной", main)]
     if main["stale"]:
@@ -238,24 +376,46 @@ def run_once(state_dir: Path, mkt, send, now: float | None = None, restart=resta
                            + ". Стопы открытых позиций держу сам по ценам Coinbase.")
         else:
             memo["svc_down"] = service_alive() is False
-        # 02.12 (В-11): служба упала и сама не поднялась — перезапуск сразу, ждать зависания незачем
-        hung = age >= RESTART_AFTER_S
-        if hung and not memo.get("svc_down"):
-            up = service_uptime()
-            hung = up is None or up >= START_GRACE_S      # процесс только что стартовал — даём ему загрузиться
-        if (memo.get("svc_down") or hung) and now - memo.get("restart_at", 0) >= RESTART_EVERY_S:
+        # 03.12: сначала диагноз, потом действие по PLAYBOOK (раньше догон и OOM принимали за зависание)
+        prog = not memo.get("svc_down") and moving
+        up = None if memo.get("svc_down") or prog else service_uptime()
+        try:
+            why = restarts_probe()[1]
+        except Exception:  # noqa: BLE001
+            why = ""
+        code = diagnose(age, False if memo.get("svc_down") else True, prog, up, why)
+        if memo.get("diag") != code:
+            memo["diag"] = code
+            bq = brain_quiet(Path(state_dir), now)
+            line = f"🩺 Сторож: диагноз — {code}: {PLAYBOOK[code]}."
+            if bq is not None and bq >= BRAIN_QUIET_S:
+                line += f" Мозг-процесс тоже молчит {bq / 60:.0f} мин — аварию видит только Центр."
+            msgs.append(line)
+            record_incident(Path(state_dir), now, code, age, line)
+        act = code == "down" or (code == "hung" and age >= RESTART_AFTER_S)
+        if act and now - memo.get("restart_at", 0) >= RESTART_EVERY_S:
             memo["restart_at"] = now
-            if not memo.get("svc_down"):
+            if code == "hung":
                 dump()                                   # второй снимок перед перезапуском: стоит ли там же
             ok = restart()
             msgs.append("🔄 Сторож: перезапускаю службу ботов" + ("" if ok else " — не получилось, нужен человек"))
+            record_incident(Path(state_dir), now, "restart", age, msgs[-1])
     elif memo.get("down_since"):
-        msgs.append(f"✅ Сторож: боты снова работают, простой {(now - memo['down_since']) / 60:.0f} мин.")
-        memo = {}
+        msgs.append(f"✅ Сторож: боты снова работают, простой {(now - memo['down_since']) / 60:.0f} мин"
+                    + (f" (диагноз был: {memo['diag']})" if memo.get("diag") else "") + ".")
+        record_incident(Path(state_dir), now, "ok", 0.0, msgs[-1])
+        memo = {"prog": memo.get("prog")}
     try:
         memo_f.write_text(json.dumps(memo))
     except OSError:
         pass
+    try:
+        cl = crashloop(Path(state_dir), now)
+    except Exception as e:  # noqa: BLE001 — проверка перезапусков не должна мешать стоп-дублёру
+        cl = None
+        print(f"crashloop check error: {type(e).__name__}: {e}", flush=True)
+    if cl:
+        msgs.append(cl)
     for m in msgs:
         send(m)
     return msgs
@@ -346,6 +506,52 @@ def _util(state_dir: Path) -> dict:
     return u if isinstance(u, dict) else {}
 
 
+def _prices(state_dir: Path) -> dict:
+    """03.12: источник цен в пульсе — основной (Bybit), сколько раз выручал запасной, расхождение двух источников."""
+    try:
+        d = json.loads((Path(state_dir) / "price_source.json").read_text())
+    except Exception:  # noqa: BLE001
+        return {}
+    cmp_ = [v for v in (d.get("compare") or {}).values() if v.get("avg_bp") is not None]
+    return {"source": d.get("source"), "primary": d.get("primary"), "backup": d.get("backup"),
+            "no_symbol": d.get("no_symbol"), "errors": d.get("errors"), "last_error": d.get("last_error"),
+            "coins_cmp": len(cmp_), "avg_bp": round(sum(v["avg_bp"] for v in cmp_) / len(cmp_), 2) if cmp_ else None,
+            "max_bp": max((v["max_bp"] for v in cmp_), default=None), "t": d.get("t")}
+
+
+def _desk(state_dir: Path) -> dict:
+    """03.12: режим рынка основного (отдел режима) в пульс — смену режима Центр видит за 5 мин, а не через час."""
+    try:
+        d = json.loads((Path(state_dir) / "state.json").read_text()).get("desk") or {}
+    except (OSError, ValueError, AttributeError):
+        return {}
+    keep = ("t", "state", "cand", "cand_n", "score", "breadth", "since")
+    return {k: d[k] for k in keep if k in d} if isinstance(d, dict) else {}
+
+
+MIRROR_KEYS = ("connected", "positions", "stops", "unprotected", "stops_t", "errors", "last_error", "stops_error",
+               "maker_sent", "maker_market", "equity", "scale", "t")
+
+
+def _mirrors(state_dir: Path) -> dict:
+    """Короткая сводка зеркал бирж (mirror_<имя>.json): позиции, стопы, ошибки, лимитки — чтобы Claude сверял
+    демо-счета по пульсу раз в 5 мин, а не ждал часового отчёта (правило «СРАЗУ», 03.12)."""
+    out = {}
+    for f in sorted(Path(state_dir).glob("mirror_*.json")):
+        try:
+            d = json.loads(f.read_text())
+        except (OSError, ValueError):
+            continue
+        if not isinstance(d, dict):
+            continue
+        row = {k: d[k] for k in MIRROR_KEYS if k in d}
+        for k in ("positions", "stops"):              # в файле — число, но на всякий случай список → длина
+            if isinstance(row.get(k), (list, dict)):
+                row[k] = len(row[k])
+        out[f.stem[len("mirror_"):]] = row
+    return out
+
+
 def push_heartbeat(work: Path, remote: str, key: Path | None, state_dir: Path, now: float | None = None) -> str:
     """Пульс сервера в ветку heartbeat: один коммит, который каждый раз перезаписывается (ветка не растёт)."""
     import subprocess
@@ -370,7 +576,9 @@ def push_heartbeat(work: Path, remote: str, key: Path | None, state_dir: Path, n
     (work / "heartbeat.json").write_text(json.dumps({
         "time_utc": datetime.fromtimestamp(now, timezone.utc).isoformat(timespec="seconds"), "epoch": int(now),
         "bots_age_s": ages, "service_active": service_alive(), "speed": _speed(state_dir),
-        "version": _deployed(), "utilization": _util(state_dir)}, ensure_ascii=False, indent=1) + "\n")
+        "version": _deployed(), "utilization": _util(state_dir),
+        "mirrors": _mirrors(state_dir), "desk": _desk(state_dir),
+        "prices": _prices(state_dir)}, ensure_ascii=False, indent=1) + "\n")
     for name in ("oversight.json", "center_pack.md"):   # сводка надзора и пакет мозга для обхода Центра — их читает Claude
         ov = Path(state_dir) / name
         try:

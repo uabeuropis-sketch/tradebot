@@ -1,0 +1,180 @@
+"""03.12 инструментарий мозга и учебный кошелёк (toolkit.py, решение Станислава 06:34 UTC)."""
+from tradebot.crypto import drills, regime_book, toolkit
+from tradebot.crypto.config import CryptoConfig
+from tradebot.crypto.engine import Engine
+
+
+def _main(tmp, monkeypatch, school="on"):
+    monkeypatch.setenv("MAIN_STRATEGY", "v2")
+    monkeypatch.setenv("SCHOOL", school)
+    e = Engine(CryptoConfig(state_dir=tmp), persist=False)
+    for c in e.all_coins:
+        e.seed_history(c, drills._bars(1500))
+    e.now = drills.T0 + 1500 * 3600
+    e.prices = {c: e.hist[c][-1].close for c in e.all_coins}
+    for b in e.bots:
+        b.close_all(e._ctx(), "чистый старт")
+    e.desk.t, e.desk.shock_until = e.now - 3600, 0
+    return e
+
+
+def test_off_by_default_core_unchanged(tmp_path, monkeypatch):
+    e = _main(tmp_path, monkeypatch, school="off")
+    assert not [b for b in e.bots if toolkit.is_school(b.name)]
+    assert set(regime_book.main_weights("down", e)) == {"grid", "trend", "breakout", "ladder"}
+
+
+def test_wallet_created_with_share(tmp_path, monkeypatch):
+    e = _main(tmp_path, monkeypatch)
+    sch = [b.name for b in e.bots if toolkit.is_school(b.name)]
+    assert "sch_grid_short" in sch and "sch_rally_short" in sch
+    p = e.prices
+    tot = sum(s.equity(p) for s in e.account.sleeves.values())
+    assert abs(toolkit.equity(e) - 0.2 * tot) < 1
+    assert abs(tot - e.cfg.paper_capital) < 1
+    assert "BTC" in e.all_coins
+
+
+def test_brain_picks_by_regime_and_capital_moves(tmp_path, monkeypatch):
+    e = _main(tmp_path, monkeypatch)
+    monkeypatch.setattr(toolkit, "fast_down", lambda e: False)
+    e.desk.state = 1                                  # рост: медвежьим стратегиям нечего делать — доля у ядра
+    w = regime_book.main_weights("up", e)
+    assert all(v == 0 for n, v in w.items() if toolkit.is_school(n))
+    assert abs(sum(w.values()) - 1) < 1e-9
+    c = e.cfg.coins[0]
+    q, _, why = e.brain._check_open("sch_rally_short", c, -1.0, e.prices[c], False)
+    assert q == 0 and "учебный кошелёк" in why
+    e.desk.state = -1                                 # падение: кошелёк торгует
+    w = regime_book.main_weights("down", e)
+    sw = sum(v for n, v in w.items() if toolkit.is_school(n))
+    assert 0.05 < sw <= 0.2 and abs(sum(w.values()) - 1) < 1e-9
+    assert w["sch_rally_short"] > 0 and w["sch_grid_short"] > 0
+    e._book_alloc()
+    assert abs(toolkit.equity(e) - sw * sum(s.equity(e.prices) for s in e.account.sleeves.values())) < 2
+    pl = regime_book.make_plan(e)
+    assert pl["bots"]["sch_rally_short"]["on"] and pl["bots"]["sch_rally_short"]["sides"] == [-1]
+    q, _, why = e.brain._check_open("sch_grid_short", c, -0.01, e.prices[c], False)
+    assert q != 0, why
+    q, _, why = e.brain._check_open("sch_grid_short", c, 0.01, e.prices[c], False)
+    assert q == 0 and "только шорт" in why
+
+
+def test_fast_down_turns_range_into_down_for_wallet_only(tmp_path, monkeypatch):
+    e = _main(tmp_path, monkeypatch)
+    e.desk.state = 0
+    monkeypatch.setattr(toolkit, "fast_down", lambda e: True)
+    assert toolkit.regime(e) == "down" and regime_book.regime(e) == "range"
+    assert "sch_grid_short" in toolkit.choose(e)
+
+
+def test_against_market_small_and_marked(tmp_path, monkeypatch):
+    e = _main(tmp_path, monkeypatch)
+    e.desk.state = -1
+    c = e.cfg.coins[0]
+    q0 = 50 / e.prices[c]
+    q, verdict, why = e.brain._check_open("sch_capit_bounce", c, q0, e.prices[c], False)
+    assert 0 < q < q0 and "ПРОТИВ РЫНКА" in why, why
+
+
+def test_wallet_guard_pauses_only_wallet(tmp_path, monkeypatch):
+    e = _main(tmp_path, monkeypatch)
+    e.desk.state = -1
+    toolkit.tick(e)
+    w = toolkit.wallet(e.account, e.prices)
+    sch = [s for n, s in e.account.sleeves.items() if toolkit.is_school(n)]
+    for s in sch:
+        s.capital *= 0.5                                  # книга режимов забрала капитал — это не убыток
+    assert toolkit.tick(e) == "" and not toolkit.guard(e)
+    sch[0].realized -= 0.11 * w                           # настоящий убыток 11% кошелька
+    assert "−10%" in toolkit.tick(e)
+    c = e.cfg.coins[0]
+    q, _, why = e.brain._check_open("sch_grid_short", c, -0.01, e.prices[c], False)
+    assert q == 0 and "на паузе" in why
+    assert all(v == 0 for n, v in regime_book.main_weights("down", e).items() if toolkit.is_school(n))
+
+
+def test_load_old_state_gives_wallet_no_phantom_money(tmp_path, monkeypatch):
+    monkeypatch.setenv("MAIN_STRATEGY", "v2")
+    old = Engine(CryptoConfig(state_dir=tmp_path), persist=False)
+    old.save()
+    monkeypatch.setenv("SCHOOL", "on")
+    e = Engine(CryptoConfig(state_dir=tmp_path), persist=False)
+    assert e.load()
+    assert toolkit.equity(e) == 0
+    assert abs(sum(s.capital for s in e.account.sleeves.values()) - e.cfg.paper_capital) < 1
+
+
+def test_catalog_text_and_panel(tmp_path, monkeypatch):
+    e = _main(tmp_path, monkeypatch)
+    t = toolkit.catalog_text(full=True)
+    assert "Шорт отскока" in t and "вход:" in t and "новост" in t.lower()
+    assert "Учебный кошелёк" in toolkit.text(e)
+
+
+def test_idle_strategy_gives_capital_back(tmp_path, monkeypatch):
+    """Депозит не стоит: стратегия сутки без позиций держит четверть доли, занятая — всю."""
+    e = _main(tmp_path, monkeypatch)
+    e.desk.state = -1
+    e.school_st = {"peak": 0.0, "until": 0, "busy": {"sch_rally_short": [1] * 24, "sch_grid_short": [0] * 24}}
+    w = toolkit.weights(e)
+    assert abs(w["sch_rally_short"] / w["sch_grid_short"] - 4) < 1e-9
+
+
+def test_core_entry_takes_coin_from_wallet(tmp_path, monkeypatch):
+    """Д-66 + ядро главнее: встречная позиция кошелька по монете закрывается, ядро входит."""
+    e = _main(tmp_path, monkeypatch)
+    from tradebot.crypto import codex
+    monkeypatch.setattr(codex, "check", lambda *a, **k: None)
+    e.desk.state = -1
+    c = e.cfg.coins[0]
+    sl = e.account.sleeves["sch_capit_bounce"]
+    sl.capital = 1000
+    sl.pos(c).qty, sl.pos(c).avg = 1.0, e.prices[c]
+    q, _, why = e.brain._check_open("trend", c, -0.001, e.prices[c], False)
+    assert sl.pos(c).qty == 0
+    assert "конфликт" not in why
+
+
+def test_school_size_and_risk_from_wallet_not_sleeve(tmp_path, monkeypatch):
+    """03.12 загрузка 0,36%: лот сетки кошелька был $10, лимит риска рукава $5. База — кошелёк целиком."""
+    e = _main(tmp_path, monkeypatch)
+    e.desk.state = -1
+    p = e.prices
+    w = toolkit.wallet(e.account, p)
+    assert abs(w - 0.2 * e.account.equity(p)) < 1
+    g = next(b for b in e.bots if b.name == "sch_grid_short")
+    ctx = e._ctx("sch_grid_short")
+    assert abs(g.alloc(ctx) - w / toolkit.slots()) < 1e-6
+    assert g.alloc(ctx) > 3 * e.account.sleeves["sch_grid_short"].equity(p) / len(g.coins)
+    core = next(b for b in e.bots if b.name == "grid")
+    assert abs(core.alloc(e._ctx("grid")) - e.account.sleeves["grid"].equity(p) / len(core.coins)) < 1e-6
+    c = e.cfg.coins[0]
+    q0 = -300 / p[c]                                  # шорт $300 — раньше «размер одной сделки» рукава резал до ~$100
+    q, verdict, why = e.brain._check_open("sch_grid_short", c, q0, p[c], False)
+    assert abs(q) > 0.9 * abs(q0), why
+    from tradebot.crypto import pilot
+    k, _ = pilot.risk_room(e, "sch_grid_short", c, q0, p[c])
+    assert k > 0
+    monkeypatch.setenv("SCHOOL_BOOK_RISK", "0")      # общий риск кошелька исчерпан — новых входов нет
+    k, why = pilot.risk_room(e, "sch_grid_short", c, q0, p[c])
+    assert k == 0 and "учебного кошелька" in why
+
+
+def test_false_pause_from_old_state_is_lifted(tmp_path, monkeypatch):
+    """03.12 вызов №381: пауза, поставленная старым расчётом по капиталу (без peak_pnl), снимается на первом tick."""
+    e = _main(tmp_path, monkeypatch)
+    e.school_st = {"peak": 1201.0, "until": (e.now or 0) + 19 * 3600}
+    assert toolkit.guard(e)
+    assert toolkit.tick(e) == ""
+    assert not toolkit.guard(e) and "peak_pnl" in e.school_st
+
+
+def test_old_long_school_pause_shortened_to_setting(tmp_path, monkeypatch):
+    """03.12: «минута максимум» — пауза кошелька по старой длине 24 ч укорачивается сразу при проверке входа."""
+    from tradebot.crypto import drills, toolkit
+    monkeypatch.setenv("SCHOOL_DD_PAUSE_H", "0.0167")
+    e = drills._engine(tmp_path)
+    e.school_st = {"peak": 0.0, "until": e.now + 18 * 3600, "peak_pnl": 0.0}
+    toolkit.guard(e)
+    assert e.school_st["until"] <= e.now + 61

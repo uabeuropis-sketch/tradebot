@@ -8,7 +8,7 @@ from tradebot.desk.gate import Ask, Gatekeeper
 from tradebot.desk.review import TradeReview, cost_level
 from tradebot.desk.spec import CRYPTO, SPECS, STOCKS
 from tradebot.stocks import earnings
-from tradebot.stocks.engine import MacroRotationBot, RSI2Bot, SideAvgBot, StockEngine, rsi
+from tradebot.stocks.engine import MacroRotationBot, ORBBot, RSI2Bot, SideAvgBot, StockEngine, rsi
 from tests.test_stocks import FakeAPI, corridor_bars, engine, orb_setup, ts
 
 
@@ -219,3 +219,100 @@ def test_engine_executes_brain_exit():
     api.px["AAA"] = 200.0
     e.step(ts(1, 15, 52))
     assert "AAA" not in e.sleeves["r"].pos and api.orders[-1][2] < 0
+
+
+def test_rsi2_pool_rules_sector_cap_cluster_and_atr():
+    """Пул RSI-2 с 04.12: не больше 2 на отрасль, одна бумага из группы SPY/QQQ/DIA/XLK/SMH, ATR 1,5–7%."""
+    api = FakeAPI()
+    syms = ["AAPL", "MSFT", "NVDA", "SPY", "QQQ", "JPM", "TSLA"]
+    bot = RSI2Bot("r", "Откат", 1.0, symbols=syms)
+    e = engine(api, [bot])
+    up = [100 + i * 0.5 for i in range(230)] + [210, 205]
+    for k in syms:
+        api.daily[k] = daily(up)
+        api.px[k] = 200.0
+    # TSLA: ATR ~12% цены — гэпы мимо стопа, в пул не берём
+    api.daily["TSLA"] = [(t, c, c * 1.06, c * 0.94, c) for t, _, _, _, c in api.daily["TSLA"]]
+    e.step(ts(1, 15, 50))
+    held = set(e.sleeves["r"].pos)
+    assert "TSLA" not in held
+    assert len(held & {"AAPL", "MSFT", "NVDA"}) == 2          # техи: не больше двух
+    assert len(held & {"SPY", "QQQ"}) == 1                   # почти одна бумага — только одна
+    assert "JPM" in held and len(held) == 4
+
+
+def test_orb_off_money_by_default_and_sleeves_resplit(tmp_path, monkeypatch):
+    from tradebot.stocks import engine as E
+    monkeypatch.delenv("STOCK_ORB", raising=False)
+    monkeypatch.delenv("STOCK_BOTS", raising=False)
+    monkeypatch.setenv("STOCK_OPTIONS", "off")
+    names = [b.name for b in E.default_bots()]
+    assert "orb_4x" not in names and len(names) == 5
+    monkeypatch.setenv("STOCK_ORB", "on")
+    assert "orb_4x" in [b.name for b in E.default_bots()]
+    api = FakeAPI(10_000)
+    old = StockEngine(api, tmp_path, bots=[ORBBot("orb_4x", "Пробой", 4.0), RSI2Bot("r", "Откат", 1.0)])
+    old.start()
+    assert old.sleeves["r"].capital == 5_000
+    new = StockEngine(api, tmp_path, bots=[RSI2Bot("r", "Откат", 1.0), SideAvgBot("s", "Усреднение", 1.0)])
+    new.start()
+    assert set(new.sleeves) == {"r", "s"} and new.sleeves["r"].capital == 5_000 == new.sleeves["s"].capital
+
+
+def test_desk_ignores_unclosed_hour(tmp_path, monkeypatch):
+    """03.12: незакрытая свеча после перезапуска не засчитывается отделом режима."""
+    from tradebot.crypto import drills
+    from tradebot.crypto.config import CryptoConfig
+    from tradebot.crypto.engine import Engine
+    monkeypatch.setenv("MAIN_STRATEGY", "v2")
+    e = Engine(CryptoConfig(state_dir=tmp_path), persist=False)
+    for c in e.all_coins:
+        e.seed_history(c, drills._bars(1500))
+    last = e.hist["BTC"][-1].t
+    e.now = last + 1800                     # последний час ещё идёт
+    assert e._closed_hist()["BTC"][-1].t == last - 3600
+    e.now = last + 3600                     # час закрылся
+    assert e._closed_hist()["BTC"][-1].t == last
+
+
+def test_desk_catches_up_missed_hours(tmp_path, monkeypatch):
+    """03.12: после простоя отдел засчитывает каждый пропущенный закрытый час, а не один."""
+    from tradebot.crypto import drills
+    from tradebot.crypto.config import CryptoConfig
+    from tradebot.crypto.engine import Engine
+    monkeypatch.setenv("MAIN_STRATEGY", "v2")
+    e = Engine(CryptoConfig(state_dir=tmp_path), persist=False)
+    for c in e.all_coins:
+        e.seed_history(c, drills._bars(1500))
+    e._v2_hour()
+    d = e.desk
+    last = e.hist["BTC"][-1].t
+    d.t = last - 5 * 3600                   # служба «простояла» 5 часов
+    d.state, d.cand, d.cand_n = 9, 9, 0     # ни один реальный счёт не равен 9 — каждый час идёт в кандидаты
+    calls = []
+    orig = d.update
+    d.update = lambda h, c: calls.append(h["BTC"][-1].t) or orig(h, c)
+    e._desk_catchup()
+    assert calls == [last - 4 * 3600, last - 3 * 3600, last - 2 * 3600, last - 3600, last]
+    assert d.t == last
+
+
+def test_desk_waits_for_btc_hour_close(tmp_path, monkeypatch):
+    """03.12: час начался, а свеча BTC ещё не закрыта — отдел ждёт её, а не теряет час."""
+    from tradebot.crypto import drills
+    from tradebot.crypto.config import CryptoConfig
+    from tradebot.crypto.engine import Engine
+    monkeypatch.setenv("MAIN_STRATEGY", "v2")
+    e = Engine(CryptoConfig(state_dir=tmp_path), persist=False)
+    for c in e.all_coins:
+        e.seed_history(c, drills._bars(1500))
+    e._v2_hour()
+    t0 = e.desk.t
+    assert not e._desk_due()
+    e.now += 3600                           # новый час, а BTC ещё без новой закрытой свечи
+    assert not e._desk_due()
+    b = e.hist["BTC"][-1]
+    e.hist["BTC"].append(type(b)(b.t + 3600, b.close, b.close, b.close, b.close))
+    assert e._desk_due()
+    e.end_of_slice(1 / 60)
+    assert e.desk.t == t0 + 3600 and not e._desk_due()

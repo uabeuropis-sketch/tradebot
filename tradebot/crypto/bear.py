@@ -308,9 +308,9 @@ class CtaTrendBot(BearBot):
                 if (trail > s["stop"]) if d > 0 else (trail < s["stop"]):
                     s["stop"] = trail
             return
-        if not a or sig * self.side < 2 / 3 - 1e-9:
+        d = self.side or (1 if sig > 0 else -1)        # side=0 — ядро: лонг и шорт, как у CTA
+        if not a or sig * d < 2 / 3 - 1e-9:
             return
-        d = self.side
         stop = b.close - d * self.stop_d * a
         take = b.close * (1 + d * 0.9)                  # цели нет: тренд держим до разворота (формально далеко)
         s["sig"] = (d, stop, take, f"тренд CTA: {'шорт' if d < 0 else 'лонг'}, ансамбль 7/20/50 дн {sig:+.2f}, "

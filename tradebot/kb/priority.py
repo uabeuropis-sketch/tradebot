@@ -37,6 +37,8 @@ BEST = {
                           "(scripts/cta_proof.py); в росте теряет — только падение"},
 }
 
+ALIAS = {"cta": "cta_trend"}    # рукав CTA в ядре основного (CORE_CTA_SHARE) — та же гипотеза лучших, что в кошельке
+
 
 def level(strategy: str) -> tuple[int, str]:
     """(уровень, пояснение) для стратегии по id (без префиксов рукавов)."""
@@ -44,6 +46,7 @@ def level(strategy: str) -> tuple[int, str]:
     for p in ("sch_", "orig_"):
         if s.startswith(p):
             s = s[len(p):]
+    s = ALIAS.get(s, s)
     if s in CORE:
         return 2, "ядро основного счёта (прошло проверку на истории)"
     if s in BEST:

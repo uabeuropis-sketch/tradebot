@@ -168,3 +168,28 @@ def test_breakout_follows_desk_without_hour_lag(tmp_path, monkeypatch):
     px = e.prices[c]
     bo.on_bar(c, Bar(int(e.now), px, px, px * 0.98, px * 0.985), e._ctx("breakout", c))
     assert e.account.sleeves["breakout"].pos(c).qty < 0
+
+
+def test_core_cta_sleeve_10pct_up_down_not_range(tmp_path, monkeypatch):
+    """03.12 карточка «Рукав 10% в ядро»: CTA 10% ядра в росте и падении, 0 в боковике; ни одна стратегия >50%."""
+    monkeypatch.setenv("CORE_CTA_SHARE", "0.10")
+    for key in ("up", "down", "range"):
+        w = regime_book.main_weights(key)
+        assert abs(sum(w.values()) - 1) < 1e-9
+        assert abs(w["cta"] - (0.10 if key != "range" else 0.0)) < 1e-9
+        if key != "range":      # боковик (сетка 60%) — отдельный вопрос Станиславу, не этот PR
+            assert max(w.values()) <= 0.5 + 1e-9
+    e = _main(tmp_path, monkeypatch)
+    cta = [b for b in e.bots if b.name == "cta"]
+    assert cta and cta[0].side == 0 and regime_book.family(cta[0]) == "trend"
+    assert "cta" in e.account.sleeves
+
+
+def test_core_cta_off_by_default(monkeypatch):
+    monkeypatch.delenv("CORE_CTA_SHARE", raising=False)
+    assert "cta" not in regime_book.main_weights("down")
+
+
+def test_core_cta_is_best_hypothesis_level():
+    from tradebot.kb import priority
+    assert priority.level("cta")[0] == 3

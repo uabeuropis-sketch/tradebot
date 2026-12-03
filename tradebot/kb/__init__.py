@@ -132,7 +132,16 @@ def brief(sid: str, limit: int = 3000) -> str:
     h = SHELF.get(sid)
     if not h:
         return ""
+    from .decide import shelf_proof
+    try:
+        from .proven import SHELVES as _PH
+    except ImportError:
+        _PH = {}
+    pv = _PH.get(sid) or {}
     parts = [f"ПОЛКА «{h['name']}» [{sid}, {SHELF_GROUPS[h['group']]}]",
+             f"Проверка на истории 2020–2026: {shelf_proof(sid)}" + (f" ({pv['line']})" if pv.get("line") else "")
+             + (" — ожидание полки историей НЕ подтверждено, опирайся на неё как на гипотезу"
+                if shelf_proof(sid) == "не подтверждается" else ""),
              "Признаки: " + h["signs"],
              "Игроки: " + "; ".join(h["players"][:4]),
              "Стратегии (✓ проверено, ◐ в своей ситуации, ? гипотеза, ✗ история против): "

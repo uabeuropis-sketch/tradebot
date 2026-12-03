@@ -130,9 +130,10 @@ class RallyShortBot(BearBot):
 class RetestShortBot(BearBot):
     name = "retest_short"
 
-    def __init__(self, coins, look_h=48, wait_h=12, rr=2.5, risk=0.01, hold_h=48.0):
+    def __init__(self, coins, look_h=48, wait_h=12, rr=2.5, risk=0.01, hold_h=48.0, stop_atr=1.0):
         super().__init__(coins)
         self.look, self.wait, self.rr, self.risk, self.hold_h = look_h, wait_h, rr, risk, hold_h
+        self.stop_atr = stop_atr                    # стоп над уровнем в часовых ATR (03.12: 1 ATR выбивало за минуты)
 
     def on_hour(self, coin, hist, ctx):
         if len(hist) < self.look + 20:
@@ -152,7 +153,7 @@ class RetestShortBot(BearBot):
                 s["lvl"], s["lvl_t"] = sup, ctx.now
             return
         if b.high >= lvl * 0.998 and b.close < lvl:                     # ретест уровня снизу и отказ
-            stop = lvl + a
+            stop = lvl + self.stop_atr * a
             take = b.close - self.rr * (stop - b.close)
             s.pop("lvl", None)
             s["sig"] = (-1, stop, take, f"шорт ретеста: поддержка {lvl:.6g} пробита, цена вернулась к ней снизу и отбита")
@@ -325,10 +326,15 @@ def _named(b, name):
 BEAR_BOTS = {"rally_short": RallyShortBot,
              "rally_short50": lambda coins: _named(RallyShortBot(coins, fast=50, slow=200, swing_h=24, risk=0.005,
                                                                  hold_h=72.0, btc_filter=True, slope_h=24, be_r=1.0,
-                                                                 min_stop=0.004), "rally_short50"), "retest_short": RetestShortBot, "strong_weak": StrongWeakBot,
+                                                                 min_stop=0.004), "rally_short50"), "retest_short": RetestShortBot,
+             # 03.12 вечерний разбор: на арене 5 из 7 шортов ретеста выбило за 6–11 минут одним отскоком (стоп 1 ATR).
+             # История 308 дней: стоп 1 ATR −4,5%, 1,5 ATR −2,3%, 2 ATR +0,1%, 3 ATR +2,8% при том же риске на сделку.
+             "retest_short_w3": lambda coins: _named(RetestShortBot(coins, stop_atr=3.0), "retest_short_w3"),
+             "strong_weak": StrongWeakBot,
              "alts_btc": AltsBtcBot, "capit_bounce": CapitulationBounceBot, "cta_trend": CtaTrendBot}
 ARENA_NAMES.update({"rally_short": "Медведь: шорт отскока к EMA20",
                     "rally_short50": "Медведь: шорт отскока к EMA50 при падающем BTC", "retest_short": "Медведь: шорт ретеста поддержки",
+                    "retest_short_w3": "Медведь: шорт ретеста, стоп 3 ATR",
                     "strong_weak": "Медведь: сила против слабости", "alts_btc": "Медведь: альты против BTC",
                     "capit_bounce": "Медведь: отскок после капитуляции",
                     "cta_trend": "Тренд CTA по всем монетам (шорт)"})

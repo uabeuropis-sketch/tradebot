@@ -377,8 +377,10 @@ class Thinker:
         from . import textbook                    # 01.12: и учебник трейдера — ремесло, а не только запреты
         from ..desk import dossier                # 01.12: и досье своих стратегий — как профи в том, чем торгуем
         from .. import kb                         # 03.12: база трейдера — оглавление полок и текущая ситуация
+        from ..kb import decide as _kbd           # 03.12: и решение часа по базе (5 шагов)
         kbt = ("БАЗА ТРЕЙДЕРА: сначала полка ситуации, потом своя голова (подходит ли, насколько похоже).\n"
-               + kb.toc() + ("\n" + kb.LAST["text"] if kb.LAST.get("text") else ""))
+               + kb.toc() + ("\n" + kb.LAST["text"] if kb.LAST.get("text") else "")
+               + ("\n" + _kbd.text(kb.LAST["decision"]) if kb.LAST.get("decision") else ""))
         return SYSTEM.format(book=codex.brief() + "\n\n" + textbook.brief() + "\n\n" + dossier.brief(20000) + "\n\n" + kbt + "\n\n" + playbook.context_text() + "\n\n" + actions.context_text(),
                              features=list(FastLoop.VOCAB),
                              vocab=json.dumps(FastLoop.VOCAB, ensure_ascii=False))

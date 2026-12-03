@@ -77,6 +77,12 @@ try:                                  # 01.12 лестница стратеги�
     print(md.split("\n## ")[0][:1500])
 except Exception as e:  # noqa: BLE001 — отчёт не должен ломать ночной прогон
     print(f"🪜 Лестница стратегий: расчёт не удался ({type(e).__name__}: {e})")
+try:                                  # 03.12 этап 2: полки × итоги живых сделок (мозг учится применять базу)
+    from tradebot.kb import learn  # noqa: E402
+    print()
+    print(learn.nightly(CryptoConfig().state_dir))
+except Exception as e:  # noqa: BLE001
+    print(f"📖 Полки × итоги: расчёт не удался ({type(e).__name__}: {e})")
 if os.getenv("KB_WALLETS", "on").lower() not in ("off", "no", "0"):
     try:                              # 03.12 база трейдера: живой раздел кошельков Hyperliquid (жизнь и просадка)
         from tradebot.kb import wallets  # noqa: E402

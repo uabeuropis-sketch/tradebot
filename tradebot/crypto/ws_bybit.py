@@ -5,15 +5,15 @@ Coinbase — запасной; исполнение и стопы на Bybit, у
 kline.1.<символ> по всем монетам. Bybit сам шлёт закрытую минуту с confirm=true — свечу собирать из сделок не нужно,
 она та же, что отдаёт REST /v5/market/kline. Пинг {"op":"ping"} каждые 20 с (без него биржа рвёт связь).
 
-Символы: SOLUSDT, 1000PEPEUSDT и т. п. — множитель цены делим (как в bybit_mirror.candidates). Список инструментов —
-публичный /v5/market/instruments-info при подключении.
+Символы: SOLUSDT, 1000PEPEUSDT и т. п. — через market.BybitMarket.resolve (общий кэш instruments-info), цену делим
+на множитель символа.
 
-Режим WS_BYBIT:
-  shadow (по умолчанию) — торговля по прежним свечам; поток копит свои и сверяет: покрытие минут, задержка прихода
-                          закрытой минуты (с от конца минуты), расхождение close с текущим источником (Coinbase спот
-                          против бессрочного Bybit — ждём ~0,01–0,1%, не ноль). Сводка — speed.json → пульс → ws_bybit.
+Режим WS_BYBIT (действует при PRICE_SOURCE=bybit, см. market.source()):
+  on                    — закрытые минуты берём из потока, если пришли все; иначе REST BybitMarket (запас — Coinbase).
+  shadow (по умолчанию) — свечи берёт REST BybitMarket; поток копит свои и сверяет: покрытие минут, задержка прихода
+                          закрытой минуты (с от конца минуты), точное совпадение с REST (exact). Сводка — speed.json →
+                          пульс → ws_bybit. Станислав 10:01 UTC: час чистой сверки — и переключать в on.
   off                   — поток не запускается.
-Переключение основного источника — карточкой Станиславу после суток сверки (не здесь).
 """
 from __future__ import annotations
 
@@ -24,43 +24,26 @@ import time
 from collections import Counter
 
 URL = os.getenv("WS_BYBIT_URL", "wss://stream.bybit.com/v5/public/linear")
-REST = os.getenv("BYBIT_PUBLIC_URL", "https://api.bybit.com")
+GRACE = float(os.getenv("WS_BYBIT_GRACE", "1.5"))       # с после конца минуты: ждём confirm, иначе REST
 KEEP_MIN = 30
 CHUNK = 10                                  # тем в одной заявке на подписку
 
 
 def mode() -> str:
     m = os.getenv("WS_BYBIT", "shadow").lower()
-    return m if m in ("shadow", "off") else "shadow"
+    return m if m in ("on", "shadow", "off") else "shadow"
 
 
-def resolve(coins: list[str], listed: set[str]) -> dict[str, tuple[str, float]]:
-    """монета → (символ Bybit, множитель цены) по списку торгуемых инструментов."""
-    from .bybit_mirror import candidates
+def resolve(coins: list[str], market=None) -> dict[str, tuple[str, float]]:
+    """монета → (символ Bybit, множитель цены) через market.BybitMarket.resolve (один кэш символов на процесс)."""
+    from .market import BybitMarket, NoSymbol
+    m = market or BybitMarket()
     out = {}
     for c in coins:
-        for sym, mult in candidates(c):
-            if sym in listed:
-                out[c.upper()] = (sym, mult)
-                break
-    return out
-
-
-def _listed() -> set[str]:
-    import requests
-    out, cursor = set(), ""
-    for _ in range(10):
-        p = {"category": "linear", "limit": 1000}
-        if cursor:
-            p["cursor"] = cursor
-        r = requests.get(f"{REST}/v5/market/instruments-info", params=p, timeout=10)
-        res = (r.json() or {}).get("result") or {}
-        for s in res.get("list", []):
-            if s.get("quoteCoin") == "USDT" and s.get("status", "Trading") == "Trading":
-                out.add(s["symbol"])
-        cursor = res.get("nextPageCursor") or ""
-        if not cursor:
-            break
+        try:
+            out[c.upper()] = m.resolve(c)
+        except NoSymbol:
+            pass
     return out
 
 
@@ -84,6 +67,7 @@ class BybitWsBars:
         self.close_d: list[float] = []                           # |close ws − close REST| / close REST
         self.diffs: list = []
         self.errors: Counter = Counter()
+        self.used: Counter = Counter()                           # режим on: ws / rest
         self.stop = threading.Event()
         self.ws = None
         if start:
@@ -100,7 +84,7 @@ class BybitWsBars:
         while not self.stop.is_set():
             try:
                 if not self.symbols:
-                    self.set_symbols(resolve(self.coins, _listed()))
+                    self.set_symbols(resolve(self.coins))
                 self.ws = websocket.WebSocketApp(self.url, on_open=self._on_open, on_message=self._on_message,
                                                  on_error=lambda _w, e: self._err(e),
                                                  on_close=lambda *_: self._down())
@@ -214,6 +198,8 @@ class BybitWsBars:
                 del self.close_d[:-2000]
                 far = d > 0.001
                 self.cmp["far" if far else "ok"] += 1
+                if d < 1e-9:
+                    self.cmp["exact"] += 1
                 if far:
                     self.diffs.append([c, r.t, round(d, 5), r.close, round(w[3], 8)])
                     del self.diffs[:-10]
@@ -222,12 +208,14 @@ class BybitWsBars:
         now = now or time.time()
         with self.lock:
             n = self.cmp["ok"] + self.cmp["far"] + self.cmp["missing"]
+            got = self.cmp["ok"] + self.cmp["far"]
             return {"mode": mode(), "up": self.up_since is not None,
                     "up_s": round(now - self.up_since) if self.up_since else 0,
                     "quiet_s": round(now - self.last_msg) if self.last_msg else None,
                     "reconnects": self.reconnects, "coins": len(self.coins), "symbols": len(self.symbols),
                     "no_symbol": sorted(set(self.coins) - set(self.symbols))[:20],
                     "cmp": dict(self.cmp), "cover": round(1 - self.cmp["missing"] / n, 4) if n else None,
+                    "exact": round(self.cmp["exact"] / got, 4) if got else None, "used": dict(self.used),
                     "lag_med": _q(self.lag, 0.5), "lag_p95": _q(self.lag, 0.95),
                     "close_d_med": _q(self.close_d, 0.5), "close_d_p95": _q(self.close_d, 0.95),
                     "errors": dict(self.errors), "last_diffs": list(self.diffs[-5:])}

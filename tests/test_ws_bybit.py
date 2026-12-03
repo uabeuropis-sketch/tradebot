@@ -2,6 +2,7 @@
 import json
 
 from tradebot.crypto import market, ws_bybit
+from tradebot.crypto.bybit_mirror import candidates
 from tradebot.crypto.market import Bar
 
 T0 = 1_796_270_400
@@ -14,7 +15,13 @@ def kline(sym, t, o, h, l, c, confirm=True):
 
 
 def _ws():
-    syms = ws_bybit.resolve(["SOL", "PEPE", "XYZ"], {"SOLUSDT", "1000PEPEUSDT", "BTCUSDT"})
+    class M:
+        def resolve(self, c):
+            for sym, mult in candidates(c):
+                if sym in {"SOLUSDT", "1000PEPEUSDT", "BTCUSDT"}:
+                    return sym, mult
+            raise market.NoSymbol(c)
+    syms = ws_bybit.resolve(["SOL", "PEPE", "XYZ"], M())
     assert syms == {"SOL": ("SOLUSDT", 1.0), "PEPE": ("1000PEPEUSDT", 1000.0)}
     w = ws_bybit.BybitWsBars(["SOL", "PEPE", "XYZ"], start=False, symbols=syms)
     w.feed(json.dumps({"success": True, "op": "subscribe"}), T0 - 5)
@@ -46,11 +53,30 @@ def test_shadow_compare_cover_and_close_diff():
     assert s["cmp"]["far"] == 1 and s["last_diffs"][0][:2] == ["SOL", T0 + 60]
 
 
-def test_shadow_hook_never_breaks_trading():
+def test_on_mode_ws_first_rest_for_gaps_and_shadow_safe(monkeypatch):
+    monkeypatch.setattr(ws_bybit, "GRACE", 0)
+    w = _ws()
+    w.feed(kline("SOLUSDT", T0, 100, 103, 99, 101), T0 + 60.5)
+    last = {"SOL": T0 - 60, "PEPE": T0 - 60}
+    asked = []
+
+    def rest(c):
+        asked.append(c)
+        return [Bar(T0, 1, 1, 1, 1)]
+    monkeypatch.setenv("WS_BYBIT", "on")
+    got = market._with_ws(["SOL", "PEPE"], last, 1, T0 + 61, None, ws=w, rest=rest, clock=lambda: T0 + 61)
+    assert got["SOL"] == [Bar(T0, 100, 103, 99, 101)] and asked == ["PEPE"] and w.used == {"ws": 1, "rest": 1}
+    monkeypatch.setenv("WS_BYBIT", "shadow")
+    got = market._with_ws(["SOL"], last, 1, T0 + 61, None, ws=w, rest=lambda c: [Bar(T0, 100, 103, 99, 101)],
+                          clock=lambda: T0 + 61)
+    assert got["SOL"] == [Bar(T0, 100, 103, 99, 101)] and w.stats(T0 + 61)["exact"] == 1.0
+
     class Bad:
         def compare(self, *a):
             raise RuntimeError("boom")
-    market._bybit_shadow(["SOL"], {"SOL": [Bar(T0, 1, 1, 1, 1)]}, ws=Bad())     # без исключения
+    got = market._with_ws(["SOL"], last, 1, T0 + 61, None, ws=Bad(), rest=lambda c: [Bar(T0, 1, 1, 1, 1)],
+                          clock=lambda: T0 + 61)
+    assert got["SOL"] == [Bar(T0, 1, 1, 1, 1)]                                   # сверка упала — цены идут
     assert ws_bybit.get(["SOL"]) is None                                         # под pytest поток не стартует
 
 

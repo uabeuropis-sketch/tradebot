@@ -496,6 +496,19 @@ class LadderBot(Bot):
             if not (d and ctx.can_open and ctx.now >= s.get("cool_until", 0) and self._day_ok(ctx)):
                 s.pop("lim", None)
                 return
+            if os.getenv("LADDER_ALIGN", "on").lower() not in ("off", "no", "0"):
+                # 03.12: мозг запрещает встречные позиции разных ботов по монете (PR #170) — лесенка слала заявку против
+                # сетки, получала «конфликт» (37 отказов за час), и её доля капитала стояла. Теперь до заявки: другие боты
+                # держат монету в другую сторону — в боковике (рыночно-нейтральная лесенка) идём их стороной, иначе ждём.
+                others = sum(x.pos(coin).qty for b, x in acc.sleeves.items() if b != self.name)
+                if others * d < 0:
+                    if getattr(self, "range_neutral", False) and self.desk == 0:
+                        d = 1 if others > 0 else -1
+                        if not str(s.get("why", "")).startswith("сторона сетки"):
+                            s["why"] = f"сторона сетки по монете (встречные позиции запрещены), {s.get('why') or 'боковик'}"
+                    else:
+                        s.pop("lim", None)
+                        return
             n0 = self.base * self.alloc(ctx) * ctx.mult
             if n0 <= 1 or sl.notional(ctx.prices) + n0 > self.exp_cap * ctx.mult * sl.equity(ctx.prices):
                 s.pop("lim", None)

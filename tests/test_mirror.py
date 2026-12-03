@@ -54,3 +54,142 @@ def test_only_demo_urls(monkeypatch, tmp_path):
     assert mirror.from_env(tmp_path) is None
     monkeypatch.delenv("BINANCE_DEMO_API_KEY")
     assert mirror.from_env(tmp_path) is None
+
+
+# ---------- 03.12: стоп-ордера у биржи и несколько счетов ----------
+def test_farthest_stops():
+    pos = [{"coin": "SOL", "qty": 1, "stop": 90}, {"coin": "SOL", "qty": 2, "stop": 85},
+           {"coin": "ETH", "qty": -1, "stop": 3100}, {"coin": "ETH", "qty": -1, "stop": 3200},
+           {"coin": "ADA", "qty": 1, "stop": None}]
+    assert mirror.farthest_stops(pos) == {("SOL", "LONG"): 85, ("ETH", "SHORT"): 3200}
+
+
+class _BinHttp:
+    """Демо Binance: позиции, открытые условные ордера, запись запросов."""
+
+    def __init__(self, positions, algos):
+        self.positions, self.algos, self.calls = positions, algos, []
+
+    def request(self, method, url, headers=None, timeout=None):
+        self.calls.append((method, url))
+        if "positionRisk" in url:
+            return _Resp(200, self.positions)
+        if "openAlgoOrders" in url:
+            return _Resp(200, self.algos)
+        return _Resp(200, {})
+
+
+def _bin(h, tmp_path):
+    m = mirror.Mirror(tmp_path, "k", "s", "https://demo-fapi.binance.com", session=h)
+    m.base = m.bases[0]
+    m.rules["SOLUSDT"] = {"step": 0.01, "min_qty": 0.01, "min_usd": 5, "tick": 0.01}
+    m.rules["1000PEPEUSDT"] = {"step": 1, "min_qty": 1, "min_usd": 5, "tick": 0.0000001}
+    return m
+
+
+def test_binance_places_missing_stop_via_algo(tmp_path):
+    h = _BinHttp([{"symbol": "SOLUSDT", "positionSide": "LONG", "positionAmt": "1.5"}], [])
+    m = _bin(h, tmp_path)
+    m.sync_stops({("SOL", "LONG"): 84.567})
+    post = [u for meth, u in h.calls if meth == "POST"]
+    assert len(post) == 1 and "/fapi/v1/algoOrder" in post[0]
+    assert "type=STOP_MARKET" in post[0] and "closePosition=true" in post[0] and "side=SELL" in post[0]
+    assert "triggerPrice=84.56" in post[0] and "algoType=CONDITIONAL" in post[0]       # лонг: вниз по шагу цены
+    assert m.stat["stops"] == 1 and not m.stat["unprotected"]
+
+
+def test_binance_keeps_close_stop_moves_far_one_and_drops_orphan(tmp_path):
+    algos = [{"symbol": "SOLUSDT", "positionSide": "LONG", "clientAlgoId": "mst-a", "triggerPrice": "84.5"},
+             {"symbol": "1000PEPEUSDT", "positionSide": "SHORT", "clientAlgoId": "mst-b", "triggerPrice": "0.01"},
+             {"symbol": "ETHUSDT", "positionSide": "LONG", "clientAlgoId": "mst-c", "triggerPrice": "3000"},
+             {"symbol": "ETHUSDT", "positionSide": "LONG", "clientAlgoId": "user-own", "triggerPrice": "1"}]
+    h = _BinHttp([{"symbol": "SOLUSDT", "positionSide": "LONG", "positionAmt": "1"},
+                  {"symbol": "1000PEPEUSDT", "positionSide": "SHORT", "positionAmt": "-500"}], algos)
+    m = _bin(h, tmp_path)
+    m.sync_stops({("SOL", "LONG"): 84.55, ("PEPE", "SHORT"): 0.000012})
+    dels = [u for meth, u in h.calls if meth == "DELETE"]
+    assert any("clientAlgoId=mst-c" in u for u in dels)          # позиции ETH нет — стоп снят
+    assert any("clientAlgoId=mst-b" in u for u in dels)          # PEPE ушёл далеко — переставлен
+    assert not any("mst-a" in u or "user-own" in u for u in dels)
+    post = [u for meth, u in h.calls if meth == "POST"]
+    assert len(post) == 1 and "1000PEPEUSDT" in post[0] and "side=BUY" in post[0] and "triggerPrice=0.012" in post[0]
+
+
+def test_binance_position_without_our_stop_is_flagged(tmp_path):
+    h = _BinHttp([{"symbol": "SOLUSDT", "positionSide": "SHORT", "positionAmt": "-1"}], [])
+    m = _bin(h, tmp_path)
+    m.sync_stops({})
+    assert m.stat["unprotected"] == ["SOLUSDT SHORT"] and "БЕЗ СТОПА" in m.text()
+
+
+class _AlpHttp:
+    def __init__(self, positions=(), orders=()):
+        self.positions, self.orders, self.calls = list(positions), list(orders), []
+
+    def request(self, method, url, params=None, json=None, headers=None, timeout=None):
+        self.calls.append((method, url, json))
+        if url.endswith("/v2/positions"):
+            return _Resp(200, self.positions)
+        if url.endswith("/v2/orders") and method == "GET":
+            return _Resp(200, self.orders)
+        return _Resp(200, {})
+
+
+def _alp(h, tmp_path):
+    from tradebot.crypto.alpaca_mirror import AlpacaCryptoMirror
+    m = AlpacaCryptoMirror(tmp_path, "k", "s", session=h)
+    m.base = "x"
+    m.rules["SOL/USD"] = {"step": 0.001, "min_qty": 0.001, "tick": 0.01}
+    return m
+
+
+def test_alpaca_longs_only_and_sell_capped(tmp_path):
+    h = _AlpHttp(positions=[{"symbol": "SOLUSD", "qty": "0.5", "qty_available": "0.5"}])
+    m = _alp(h, tmp_path)
+    m.handle({"coin": "SOL", "bot": "grid", "qty": -2, "before_qty": 0, "after_qty": -2}, "1")     # шорт — мимо
+    assert m.stat["shorts_skipped"] == 1 and not [c for c in h.calls if c[0] == "POST"]
+    m.handle({"coin": "SKY", "bot": "grid", "qty": 5, "before_qty": 0, "after_qty": 5}, "3")        # монеты нет
+    assert m.stat["no_coin"] == 1 and not [c for c in h.calls if c[0] == "POST"]
+    log = (tmp_path / "mirror_alpaca_crypto_orders.csv").read_text()
+    assert "пропуск: шорт" in log and "монеты нет на Alpaca" in log
+    m.handle({"coin": "SOL", "bot": "grid", "qty": -1, "before_qty": 1, "after_qty": 0}, "2")      # продать 1, есть 0.5
+    post = [c for c in h.calls if c[0] == "POST"]
+    assert len(post) == 1 and post[0][2]["side"] == "sell" and post[0][2]["qty"] == "0.500"
+    assert post[0][1] == "https://paper-api.alpaca.markets/v2/orders"
+
+
+def test_alpaca_stop_limit_for_held_coin(tmp_path):
+    h = _AlpHttp(positions=[{"symbol": "SOLUSD", "qty": "0.5", "qty_available": "0.5"}])
+    m = _alp(h, tmp_path)
+    m.sync_stops({("SOL", "LONG"): 80.0, ("ETH", "SHORT"): 3000})
+    post = [c for c in h.calls if c[0] == "POST"]
+    assert len(post) == 1 and post[0][2]["type"] == "stop_limit" and post[0][2]["stop_price"] == "80.00"
+    assert post[0][2]["limit_price"] == "79.20" and post[0][2]["qty"] == "0.500"
+
+
+def test_alpaca_needs_separate_account(monkeypatch, tmp_path):
+    from tradebot.crypto import alpaca_mirror
+    monkeypatch.setenv("ALPACA_CRYPTO_API_KEY", "SAME")
+    monkeypatch.setenv("ALPACA_CRYPTO_SECRET", "s")
+    monkeypatch.setenv("ALPACA_API_KEY", "SAME")
+    assert alpaca_mirror.from_env(tmp_path) is None
+
+
+def test_mirror_set_fans_out():
+    class M:
+        def __init__(self):
+            self.got = []
+
+        def submit(self, f, tid, tag=""):
+            self.got.append(tid)
+
+        def set_stops(self, w):
+            self.got.append(w)
+
+        def text(self):
+            return "x"
+    a, b = M(), M()
+    s = mirror.MirrorSet([a, b])
+    s.submit({}, "7")
+    s.set_stops({1: 2})
+    assert a.got == b.got == ["7", {1: 2}] and s.text() == "x\nx"

@@ -10,6 +10,7 @@
   tradebot-key telegram   токен бота Telegram
   tradebot-key alpaca     ключи Alpaca paper (два: Key ID и Secret)
   tradebot-key binance    ключи ДЕМО-фьючерсов Binance (зеркало сделок для TradersDiaries)
+  tradebot-key alpaca_crypto  ключи ОТДЕЛЬНОГО бумажного крипто-счёта Alpaca (второй счёт биржи для крипты, 03.12)
   tradebot-key show       какие ключи заданы (только начало)
 """
 from __future__ import annotations
@@ -36,6 +37,9 @@ KINDS = {
     # 02.12: демо-счёт Binance фьючерсов — зеркало сделок для дневника TradersDiaries (виртуальные деньги, не живые)
     "binance": ("Binance ДЕМО фьючерсы (зеркало для TradersDiaries)", ["BINANCE_DEMO_API_KEY", "BINANCE_DEMO_SECRET"],
                 "binance.com → режим Demo Trading → Управление API → создать ключ"),
+    # 03.12: второй счёт биржи для крипты — отдельный бумажный счёт Alpaca (не тот, где акции)
+    "alpaca_crypto": ("Alpaca paper — отдельный крипто-счёт", ["ALPACA_CRYPTO_API_KEY", "ALPACA_CRYPTO_SECRET"],
+                      "app.alpaca.markets → переключатель счетов → Open New Paper Account → API Keys"),
 }
 BINANCE_DEMO_URLS = ("https://demo-fapi.binance.com", "https://testnet.binancefuture.com")
 FORMAT = {
@@ -44,6 +48,8 @@ FORMAT = {
     "TELEGRAM": re.compile(r"^\d{6,12}:[A-Za-z0-9_-]{30,}$"),
     "ALPACA_API_KEY": re.compile(r"^[A-Z0-9]{16,40}$"),
     "ALPACA_SECRET_KEY": re.compile(r"^[A-Za-z0-9/+]{30,60}$"),
+    "ALPACA_CRYPTO_API_KEY": re.compile(r"^[A-Z0-9]{16,40}$"),
+    "ALPACA_CRYPTO_SECRET": re.compile(r"^[A-Za-z0-9/+]{30,60}$"),
 }
 
 
@@ -117,6 +123,12 @@ def check(name: str, values: dict) -> tuple[bool, str]:
                                       "APCA-API-SECRET-KEY": values["ALPACA_SECRET_KEY"]})
         elif name == "binance":
             return check_binance(values)
+        elif name == "alpaca_crypto":
+            if values["ALPACA_CRYPTO_API_KEY"] == current(read_lines()).get("ALPACA_API_KEY", "~"):
+                return False, "это ключ счёта акций — нужен ключ ОТДЕЛЬНОГО бумажного счёта"
+            r = requests.get("https://paper-api.alpaca.markets/v2/account", timeout=20,
+                             headers={"APCA-API-KEY-ID": values["ALPACA_CRYPTO_API_KEY"],
+                                      "APCA-API-SECRET-KEY": values["ALPACA_CRYPTO_SECRET"]})
         else:
             return True, "проверка для этого ключа не предусмотрена"
     except Exception as e:  # noqa: BLE001 — текст ошибки может содержать адрес с токеном, его не печатаем
@@ -190,7 +202,7 @@ def main(argv: list[str]) -> int:
                 print(f"  {k}: {preview(env[k])}")
         return 0
     if name not in KINDS and name != "other":
-        print("Не понял. Варианты: claude, openai, telegram, alpaca, binance, other, show")
+        print("Не понял. Варианты: claude, openai, telegram, alpaca, alpaca_crypto, binance, other, show")
         return 1
     if name == "other":
         key = input("Имя строки (например TELEGRAM_GROUP_CHAT_ID): ").strip().upper()

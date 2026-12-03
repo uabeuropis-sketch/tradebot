@@ -127,3 +127,75 @@ def test_wallet_parsers():
     assert r["life_d"] == 400 and 0.1 < r["dd"] < 0.2
     assert wallets.verdict(r["life_d"], r["dd"]) == "учиться"
     assert wallets.verdict(30, 0.7) == "антипример"
+
+
+def test_stage2_fit_and_outcomes(tmp_path, monkeypatch):
+    monkeypatch.setenv("KB_FIT", "on")
+    """Этап 2: полки советуют стратегию → её доля в кошельке больше; опыт в минусе → меньше."""
+    from tradebot.kb import learn
+    hits = [{"id": "bear_rally", "score": 0.7, "why": ""}]
+    f, why = learn.fit("rally_short", "sch_rally_short", hits)
+    assert f > 1 and "bear_rally" in why
+    assert learn.fit("capit_bounce", "sch_capit_bounce", hits)[0] == 1.0
+    bad = {"bear_rally": {"sch_rally_short": {"n": 10, "wins": 2, "pnl": -50.0}}}
+    assert learn.fit("rally_short", "sch_rally_short", hits, bad)[0] < f
+    # журнал: вход в час, когда действовала полка, выход с прибылью → полка × бот
+    t0 = 1796200000 // 3600 * 3600
+    learn.log_hour(tmp_path, t0, hits)
+    iso = lambda t: time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(t))  # noqa: E731
+    (tmp_path / "journal.csv").write_text(
+        "time_utc,bot,coin,side,qty,price,notional,fee,realized_pnl,reason\n"
+        f"{iso(t0 + 60)},sch_rally_short,ETH,sell,1,100,100,0.1,0.00,вход\n"
+        f"{iso(t0 + 7200)},sch_rally_short,ETH,buy,1,90,90,0.1,10.00,выход\n")
+    t = learn.outcomes(tmp_path, now=t0 + 8000)
+    assert t["bear_rally"]["sch_rally_short"] == {"n": 1, "wins": 1, "pnl": 10.0}
+    assert "сделок" in learn.text(t)
+
+
+def test_note_main_feeds_school_weights(tmp_path):
+    e = _eng(-0.001)
+    e.cfg = types.SimpleNamespace(state_dir=tmp_path)
+    kb.note_main(e)
+    assert e._kb_hits and (tmp_path / "kb_hours.csv").exists()
+
+
+def test_decide_weights_journal_and_trust(tmp_path, monkeypatch):
+    """Механизм решения: веса по проверке, отказы с причинами, условие опровержения, журнал, сверка прогноза."""
+    from tradebot.kb import decide
+    monkeypatch.setattr(decide, "proof", lambda s: {"verdict": "проверено", "sits": [], "line": "x"}
+                        if s == "rally_short" else {"verdict": "не подтверждено", "sits": [], "line": "y"})
+    e = _eng(-0.001)
+    e.cfg = types.SimpleNamespace(state_dir=tmp_path)
+    hits = [{"id": "down_strong", "score": 0.8, "why": ""}, {"id": "bear_rally", "score": 0.6, "why": ""}]
+    d = decide.decide(e, "down", hits)
+    c = d["cands"]
+    assert c["sch_rally_short"]["share"] > c["sch_grid_short"]["share"]       # проверенное весит больше
+    assert abs(sum(x["share"] for x in c.values()) - 1) < 0.01
+    assert d["refute"] and d["forecast"] and 0 < d["conf"] <= 1
+    up = decide.decide(e, "up", hits)
+    assert "sch_rally_short" in up["off"] and "режима" in up["off"]["sch_rally_short"]
+    assert "Опровергнет" in decide.text(d)
+    # журнал и сверка: прогноз «ниже» через 24 ч на падающем рынке сбывается → доверие растёт
+    e.now = e.hist["BTC"][-30].t
+    full = e.hist
+    e.hist = {k: v[:-29] for k, v in full.items()}
+    monkeypatch.setattr("tradebot.crypto.toolkit.regime", lambda e: "down")
+    decide.hour(e, hits)
+    e.hist, e.now = full, full["BTC"][-1].t
+    d2 = decide.hour(e, hits)
+    assert (tmp_path / "kb_decisions.csv").exists()
+    assert d2["checked"] and decide._load(tmp_path)["n"]["down"] == 1
+    # KB_FIT выключен → доли кошелька не меняются; включён → меняются по решению
+    from tradebot.crypto import toolkit
+    e._kb_hits, e._kb_decision = hits, d
+    monkeypatch.setenv("KB_FIT", "off")
+    assert toolkit.kb_fit(e, "sch_rally_short")[0] == 1.0
+    monkeypatch.setenv("KB_FIT", "on")
+    assert toolkit.kb_fit(e, "sch_rally_short")[0] > toolkit.kb_fit(e, "sch_grid_short")[0]
+
+
+def test_decide_trusts_strategy_inside_its_shelf():
+    from tradebot.kb import decide
+    pr = {"verdict": "не подтверждено", "sits": [], "line": "", "in_shelf": {"capitulation": "в полке capitulation: 80"}}
+    assert decide.p_factor(pr, "down", ["capitulation"])[0] == decide.P_SIT
+    assert decide.p_factor(pr, "down", ["down_strong"])[0] == decide.P_FAILED

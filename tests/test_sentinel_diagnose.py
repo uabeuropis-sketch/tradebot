@@ -56,3 +56,10 @@ def test_oom_no_restart_hung_restarts(tmp_path, monkeypatch):
     sentinel.run_once(tmp_path, None, lambda m: None, now=t, restart=lambda: restarts.append(1) or True,
                       dump=lambda: True, restarts_probe=lambda: (0, "success"))
     assert restarts == [1]
+
+
+def test_heartbeat_desk_summary(tmp_path):
+    (tmp_path / "state.json").write_text(json.dumps({"desk": {"t": 1, "state": -1, "cand_n": 0, "votes": {"x": 1}}}))
+    d = sentinel._desk(tmp_path)
+    assert d == {"t": 1, "state": -1, "cand_n": 0}
+    assert sentinel._desk(tmp_path / "нет") == {}

@@ -434,3 +434,9 @@ time_utc,client_order_id,symbol,side,position_side,qty,note
 2026-12-03T12:35:40,mrc-3217-AVAX-grd.in.half.na-mkt,AVAXUSDT,SELL,SHORT,41.8,лимитка отклонена (Cancelled) — остаток по рынку
 2026-12-03T12:35:41,mrc-3218-ICP-grd.in.half.na-mkt,ICPUSDT,SELL,SHORT,137.1,лимитка отклонена (Cancelled) — остаток по рынку
 2026-12-03T12:35:41,mrc-3219-LINK-grd.in.half.na-mkt,LINKUSDT,SELL,SHORT,29.8,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T13:11:20,mrc-3220-ICP-grd.add.half.na,ICPUSDT,SELL,SHORT,26.9,отправлен лимиткой maker 1.853
+2026-12-03T13:11:59,mrc-3220-ICP-grd.add.half.na-mkt,ICPUSDT,SELL,SHORT,26.9,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T13:12:43,sync-ZECUSDT-S-1796303563,ZECUSDT,SELL,SHORT,1.72,отправлен
+2026-12-03T13:12:43,sync-ZECUSDT-S-1796303563,ZECUSDT,SYNC,SHORT,1.72662,догон: на бирже 0, нужно 1.72662
+2026-12-03T13:14:01,mrc-3221-ZEC-brk.out.gsl.na,ZECUSDT,BUY,SHORT,0,пропуск: на бирже нет позиции этой стороны
+2026-12-03T13:18:18,mrc-3222-SKY-sch.out.step.na,SKYUSDT,BUY,SHORT,210,отправлен лимиткой maker 0.04676 (закрытие 100% позиции биржи)

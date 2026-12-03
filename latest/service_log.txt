@@ -1,61 +1,3 @@
-2026-12-03T11:50:05+00:00 mercury-fra python[33695]:   File "/home/bot/tradebot/scripts/run_crypto.py", line 462 in insight_loop
-2026-12-03T11:50:05+00:00 mercury-fra python[33695]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
-2026-12-03T11:50:05+00:00 mercury-fra python[33695]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
-2026-12-03T11:50:05+00:00 mercury-fra python[33695]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
-2026-12-03T11:50:05+00:00 mercury-fra python[33695]: Thread 0x000079f107fff6c0 (most recent call first):
-2026-12-03T11:50:05+00:00 mercury-fra python[33695]:   File "/home/bot/tradebot/scripts/run_crypto.py", line 729 in _progress_loop
-2026-12-03T11:50:05+00:00 mercury-fra python[33695]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
-2026-12-03T11:50:05+00:00 mercury-fra python[33695]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
-2026-12-03T11:50:05+00:00 mercury-fra python[33695]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
-2026-12-03T11:50:05+00:00 mercury-fra python[33695]: Thread 0x000079f10d3ff6c0 (most recent call first):
-2026-12-03T11:50:05+00:00 mercury-fra python[33695]:   File "/usr/lib/python3.12/threading.py", line 355 in wait
-2026-12-03T11:50:05+00:00 mercury-fra python[33695]:   File "/usr/lib/python3.12/queue.py", line 171 in get
-2026-12-03T11:50:05+00:00 mercury-fra python[33695]:   File "/home/bot/tradebot/tradebot/crypto/bybit_mirror.py", line 513 in _run
-2026-12-03T11:50:05+00:00 mercury-fra python[33695]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
-2026-12-03T11:50:05+00:00 mercury-fra python[33695]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
-2026-12-03T11:50:05+00:00 mercury-fra python[33695]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
-2026-12-03T11:50:05+00:00 mercury-fra python[33695]: Current thread 0x000079f11035c080 (most recent call first):
-2026-12-03T11:50:05+00:00 mercury-fra python[33695]:   File "/home/bot/tradebot/tradebot/crypto/efficiency.py", line 310 in rows
-2026-12-03T11:50:05+00:00 mercury-fra python[33695]:   File "/home/bot/tradebot/tradebot/crypto/efficiency.py", line 344 in hint
-2026-12-03T11:50:05+00:00 mercury-fra python[33695]:   File "/home/bot/tradebot/tradebot/crypto/brain.py", line 138 in _decide
-2026-12-03T11:50:05+00:00 mercury-fra python[33695]:   File "/home/bot/tradebot/tradebot/crypto/brain.py", line 264 in _advised
-2026-12-03T11:50:05+00:00 mercury-fra python[33695]:   File "/home/bot/tradebot/tradebot/crypto/brain.py", line 87 in review
-2026-12-03T11:50:05+00:00 mercury-fra python[33695]:   File "/home/bot/tradebot/tradebot/crypto/paper.py", line 89 in fill
-2026-12-03T11:50:05+00:00 mercury-fra python[33695]:   File "/home/bot/tradebot/tradebot/crypto/strategies.py", line 301 in on_bar
-2026-12-03T11:50:05+00:00 mercury-fra python[33695]:   File "/home/bot/tradebot/tradebot/crypto/engine.py", line 578 in _safe
-2026-12-03T11:50:05+00:00 mercury-fra python[33695]:   File "/home/bot/tradebot/tradebot/crypto/engine.py", line 610 in on_bar
-2026-12-03T11:50:05+00:00 mercury-fra python[33695]:   File "/home/bot/tradebot/tradebot/crypto/arena.py", line 1610 in on_bar
-2026-12-03T11:50:05+00:00 mercury-fra python[33695]:   File "/home/bot/tradebot/scripts/run_crypto.py", line 938 in main
-2026-12-03T11:50:05+00:00 mercury-fra python[33695]:   File "/home/bot/tradebot/scripts/run_crypto.py", line 1110 in <module>
-2026-12-03T11:50:38+00:00 mercury-fra systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
-2026-12-03T11:50:43+00:00 mercury-fra python[33695]: остановка по сигналу 15: проход цен доведён, состояние сохранено
-2026-12-03T11:50:44+00:00 mercury-fra systemd[1]: tradebot-crypto.service: Deactivated successfully.
-2026-12-03T11:50:44+00:00 mercury-fra systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-03T11:50:44+00:00 mercury-fra systemd[1]: tradebot-crypto.service: Consumed 21min 28.319s CPU time, 675.4M memory peak, 0B memory swap peak.
-2026-12-03T11:50:44+00:00 mercury-fra systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-03T11:51:10+00:00 mercury-fra python[37489]: [архив дня · запуск службы] 🤖 Крипто-боты запущены (продолжение), режим БУМАГА, плечо 4x. /help — команды.
-2026-12-03T11:51:13+00:00 mercury-fra python[37489]: 🧠 Отделы работают отдельным процессом мозга: цикл цен их больше не ждёт.
-2026-12-03T11:51:14+00:00 mercury-fra python[37489]: derivs book:OP: HTTPError: 429 Client Error: Too Many Requests for url: https://api.coinbase.com/api/v3/brokerage/market/product_book?product_id=OP-USD&limit=250
-2026-12-03T11:51:16+00:00 mercury-fra python[37489]: derivs book:SUI: HTTPError: 429 Client Error: Too Many Requests for url: https://api.coinbase.com/api/v3/brokerage/market/product_book?product_id=SUI-USD&limit=250
-2026-12-03T11:51:37+00:00 mercury-fra python[37489]: рамка мозга: 🧭 Мозг принял директиву Ц-108 (арена, grid1, все монеты): не входить в лонг до 04.12 11:51 UTC. Причина: отсев по ожиданию: за сутки 32 лонги, ожидание -0.31$ на сделку (прибыль 0.00$, убыток -0.31$, плюсовых 0%). Читаю её перед каждым решением.
-2026-12-03T11:51:46+00:00 mercury-fra python[37489]: → Центру и мозгу:
-2026-12-03T11:51:46+00:00 mercury-fra python[37489]: 🛡 Риск-офис: весь портфель
-2026-12-03T11:51:46+00:00 mercury-fra python[37489]: основной: капитал $9,605; лонги $20 (4), шорты $42 (13); перекос -0%, плечо 0.01x
-2026-12-03T11:51:46+00:00 mercury-fra python[37489]:    BTC −10% за час → +0.0% счёта, BTC +10% → -0.0%; больше всего теряет SUI -0.0%
-2026-12-03T11:51:46+00:00 mercury-fra python[37489]: арена: капитал $1,012,919; лонги $3,611 (128), шорты $254,849 (998); перекос -25%, плечо 0.26x
-2026-12-03T11:51:46+00:00 mercury-fra python[37489]:    BTC −10% за час → +2.5% счёта, BTC +10% → -2.5%; больше всего теряет OP -0.0%
-2026-12-03T11:51:46+00:00 mercury-fra python[37489]: ⚠️ основной: 13 шортов одновременно — позиции ведут себя как одна большая ставка
-2026-12-03T11:51:46+00:00 mercury-fra python[37489]: ⚠️ арена: 998 шортов одновременно — позиции ведут себя как одна большая ставка
-2026-12-03T11:51:46+00:00 mercury-fra python[37489]: 🎲 Сценарии на сутки (основной): 2000 путей из 60 похожих часов истории.
-2026-12-03T11:51:46+00:00 mercury-fra python[37489]:    в среднем -0.00% счёта; худшие 5% путей -0.04%; потерять больше 2% — 0% путей
-2026-12-03T11:51:46+00:00 mercury-fra python[37489]:    grid LINK $-9: совет «развернуть» (худшие 5% -0.02%, закрыть лучше в 65% путей, развернуть — в 65%)
-2026-12-03T11:51:46+00:00 mercury-fra python[37489]:    sch_grid_short NEAR $-4: совет «закрыть» (худшие 5% -0.01%, закрыть лучше в 63% путей, развернуть — в 62%)
-2026-12-03T11:51:46+00:00 mercury-fra python[37489]: 🎲 арена: худшие 5% путей за сутки -3.24%, потерять больше 2% — 10%
-2026-12-03T11:51:46+00:00 mercury-fra python[37489]: 📖 Книга ситуаций: такой ситуации в книге нет.
-2026-12-03T11:51:46+00:00 mercury-fra python[37489]: 📥 Т-449 → Риск-офис · С2; Центр ответит в течение часа
-2026-12-03T11:51:46+00:00 mercury-fra python[37489]: ротация журналов: arena/dossiers.csv: 33 → 20 МБ, начало в dossiers-20261203-1151.csv.gz
-2026-12-03T11:51:47+00:00 mercury-fra python[37489]: → Центру и мозгу:
-2026-12-03T11:51:47+00:00 mercury-fra python[37489]: ✅ Вызов №254 снят: дозор: депозит простаивает 58.4 мин: в рынке 1% (норма ≥ 90%). Отказы за час: grid: план мозга ×145; grid: директива Центра Ц-54 ×1
 2026-12-03T11:51:47+00:00 mercury-fra python[37489]: ✅ Вызов №301 снят: разбор причин: 🔁 Повтор причины (арена): grid — «разворот рынка увидели поздно» 27 раз за 7 дней, −$104.42, на этих сделках можно было спасти +$88.08 (№ А-145994, А-146141, А-146210, А-146211, А-168696). Отдел: Отдел режима рынка. Проверка на истории: «закрыть по первому сигналу разворота ширины рынка» на 400 сделках бота за 30 дней дал бы −$229.46 (лучше в 18, хуже в 47) — в целом не помогает, это не системная ошибка правила; правило не трогаем, ищем другую причину.
 2026-12-03T11:52:01+00:00 mercury-fra python[37489]: быстрые копии арены: история свечей [1, 5, 15] мин загружена
 2026-12-03T11:52:49+00:00 mercury-fra python[37489]: → Центру и мозгу:
@@ -398,166 +340,220 @@
 2026-12-03T12:34:45+00:00 mercury-fra python[38461]: ✅ Вызов №299 снят: дозор: ошибка повторилась 16-й раз за неделю: grid: защита: пробой коридора — половина позиции против пробоя (BT (PEPE -0.00%)
 2026-12-03T12:34:45+00:00 mercury-fra python[38461]: ✅ Вызов №300 снят: дозор: ошибка повторилась 17-й раз за неделю: grid: защита: пробой коридора — половина позиции против пробоя (BT (BNB -0.00%)
 2026-12-03T12:34:45+00:00 mercury-fra python[38461]: медленно: цикл 78 с — цены 77 с
+2026-12-03T12:56:57+00:00 mercury-fra python[38461]: → Центру и мозгу:
+2026-12-03T12:56:57+00:00 mercury-fra python[38461]: 📞 Вызов Центра №348: чекап: «каждая тревога закрыта Центром за час» не выполнено — Т-449 без ответа 1.1 ч; Т-258 С1: нет разбора за 24 ч — через 1.1 ч после обновления 7676f647: проверить, не оно ли виновато; откат — прошлый выпуск в ~/releases
+2026-12-03T12:56:57+00:00 mercury-fra python[38461]: 📞 Вызов Центра №349: чекап: «договорённости выполняются на сервере» не выполнено — красные: Д-18 ревизия ВСЕХ сделок за сутки независимым пересчётом — сделок 3167, ревизия 5 ч назад; расхождения: арена 51 (А-105473: итог: в базе +7.17$, пересчёт +8.88$, А-108079: итог: в базе +5.18$, пересчёт +6.57$); Д-34 двойник v1 рядом с v2 для сравнения — двойники ночью: файла twins.json нет; Д-37 каждая тревога в Telegram — номер, отдел, ответ Центра за час; противоречие договорённости — вызов сразу — Т-449 без ответа 1.1 ч; Т-258 С1: нет разбора за 24 ч; Д-54 инциденты по уровням С1/С2 со сроком разбора + вечерняя книга прибыли: откуда каждый доллар — инциденты без разбора в срок: Т-258 С1; Д-68 весь депозит работает: в работе ≥50% капитала основного; ниже дольше часа — красная зона, мозг перекладывает деньги за минуты, Центр чинит в том же обходе — в работе 37% капитала основного (норма 90%) уже 14.5 ч — grid: план мозга ×122; Д-79 на обучении депозит работает всегда; простой без причины дольше ~10 мин — инцидент — в работе 37%, ниже нормы 872 мин (больше часа), причина: grid: план мозга ×122 — через 1.1 ч после обновления 7676f647: проверить, не оно ли виновато; откат — прошлый выпуск в ~/releases
+2026-12-03T12:56:57+00:00 mercury-fra python[38461]: Центр (Claude) получит его в течение 5–15 минут и ответит здесь, что делаем.
+2026-12-03T12:56:57+00:00 mercury-fra python[38461]: 📥 Т-456 → Разборы сделок · С1; Центр ответит в течение часа; разбор «причина и исправление» за 24 ч
+2026-12-03T12:56:57+00:00 mercury-fra python[38461]: ✅ Вызов №342 снят: чекап: «каждая тревога закрыта Центром за час» не выполнено — Т-246 С1: нет разбора за 24 ч; Т-248 С1: нет разбора за 24 ч; Т-251 С1: нет разбора за 24 ч — через 0.1 ч после обновления 7676f647: проверить, не оно ли виновато; откат — прошлый выпуск в ~/releases
+2026-12-03T12:56:57+00:00 mercury-fra python[38461]: ✅ Вызов №343 снят: чекап: «договорённости выполняются на сервере» не выполнено — красные: Д-18 ревизия ВСЕХ сделок за сутки независимым пересчётом — сделок 3167, ревизия 4 ч назад; расхождения: арена 51 (А-105473: итог: в базе +7.17$, пересчёт +8.88$, А-108079: итог: в базе +5.18$, пересчёт +6.57$); Д-34 двойник v1 рядом с v2 для сравнения — двойники ночью: файла twins.json нет; Д-37 каждая тревога в Telegram — номер, отдел, ответ Центра за час; противоречие договорённости — вызов сразу — Т-246 С1: нет разбора за 24 ч; Т-248 С1: нет разбора за 24 ч; Т-251 С1: нет разбора за 24 ч; Д-54 инциденты по уровням С1/С2 со сроком разбора + вечерняя книга прибыли: откуда каждый доллар — инциденты без разбора в срок: Т-246 С1, Т-248 С1, Т-251 С1; Д-68 весь депозит работает: в работе ≥50% капитала основного; ниже дольше часа — красная зона, мозг перекладывает деньги за минуты, Центр чинит в том же обходе — в работе 1% капитала основного (норма 90%) уже 13.5 ч — grid: план мозга ×3; Д-79 на обучении депозит работает всегда; простой без причины дольше ~10 мин — инцидент — в работе 1%, ниже нормы 812 мин (больше часа), причина: grid: план мозга ×3 — через 0.1 ч после обновления 7676f647: проверить, не оно ли виновато; откат — прошлый выпуск в ~/releases
+2026-12-03T12:57:37+00:00 mercury-fra python[38461]: telegram: отчёт доставлен, message_id 3347 (чат -5316192564)
+2026-12-03T13:01:09+00:00 mercury-fra python[38461]: медленно: цикл 67 с — цены 60 с
+2026-12-03T13:02:26+00:00 mercury-fra python[38461]: → Центру и мозгу:
+2026-12-03T13:02:26+00:00 mercury-fra python[38461]: 🛡 Риск-офис · капитал простаивает: мозг отказал «grid» в 98% заявок за 6 ч (159 заявок, главная причина — план мозга). Части модели противоречат друг другу, разбор — Центр.
+2026-12-03T13:02:26+00:00 mercury-fra python[38461]: 📥 Т-457 → Риск-офис · С2; Центр ответит в течение часа
+2026-12-03T13:02:26+00:00 mercury-fra python[38461]: 🛡 Риск-офис · сверка не сходится: grid BNB: позиция по счёту и по журналу расходится на +0.159602; grid PEPE: позиция по счёту и по журналу расходится на +9.70432e+06; grid SUI: позиция по счёту и по журналу расходится на +137.721; grid: комиссии расходятся на $-0.10; grid: реализовано расходятся на $+7.11
+2026-12-03T13:02:26+00:00 mercury-fra python[38461]: 📥 Т-458 → Риск-офис · С1; Центр ответит в течение часа; разбор «причина и исправление» за 24 ч
+2026-12-03T13:02:26+00:00 mercury-fra python[38461]: 🏟 🛡 Риск-офис · сверка не сходится: dca BTC: позиция по счёту и по журналу расходится на +0.00116567; dca: реализовано расходятся на $-0.61; ladder_noadd: реализовано расходятся на $+0.07; orig_ladder CRV: позиция по счёту и по журналу расходится на +0.374663; orig_ladder ADA: позиция по счёту и по журналу расходится на -0.0829959
+2026-12-03T13:02:26+00:00 mercury-fra python[38461]: 📥 Т-459 → Риск-офис · С1; Центр ответит в течение часа; разбор «причина и исправление» за 24 ч
+2026-12-03T13:02:28+00:00 mercury-fra python[38461]: → Центру и мозгу:
+2026-12-03T13:02:28+00:00 mercury-fra python[38461]: 📞 Вызов Центра №350: Т-458 инцидент С1: 🛡 Риск-офис · сверка не сходится: grid BNB: позиция по счёту и по журналу расходится на +0.159602; grid PEPE: позиция по счёту и по журналу расходится на +9.70432e+06; grid SUI: позиция по счёту и по
+2026-12-03T13:02:28+00:00 mercury-fra python[38461]: Центр (Claude) получит его в течение 5–15 минут и ответит здесь, что делаем.
+2026-12-03T13:02:28+00:00 mercury-fra python[38461]: ✅ Вызов №323 снят: очередь тревог: 1 без ответа Центра дольше часа — Т-449
+2026-12-03T13:02:39+00:00 mercury-fra python[38461]: telegram: отчёт доставлен, message_id 3349 (чат -5316192564)
+2026-12-03T13:03:52+00:00 mercury-fra python[38461]: → Центру и мозгу:
+2026-12-03T13:03:52+00:00 mercury-fra python[38461]: ✅ Вызов №330 снят: Т-459 инцидент С1: 🏟 🛡 Риск-офис · сверка не сходится: dca BTC: позиция по счёту и по журналу расходится на +0.00116567; dca: реализовано расходятся на $-0.61; ladder_noadd: реализовано расходятся на $+0.07; orig_ladder
+2026-12-03T13:05:57+00:00 mercury-fra python[38461]: → Центру и мозгу:
+2026-12-03T13:05:57+00:00 mercury-fra python[38461]: 🧠⏸ Мозг (арена): «Контроль · Лесенка как на основном (v2)» 7 убытков подряд (убыток $37). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 2 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-03T13:05:57+00:00 mercury-fra python[38461]: 📥 Т-460 → Мозг · С2; Центр ответит в течение часа
+2026-12-03T13:05:57+00:00 mercury-fra python[38461]: 🧠⏸ Мозг (арена): «Тень · лесенка шаг 1.5%» 5 убытков подряд (убыток $28). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-03T13:05:57+00:00 mercury-fra python[38461]: 📥 Т-461 → Мозг · С2; Центр ответит в течение часа
+2026-12-03T13:06:25+00:00 mercury-fra python[38461]: → Центру и мозгу:
+2026-12-03T13:06:25+00:00 mercury-fra python[38461]: 🔁 Повтор причины (арена): ladder — «доборы увеличили убыток» 6 раз за 7 дней, −$54.98, на этих сделках можно было спасти +$20.47 (№ А-188841, А-188941, А-188942, А-188943, А-188944). Отдел: Бот: добор. Проверка на истории: «не доливать против движения» на 400 сделках бота за 30 дней дал бы +$21.43 (лучше в 7, хуже в 1). Предложение совету: тень с этим правилом на арене.
+2026-12-03T13:07:27+00:00 mercury-fra python[38461]: → Центру и мозгу:
+2026-12-03T13:07:27+00:00 mercury-fra python[38461]: 🧠⏸ Мозг (арена): «Тень · лесенка без изменений под стоп-краном (двойник контроля)» 5 убытков подряд (убыток $29). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-03T13:07:27+00:00 mercury-fra python[38461]: 📥 Т-462 → Мозг · С2; Центр ответит в течение часа
+2026-12-03T13:07:27+00:00 mercury-fra python[38461]: 📞 Вызов Центра №351: разбор причин: 🔁 Повтор причины (арена): ladder — «доборы увеличили убыток» 6 раз за 7 дней, −$54.98, на этих сделках можно было спасти +$20.47 (№ А-188841, А-188941, А-188942, А-188943, А-188944). Отдел: Бот: добор. Проверка на истории: «не доливать против движения» на 400 сделках бота за 30 дней дал бы +$21.43 (лучше в 7, хуже в 1). Предложение совету: тень с этим правилом на арене.
+2026-12-03T13:07:27+00:00 mercury-fra python[38461]: Центр (Claude) получит его в течение 5–15 минут и ответит здесь, что делаем.
+2026-12-03T13:12:42+00:00 mercury-fra python[38461]: telegram: отчёт доставлен, message_id 3351 (чат -5316192564)
+2026-12-03T13:14:02+00:00 mercury-fra python[38461]: → Центру и мозгу:
+2026-12-03T13:14:02+00:00 mercury-fra python[38461]: 🛑 Мозг: золотой стоп breakout ZEC по 722.524 — убыток дошёл до 1.0% капитала бота. Монета у бота на паузе 24 ч.
+2026-12-03T13:14:02+00:00 mercury-fra python[38461]: 📥 Т-463 → Мозг · С1; Центр ответит в течение часа; разбор «причина и исправление» за 24 ч
+2026-12-03T13:14:05+00:00 mercury-fra python[38461]: → Центру и мозгу:
+2026-12-03T13:14:05+00:00 mercury-fra python[38461]: 🧠⏸ Мозг (арена): «Пролив» 5 убытков подряд (убыток $59). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-03T13:14:05+00:00 mercury-fra python[38461]: 📥 Т-464 → Мозг · С2; Центр ответит в течение часа
+2026-12-03T13:14:05+00:00 mercury-fra python[38461]: 🧠⏸ Мозг (арена): «Тень · пролив + трейлинг 1R» 5 убытков подряд (убыток $60). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-03T13:14:05+00:00 mercury-fra python[38461]: 📥 Т-465 → Мозг · С2; Центр ответит в течение часа
+2026-12-03T13:14:05+00:00 mercury-fra python[38461]: 📞 Вызов Центра №352: Т-463 инцидент С1: 🛑 Мозг: золотой стоп breakout ZEC по 722.524 — убыток дошёл до 1.0% капитала бота. Монета у бота на паузе 24 ч.
+2026-12-03T13:14:05+00:00 mercury-fra python[38461]: Центр (Claude) получит его в течение 5–15 минут и ответит здесь, что делаем.
+2026-12-03T13:14:05+00:00 mercury-fra python[38461]: 📥 Т-466 → Мозг · С1; Центр ответит в течение часа; разбор «причина и исправление» за 24 ч
+2026-12-03T13:14:05+00:00 mercury-fra python[38461]: ✅ Вызов №263 снят: очередь тревог: 5 без ответа Центра дольше часа — Т-449, Т-450, Т-451, Т-452, Т-453
+2026-12-03T13:14:05+00:00 mercury-fra python[38461]: медленно: цикл 62 с — цены 59 с
+2026-12-03T13:18:34+00:00 mercury-fra python[38461]: /home/bot/tradebot/tradebot/crypto/charts.py:186: UserWarning: Glyph 127891 (\N{GRADUATION CAP}) missing from font(s) DejaVu Sans.
+2026-12-03T13:18:34+00:00 mercury-fra python[38461]:   fig.savefig(buf, format="png")
+2026-12-03T13:19:28+00:00 mercury-fra python[38461]: → Центру и мозгу:
+2026-12-03T13:19:28+00:00 mercury-fra python[38461]: 🔁 Повтор причины (арена): grid — «разворот рынка увидели поздно» 32 раз за 7 дней, −$113.77, на этих сделках можно было спасти +$106.71 (№ А-182334, А-182335, А-182336, А-182337, А-189216). Отдел: Отдел режима рынка. Проверка на истории: «закрыть по первому сигналу разворота ширины рынка» на 400 сделках бота за 30 дней дал бы −$101.94 (лучше в 14, хуже в 23) — в целом не помогает, это не системная ошибка правила; правило не трогаем, ищем другую причину.
+2026-12-03T13:19:28+00:00 mercury-fra python[38461]: 📥 Т-467 → Дежурная часть · С2; Центр ответит в течение часа
+2026-12-03T13:22:47+00:00 mercury-fra python[38461]: telegram: отчёт доставлен, message_id 3354 (чат -5316192564)
+2026-12-03T13:42:30+00:00 mercury-fra python[38461]: → Центру и мозгу:
+2026-12-03T13:42:30+00:00 mercury-fra python[38461]: 🔁 Повтор причины (арена): grid — «был плюс — не защитили» 9 раз за 7 дней, −$25.37, на этих сделках можно было спасти +$27.27 (№ А-181651, А-181661, А-181663, А-182338, А-189293). Отдел: Бот: фиксация прибыли. Проверка на истории: «перенести стоп в безубыток после хода в плюс» на 400 сделках бота за 30 дней дал бы −$58.74 (лучше в 4, хуже в 24) — в целом не помогает, это не системная ошибка правила; правило не трогаем, ищем другую причину.
+2026-12-03T13:42:30+00:00 mercury-fra python[38461]: 📥 Т-468 → Дежурная часть · С2; Центр ответит в течение часа
 
 
 ===== tradebot-sentinel (сторож) =====
-2026-12-03T12:20:55+00:00 mercury-fra python[38512]: → Центру и мозгу:
-2026-12-03T12:20:55+00:00 mercury-fra python[38512]: 🩺 Сторож: диагноз — catchup: цикл догоняет пропущенные минуты (время свечи идёт): жду, не перезапускаю.
-2026-12-03T12:20:57+00:00 mercury-fra python[38512]: сторож: 🚨 Сторож: боты не отвечают 4 мин (служба работает, цикл завис). Стопы открытых позиций держу сам по ценам Coinbase.; 🛡 Стоп-дублёр (арена): dca INJ — цена пробила стоп 5.99777, позиция будет закрыта по 5.99777, как только бот оживёт; 🩺 Сторож: диагноз — catchup: цикл догоняет пропущенные минуты (время свечи идёт): жду, не перезапускаю.
-2026-12-03T12:20:57+00:00 mercury-fra python[38512]: новых вызовов нет
-2026-12-03T12:20:57+00:00 mercury-fra python[38512]: пульс отправлен
-2026-12-03T12:20:57+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T12:20:57+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T12:20:57+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Consumed 1.214s CPU time.
-2026-12-03T12:21:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T12:21:56+00:00 mercury-fra python[38530]: crashloop check error: NameError: name 'subprocess' is not defined
-2026-12-03T12:21:56+00:00 mercury-fra python[38530]: сторож: всё в порядке
-2026-12-03T12:21:56+00:00 mercury-fra python[38530]: новых вызовов нет
-2026-12-03T12:21:56+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T12:21:56+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T12:22:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T12:22:54+00:00 mercury-fra python[38546]: crashloop check error: NameError: name 'subprocess' is not defined
-2026-12-03T12:22:54+00:00 mercury-fra python[38546]: сторож: всё в порядке
-2026-12-03T12:22:54+00:00 mercury-fra python[38546]: новых вызовов нет
-2026-12-03T12:22:54+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T12:22:54+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T12:23:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T12:23:55+00:00 mercury-fra python[38552]: crashloop check error: NameError: name 'subprocess' is not defined
-2026-12-03T12:23:55+00:00 mercury-fra python[38552]: сторож: всё в порядке
-2026-12-03T12:23:55+00:00 mercury-fra python[38552]: новых вызовов нет
-2026-12-03T12:23:55+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T12:23:55+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T12:23:55+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Consumed 1.067s CPU time.
-2026-12-03T12:24:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T12:24:55+00:00 mercury-fra python[38557]: crashloop check error: NameError: name 'subprocess' is not defined
-2026-12-03T12:24:55+00:00 mercury-fra python[38557]: сторож: всё в порядке
-2026-12-03T12:24:55+00:00 mercury-fra python[38557]: новых вызовов нет
-2026-12-03T12:24:55+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T12:24:55+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T12:25:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T12:25:54+00:00 mercury-fra python[38568]: crashloop check error: NameError: name 'subprocess' is not defined
-2026-12-03T12:25:57+00:00 mercury-fra python[38568]: сторож: всё в порядке
-2026-12-03T12:25:57+00:00 mercury-fra python[38568]: новых вызовов нет
-2026-12-03T12:25:57+00:00 mercury-fra python[38568]: пульс отправлен
-2026-12-03T12:25:57+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T12:25:57+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T12:25:57+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Consumed 1.218s CPU time.
-2026-12-03T12:26:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T12:26:56+00:00 mercury-fra python[38583]: crashloop check error: NameError: name 'subprocess' is not defined
-2026-12-03T12:26:56+00:00 mercury-fra python[38583]: сторож: всё в порядке
-2026-12-03T12:26:56+00:00 mercury-fra python[38583]: новых вызовов нет
-2026-12-03T12:26:56+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T12:26:56+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T12:27:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T12:27:55+00:00 mercury-fra python[38597]: crashloop check error: NameError: name 'subprocess' is not defined
-2026-12-03T12:27:55+00:00 mercury-fra python[38597]: сторож: всё в порядке
-2026-12-03T12:27:55+00:00 mercury-fra python[38597]: новых вызовов нет
-2026-12-03T12:27:55+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T12:27:55+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T12:28:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T12:28:55+00:00 mercury-fra python[38604]: crashloop check error: NameError: name 'subprocess' is not defined
-2026-12-03T12:28:55+00:00 mercury-fra python[38604]: сторож: всё в порядке
-2026-12-03T12:28:55+00:00 mercury-fra python[38604]: новых вызовов нет
-2026-12-03T12:28:55+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T12:28:55+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T12:29:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T12:29:54+00:00 mercury-fra python[38611]: crashloop check error: NameError: name 'subprocess' is not defined
-2026-12-03T12:29:54+00:00 mercury-fra python[38611]: сторож: всё в порядке
-2026-12-03T12:29:54+00:00 mercury-fra python[38611]: новых вызовов нет
-2026-12-03T12:29:54+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T12:29:54+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T12:30:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T12:30:55+00:00 mercury-fra python[38620]: crashloop check error: NameError: name 'subprocess' is not defined
-2026-12-03T12:30:57+00:00 mercury-fra python[38620]: сторож: всё в порядке
-2026-12-03T12:30:57+00:00 mercury-fra python[38620]: новых вызовов нет
-2026-12-03T12:30:57+00:00 mercury-fra python[38620]: пульс отправлен
-2026-12-03T12:30:57+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T12:30:57+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T12:30:57+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Consumed 1.092s CPU time.
-2026-12-03T12:31:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T12:31:54+00:00 mercury-fra python[38637]: crashloop check error: NameError: name 'subprocess' is not defined
-2026-12-03T12:31:54+00:00 mercury-fra python[38637]: сторож: всё в порядке
-2026-12-03T12:31:54+00:00 mercury-fra python[38637]: новых вызовов нет
-2026-12-03T12:31:54+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T12:31:54+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T12:31:54+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Consumed 1.015s CPU time.
-2026-12-03T12:32:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T12:32:54+00:00 mercury-fra python[38652]: crashloop check error: NameError: name 'subprocess' is not defined
-2026-12-03T12:32:54+00:00 mercury-fra python[38652]: сторож: всё в порядке
-2026-12-03T12:32:54+00:00 mercury-fra python[38652]: новых вызовов нет
-2026-12-03T12:32:54+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T12:32:54+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T12:33:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T12:33:35+00:00 mercury-fra python[38663]: crashloop check error: NameError: name 'subprocess' is not defined
-2026-12-03T12:33:35+00:00 mercury-fra python[38663]: → Центру и мозгу:
-2026-12-03T12:33:35+00:00 mercury-fra python[38663]: ✅ Сторож: боты снова работают, простой 17 мин (диагноз был: catchup).
-2026-12-03T12:33:35+00:00 mercury-fra python[38663]: сторож: ✅ Сторож: боты снова работают, простой 17 мин (диагноз был: catchup).
-2026-12-03T12:33:35+00:00 mercury-fra python[38663]: новых вызовов нет
-2026-12-03T12:33:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T12:33:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T12:34:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T12:34:35+00:00 mercury-fra python[38670]: crashloop check error: NameError: name 'subprocess' is not defined
-2026-12-03T12:34:35+00:00 mercury-fra python[38670]: сторож: всё в порядке
-2026-12-03T12:34:35+00:00 mercury-fra python[38670]: новых вызовов нет
-2026-12-03T12:34:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T12:34:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T12:35:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T12:35:35+00:00 mercury-fra python[38685]: crashloop check error: NameError: name 'subprocess' is not defined
-2026-12-03T12:35:37+00:00 mercury-fra python[38685]: сторож: всё в порядке
-2026-12-03T12:35:37+00:00 mercury-fra python[38685]: новых вызовов нет
-2026-12-03T12:35:37+00:00 mercury-fra python[38685]: пульс отправлен
-2026-12-03T12:35:37+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T12:35:37+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T12:36:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T12:36:35+00:00 mercury-fra python[38717]: crashloop check error: NameError: name 'subprocess' is not defined
-2026-12-03T12:36:35+00:00 mercury-fra python[38717]: сторож: всё в порядке
-2026-12-03T12:36:35+00:00 mercury-fra python[38717]: новых вызовов нет
-2026-12-03T12:36:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T12:36:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T12:37:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T12:37:35+00:00 mercury-fra python[38771]: crashloop check error: NameError: name 'subprocess' is not defined
-2026-12-03T12:37:35+00:00 mercury-fra python[38771]: сторож: всё в порядке
-2026-12-03T12:37:35+00:00 mercury-fra python[38771]: новых вызовов нет
-2026-12-03T12:37:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T12:37:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T12:38:30+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T12:38:30+00:00 mercury-fra python[38820]: crashloop check error: NameError: name 'subprocess' is not defined
-2026-12-03T12:38:30+00:00 mercury-fra python[38820]: сторож: всё в порядке
-2026-12-03T12:38:30+00:00 mercury-fra python[38820]: новых вызовов нет
-2026-12-03T12:38:30+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T12:38:30+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T12:39:30+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T12:39:30+00:00 mercury-fra python[38860]: crashloop check error: NameError: name 'subprocess' is not defined
-2026-12-03T12:39:30+00:00 mercury-fra python[38860]: сторож: всё в порядке
-2026-12-03T12:39:30+00:00 mercury-fra python[38860]: новых вызовов нет
-2026-12-03T12:39:30+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T12:39:30+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T12:40:30+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T12:40:31+00:00 mercury-fra python[38920]: crashloop check error: NameError: name 'subprocess' is not defined
-2026-12-03T12:40:33+00:00 mercury-fra python[38920]: сторож: всё в порядке
-2026-12-03T12:40:33+00:00 mercury-fra python[38920]: новых вызовов нет
-2026-12-03T12:40:33+00:00 mercury-fra python[38920]: пульс отправлен
-2026-12-03T12:40:33+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T12:40:33+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T12:41:31+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T12:41:31+00:00 mercury-fra python[38981]: crashloop check error: NameError: name 'subprocess' is not defined
-2026-12-03T12:41:31+00:00 mercury-fra python[38981]: сторож: всё в порядке
-2026-12-03T12:41:31+00:00 mercury-fra python[38981]: новых вызовов нет
-2026-12-03T12:41:31+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T12:41:31+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T12:42:31+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T12:42:31+00:00 mercury-fra python[39041]: crashloop check error: NameError: name 'subprocess' is not defined
-2026-12-03T12:42:31+00:00 mercury-fra python[39041]: сторож: всё в порядке
-2026-12-03T12:42:31+00:00 mercury-fra python[39041]: новых вызовов нет
-2026-12-03T12:42:31+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T12:42:31+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T13:18:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T13:19:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T13:19:35+00:00 mercury-fra python[40956]: crashloop check error: NameError: name 'subprocess' is not defined
+2026-12-03T13:19:35+00:00 mercury-fra python[40956]: сторож: всё в порядке
+2026-12-03T13:19:35+00:00 mercury-fra python[40956]: новых вызовов нет
+2026-12-03T13:19:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T13:19:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T13:20:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T13:20:35+00:00 mercury-fra python[41013]: crashloop check error: NameError: name 'subprocess' is not defined
+2026-12-03T13:20:37+00:00 mercury-fra python[41013]: сторож: всё в порядке
+2026-12-03T13:20:37+00:00 mercury-fra python[41013]: новых вызовов нет
+2026-12-03T13:20:37+00:00 mercury-fra python[41013]: пульс отправлен
+2026-12-03T13:20:37+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T13:20:37+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T13:21:31+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T13:21:31+00:00 mercury-fra python[41070]: crashloop check error: NameError: name 'subprocess' is not defined
+2026-12-03T13:21:31+00:00 mercury-fra python[41070]: сторож: всё в порядке
+2026-12-03T13:21:31+00:00 mercury-fra python[41070]: новых вызовов нет
+2026-12-03T13:21:31+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T13:21:31+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T13:22:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T13:22:34+00:00 mercury-fra python[41130]: crashloop check error: NameError: name 'subprocess' is not defined
+2026-12-03T13:22:35+00:00 mercury-fra python[41130]: сторож: всё в порядке
+2026-12-03T13:22:35+00:00 mercury-fra python[41130]: новых вызовов нет
+2026-12-03T13:22:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T13:22:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T13:23:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T13:23:35+00:00 mercury-fra python[41186]: crashloop check error: NameError: name 'subprocess' is not defined
+2026-12-03T13:23:35+00:00 mercury-fra python[41186]: сторож: всё в порядке
+2026-12-03T13:23:35+00:00 mercury-fra python[41186]: новых вызовов нет
+2026-12-03T13:23:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T13:23:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T13:24:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T13:24:35+00:00 mercury-fra python[41241]: crashloop check error: NameError: name 'subprocess' is not defined
+2026-12-03T13:24:35+00:00 mercury-fra python[41241]: сторож: всё в порядке
+2026-12-03T13:24:35+00:00 mercury-fra python[41241]: новых вызовов нет
+2026-12-03T13:24:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T13:24:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T13:25:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T13:25:35+00:00 mercury-fra python[41284]: crashloop check error: NameError: name 'subprocess' is not defined
+2026-12-03T13:25:37+00:00 mercury-fra python[41284]: сторож: всё в порядке
+2026-12-03T13:25:37+00:00 mercury-fra python[41284]: новых вызовов нет
+2026-12-03T13:25:37+00:00 mercury-fra python[41284]: пульс отправлен
+2026-12-03T13:25:37+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T13:25:37+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T13:26:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T13:26:35+00:00 mercury-fra python[41355]: crashloop check error: NameError: name 'subprocess' is not defined
+2026-12-03T13:26:35+00:00 mercury-fra python[41355]: сторож: всё в порядке
+2026-12-03T13:26:35+00:00 mercury-fra python[41355]: новых вызовов нет
+2026-12-03T13:26:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T13:26:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T13:27:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T13:27:35+00:00 mercury-fra python[41399]: crashloop check error: NameError: name 'subprocess' is not defined
+2026-12-03T13:27:35+00:00 mercury-fra python[41399]: сторож: всё в порядке
+2026-12-03T13:27:35+00:00 mercury-fra python[41399]: новых вызовов нет
+2026-12-03T13:27:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T13:27:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T13:28:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T13:28:35+00:00 mercury-fra python[41467]: crashloop check error: NameError: name 'subprocess' is not defined
+2026-12-03T13:28:35+00:00 mercury-fra python[41467]: сторож: всё в порядке
+2026-12-03T13:28:35+00:00 mercury-fra python[41467]: новых вызовов нет
+2026-12-03T13:28:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T13:28:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T13:29:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T13:29:34+00:00 mercury-fra python[41512]: crashloop check error: NameError: name 'subprocess' is not defined
+2026-12-03T13:29:34+00:00 mercury-fra python[41512]: сторож: всё в порядке
+2026-12-03T13:29:34+00:00 mercury-fra python[41512]: новых вызовов нет
+2026-12-03T13:29:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T13:29:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T13:30:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T13:30:35+00:00 mercury-fra python[41570]: crashloop check error: NameError: name 'subprocess' is not defined
+2026-12-03T13:30:37+00:00 mercury-fra python[41570]: сторож: всё в порядке
+2026-12-03T13:30:37+00:00 mercury-fra python[41570]: новых вызовов нет
+2026-12-03T13:30:37+00:00 mercury-fra python[41570]: пульс отправлен
+2026-12-03T13:30:37+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T13:30:37+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T13:31:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T13:31:35+00:00 mercury-fra python[41626]: crashloop check error: NameError: name 'subprocess' is not defined
+2026-12-03T13:31:35+00:00 mercury-fra python[41626]: сторож: всё в порядке
+2026-12-03T13:31:35+00:00 mercury-fra python[41626]: новых вызовов нет
+2026-12-03T13:31:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T13:31:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T13:32:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T13:32:35+00:00 mercury-fra python[41671]: crashloop check error: NameError: name 'subprocess' is not defined
+2026-12-03T13:32:35+00:00 mercury-fra python[41671]: сторож: всё в порядке
+2026-12-03T13:32:35+00:00 mercury-fra python[41671]: новых вызовов нет
+2026-12-03T13:32:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T13:32:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T13:33:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T13:33:35+00:00 mercury-fra python[41725]: crashloop check error: NameError: name 'subprocess' is not defined
+2026-12-03T13:33:35+00:00 mercury-fra python[41725]: сторож: всё в порядке
+2026-12-03T13:33:35+00:00 mercury-fra python[41725]: новых вызовов нет
+2026-12-03T13:33:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T13:33:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T13:34:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T13:34:35+00:00 mercury-fra python[41779]: crashloop check error: NameError: name 'subprocess' is not defined
+2026-12-03T13:34:35+00:00 mercury-fra python[41779]: сторож: всё в порядке
+2026-12-03T13:34:35+00:00 mercury-fra python[41779]: новых вызовов нет
+2026-12-03T13:34:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T13:34:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T13:35:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T13:35:35+00:00 mercury-fra python[41832]: crashloop check error: NameError: name 'subprocess' is not defined
+2026-12-03T13:35:37+00:00 mercury-fra python[41832]: сторож: всё в порядке
+2026-12-03T13:35:37+00:00 mercury-fra python[41832]: новых вызовов нет
+2026-12-03T13:35:37+00:00 mercury-fra python[41832]: пульс отправлен
+2026-12-03T13:35:37+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T13:35:37+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T13:36:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T13:36:35+00:00 mercury-fra python[41899]: crashloop check error: NameError: name 'subprocess' is not defined
+2026-12-03T13:36:35+00:00 mercury-fra python[41899]: сторож: всё в порядке
+2026-12-03T13:36:35+00:00 mercury-fra python[41899]: новых вызовов нет
+2026-12-03T13:36:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T13:36:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T13:37:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T13:37:35+00:00 mercury-fra python[41949]: crashloop check error: NameError: name 'subprocess' is not defined
+2026-12-03T13:37:35+00:00 mercury-fra python[41949]: сторож: всё в порядке
+2026-12-03T13:37:35+00:00 mercury-fra python[41949]: новых вызовов нет
+2026-12-03T13:37:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T13:37:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T13:38:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T13:38:35+00:00 mercury-fra python[42013]: crashloop check error: NameError: name 'subprocess' is not defined
+2026-12-03T13:38:35+00:00 mercury-fra python[42013]: сторож: всё в порядке
+2026-12-03T13:38:35+00:00 mercury-fra python[42013]: новых вызовов нет
+2026-12-03T13:38:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T13:38:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T13:39:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T13:39:35+00:00 mercury-fra python[42057]: crashloop check error: NameError: name 'subprocess' is not defined
+2026-12-03T13:39:35+00:00 mercury-fra python[42057]: сторож: всё в порядке
+2026-12-03T13:39:35+00:00 mercury-fra python[42057]: новых вызовов нет
+2026-12-03T13:39:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T13:39:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T13:40:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T13:40:35+00:00 mercury-fra python[42115]: crashloop check error: NameError: name 'subprocess' is not defined
+2026-12-03T13:40:37+00:00 mercury-fra python[42115]: сторож: всё в порядке
+2026-12-03T13:40:37+00:00 mercury-fra python[42115]: новых вызовов нет
+2026-12-03T13:40:37+00:00 mercury-fra python[42115]: пульс отправлен
+2026-12-03T13:40:37+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T13:40:37+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T13:41:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T13:41:35+00:00 mercury-fra python[42176]: crashloop check error: NameError: name 'subprocess' is not defined
+2026-12-03T13:41:35+00:00 mercury-fra python[42176]: сторож: всё в порядке
+2026-12-03T13:41:35+00:00 mercury-fra python[42176]: новых вызовов нет
+2026-12-03T13:41:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T13:41:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T13:42:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T13:42:35+00:00 mercury-fra python[42215]: crashloop check error: NameError: name 'subprocess' is not defined
+2026-12-03T13:42:35+00:00 mercury-fra python[42215]: сторож: всё в порядке
+2026-12-03T13:42:35+00:00 mercury-fra python[42215]: новых вызовов нет
+2026-12-03T13:42:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T13:42:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
 
 
 ===== tradebot-brain (мозг-процесс, 03.12) =====
-2026-12-03T03:52:06+00:00 mercury-fra python[11033]: 📥 Т-351 → Дозор · С1; Центр ответит в течение часа; разбор «причина и исправление» за 24 ч
-2026-12-03T03:52:06+00:00 mercury-fra python[11033]: мозг: рамок торговле 6
-2026-12-03T03:52:52+00:00 mercury-fra python[11033]: 🏆 Эталоны Hyperliquid: 1 кошельков (история ≥90 дн., просадка ≤25%, плечо ≤5x), лучший: доход месяца +466%, просадка -6%
-2026-12-03T03:52:52+00:00 mercury-fra python[11033]:    расхождений с топ-5 по нашим монетам нет
 2026-12-03T04:22:36+00:00 mercury-fra python[11033]: 🏆 Эталоны Hyperliquid: 1 кошельков (история ≥90 дн., просадка ≤25%, плечо ≤5x), лучший: доход месяца +466%, просадка -6%
 2026-12-03T04:22:36+00:00 mercury-fra python[11033]:    расхождений с топ-5 по нашим монетам нет
 2026-12-03T04:38:35+00:00 mercury-fra python[11033]: мозг: просьба orig_grid/волатильность=высокая >1.2%/ч → отказ
@@ -704,3 +700,7 @@
 2026-12-03T12:27:22+00:00 mercury-fra python[37492]: 🏆 Эталоны Hyperliquid: 1 кошельков (история ≥90 дн., просадка ≤25%, плечо ≤5x), лучший: доход месяца +466%, просадка -6%
 2026-12-03T12:27:22+00:00 mercury-fra python[37492]:    расхождений с топ-5 по нашим монетам нет
 2026-12-03T12:33:52+00:00 mercury-fra python[37492]: мозг: авария от сторожа — ok: ✅ Сторож: боты снова работают, простой 17 мин (диагноз был: catchup).
+2026-12-03T12:57:23+00:00 mercury-fra python[37492]: 🏆 Эталоны Hyperliquid: 1 кошельков (история ≥90 дн., просадка ≤25%, плечо ≤5x), лучший: доход месяца +466%, просадка -6%
+2026-12-03T12:57:23+00:00 mercury-fra python[37492]:    расхождений с топ-5 по нашим монетам нет
+2026-12-03T13:27:24+00:00 mercury-fra python[37492]: 🏆 Эталоны Hyperliquid: 1 кошельков (история ≥90 дн., просадка ≤25%, плечо ≤5x), лучший: доход месяца +466%, просадка -6%
+2026-12-03T13:27:24+00:00 mercury-fra python[37492]:    расхождений с топ-5 по нашим монетам нет

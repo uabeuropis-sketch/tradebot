@@ -28,7 +28,7 @@ NET_CAP = float(os.getenv("BRAIN_NET_CAP", "1.00"))     # перекос все�
 # полной стоимости входа и выхода (комиссии + проскальзывание; выход считаем по рынку, с запасом).
 FEE_EDGE_MULT = 3.0
 # 01.12 решение Станислава: входы против направления BTC не пускаем никому (MARKET_SIDE_GUARD=off выключает)
-MARKET_NEUTRAL = ("pairs", "hedge")
+MARKET_NEUTRAL = ("pairs", "hedge", "relval", "carry", "basis")   # 03.12 А-3: relval/carry/basis — тоже нейтральные книги
 MARKET_SIDE_MIN_BETA = float(os.getenv("MARKET_SIDE_MIN_BETA", "0.3"))
 ADD_AGAINST_ATR = float(os.getenv("ADD_AGAINST_ATR", "2"))   # добор против хода ≥2 ATR за сутки не пускаем (арена 29.11–01.12: такие доборы −$17 на позицию, до 2 ATR +$5)
 
@@ -553,7 +553,10 @@ class Brain:
         from . import toolkit
         sch_free = toolkit.against(bot)   # 03.12 учебный кошелёк: нейтральные и «против рынка» — по своему паспорту
         mkt = getattr(e, "mkt", 0) if (getattr(e, "adapt", False) or getattr(e, "v2", False)) else 0
-        if mkt and (q > 0) != (mkt > 0) and not sch_free:
+        neutral = bot.split("_")[0] in MARKET_NEUTRAL
+        if mkt and (q > 0) != (mkt > 0) and not sch_free and not neutral:
+            # 03.12 А-3: нога рыночно-нейтральной книги (пары, relval) — не ставка против рынка: без неё книга
+            # остаётся с одними шортами в падении и становится направленной (pairs 02.12: лонги отсечены, 3 шорта)
             # 01.12 решение Станислава: рынок повернул — против рынка не входим
             return 0.0, "отклонено", f"против рынка: {e.mkt_why}"
         cc = self.corr_cap(bot, coin, q, price)
@@ -588,7 +591,7 @@ class Brain:
             return 0.0, "отклонено", f"против рынка: {bwhy}, а заявка — {'лонг' if q > 0 else 'шорт'}"
         desk = getattr(e, "desk", None)
         gate = float(os.getenv("BREADTH_GATE", "0.7"))
-        if getattr(e, "v2", False) and desk is not None and desk.state == 0 and 0.5 < gate < 1 and not sch_free:
+        if getattr(e, "v2", False) and desk is not None and desk.state == 0 and 0.5 < gate < 1 and not sch_free and not neutral:
             # 01.12 вечер, Станислав: «чтобы я больше не видел сделок против рынка». В боковике отдел режима не даёт
             # стороны, и нейтральная сетка шортила слабые монеты, когда почти все монеты росли (BNB 20:33, ширина 100%).
             # Как фильтр ширины рынка у О'Нила/Минервини и фильтр тренда CTA: когда ≥70% монет выше средней за 10 дней,

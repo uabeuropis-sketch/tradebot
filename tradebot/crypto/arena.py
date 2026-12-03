@@ -473,7 +473,9 @@ class RelValBot(RiskBot):
         q = ctx.account.sleeves[self.name].pos(coin).qty
         w = self.want.get(coin, 0)
         if q:
-            if w * (1 if q > 0 else -1) <= 0:
+            # 03.12 А-3: после перезапуска рейтинг ещё не пересчитан (self.day == -1) — ноги не закрываем как
+            # «вышедшие из краёв» (03.12 00:54 relval закрыл ATOM и VVV через 53 мин после входа), ведём по стопу
+            if self.day != -1 and w * (1 if q > 0 else -1) <= 0:
                 ctx.account.close(self.name, coin, bar.close, f"{ARENA_NAMES[self.name]}: монета вышла из краёв рейтинга")
                 self._flat(coin)
                 return

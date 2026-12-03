@@ -184,8 +184,11 @@ class Brain:
                 return 0.0, "отклонено", "мозг не смог обосновать вход: " + ", ".join(miss), d
             if d["mult"] < 1 and self._cut_allowed("решение мозга", d["mult"]):
                 approved *= d["mult"]
+                prev = why if verdict == "урезано" else ""   # 03.12: прежнее урезание (Р-17, всплеск, календарь) не затираем
                 verdict = "отклонено" if not approved else "урезано"
                 why = f"решение мозга: «{d['choice']}» — " + d["text"].split("выбрал «", 1)[-1].split("\n")[0].split(": ", 1)[-1]
+                if prev:
+                    why += f"; ранее: {prev}"
         return approved, verdict, why, d
 
     def _cut_allowed(self, src: str, mult: float) -> bool:

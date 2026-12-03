@@ -40,3 +40,17 @@ def test_check_open_halves_main_entry(tmp_path, monkeypatch):
     q0 = 50 / e.prices[c]
     q, verdict, why = e.brain._check_open("grid", c, q0, e.prices[c], False, maker=True)
     assert verdict == "урезано" and "Р-17" in why and abs(q - q0 * 0.5) < 1e-9
+
+
+def test_brain_decision_keeps_earlier_cut(tmp_path, monkeypatch):
+    """03.12: «решение мозга» дописывает прежнюю причину урезания, а не затирает её (иначе Р-17 не виден в журнале)."""
+    from tradebot.crypto import decide as dc
+    e = _eng(tmp_path, monkeypatch)
+    monkeypatch.setattr(dc, "decide", lambda ctx: {"mult": 0.5, "choice": dc.HALF, "text": "выбрал «войти половиной»: довод"})
+    monkeypatch.setattr(dc, "quality", lambda text: [])
+    monkeypatch.setattr(e.brain, "_cut_allowed", lambda src, mult: True)
+    c = next(x for x in e.prices if x != "BTC")
+    q, verdict, why, _ = e.brain._decide("grid", c, 1.0, e.prices[c], 0.5, "урезано", "риск-офис (Р-17): тест",
+                                        None, None, None, True)
+    assert verdict == "урезано" and abs(q - 0.25) < 1e-9
+    assert why.startswith("решение мозга") and "ранее: риск-офис (Р-17)" in why

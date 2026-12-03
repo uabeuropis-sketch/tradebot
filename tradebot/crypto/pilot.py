@@ -230,8 +230,8 @@ def golden_stop(eng, bot: str, qty: float, avg: float, budget: float | None = No
     return avg - (1 if qty > 0 else -1) * d
 
 
-def open_risk(eng, bot: str) -> float:
-    """Сколько $ бот потеряет, если все его позиции дойдут до золотых стопов."""
+def open_risk(eng, bot: str, side: int = 0) -> float:
+    """Сколько $ бот потеряет, если все его позиции дойдут до золотых стопов (side ±1 — только позиции этой стороны)."""
     sl = eng.account.sleeves.get(bot)
     if not sl:
         return 0.0
@@ -241,7 +241,7 @@ def open_risk(eng, bot: str) -> float:
             if toolkit.is_school(bot) else None)
     for c, p in sl.positions.items():
         q = getattr(p, "qty", 0) or 0
-        if abs(q) <= 1e-12:
+        if abs(q) <= 1e-12 or (side and q * side < 0):
             continue
         g = golden_stop(eng, bot, q, p.avg, plan_budget(eng, bot, c), c)
         if bobj is not None and g is not None:
@@ -256,6 +256,22 @@ def open_risk(eng, bot: str) -> float:
         if g is not None:
             r += abs(q) * abs(p.avg - g)
     return r
+
+
+def side_cap() -> float:
+    """03.12 карточка Станислава «CTA 15%, осторожно»: общий риск ВСЕХ позиций ядра основного одной стороны (все шорты
+    или все лонги) до стопов — не больше CORE_SIDE_RISK счёта. В падении монеты ходят вместе, 10 шортов — одна ставка
+    (как у «черепах» и CTA-фондов: лимит единиц риска на связанную группу). 0 — выключено."""
+    try:
+        return max(0.0, float(os.getenv("CORE_SIDE_RISK", "0") or 0))
+    except ValueError:
+        return 0.0
+
+
+def side_risk(eng, side: int) -> float:
+    """Риск до стопов всех позиций стороны side у рукавов ядра основного (учебный кошелёк — со своим лимитом)."""
+    from . import toolkit
+    return sum(open_risk(eng, b, side) for b in eng.account.sleeves if not toolkit.is_school(b))
 
 
 def risk_room(eng, bot: str, coin: str, q: float, price: float) -> tuple[float, str]:
@@ -288,6 +304,14 @@ def risk_room(eng, bot: str, coin: str, q: float, price: float) -> tuple[float, 
             room = cap_w - used_w
             why = (f"риск учебного кошелька до стопов ${used_w:.0f} из ${cap_w:.0f} "
                    f"({toolkit.book_risk():.0%} кошелька)")
+    elif side_cap() > 0 and getattr(eng, "arena_names", None) is None:
+        sd = 1 if q > 0 else -1
+        acc_eq = eng.account.equity(eng.prices or {coin: price})
+        cap_s, used_s = side_cap() * acc_eq, side_risk(eng, sd)
+        if cap_s - used_s < room:
+            room = cap_s - used_s
+            why = (f"риск всех {'лонгов' if sd > 0 else 'шортов'} ядра до стопов ${used_s:.0f} из ${cap_s:.0f} "
+                   f"({side_cap():.0%} счёта): связанные монеты — одна ставка")
     if room <= 1e-9 * eq:
         return 0.0, why
     if fl <= 0:                                      # без истории стоп считается от бюджета — его хватает

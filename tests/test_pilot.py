@@ -268,3 +268,17 @@ def test_golden_stop_never_beyond_max_dist(monkeypatch):
     assert pilot.golden_stop(eng, "grid", 1e6, 3.3e-06, 96.0, "PEPE") == pytest.approx(3.3e-06 * 0.85)
     assert pilot.golden_stop(eng, "grid", -1.0, 100.0, 500.0, "ETH") == pytest.approx(115.0)
     assert pilot.golden_stop(eng, "grid", 10.0, 100.0, 5.0, "ETH") == pytest.approx(99.5)   # близкий стоп не трогаем
+
+
+def test_core_side_risk_caps_correlated_positions(tmp_path, monkeypatch):
+    """03.12 карточка «CTA 15%»: риск всех шортов (лонгов) ядра до стопов — не больше CORE_SIDE_RISK счёта.
+    Другая сторона и выключенный лимит не мешают."""
+    e, bot, coin, px = _grid(tmp_path)
+    eq = e.account.sleeves["grid"].equity(e.prices)
+    monkeypatch.setattr(pilot, "open_risk", lambda eng, b, side=0: (1e9 if side < 0 else 0.0) if b == "trend" else 0.0)
+    monkeypatch.setenv("CORE_SIDE_RISK", "0")
+    assert pilot.risk_room(e, "grid", coin, -0.01 * eq / px, px)[0] == 1.0
+    monkeypatch.setenv("CORE_SIDE_RISK", "0.03")
+    k, why = pilot.risk_room(e, "grid", coin, -0.01 * eq / px, px)
+    assert k == 0.0 and "шортов ядра" in why
+    assert pilot.risk_room(e, "grid", coin, 0.01 * eq / px, px)[0] == 1.0

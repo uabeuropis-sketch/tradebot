@@ -21,6 +21,8 @@ BRAIN = ("решение М-0212-1901-grid-ADA: урезано. правила: 
 
 def _state(tmp_path):
     now = datetime.now(timezone.utc)
+    if now.hour < 6:                 # 03.12: в 00:00–06:00 UTC сделка «3 ч назад» — вчера, «сегодня» её не находило
+        now = now.replace(hour=6, minute=0)
     t = lambda h: (now - timedelta(hours=h)).isoformat(timespec="seconds")
     rows = [
         dict(id="705", time_utc=t(5), bot="grid", coin="ADA", action="открыта", side="шорт", usd="115", price="0.146",

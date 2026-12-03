@@ -218,6 +218,15 @@ class GridBot(Bot):
             if len(rs) >= 2:
                 order = sorted(rs, key=lambda c: rs[c], reverse=True)
                 i, n = order.index(coin), len(order)
+                # 03.12: при слабой ширине мозг режет лонги сетки (37 отказов за час), а «сильная половина» тоже падает —
+                # капитал простаивает. Запрет стороны только с заменой: монета сама падает за 3 дня → её сетка в шорт
+                # (с рынком), растущая против рынка остаётся лонгом. Широкий рост — зеркально. GRID_BREADTH_FLIP.
+                if os.getenv("GRID_BREADTH_FLIP", "off").lower() in ("on", "1", "yes"):
+                    up = sum(1 for v in rs.values() if v > 0) / n
+                    if up <= 0.3 and rs[coin] < 0:
+                        return -1
+                    if up >= 0.7 and rs[coin] > 0:
+                        return 1
                 if n % 2 and i == n // 2:          # средняя монета при нечётном числе — по своему ходу
                     return 1 if rs[coin] >= 0 else -1
                 return 1 if i < n // 2 else -1
@@ -434,6 +443,15 @@ class LadderBot(Bot):
             if len(rs) >= 2:
                 order = sorted(rs, key=lambda c: rs[c], reverse=True)
                 i, n = order.index(coin), len(order)
+                # 03.12: при слабой ширине мозг режет лонги сетки (37 отказов за час), а «сильная половина» тоже падает —
+                # капитал простаивает. Запрет стороны только с заменой: монета сама падает за 3 дня → её сетка в шорт
+                # (с рынком), растущая против рынка остаётся лонгом. Широкий рост — зеркально. GRID_BREADTH_FLIP.
+                if os.getenv("GRID_BREADTH_FLIP", "off").lower() in ("on", "1", "yes"):
+                    up = sum(1 for v in rs.values() if v > 0) / n
+                    if up <= 0.3 and rs[coin] < 0:
+                        return -1
+                    if up >= 0.7 and rs[coin] > 0:
+                        return 1
                 d = (1 if rs[coin] >= 0 else -1) if (n % 2 and i == n // 2) else (1 if i < n // 2 else -1)
                 if s.get("k") and s.get("d") and s["d"] != d:
                     d = s["d"]                          # открытую лесенку доводим в её сторону

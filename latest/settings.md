@@ -1,6 +1,6 @@
 # Сервер: версия и настройки
 
-- Стоит версия: 1d89f41bd7f0; отклонённых версий: 21
+- Стоит версия: 8f9255279478; отклонённых версий: 21
 - Службы и таймеры из репозитория ставятся сами: да
 - Команда замены ключей tradebot-key: есть
 
@@ -13,9 +13,9 @@
   ARENA_CHART_SHARE = 0.003
   ARENA_PROC = on
   ARENA_TRADE_ALERTS = off
-  BOOK_W_DOWN_BREAKOUT = 0.3
-  BOOK_W_DOWN_GRID = 0.2
-  BOOK_W_DOWN_TREND = 0.5
+  BOOK_W_DOWN_BREAKOUT = 0.318
+  BOOK_W_DOWN_GRID = 0.153
+  BOOK_W_DOWN_TREND = 0.529
   BOOK_W_RANGE_GRID = 0.5
   BOOK_W_RANGE_LADDER = 0.5
   BOOK_W_UP_BREAKOUT = 0.15
@@ -29,6 +29,8 @@
   CODEX_OFF = П-2
   CODEX_REVENGE_MIN = 1
   CORE_CTA_SHARE = 0.10
+  CORE_CTA_SHARE_DOWN = 0.15
+  CORE_SIDE_RISK = 0.03
   COUNCIL = on
   COUNCIL_AI = on
   CRITIC = off

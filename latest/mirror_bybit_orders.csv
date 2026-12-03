@@ -515,3 +515,72 @@ time_utc,client_order_id,symbol,side,position_side,qty,note
 2026-12-03T19:32:03,mrc-3794-BNB-sch.out.step.na,BNBUSDT,BUY,SHORT,0.37,отправлен лимиткой maker 504.07 (закрытие 49% позиции биржи)
 2026-12-03T19:32:03,mrc-3795-SOL-sch.out.step.na,SOLUSDT,BUY,SHORT,5.7,отправлен лимиткой maker 66.32 (закрытие 75% позиции биржи)
 2026-12-03T19:32:04,mrc-3794-BNB-sch.out.step.na-mkt,BNBUSDT,BUY,SHORT,0.37,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T19:50:08,mrc-3985-INJ-grd.in.half.na,INJUSDT,SELL,SHORT,13.4,отправлен лимиткой maker 6.156
+2026-12-03T19:50:09,mrc-3986-INJ-sch.in.half.na,INJUSDT,SELL,SHORT,32.1,отправлен лимиткой maker 6.156
+2026-12-03T19:50:09,mrc-3987-ZEC-grd.in.half.na,ZECUSDT,SELL,SHORT,0.09,отправлен лимиткой maker 913.26
+2026-12-03T19:50:10,mrc-3988-ZEC-sch.in.half.na,ZECUSDT,SELL,SHORT,0.21,отправлен лимиткой maker 913.43
+2026-12-03T19:50:10,mrc-3985-INJ-grd.in.half.na-mkt,INJUSDT,SELL,SHORT,13.4,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T19:50:11,mrc-3986-INJ-sch.in.half.na-mkt,INJUSDT,SELL,SHORT,32.1,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T19:51:05,mrc-3989-ADA-grd.in.half.na,ADAUSDT,SELL,SHORT,599,отправлен лимиткой maker 0.1376
+2026-12-03T19:51:05,mrc-3989-ADA-grd.in.half.na-mkt,ADAUSDT,SELL,SHORT,599,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T20:00:04,mrc-3990-BNB-trd.in.half.na,BNBUSDT,SELL,SHORT,13.66,отправлен
+2026-12-03T20:00:04,mrc-3991-DOGE-trd.in.half.na,DOGEUSDT,SELL,SHORT,126028,отправлен
+2026-12-03T20:01:01,mrc-3992-ETH-sch.in.half.na,ETHUSDT,SELL,SHORT,0.02,отправлен
+2026-12-03T20:01:02,mrc-3993-INJ-sch.in.half.na,INJUSDT,SELL,SHORT,5,отправлен
+2026-12-03T20:01:02,mrc-3994-PEPE-sch.in.half.na,1000PEPEUSDT,SELL,SHORT,10300,отправлен
+2026-12-03T20:01:02,mrc-3995-SKY-grd.in.half.na,SKYUSDT,SELL,SHORT,1240,отправлен лимиткой maker 0.04718
+2026-12-03T20:05:05,mrc-3996-ZEC-grd.out.step.na,ZECUSDT,BUY,SHORT,0.08,отправлен лимиткой maker 899.28 (закрытие 29% позиции биржи)
+2026-12-03T20:05:05,mrc-3997-ZEC-sch.out.step.na,ZECUSDT,BUY,SHORT,0.3,отправлен лимиткой maker 898.61 (закрытие 100% позиции биржи)
+2026-12-03T20:05:06,mrc-3996-ZEC-grd.out.step.na-mkt,ZECUSDT,BUY,SHORT,0.08,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T20:05:06,mrc-3997-ZEC-sch.out.step.na-mkt,ZECUSDT,BUY,SHORT,0.3,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T20:11:02,mrc-3998-ARB-grd.in.half.na,ARBUSDT,SELL,SHORT,502.9,отправлен лимиткой maker 0.11791
+2026-12-03T20:11:02,mrc-3999-AVAX-grd.add.half.na,AVAXUSDT,SELL,SHORT,9.5,отправлен лимиткой maker 6.187
+2026-12-03T20:11:02,mrc-4000-BNB-sch.in.half.na,BNBUSDT,SELL,SHORT,0.39,отправлен лимиткой maker 512.72
+2026-12-03T20:11:03,mrc-4001-BTC-sch.in.half.na,BTCUSDT,SELL,SHORT,0.003,отправлен лимиткой maker 52800
+2026-12-03T20:11:03,mrc-4002-DOGE-sch.in.half.na,DOGEUSDT,SELL,SHORT,3575,отправлен лимиткой maker 0.05571
+2026-12-03T20:11:04,mrc-4003-ETH-sch.in.half.na,ETHUSDT,SELL,SHORT,0.13,отправлен лимиткой maker 1602.1
+2026-12-03T20:11:04,mrc-4004-FET-grd.in.half.na,FET,SELL,SHORT,96.8346,пропуск: монеты нет на Bybit
+2026-12-03T20:11:04,mrc-4005-ICP-grd.in.half.na,ICPUSDT,SELL,SHORT,31.8,отправлен лимиткой maker 1.858
+2026-12-03T20:11:05,mrc-4006-NEAR-grd.in.half.na,NEARUSDT,SELL,SHORT,17.7,отправлен лимиткой maker 3.343
+2026-12-03T20:11:05,mrc-4007-NEAR-sch.in.half.na,NEARUSDT,SELL,SHORT,59.7,отправлен лимиткой maker 3.342
+2026-12-03T20:11:06,mrc-4008-OP-grd.in.half.na,OPUSDT,SELL,SHORT,818.3,отправлен лимиткой maker 0.07236
+2026-12-03T20:11:06,mrc-4009-PEPE-grd.in.half.na,1000PEPEUSDT,SELL,SHORT,18000,отправлен лимиткой maker 0.003301
+2026-12-03T20:11:07,mrc-4010-SEI-grd.in.half.na,SEIUSDT,SELL,SHORT,1774,отправлен лимиткой maker 0.03346
+2026-12-03T20:11:08,mrc-4011-SEI-sch.in.half.na,SEIUSDT,SELL,SHORT,5949,отправлен лимиткой maker 0.03345
+2026-12-03T20:11:08,mrc-4012-SOL-grd.add.half.na,SOLUSDT,SELL,SHORT,0.8,отправлен лимиткой maker 68.14
+2026-12-03T20:11:08,mrc-4013-SOL-sch.in.half.na,SOLUSDT,SELL,SHORT,2.9,отправлен лимиткой maker 68.19
+2026-12-03T20:11:09,mrc-4014-SUI-grd.in.half.na,SUIUSDT,SELL,SHORT,90,отправлен лимиткой maker 0.6434
+2026-12-03T20:11:10,mrc-4015-TIA-grd.in.half.na,TIAUSDT,SELL,SHORT,194.4,отправлен лимиткой maker 0.3069
+2026-12-03T20:11:10,mrc-4016-XRP-grd.in.half.na,XRPUSDT,SELL,SHORT,69.1,отправлен лимиткой maker 0.8627
+2026-12-03T20:11:10,mrc-4017-ZEC-grd.in.half.na,ZECUSDT,SELL,SHORT,0.07,отправлен лимиткой maker 934.73
+2026-12-03T20:11:11,mrc-4018-ZEC-sch.in.half.na,ZECUSDT,SELL,SHORT,0.21,отправлен лимиткой maker 934.92
+2026-12-03T20:11:11,mrc-4000-BNB-sch.in.half.na-mkt,BNBUSDT,SELL,SHORT,0.39,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T20:11:12,mrc-4003-ETH-sch.in.half.na-mkt,ETHUSDT,SELL,SHORT,0.13,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T20:11:13,mrc-4005-ICP-grd.in.half.na-mkt,ICPUSDT,SELL,SHORT,31.8,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T20:11:13,mrc-4009-PEPE-grd.in.half.na-mkt,1000PEPEUSDT,SELL,SHORT,18000,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T20:11:14,mrc-4011-SEI-sch.in.half.na-mkt,SEIUSDT,SELL,SHORT,5949,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T20:11:14,mrc-4012-SOL-grd.add.half.na-mkt,SOLUSDT,SELL,SHORT,0.8,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T20:11:15,mrc-4014-SUI-grd.in.half.na-mkt,SUIUSDT,SELL,SHORT,90,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T20:11:15,mrc-4016-XRP-grd.in.half.na-mkt,XRPUSDT,SELL,SHORT,69.1,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T20:11:16,mrc-4017-ZEC-grd.in.half.na-mkt,ZECUSDT,SELL,SHORT,0.07,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T20:12:02,mrc-4019-ETH-grd.add.half.na,ETHUSDT,SELL,SHORT,0.03,отправлен лимиткой maker 1601.07
+2026-12-03T20:12:02,mrc-4020-INJ-grd.add.half.na,INJUSDT,SELL,SHORT,9.4,отправлен лимиткой maker 6.195
+2026-12-03T20:12:02,mrc-4021-INJ-sch.add.half.na,INJUSDT,SELL,SHORT,31.5,отправлен лимиткой maker 6.192
+2026-12-03T20:12:03,mrc-4022-SUI-grd.add.half.na,SUIUSDT,SELL,SHORT,90,отправлен лимиткой maker 0.6367
+2026-12-03T20:12:03,mrc-4023-ZEC-grd.add.half.na,ZECUSDT,SELL,SHORT,0.06,отправлен лимиткой maker 923.98
+2026-12-03T20:12:04,mrc-4024-ZEC-sch.add.half.na,ZECUSDT,SELL,SHORT,0.22,отправлен лимиткой maker 923.98
+2026-12-03T20:12:04,mrc-4019-ETH-grd.add.half.na-mkt,ETHUSDT,SELL,SHORT,0.03,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T20:12:05,mrc-4021-INJ-sch.add.half.na-mkt,INJUSDT,SELL,SHORT,31.5,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T20:12:05,mrc-4022-SUI-grd.add.half.na-mkt,SUIUSDT,SELL,SHORT,90,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T20:12:05,mrc-4023-ZEC-grd.add.half.na-mkt,ZECUSDT,SELL,SHORT,0.06,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T20:15:02,mrc-4025-ARB-grd.add.half.na,ARBUSDT,SELL,SHORT,495.4,отправлен лимиткой maker 0.1187
+2026-12-03T20:15:02,mrc-4026-BTC-sch.add.half.na,BTCUSDT,SELL,SHORT,0.004,отправлен лимиткой maker 53385
+2026-12-03T20:15:03,mrc-4025-ARB-grd.add.half.na-mkt,ARBUSDT,SELL,SHORT,495.4,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T20:15:04,mrc-4026-BTC-sch.add.half.na-mkt,BTCUSDT,SELL,SHORT,0.004,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T20:20:02,mrc-4027-ZEC-grd.part.step.na,ZECUSDT,BUY,SHORT,0.06,отправлен лимиткой maker 911.6 (закрытие 11% позиции биржи)
+2026-12-03T20:20:02,mrc-4028-ZEC-sch.part.step.na,ZECUSDT,BUY,SHORT,0.24,отправлен лимиткой maker 912.07 (закрытие 43% позиции биржи)
+2026-12-03T20:20:03,mrc-4028-ZEC-sch.part.step.na-mkt,ZECUSDT,BUY,SHORT,0.24,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T20:27:02,mrc-4029-INJ-grd.part.step.na,INJUSDT,BUY,SHORT,9.3,отправлен лимиткой maker 6.15 (закрытие 10% позиции биржи)
+2026-12-03T20:27:02,mrc-4030-INJ-sch.part.step.na,INJUSDT,BUY,SHORT,34.9,отправлен лимиткой maker 6.149 (закрытие 38% позиции биржи)
+2026-12-03T20:27:03,mrc-4029-INJ-grd.part.step.na-mkt,INJUSDT,BUY,SHORT,9.3,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T20:35:02,mrc-4031-BTC-sch.part.step.na,BTCUSDT,BUY,SHORT,0.003,отправлен лимиткой maker 52099.2 (закрытие 5% позиции биржи)

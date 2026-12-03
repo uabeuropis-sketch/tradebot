@@ -951,10 +951,13 @@ def main() -> None:
                     sentinel.write_snapshot(e)
         if getattr(eng, "mirror", None) is not None:   # 03.12: стоп-ордера у биржи — сверка раз в минуту (mirror.py)
             try:
-                from tradebot.crypto.mirror import farthest_stops
+                from tradebot.crypto.mirror import farthest_stops, side_targets
                 with eng.lock:
                     snap = sentinel.snapshot(eng)
                     ref_eq = eng.account.equity(eng.prices)
+                    prices = dict(eng.prices)
+                if hasattr(eng.mirror, "set_targets"):   # 03.12: сверка позиций биржи с основным (догон старых)
+                    eng.mirror.set_targets(side_targets(snap["positions"], prices))
                 eng.mirror.set_stops(farthest_stops(snap["positions"]))
                 if hasattr(eng.mirror, "set_ref_equity"):   # 03.12: масштаб демо Bybit к капиталу основного
                     eng.mirror.set_ref_equity(ref_eq)

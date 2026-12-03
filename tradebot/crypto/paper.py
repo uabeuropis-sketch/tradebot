@@ -10,11 +10,20 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
+# 03.12 скорость: капитал и объём всего счёта у арены — сумма по сотням рукавов × десяткам монет, а спрашивают их
+# тысячи раз в минуту (контекст ботов, мозг, ведущий). Любое изменение позиции или рукава двигает этот счётчик;
+# PaperAccount.equity/notional пересчитывают сумму, только если сдвинулся счётчик или цены.
+_VER = [0]
+
 
 @dataclass
 class Position:
     qty: float = 0.0     # >0 лонг, <0 шорт, в монетах
     avg: float = 0.0
+
+    def __setattr__(self, k, v):
+        _VER[0] += 1
+        object.__setattr__(self, k, v)
 
     def to_dict(self):
         return {"qty": self.qty, "avg": self.avg}
@@ -31,8 +40,15 @@ class Sleeve:
     losses: int = 0
     slip_usd: float = 0.0      # 01.12 потеря на исполнении: |цена исполнения − цена решения| × объём (уже внутри итога)
 
+    def __setattr__(self, k, v):
+        _VER[0] += 1
+        object.__setattr__(self, k, v)
+
     def pos(self, coin: str) -> Position:
-        return self.positions.setdefault(coin, Position())
+        p = self.positions.get(coin)            # 03.12: без новой пустой позиции на каждое чтение
+        if p is None:
+            p = self.positions[coin] = Position()
+        return p
 
     def unrealized(self, prices: dict) -> float:
         return sum(p.qty * (prices[c] - p.avg) for c, p in self.positions.items() if p.qty and c in prices)
@@ -174,11 +190,26 @@ class PaperAccount:
                     s.funding += p.qty * prices[c] * rate   # лонг платит, шорт получает
 
     # ---- отчёты ----
+    def _memo_key(self, prices: dict) -> tuple:
+        return (_VER[0], id(self.sleeves), len(self.sleeves), id(prices), len(prices), tuple(prices.values()))
+
     def equity(self, prices: dict) -> float:
-        return sum(s.equity(prices) for s in self.sleeves.values())
+        k = self._memo_key(prices)
+        m = self.__dict__.get("_eq_memo")
+        if m is not None and m[0] == k:
+            return m[1]
+        v = sum(s.equity(prices) for s in self.sleeves.values())
+        self._eq_memo = (k, v)
+        return v
 
     def notional(self, prices: dict) -> float:
-        return sum(s.notional(prices) for s in self.sleeves.values())
+        k = self._memo_key(prices)
+        m = self.__dict__.get("_nt_memo")
+        if m is not None and m[0] == k:
+            return m[1]
+        v = sum(s.notional(prices) for s in self.sleeves.values())
+        self._nt_memo = (k, v)
+        return v
 
     def _key(self, bot, coin, qty, price) -> tuple:
         return (self.clock().isoformat(timespec="seconds"), bot, coin, "buy" if qty > 0 else "sell",

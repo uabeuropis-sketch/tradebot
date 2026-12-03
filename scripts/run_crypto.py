@@ -589,6 +589,25 @@ def start_stocks(eng, cfg):
     return stocks
 
 
+def sync_mirror(eng, sentinel) -> None:
+    """03.12: стоп-ордера у биржи — сверка с позициями основного (mirror.py). Раз в минуту, сразу после свечи основного."""
+    if getattr(eng, "mirror", None) is None:
+        return
+    try:
+        from tradebot.crypto.mirror import farthest_stops, side_targets
+        with eng.lock:
+            snap = sentinel.snapshot(eng)
+            ref_eq = eng.account.equity(eng.prices)
+            prices = dict(eng.prices)
+        if hasattr(eng.mirror, "set_targets"):   # 03.12: сверка позиций биржи с основным (догон старых)
+            eng.mirror.set_targets(side_targets(snap["positions"], prices))
+        eng.mirror.set_stops(farthest_stops(snap["positions"]))
+        if hasattr(eng.mirror, "set_ref_equity"):   # 03.12: масштаб демо Bybit к капиталу основного
+            eng.mirror.set_ref_equity(ref_eq)
+    except Exception as ex:  # noqa: BLE001 — счёт биржи не мешает циклу
+        print(f"mirror stops: {ex}", flush=True)
+
+
 def seed_fast_history(arena, mkt, hour: int, coins: list) -> None:
     """Быстрые копии (5/15-мин свечи и адаптив) после перезапуска сразу получают историю своих свечей с биржи,
     а не копят её сутки. Сбой — не беда: копия разгонится сама, как раньше."""
@@ -730,9 +749,23 @@ def main() -> None:
     threading.Thread(target=_progress_loop, daemon=True).start()
     feed = sorted(set(eng.all_coins) | set(arena.all_coins if arena else []))   # у арены монет больше
     dead = []
+    # 03.12 скорость: история ~50 монет при запуске шла запросами по очереди (~15–25 с простоя после каждого
+    # обновления). Теперь — параллельно (сеть, не процессор), обработка — в прежнем порядке и с прежними правилами.
+    from concurrent.futures import ThreadPoolExecutor
+    from tradebot.crypto.market import _thread_market
+
+    def _hist_one(c):
+        try:
+            return _thread_market().candles(c, 3600, hour - HIST_HOURS * 3600, hour)
+        except Exception as ex:  # noqa: BLE001 — решает обработка ниже
+            return ex
+    with ThreadPoolExecutor(max_workers=int(os.getenv("PRICE_WORKERS", "4")), thread_name_prefix="hist") as _ex:
+        hist_got = dict(zip(feed, _ex.map(_hist_one, feed)))
     for c in feed:                                 # история для индикаторов: последние ~54 дня часовых свечей
         try:
-            bars = mkt.candles(c, 3600, hour - HIST_HOURS * 3600, hour)
+            bars = hist_got[c]
+            if isinstance(bars, Exception):
+                raise bars
         except Exception as ex:  # noqa: BLE001 — монета только арены не должна ронять запуск
             if c in eng.all_coins:
                 raise
@@ -909,8 +942,10 @@ def main() -> None:
                     threading.Thread(target=diary_send, args=(panel, *diary_build(eng)), daemon=True).start()
                 except Exception as e:  # noqa: BLE001
                     print(f"diary build error: {type(e).__name__}: {e}", flush=True)
+        marks_main, mirror_done = None, False
         try:
             fresh, pass_lag = 0, 0.0
+            main_q, arena_q = [], []
             got = closed_minutes_many(list(feed), last)     # 03.12: параллельно, порядок обработки прежний
             for c in feed:
                 new_bars = got.get(c, [])
@@ -934,23 +969,34 @@ def main() -> None:
                             continue
                     lag_feed = time.time() - (bar.t + 60)   # 01.12: от закрытия свечи до того, как мозг её увидел
                     if c in eng.all_coins and bar.t + 60 > done_t["main"]:
-                        eng.on_bar(c, bar, 60)
+                        main_q.append((c, bar))
                     if arena and c in arena.all_coins and bar.t + 60 > done_t["arena"]:
-                        arena.on_bar(c, bar, 60)
+                        arena_q.append((c, bar))
                     last[c] = bar.t
                     fresh += 1
                     if lag_feed < 3600:
                         pass_lag = max(pass_lag, lag_feed)
-            if fresh:                                   # и сколько мозг думал над всеми свечами прохода
-                eng.lags.append((pass_lag, time.time() - t0))
+            # 03.12 скорость: сначала основной счёт целиком (свечи, мозг, заявки, стопы на бирже), потом арена.
+            # Раньше по каждой монете шли основной и арена вперемешку: последняя монета основного ждала, пока арена
+            # (99 ботов, сотни позиций) переварит все монеты до неё, — решение основного задерживалось на 5–15 с.
+            for c, bar in main_q:
+                eng.on_bar(c, bar, 60)
             nowt = time.time()
             eng.update_staleness({c: nowt - (last[c] + 60) for c in eng.all_coins}, nowt)
             if arena:
                 arena.stale = eng.stale
             if fresh:
                 eng.end_of_slice(1 / 60)
-                if arena:
-                    arena.end_of_slice(1 / 60)
+            if fresh:                                   # и сколько мозг основного думал над всеми свечами прохода
+                eng.lags.append((pass_lag, time.time() - t0))
+            marks_main = time.time()
+            if fresh:                                   # 03.12: стопы у биржи сверяются сразу после решения основного,
+                sync_mirror(eng, sentinel)              # не дожидаясь арены
+                mirror_done = True
+            for c, bar in arena_q:
+                arena.on_bar(c, bar, 60)
+            if fresh and arena:
+                arena.end_of_slice(1 / 60)
             fails = 0
             watchdog.beat("цикл цен")
             if stop_sig:                                # 02.12: часовые задачи после прохода цен идут минутами — сигнал
@@ -974,20 +1020,8 @@ def main() -> None:
             if e is not None:
                 with e.lock:
                     sentinel.write_snapshot(e)
-        if getattr(eng, "mirror", None) is not None:   # 03.12: стоп-ордера у биржи — сверка раз в минуту (mirror.py)
-            try:
-                from tradebot.crypto.mirror import farthest_stops, side_targets
-                with eng.lock:
-                    snap = sentinel.snapshot(eng)
-                    ref_eq = eng.account.equity(eng.prices)
-                    prices = dict(eng.prices)
-                if hasattr(eng.mirror, "set_targets"):   # 03.12: сверка позиций биржи с основным (догон старых)
-                    eng.mirror.set_targets(side_targets(snap["positions"], prices))
-                eng.mirror.set_stops(farthest_stops(snap["positions"]))
-                if hasattr(eng.mirror, "set_ref_equity"):   # 03.12: масштаб демо Bybit к капиталу основного
-                    eng.mirror.set_ref_equity(ref_eq)
-            except Exception as ex:  # noqa: BLE001 — счёт биржи не мешает циклу
-                print(f"mirror stops: {ex}", flush=True)
+        if not mirror_done:                    # цены не пришли или сбой прохода — сверка стопов биржи всё равно раз в минуту
+            sync_mirror(eng, sentinel)
         if arena:
             with arena.lock:
                 eng.events += arena.events
@@ -1102,7 +1136,7 @@ def main() -> None:
             print(f"panel tick error: {type(e).__name__}: {e}", flush=True)
         marks.append(("пакет и пульт", time.time()))
         try:                                   # 03.12 Станислав: «цены с задержкой 1,5 мин» — меряем каждый цикл (Д-74)
-            speed.note(cfg.state_dir, t0, marks)
+            speed.note(cfg.state_dir, t0, marks, main_t=marks_main)
         except Exception as e:  # noqa: BLE001
             print(f"speed error: {type(e).__name__}: {e}", flush=True)
         if marks[-1][1] - t0 > float(os.getenv("SLOW_LOOP_S", "60")):   # 03.12: где именно цикл стоял

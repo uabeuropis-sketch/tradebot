@@ -972,13 +972,13 @@ def main() -> None:
             # своей службой deploy/tradebot-lab.timer, здесь не запускается вовсе.
             lab_day = today.tm_yday             # отдел развития: раз в сутки ночью
             threading.Thread(target=lab_run, args=(panel,), daemon=True).start()
-        if (os.getenv("EXAM", "on").lower() not in ("off", "no", "0") and today.tm_wday == 6
+        if (os.getenv("EXAM", "on").lower() not in ("off", "no", "0") 
                 and today.tm_hour == exam_hour and exam_day != today.tm_yday):
-            exam_day = today.tm_yday            # воскресный экзамен на кризисах истории
+            exam_day = today.tm_yday            # экзамен на кризисах истории — каждую ночь (03.12, было воскресенье)
             threading.Thread(target=exam_run, args=(panel,), daemon=True).start()
-        if (os.getenv("WEEK_LESSON", "on").lower() not in ("off", "no", "0") and today.tm_wday == 6
+        if (os.getenv("WEEK_LESSON", "on").lower() not in ("off", "no", "0") 
                 and (today.tm_hour, today.tm_min) >= lesson_at and lesson_day != today.tm_yday):
-            lesson_day = today.tm_yday          # урок недели по одной реальной сделке
+            lesson_day = today.tm_yday          # урок дня по одной реальной сделке (03.12, было — урок недели)
             threading.Thread(target=lesson_run, args=(panel, cfg.state_dir), daemon=True).start()
         if (os.getenv("DIARY", "on").lower() not in ("off", "no", "0") and (today.tm_hour, today.tm_min) >= diary_at):
             from tradebot.crypto import diary as _diary

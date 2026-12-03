@@ -1,8 +1,8 @@
 [Unit]
-Description=tradebot: отдел развития раз в сутки в 02:00 UTC
+Description=tradebot: отдел развития каждые 6 часов (02, 08, 14, 20 UTC; 03.12 ускорение, было раз в сутки)
 
 [Timer]
-OnCalendar=*-*-* 02:00:00 UTC
+OnCalendar=*-*-* 02,08,14,20:00:00 UTC
 AccuracySec=1min
 Persistent=true
 

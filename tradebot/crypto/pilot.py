@@ -27,6 +27,7 @@ from __future__ import annotations
 import csv
 import json
 import os
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -45,6 +46,9 @@ GOLD_PAUSE_H = float(os.getenv("GOLDEN_PAUSE_H", "24"))           # после �
 # шумом, монета уходила на сутки в паузу, депозит простаивал. Теперь стоп не ближе GOLDEN_MIN_ATR часовых диапазонов,
 # а общий риск бота держит не теснота стопов, а лимит GOLDEN_BOOK_RISK на новые входы (меньше позиций).
 GOLD_MIN_ATR = float(os.getenv("GOLDEN_MIN_ATR", "1.5"))
+# 03.12 («да» Станислава 09:57 UTC с таблицей истории): у мелкой позиции сетки бюджет/размер давал стоп на −52…−100%
+# от входа (у PEPE — ниже нуля), то есть стопа по сути не было. Золотой стоп не дальше GOLDEN_MAX_DIST от входа.
+GOLD_MAX_DIST = float(os.getenv("GOLDEN_MAX_DIST", "0.15"))
 GOLD_SLOTS = int(os.getenv("GOLDEN_SLOTS", "1"))   # минимум мест для деления риска бота (1 = по числу позиций; 6 на истории хуже)
 
 
@@ -221,6 +225,8 @@ def golden_stop(eng, bot: str, qty: float, avg: float, budget: float | None = No
     if not b:
         return None
     d = max(b / abs(qty), gold_floor(eng, coin))
+    if GOLD_MAX_DIST > 0:
+        d = min(d, avg * GOLD_MAX_DIST)
     return avg - (1 if qty > 0 else -1) * d
 
 
@@ -380,15 +386,26 @@ class Pilot:
     def key(bot, coin) -> str:
         return f"{bot}|{coin}"
 
-    def save(self) -> None:
+    def save(self, force: bool = False) -> None:
+        """03.12: не чаще раза в SAVE_MIN_S секунд (plans.json арены ~6 МБ, план пишется на каждый вход). Остальное — flush()."""
         if not self.persist:
             return
+        from .efficiency import save_min_s
+        t = time.monotonic()
+        if not force and t - getattr(self, "_saved_at", float("-inf")) < save_min_s():
+            self._dirty = True
+            return
+        self._saved_at, self._dirty = t, False
         try:
             tmp = self.dir / "plans.tmp"
             tmp.write_text(json.dumps({"plans": self.plans, "stats": self.stats, "pause": self.pause, "forks": self.forks[-500:]}, ensure_ascii=False))
             tmp.replace(self.dir / "plans.json")
         except OSError as e:
             print(f"plans.json write failed: {e}", flush=True)
+
+    def flush(self) -> None:
+        if getattr(self, "_dirty", False):
+            self.save()
 
     def log(self, now, p, event, price, acted, value="", note=""):
         if not self.persist:

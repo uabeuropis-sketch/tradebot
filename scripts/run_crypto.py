@@ -16,7 +16,7 @@ from tradebot.crypto.config import CryptoConfig  # noqa: E402
 from tradebot.crypto.arena import ArenaEngine  # noqa: E402
 from tradebot.crypto.engine import HIST_HOURS, Engine  # noqa: E402
 from tradebot.crypto.lock import acquire, holder  # noqa: E402
-from tradebot.crypto.market import CoinbaseMarket, PriceLate, closed_minutes_many  # noqa: E402
+from tradebot.crypto.market import PriceLate, closed_minutes_many, make_market  # noqa: E402
 from tradebot.crypto.panel import CryptoPanel  # noqa: E402
 from tradebot.crypto import center_pack, oversight, riskoffice, watchdog  # noqa: E402
 from tradebot.crypto import speed  # noqa: E402
@@ -705,7 +705,7 @@ def main() -> None:
     eng.arena = arena
     if arena:
         arena.main = eng                           # для сравнения адаптивного портфеля с основным (1.12)
-    mkt = CoinbaseMarket()
+    mkt = make_market()                            # 03.12: Bybit основной, Coinbase — тихий запасной
     from tradebot.crypto import mirror as _mirror     # 02.12: зеркало сделок на демо Binance (TradersDiaries)
     eng.mirror = _mirror.from_env(cfg.state_dir)
     panel = CryptoPanel(eng)
@@ -721,6 +721,11 @@ def main() -> None:
     def _progress_loop():                          # 03.12: ход догона для сторожа (не путать догон с зависанием)
         while True:
             sentinel.write_progress(cfg.state_dir, (eng, arena))
+            try:                                   # 03.12: источник цен (Bybit/запасной Coinbase) для надзора
+                from tradebot.crypto import market as _market
+                _market.write_stats(cfg.state_dir)
+            except Exception:  # noqa: BLE001
+                pass
             time.sleep(20)
     threading.Thread(target=_progress_loop, daemon=True).start()
     feed = sorted(set(eng.all_coins) | set(arena.all_coins if arena else []))   # у арены монет больше
@@ -1010,6 +1015,13 @@ def main() -> None:
         except Exception as e:  # noqa: BLE001
             print(f"watchdog error: {type(e).__name__}: {e}", flush=True)
         marks.append(("дежурный и риск-офис", time.time()))
+        try:                                   # 03.12: ротация журналов раз в час (файлы арены +1–2 МБ/ч, OOM 03.12)
+            from tradebot.crypto import logrotate
+            for m in logrotate.tick(cfg.state_dir, eng.lock, arena.lock if arena else None):
+                print(f"ротация журналов: {m}", flush=True)
+        except Exception as e:  # noqa: BLE001
+            print(f"logrotate error: {type(e).__name__}: {e}", flush=True)
+        marks.append(("ротация журналов", time.time()))
         # 03.12: часовые задачи (чекап, сводка начальников, отсев по ожиданию, разбор причин с проверкой на истории,
         # быстрый цикл обучения) шли прямо в цикле цен. На 20+ монетах и 1 vCPU они тянулись минутами: 02.12 в 22:00 и
         # 23:20 UTC цикл стоял 3–4 мин, сторож писал «боты не отвечают», стопы держал стоп-дублёр. Теперь они идут

@@ -153,3 +153,18 @@ def test_ladder_follows_grid_side_instead_of_conflict(tmp_path, monkeypatch):
     mine = [x for x in sent if x[0] == "ladder"]
     assert mine and all(q < 0 for _, _, q in mine), "лесенка должна пойти стороной сетки (шорт), а не встречно"
     assert lb.st[c]["why"].count("сторона сетки") == 1
+
+
+def test_breakout_follows_desk_without_hour_lag(tmp_path, monkeypatch):
+    """03.12: режим сменился — пробой шортит пробой минимума сразу, не ждёт закрытия часа монеты."""
+    from tradebot.crypto.market import Bar
+    e = _main(tmp_path, monkeypatch)
+    bo = next(b for b in e.bots if b.name == "breakout")
+    c = bo.coins[0]
+    s = bo.st[c]
+    s.update(hh=1e9, ll=0.0, ll5=e.prices[c] * 0.99, hh2=1e9, reg=None)   # час закрылся ещё в боковике
+    e.desk.state = bo.desk = -1                                         # отдел уже сказал «падение»
+    e.account.sleeves["breakout"].capital = 3000.0
+    px = e.prices[c]
+    bo.on_bar(c, Bar(int(e.now), px, px, px * 0.98, px * 0.985), e._ctx("breakout", c))
+    assert e.account.sleeves["breakout"].pos(c).qty < 0

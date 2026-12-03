@@ -505,6 +505,19 @@ def _util(state_dir: Path) -> dict:
     return u if isinstance(u, dict) else {}
 
 
+def _prices(state_dir: Path) -> dict:
+    """03.12: источник цен в пульсе — основной (Bybit), сколько раз выручал запасной, расхождение двух источников."""
+    try:
+        d = json.loads((Path(state_dir) / "price_source.json").read_text())
+    except Exception:  # noqa: BLE001
+        return {}
+    cmp_ = [v for v in (d.get("compare") or {}).values() if v.get("avg_bp") is not None]
+    return {"source": d.get("source"), "primary": d.get("primary"), "backup": d.get("backup"),
+            "no_symbol": d.get("no_symbol"), "errors": d.get("errors"), "last_error": d.get("last_error"),
+            "coins_cmp": len(cmp_), "avg_bp": round(sum(v["avg_bp"] for v in cmp_) / len(cmp_), 2) if cmp_ else None,
+            "max_bp": max((v["max_bp"] for v in cmp_), default=None), "t": d.get("t")}
+
+
 def _desk(state_dir: Path) -> dict:
     """03.12: режим рынка основного (отдел режима) в пульс — смену режима Центр видит за 5 мин, а не через час."""
     try:
@@ -563,7 +576,8 @@ def push_heartbeat(work: Path, remote: str, key: Path | None, state_dir: Path, n
         "time_utc": datetime.fromtimestamp(now, timezone.utc).isoformat(timespec="seconds"), "epoch": int(now),
         "bots_age_s": ages, "service_active": service_alive(), "speed": _speed(state_dir),
         "version": _deployed(), "utilization": _util(state_dir),
-        "mirrors": _mirrors(state_dir), "desk": _desk(state_dir)}, ensure_ascii=False, indent=1) + "\n")
+        "mirrors": _mirrors(state_dir), "desk": _desk(state_dir),
+        "prices": _prices(state_dir)}, ensure_ascii=False, indent=1) + "\n")
     for name in ("oversight.json", "center_pack.md"):   # сводка надзора и пакет мозга для обхода Центра — их читает Claude
         ov = Path(state_dir) / name
         try:

@@ -857,6 +857,12 @@ class Engine:
                 self.events.append(ev)
         except Exception as e:  # noqa: BLE001 — кошелёк не должен мешать ядру
             print(f"school tick error: {type(e).__name__}: {e}", flush=True)
+        if not hasattr(self, "arena_names"):
+            try:
+                from .. import kb                # 03.12 база трейдера: какая ситуация на рынке (раз в час, только знание)
+                kb.note_main(self)
+            except Exception as e:  # noqa: BLE001 — база знаний не должна мешать торговле
+                print(f"kb error: {type(e).__name__}: {e}", flush=True)
         self._book_alloc()
         if self.shadows is not None:
             rec = self.shadows.recommend_h() if self.fast_guard_base else None

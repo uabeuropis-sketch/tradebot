@@ -575,5 +575,5 @@ def test_bybit_grid_position_without_bot_stop_gets_fallback_stop(tmp_path):
     m = _byb(h, tmp_path)
     m.sync_stops({})
     stops = {c[2]["positionIdx"]: c[2]["stopLoss"] for c in h.calls if c[0] == "POST" and "trading-stop" in c[1]}
-    assert stops == {1: "63.00", 2: "77.00"}                            # 10% от цены маркировки
+    assert stops == {1: "59.50", 2: "80.50"}                            # 15% от цены маркировки (как EXCH_STOP_MAX)
     assert m.stat["stops"] == 2 and m.stat["unprotected"] == []

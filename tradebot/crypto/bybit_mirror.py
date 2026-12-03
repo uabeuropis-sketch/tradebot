@@ -40,7 +40,7 @@ from .mirror import STOP_MOVE, AutoScale, _decimals, client_id, close_fraction, 
 DEMO_URL = "https://api-demo.bybit.com"
 RECV = "10000"
 # Золотое правило на бирже (03.12): позиция без стопа ботов (сетка) всё равно получает аварийный стоп у биржи
-FALLBACK_STOP = float(os.environ.get("BYBIT_FALLBACK_STOP_PCT", "10")) / 100
+FALLBACK_STOP = float(os.environ.get("BYBIT_FALLBACK_STOP_PCT", "15")) / 100
 
 
 def candidates(coin: str) -> list[tuple[str, float]]:

@@ -12,6 +12,16 @@ TradersDiaries видит их по ключу «только чтение», а
 * Режим хеджа (длинные и короткие позиции отдельно), рыночные ордера, объём округляется к шагу биржи; остаток меньше
   шага или меньше минимальной суммы копится и уходит со следующей сделкой.
 * MIRROR=off выключает, MIRROR_SCALE — множитель объёма (по умолчанию 1).
+
+03.12 (Станислав: «крипта должна быть на бирже», выбор — демо Binance Сергея + свой счёт на разрешённой в США площадке):
+* Стоп-ордер у биржи на каждую позицию: STOP_MARKET с closePosition через Algo-сервис Binance (/fapi/v1/algoOrder;
+  старый /fapi/v1/order стоп-ордера с 09.12.2025 не принимает, ошибка -4120). Уровень — САМЫЙ ДАЛЬНИЙ из стопов ботов
+  по этой монете и стороне: в обычной работе позицию закрывает наш сервер, а стоп биржи срабатывает, только если сервер
+  лёг (аварийная защита, условие живых денег). Сверка раз в минуту по позициям самой биржи (positionRisk): стопа нет —
+  ставим, уровень сдвинулся больше 0,2% — снимаем и ставим новый (менять неисполненный условный ордер Binance не даёт),
+  позиции нет — снимаем.
+* Несколько счетов бирж одновременно, у каждого своё имя, свой файл состояния (mirror.json — Binance, mirror_<имя>.json —
+  остальные) и своя сверка; итоги не смешиваются (MirrorSet). Второй счёт — бумажный крипто-счёт Alpaca (alpaca_mirror.py).
 """
 from __future__ import annotations
 
@@ -64,10 +74,36 @@ def client_id(bot: str, tid: str, coin: str, tag: str = "", leg: int = 0) -> str
     return raw[:34] + (f".{leg + 1}" if leg else "") if leg else raw[:36]
 
 
+STOP_PREFIX = "mst"
+
+
+def _decimals(step: float) -> int:
+    """Знаков после запятой у шага цены/объёма: 0.01 → 2, 1e-7 → 7, 1 → 0 (без «1e-05» в заявке)."""
+    return max(0, -int(f"{step:e}".split("e")[1])) if 0 < step < 1 else 0
+STOP_MOVE = 0.002          # стоп переставляем, если уровень ушёл больше чем на 0,2%
+
+
+def farthest_stops(positions: list[dict]) -> dict[tuple[str, str], float]:
+    """Снимок сторожа (bot, coin, qty, stop) → {(монета, LONG/SHORT): самый дальний стоп}. Стоп биржи закрывает всю
+    сторону счёта, поэтому он не должен сработать раньше стопа любого бота: для лонга — самый низкий, для шорта — высокий."""
+    out: dict[tuple[str, str], float] = {}
+    for p in positions:
+        q, st = float(p.get("qty") or 0), p.get("stop")
+        if not q or not st:
+            continue
+        k = (str(p["coin"]).upper(), "LONG" if q > 0 else "SHORT")
+        out[k] = min(out.get(k, st), st) if q > 0 else max(out.get(k, st), st)
+    return out
+
+
 class Mirror:
+    name = "binance"
+    title = "демо Binance"
+
     def __init__(self, state_dir: Path, key: str, secret: str, base: str | None = None, scale: float = 1.0,
-                 session=None):
+                 session=None, name: str = "binance"):
         import requests
+        self.name = name
         self.sd = Path(state_dir)
         self.key, self.secret, self.scale = key, secret, scale
         self.bases = [base] if base else list(DEMO_URLS)
@@ -76,7 +112,9 @@ class Mirror:
         self.q: queue.Queue = queue.Queue(maxsize=2000)
         self.rules: dict[str, dict] = {}
         self.rest: dict[tuple, float] = {}     # (символ, side, positionSide) -> недоотправленный остаток в контрактах
-        self.stat = {"sent": 0, "errors": 0, "skipped": 0, "last_error": "", "last_order": "", "base": ""}
+        self.stat = {"sent": 0, "errors": 0, "skipped": 0, "last_error": "", "last_order": "", "base": "",
+                     "stops": 0, "stops_placed": 0, "stops_error": "", "unprotected": [], "stops_t": 0}
+        self.stop_orders: dict[tuple[str, str], dict] = {}    # (символ, LONG/SHORT) -> {"price", "cid"}
         self.thread: threading.Thread | None = None
 
     # ---------- биржа ----------
@@ -108,7 +146,9 @@ class Mirror:
                 for s in info.json().get("symbols", []):
                     flt = {x["filterType"]: x for x in s.get("filters", [])}
                     lot = flt.get("MARKET_LOT_SIZE") or flt.get("LOT_SIZE") or {}
+                    pf = flt.get("PRICE_FILTER") or {}
                     self.rules[s["symbol"]] = {"step": float(lot.get("stepSize") or 0.001),
+                                               "tick": float(pf.get("tickSize") or 0),
                                                "min_qty": float(lot.get("minQty") or 0),
                                                "min_usd": float((flt.get("MIN_NOTIONAL") or {}).get("notional") or 5)}
                 try:
@@ -166,6 +206,13 @@ class Mirror:
         self._save()
         while True:
             f, tid = self.q.get()
+            if tid == "__stops__":
+                try:
+                    self.sync_stops(f)
+                except Exception as e:  # noqa: BLE001
+                    self.stat["stops_error"] = f"{time.strftime('%m-%d %H:%M', time.gmtime())} {e}"[:300]
+                self._save()
+                continue
             try:
                 sym, mult = symbol_of(f["coin"])
                 for i, (side, pos_side, qty) in enumerate(legs(f)):
@@ -178,10 +225,85 @@ class Mirror:
                 print(f"mirror: {self.stat['last_error']}", flush=True)
             self._save()
 
+    # ---------- стоп-ордера у биржи (03.12) ----------
+    def set_stops(self, want: dict) -> None:
+        """Раз в минуту из цикла: желаемые стопы {(монета, LONG/SHORT): цена}. Работа — в потоке зеркала."""
+        try:
+            self.q.put_nowait((dict(want), "__stops__"))
+        except queue.Full:
+            pass
+
+    def _round_price(self, sym: str, px: float, pos_side: str) -> float:
+        tick = (self.rules.get(sym) or {}).get("tick") or 0
+        if not tick:
+            return float(f"{px:.6g}")
+        import math
+        n = px / tick
+        n = math.floor(n + 1e-6) if pos_side == "LONG" else math.ceil(n - 1e-6)   # лонг — вниз, шорт — вверх
+        return round(n * tick, _decimals(tick))
+
+    def sync_stops(self, want: dict) -> None:
+        if self.base is None:
+            return
+        pos = {}
+        for r in self._signed("GET", "/fapi/v2/positionRisk", {}):
+            amt = float(r.get("positionAmt") or 0)
+            if amt:
+                ps = r.get("positionSide") or ("LONG" if amt > 0 else "SHORT")
+                pos[(r["symbol"], ps)] = amt
+        mine = {}
+        for o in self._signed("GET", "/fapi/v1/openAlgoOrders", {}) or []:
+            cid = str(o.get("clientAlgoId") or "")
+            if cid.startswith(STOP_PREFIX):
+                mine.setdefault((o.get("symbol"), o.get("positionSide")), []).append(o)
+        target = {}
+        for (coin, ps), px in want.items():
+            sym, mult = symbol_of(coin)
+            target[(sym, ps)] = self._round_price(sym, float(px) * mult, ps)
+        unprotected = []
+        for k, orders in list(mine.items()):           # позиции нет — стоп снимаем
+            if k not in pos:
+                for o in orders:
+                    self._signed("DELETE", "/fapi/v1/algoOrder", {"symbol": k[0], "clientAlgoId": o["clientAlgoId"]})
+                mine.pop(k)
+        for k in pos:
+            sym, ps = k
+            px = target.get(k)
+            have = mine.get(k, [])
+            if px is None:
+                if not have:
+                    unprotected.append(f"{sym} {ps}")
+                continue
+            keep = [o for o in have if abs(float(o.get("triggerPrice") or 0) / px - 1) <= STOP_MOVE]
+            for o in have:
+                if o not in keep[:1]:
+                    self._signed("DELETE", "/fapi/v1/algoOrder", {"symbol": sym, "clientAlgoId": o["clientAlgoId"]})
+            if keep:
+                self.stop_orders[k] = {"price": float(keep[0].get("triggerPrice") or px), "cid": keep[0]["clientAlgoId"]}
+                continue
+            cid = f"{STOP_PREFIX}-{sym}-{ps[0]}-{int(time.time()) % 10**7}"[:36]
+            try:
+                self._signed("POST", "/fapi/v1/algoOrder", {
+                    "algoType": "CONDITIONAL", "symbol": sym, "side": "SELL" if ps == "LONG" else "BUY",
+                    "positionSide": ps, "type": "STOP_MARKET", "triggerPrice": f"{px:.{_decimals((self.rules.get(sym) or {}).get('tick') or 1e-8)}f}", "closePosition": "true",
+                    "workingType": "MARK_PRICE", "priceProtect": "true", "clientAlgoId": cid})
+                self.stop_orders[k] = {"price": px, "cid": cid}
+                self.stat["stops_placed"] += 1
+            except RuntimeError as e:
+                unprotected.append(f"{sym} {ps}")
+                self.stat["stops_error"] = f"{time.strftime('%m-%d %H:%M', time.gmtime())} {sym} {ps}: {e}"[:300]
+        for k in list(self.stop_orders):
+            if k not in pos:
+                self.stop_orders.pop(k)
+        self.stat["stops"] = len(self.stop_orders)
+        self.stat["positions"] = len(pos)
+        self.stat["unprotected"] = unprotected[:10]
+        self.stat["stops_t"] = int(time.time())
+
     def _log(self, tid: str, cid: str, sym: str, side: str, pos_side: str) -> None:
         """mirror_orders.csv: номер ордера на демо → номер сделки у нас (по нему /find №… даёт все метки)."""
         try:
-            p = self.sd / "mirror_orders.csv"
+            p = self.sd / ("mirror_orders.csv" if self.name == "binance" else f"mirror_{self.name}_orders.csv")
             new = not p.exists()
             with p.open("a") as fh:
                 if new:
@@ -192,7 +314,8 @@ class Mirror:
 
     def _save(self) -> None:
         try:
-            (self.sd / "mirror.json").write_text(json.dumps(dict(self.stat, connected=self.base is not None,
+            fn = "mirror.json" if self.name == "binance" else f"mirror_{self.name}.json"
+            (self.sd / fn).write_text(json.dumps(dict(self.stat, connected=self.base is not None, name=self.name,
                                                                  queue=self.q.qsize(), t=int(time.time())),
                                                             ensure_ascii=False))
         except OSError:
@@ -202,14 +325,33 @@ class Mirror:
         s = self.stat
         return (f"🪞 Зеркало на демо Binance: {'связь есть' if self.base else 'нет связи'} ({s['base'] or '—'}), "
                 f"ордеров {s['sent']}, пропущено мелких {s['skipped']}, ошибок {s['errors']}"
+                + f"\n   🛡 стоп-ордеров у биржи {s.get('stops', 0)} из {s.get('positions', 0)} позиций"
+                + (f", БЕЗ СТОПА: {', '.join(s['unprotected'])}" if s.get("unprotected") else "")
                 + (f"\n   последний: {s['last_order']}" if s["last_order"] else "")
                 + (f"\n   ошибка: {s['last_error']}" if s["last_error"] else ""))
 
 
-def from_env(state_dir: Path) -> Mirror | None:
-    """Зеркало включается само, когда на сервере есть демо-ключи (tradebot-key binance) и MIRROR не off."""
+class MirrorSet:
+    """Несколько счетов бирж сразу (03.12): каждая сделка основного — на каждый счёт, стопы — на каждый, учёт раздельный."""
+
+    def __init__(self, mirrors: list):
+        self.mirrors = list(mirrors)
+
+    def submit(self, f: dict, tid: str, tag: str = "") -> None:
+        for m in self.mirrors:
+            m.submit(f, tid, tag)
+
+    def set_stops(self, want: dict) -> None:
+        for m in self.mirrors:
+            m.set_stops(want)
+
+    def text(self) -> str:
+        return "\n".join(m.text() for m in self.mirrors)
+
+
+def _binance_from_env(state_dir: Path) -> Mirror | None:
     key, sec = os.getenv("BINANCE_DEMO_API_KEY", ""), os.getenv("BINANCE_DEMO_SECRET", "")
-    if not key or not sec or os.getenv("MIRROR", "on").lower() in ("off", "no", "0"):
+    if not key or not sec:
         return None
     base = os.getenv("BINANCE_DEMO_URL", "") or None
     if base and not any(base.rstrip("/") == u for u in DEMO_URLS):
@@ -219,6 +361,27 @@ def from_env(state_dir: Path) -> Mirror | None:
         scale = float(os.getenv("MIRROR_SCALE", "1"))
     except ValueError:
         scale = 1.0
-    m = Mirror(state_dir, key, sec, base, scale)
-    m.start()
-    return m
+    return Mirror(state_dir, key, sec, base, scale)
+
+
+def from_env(state_dir: Path) -> MirrorSet | None:
+    """Счета включаются сами, когда на сервере есть ключи (tradebot-key binance / alpaca_crypto) и MIRROR не off."""
+    if os.getenv("MIRROR", "on").lower() in ("off", "no", "0"):
+        return None
+    ms = []
+    b = _binance_from_env(state_dir)
+    if b is not None:
+        ms.append(b)
+    try:
+        from .alpaca_mirror import from_env as _alp
+        a = _alp(state_dir)
+    except Exception as e:  # noqa: BLE001 — второй счёт не должен ронять запуск
+        print(f"mirror: alpaca_crypto не запущен: {e}", flush=True)
+        a = None
+    if a is not None:
+        ms.append(a)
+    if not ms:
+        return None
+    for m in ms:
+        m.start()
+    return MirrorSet(ms)

@@ -1,0 +1,278 @@
+"""Второй счёт биржи для крипты: отдельный БУМАЖНЫЙ крипто-счёт Alpaca (03.12.2026).
+
+Зачем: Станислав живёт в США, демо Binance/Bybit/OKX/Hyperliquid для жителей США закрыты, открытый демо фьючерсов
+Kraken закрыт. Законный вариант — отдельный бумажный счёт Alpaca только под крипту (ключи ALPACA_CRYPTO_API_KEY /
+ALPACA_CRYPTO_SECRET, `tradebot-key alpaca_crypto`). Баланс и исполнение считает Alpaca, стоп-ордер живёт у Alpaca.
+
+Ограничения Alpaca (документация, крипта): только покупка — без шортов и плеча; ордера market / limit / stop_limit,
+срок gtc / ioc; комиссия 0,15% / 0,25%. Значит, этот счёт повторяет только ЛОНГИ основного счёта: открытие и
+увеличение шорта пропускаются (счётчик «шортов пропущено»), продажа не больше, чем есть на счёте.
+
+Правила:
+* Только бумага: адрес paper-api.alpaca.markets зашит, живого адреса в модуле нет.
+* Ключ должен отличаться от ключа акций (ALPACA_API_KEY): иначе крипта смешалась бы с позициями ботов на акциях.
+* Стоп у Alpaca: stop_limit на продажу всего остатка монеты, уровень — самый дальний стоп ботов (как на Binance),
+  лимит на 1% ниже стопа. Открытая заявка на продажу держит монеты, поэтому перед нашей заявкой по монете стоп
+  снимается, а следующая сверка (раз в минуту) ставит его снова.
+* Ошибки не мешают торговле: отдельный поток, итог — в mirror_alpaca_crypto.json.
+"""
+from __future__ import annotations
+
+import json
+import math
+import os
+import queue
+import threading
+import time
+from pathlib import Path
+
+from .mirror import STOP_MOVE, STOP_PREFIX, client_id, legs
+
+PAPER_URL = "https://paper-api.alpaca.markets"
+STOP_LIMIT_GAP = 0.01
+
+
+def pair(coin: str) -> str:
+    return f"{coin.upper().split('-')[0]}/USD"
+
+
+def _dec(step: float) -> int:
+    return max(0, -int(f"{step:e}".split("e")[1])) if 0 < step < 1 else 0
+
+
+class AlpacaCryptoMirror:
+    title = "бумажный крипто-счёт Alpaca"
+
+    def __init__(self, state_dir: Path, key: str, secret: str, scale: float = 1.0, session=None,
+                 name: str = "alpaca_crypto"):
+        import requests
+        self.name = name
+        self.sd = Path(state_dir)
+        self.key, self.secret, self.scale = key, secret, scale
+        self.http = session or requests.Session()
+        self.base = None
+        self.q: queue.Queue = queue.Queue(maxsize=2000)
+        self.rules: dict[str, dict] = {}
+        self.stat = {"sent": 0, "errors": 0, "skipped": 0, "shorts_skipped": 0, "last_error": "", "last_order": "",
+                     "base": "", "stops": 0, "positions": 0, "stops_placed": 0, "stops_error": "",
+                     "unprotected": [], "stops_t": 0}
+        self.thread: threading.Thread | None = None
+
+    # ---------- брокер ----------
+    def _req(self, method: str, path: str, params: dict | None = None, body: dict | None = None):
+        r = self.http.request(method, f"{PAPER_URL}{path}", params=params, json=body, timeout=20,
+                              headers={"APCA-API-KEY-ID": self.key, "APCA-API-SECRET-KEY": self.secret})
+        if r.status_code not in (200, 204, 207):
+            try:
+                msg = str(r.json().get("message", ""))[:160]
+            except ValueError:
+                msg = ""
+            raise RuntimeError(f"{r.status_code} {msg}")
+        try:
+            return r.json()
+        except ValueError:
+            return {}
+
+    def connect(self) -> bool:
+        try:
+            self._req("GET", "/v2/account")
+            for a in self._req("GET", "/v2/assets", {"asset_class": "crypto", "status": "active"}) or []:
+                if a.get("tradable"):
+                    self.rules[a["symbol"]] = {"step": float(a.get("min_trade_increment") or 1e-9),
+                                               "min_qty": float(a.get("min_order_size") or 0),
+                                               "tick": float(a.get("price_increment") or 0)}
+            self.base = PAPER_URL
+            self.stat["base"] = "paper-api.alpaca.markets"
+            return True
+        except Exception as e:  # noqa: BLE001
+            self.stat["last_error"] = f"нет связи: {e}"[:300]
+            return False
+
+    def _held(self) -> dict[str, float]:
+        out = {}
+        for p in self._req("GET", "/v2/positions") or []:
+            sym = str(p.get("symbol", ""))
+            s = sym if "/" in sym else (sym[:-3] + "/USD" if sym.endswith("USD") else sym)
+            q = float(p.get("qty_available") or p.get("qty") or 0)
+            if q > 0:
+                out[s] = q
+        return out
+
+    def _my_stops(self) -> dict[str, list]:
+        mine: dict[str, list] = {}
+        for o in self._req("GET", "/v2/orders", {"status": "open", "limit": 500}) or []:
+            if str(o.get("client_order_id", "")).startswith(STOP_PREFIX):
+                sym = str(o.get("symbol", ""))
+                s = sym if "/" in sym else (sym[:-3] + "/USD" if sym.endswith("USD") else sym)
+                mine.setdefault(s, []).append(o)
+        return mine
+
+    def _cancel_stops(self, sym: str) -> None:
+        for o in self._my_stops().get(sym, []):
+            self._req("DELETE", f"/v2/orders/{o['id']}")
+
+    def _order(self, sym: str, side: str, qty: float, cid: str) -> None:
+        rule = self.rules.get(sym)
+        if rule is None:
+            self.stat["skipped"] += 1
+            self.stat["no_coin"] = self.stat.get("no_coin", 0) + 1
+            self._log(cid, sym, side, n_qty=qty, note="пропуск: монеты нет на Alpaca")
+            return
+        step = rule["step"]
+        if side == "sell":
+            self._cancel_stops(sym)                     # стоп держит монеты (qty_available) — снять до подсчёта
+            qty = min(qty, self._held().get(sym, 0.0))
+        n = math.floor(qty / step + 1e-6) * step
+        if n <= 0 or n < rule["min_qty"]:
+            self.stat["skipped"] += 1
+            self._log(cid, sym, side, n_qty=qty, note="пропуск: меньше минимума или нечего продавать")
+            return
+        if side == "buy":
+            self._cancel_stops(sym)                     # встречная заявка на продажу — снять до покупки
+        self._req("POST", "/v2/orders", body={"symbol": sym, "qty": f"{n:.{_dec(step)}f}", "side": side,
+                                              "type": "market", "time_in_force": "gtc", "client_order_id": cid})
+        self.stat["sent"] += 1
+        self.stat["last_order"] = f"{time.strftime('%m-%d %H:%M', time.gmtime())} {side} {n:g} {sym} ({cid})"
+        self._log(cid, sym, side, n_qty=n, note="отправлен")
+
+    def _log(self, cid: str, sym: str, side: str, n_qty: float, note: str) -> None:
+        """mirror_alpaca_crypto_orders.csv: каждая сделка основного — отправлена или пропущена и почему."""
+        try:
+            p = self.sd / f"mirror_{self.name}_orders.csv"
+            new = not p.exists()
+            with p.open("a") as fh:
+                if new:
+                    fh.write("time_utc,client_order_id,symbol,side,qty,note\n")
+                fh.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime())},{cid},{sym},{side},{n_qty:g},{note}\n")
+        except OSError:
+            pass
+
+    # ---------- стопы ----------
+    def set_stops(self, want: dict) -> None:
+        try:
+            self.q.put_nowait((dict(want), "__stops__"))
+        except queue.Full:
+            pass
+
+    def sync_stops(self, want: dict) -> None:
+        if self.base is None:
+            return
+        held = self._held()
+        mine = self._my_stops()
+        target = {pair(c): float(px) for (c, ps), px in want.items() if ps == "LONG"}
+        unprotected, n_ok = [], 0
+        for sym, orders in mine.items():
+            if sym not in held:
+                for o in orders:
+                    self._req("DELETE", f"/v2/orders/{o['id']}")
+        for sym, q in held.items():
+            px = target.get(sym)
+            have = mine.get(sym, [])
+            if px is None:
+                if have:
+                    n_ok += 1
+                else:
+                    unprotected.append(sym)
+                continue
+            tick = (self.rules.get(sym) or {}).get("tick") or 0
+            if tick:
+                px = math.floor(px / tick + 1e-6) * tick
+            keep = [o for o in have if abs(float(o.get("stop_price") or 0) / px - 1) <= STOP_MOVE
+                    and abs(float(o.get("qty") or 0) - q) <= max(q * 0.001, 1e-9)]
+            for o in have:
+                if o not in keep[:1]:
+                    self._req("DELETE", f"/v2/orders/{o['id']}")
+            if keep:
+                n_ok += 1
+                continue
+            step = (self.rules.get(sym) or {}).get("step") or 1e-9
+            qq = math.floor(q / step + 1e-6) * step
+            dec = _dec(tick) if tick else 6
+            try:
+                self._req("POST", "/v2/orders", body={
+                    "symbol": sym, "qty": f"{qq:.{_dec(step)}f}", "side": "sell", "type": "stop_limit",
+                    "time_in_force": "gtc", "stop_price": f"{px:.{dec}f}",
+                    "limit_price": f"{px * (1 - STOP_LIMIT_GAP):.{dec}f}",
+                    "client_order_id": f"{STOP_PREFIX}-{sym.replace('/', '')}-{int(time.time()) % 10**7}"})
+                n_ok += 1
+                self.stat["stops_placed"] += 1
+            except RuntimeError as e:
+                unprotected.append(sym)
+                self.stat["stops_error"] = f"{time.strftime('%m-%d %H:%M', time.gmtime())} {sym}: {e}"[:300]
+        self.stat.update(stops=n_ok, positions=len(held), unprotected=unprotected[:10], stops_t=int(time.time()))
+
+    # ---------- поток ----------
+    def submit(self, f: dict, tid: str, tag: str = "") -> None:
+        try:
+            self.q.put_nowait((dict(f, _tag=tag), str(tid)))
+        except queue.Full:
+            self.stat["skipped"] += 1
+
+    def start(self) -> None:
+        self.thread = threading.Thread(target=self._run, name=f"mirror-{self.name}", daemon=True)
+        self.thread.start()
+
+    def handle(self, f: dict, tid: str) -> None:
+        sym = pair(f["coin"])
+        for i, (side, pos_side, qty) in enumerate(legs(f)):
+            cid = client_id(f.get("bot", ""), tid, f["coin"], f.get("_tag", ""), i)
+            if pos_side == "SHORT":                  # у Alpaca крипту в шорт не продать — пропуск с записью
+                self.stat["shorts_skipped"] += 1
+                self._log(cid, sym, side.lower(), n_qty=qty, note="пропуск: шорт (у Alpaca только покупка)")
+                continue
+            self._order(sym, "buy" if side == "BUY" else "sell", qty * self.scale, cid)
+
+    def _run(self) -> None:
+        while self.base is None:
+            if self.connect():
+                break
+            self._save()
+            time.sleep(600)
+        self._save()
+        while True:
+            f, tid = self.q.get()
+            try:
+                if tid == "__stops__":
+                    self.sync_stops(f)
+                else:
+                    self.handle(f, tid)
+            except Exception as e:  # noqa: BLE001 — второй счёт никогда не мешает торговле
+                key = "stops_error" if tid == "__stops__" else "last_error"
+                if tid != "__stops__":
+                    self.stat["errors"] += 1
+                self.stat[key] = f"{time.strftime('%m-%d %H:%M', time.gmtime())} №{tid}: {e}"[:300]
+                print(f"mirror {self.name}: {self.stat[key]}", flush=True)
+            self._save()
+
+    def _save(self) -> None:
+        try:
+            (self.sd / f"mirror_{self.name}.json").write_text(json.dumps(
+                dict(self.stat, connected=self.base is not None, name=self.name, queue=self.q.qsize(),
+                     t=int(time.time())), ensure_ascii=False))
+        except OSError:
+            pass
+
+    def text(self) -> str:
+        s = self.stat
+        return (f"🪞 Бумажный крипто-счёт Alpaca (только лонги): {'связь есть' if self.base else 'нет связи'}, "
+                f"ордеров {s['sent']}, пропущено: шортов {s['shorts_skipped']}, монет нет на Alpaca {s.get('no_coin', 0)}, "
+                f"ошибок {s['errors']}"
+                f"\n   🛡 стоп-ордеров у Alpaca {s.get('stops', 0)} из {s.get('positions', 0)} позиций"
+                + (f", БЕЗ СТОПА: {', '.join(s['unprotected'])}" if s.get("unprotected") else "")
+                + (f"\n   последний: {s['last_order']}" if s["last_order"] else "")
+                + (f"\n   ошибка: {s['last_error']}" if s["last_error"] else ""))
+
+
+def from_env(state_dir: Path) -> AlpacaCryptoMirror | None:
+    key, sec = os.getenv("ALPACA_CRYPTO_API_KEY", ""), os.getenv("ALPACA_CRYPTO_SECRET", "")
+    if not key or not sec:
+        return None
+    if key == os.getenv("ALPACA_API_KEY", ""):
+        print("mirror: ALPACA_CRYPTO_API_KEY совпадает с ключом акций — нужен ОТДЕЛЬНЫЙ бумажный счёт, выключено",
+              flush=True)
+        return None
+    try:
+        scale = float(os.getenv("MIRROR_SCALE", "1"))
+    except ValueError:
+        scale = 1.0
+    return AlpacaCryptoMirror(state_dir, key, sec, scale)

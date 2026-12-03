@@ -1242,6 +1242,7 @@ def d_profit_lock(tmp):
         return "fail", "новая позиция открыта без плана сделки"
     a = p["atr"]
     up = px + 1.5 * a
+    p["act"] = True                    # механизм проверяем как у копии-пилота: на основном замок выключен (03.12, история)
     e.pilot.on_bar(e, coin, Bar(int(e.now), px, up, px, up))
     if e.account.sleeves[bot.name].pos(coin).qty == 0:
         return "fail", "прибыль росла, а замок закрыл позицию — выход слишком рано"

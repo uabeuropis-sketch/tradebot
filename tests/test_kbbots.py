@@ -39,6 +39,7 @@ def test_twenty_bots_registered_as_kb_strategies():
         assert live.strategy_of(n) == n
         b = cls(["BTC"])
         assert regime_book.family(b) == cls.fam and b.no_standby and b.risk <= 0.01
+        assert regime_book.FAMILY_BY_CLASS[cls.__name__] == cls.fam      # конвейер арены читает семью по классу
 
 
 def test_agg_and_adx():

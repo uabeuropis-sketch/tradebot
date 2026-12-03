@@ -616,3 +616,8 @@ ARENA_NAMES.update({
     "trend_mtf": "База: тренд нескольких таймфреймов", "nr7": "База: пробой NR7",
     "vol_breakout": "База: пробой волатильности", "london_break": "База: лондонский пробой",
     "breakdown_short": "База: шорт пробоя диапазона вниз", "lower_high_short": "База: шорт нижней вершины"})
+
+# семья и по имени класса: конвейер арены (pipeline.py) и книга режимов читают regime_book.FAMILY_BY_CLASS
+from . import regime_book as _rb  # noqa: E402
+for _c in KB_BOTS.values():
+    _rb.FAMILY_BY_CLASS.setdefault(_c.__name__, _c.fam)

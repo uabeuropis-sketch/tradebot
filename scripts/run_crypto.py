@@ -810,6 +810,14 @@ def main() -> None:
             if e is not None:
                 with e.lock:
                     sentinel.write_snapshot(e)
+        if getattr(eng, "mirror", None) is not None:   # 03.12: стоп-ордера у биржи — сверка раз в минуту (mirror.py)
+            try:
+                from tradebot.crypto.mirror import farthest_stops
+                with eng.lock:
+                    snap = sentinel.snapshot(eng)
+                eng.mirror.set_stops(farthest_stops(snap["positions"]))
+            except Exception as ex:  # noqa: BLE001 — счёт биржи не мешает циклу
+                print(f"mirror stops: {ex}", flush=True)
         if arena:
             with arena.lock:
                 eng.events += arena.events

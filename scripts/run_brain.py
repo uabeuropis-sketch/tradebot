@@ -106,6 +106,8 @@ class Brain:
         self.exp_hour = getattr(eng, "exp_hour", self.exp_hour)
         if "checkup_calls" in vars(eng):             # чекап прошёл в этот проход — свежие вызовы надзору торговли
             brainproc.write_calls(self.cfg.state_dir, checkup_calls=list(eng.checkup_calls or []))
+        if "growth_calls" in vars(eng):              # 03.12: ночная пачка обучения прошла в этом проходе
+            brainproc.write_calls(self.cfg.state_dir, growth_calls=list(eng.growth_calls or []))
         rev = brainproc.take_review(self.cfg.state_dir)
         if rev is not None:
             brainproc.beat(self.cfg.state_dir, time.time(), "вечерний разбор и обучение")

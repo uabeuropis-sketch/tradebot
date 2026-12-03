@@ -158,3 +158,17 @@ def test_false_half_from_transfer_lifted_on_upgrade(tmp_path, monkeypatch):
     e.crane.load()
     ev = e.crane.tick(e)
     assert e.crane.level["grid"] == 0 and any("перевода капитала" in x for x in ev)
+
+
+def test_same_twin_is_under_crane_while_control_is_not(tmp_path, monkeypatch):
+    """03.12: двойник контроля (*_same) — тот же бот без изменений, но под стоп-краном, как все копии."""
+    monkeypatch.delenv("CRANE_ARENA", raising=False)
+    e = prep(ArenaEngine(CryptoConfig(coins=["SOL", "ETH"], trend_coins=["SOL", "ETH"], state_dir=tmp_path),
+                         persist=False, bots=["grid_same", "orig_grid"]))
+    assert {"grid_same", "orig_grid"} <= {b.name for b in e.bots}
+    e.crane.tick(e)
+    hit(e, "grid_same", 0.06)
+    hit(e, "orig_grid", 0.06)
+    e.crane.tick(e)
+    assert e.crane.mult("grid_same") == 0.5
+    assert e.crane.level.get("orig_grid", 0) == 0

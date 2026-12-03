@@ -45,7 +45,7 @@ GOLD_PAUSE_H = float(os.getenv("GOLDEN_PAUSE_H", "24"))           # после �
 # шумом, монета уходила на сутки в паузу, депозит простаивал. Теперь стоп не ближе GOLDEN_MIN_ATR часовых диапазонов,
 # а общий риск бота держит не теснота стопов, а лимит GOLDEN_BOOK_RISK на новые входы (меньше позиций).
 GOLD_MIN_ATR = float(os.getenv("GOLDEN_MIN_ATR", "1.5"))
-GOLD_SLOTS = int(os.getenv("GOLDEN_SLOTS", "6"))   # на сколько позиций делится риск бота
+GOLD_SLOTS = int(os.getenv("GOLDEN_SLOTS", "1"))   # минимум мест для деления риска бота (1 = по числу позиций; 6 на истории хуже)
 
 
 def gold_risk(eng, bot: str) -> float:
@@ -60,13 +60,13 @@ def gold_risk(eng, bot: str) -> float:
 
 
 def book_risk(eng, bot: str) -> float:
-    """Потолок общего открытого риска бота до золотых стопов, доля его капитала (GOLDEN_BOOK_RISK, по умолчанию —
-    потолок позиции gold_risk). Выше 2% нельзя: это линия паузы бота (Р-9)."""
+    """Потолок общего открытого риска бота до золотых стопов, доля его капитала (GOLDEN_BOOK_RISK, по умолчанию 2% —
+    карточка Станислава 03.12 «2%, как сейчас»). Выше 2% нельзя: это линия паузы бота (Р-9)."""
     try:
         v = float(os.getenv("GOLDEN_BOOK_RISK", "0") or 0)
     except ValueError:
         v = 0.0
-    return min(v, 0.02) if v > 0 else gold_risk(eng, bot)
+    return min(v, 0.02) if v > 0 else 0.02
 
 
 PART_ATR, PART_SHARE, TRAIL_ATR = 2.0, 0.5, 1.5   # +2 диап. → зафиксировать половину, остаток — скользящий стоп

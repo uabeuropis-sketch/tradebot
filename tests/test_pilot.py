@@ -181,9 +181,10 @@ def test_files_exist_right_after_start_without_positions(tmp_path):
     assert promises.p_pilot(c)[0] == "ok" and promises.p_golden(c)[0] == "ok"
 
 
-def test_golden_budget_split_across_bot_positions(tmp_path):
+def test_golden_budget_split_across_bot_positions(tmp_path, monkeypatch):
     """01.12 23:34: 4 лота сетки получали каждый по 2% капитала бота (вместе 8%, стоп ~−63% от цены).
     Теперь все золотые стопы бота вместе — не больше 2% его капитала."""
+    monkeypatch.setenv("GOLDEN_BOOK_GATE", "off")          # здесь проверяем деление бюджета, не лимит входов
     e, bot, coin, px = _grid(tmp_path)
     coins = [c for c in bot.coins if c in e.prices][:4]
     eq = e.account.sleeves["grid"].equity(e.prices)
@@ -205,7 +206,7 @@ def test_golden_stop_not_closer_than_hourly_noise(tmp_path, monkeypatch):
     e, bot, coin, px = _grid(tmp_path)
     monkeypatch.setattr(pilot, "atr_of", lambda eng, c: 0.02 * px)       # монета ходит 2% за час
     eq = e.account.sleeves["grid"].equity(e.prices)
-    qty = 0.5 * eq / px                                                   # крупная позиция: бюджет дал бы ~0,3%
+    qty = 5 * eq / px                                                     # крупная позиция: бюджет дал бы ~0,4%
     g = pilot.golden_stop(e, "grid", qty, px, coin=coin)
     assert abs((px - g) - pilot.GOLD_MIN_ATR * 0.02 * px) < 1e-9 * px
     assert pilot.golden_stop(e, "grid", -qty, px, coin=coin) > px
@@ -245,3 +246,12 @@ def test_golden_stop_does_not_tighten_when_bot_opens_more(tmp_path):
     pos = e.account.sleeves["grid"].pos(coin)
     assert abs(pilot.protective_stop(e, bot, coin, pos.qty, pos.avg)[0] - g0) < 1e-9 * px or \
         pilot.protective_stop(e, bot, coin, pos.qty, pos.avg)[1] == "стоп бота"
+
+
+def test_brain_gate_refuses_entry_when_book_risk_full(tmp_path, monkeypatch):
+    """GOLDEN_BOOK_GATE=on (settings.env сервера): риск всех позиций бота до стопов съел лимит — новый вход отклонён."""
+    monkeypatch.setenv("GOLDEN_BOOK_GATE", "on")
+    e, bot, coin, px = _grid(tmp_path)
+    monkeypatch.setattr(pilot, "open_risk", lambda eng, b: 1e9)
+    q, verdict, why = e.brain._check_open("grid", coin, 0.01, px, False, maker=True)
+    assert q == 0 and ("нет места для риска" in why or verdict == "отклонено")

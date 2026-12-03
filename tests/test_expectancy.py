@@ -53,3 +53,22 @@ def test_double_close_after_sigkill_counted_once(tmp_path):
 def test_directives_exported_for_center_check():
     from tradebot.crypto import export
     assert "directives.json" in export.EXPORT_FILES
+
+
+def test_cull_per_side_keeps_side_with_little_history(tmp_path):
+    """03.12 Ц-47: сетка теряла на лонгах (34 × −1,13$), шортов было 13 × −0,16$ — запрещать шорты нельзя."""
+    e = drills._engine(tmp_path, persist=True)
+    now = e.now
+    with (tmp_path / "trades.csv").open("w") as fh:
+        fh.write("id,time_utc,bot,coin,action,side,usd,price,result_usd\n")
+        for i in range(34):
+            t = datetime.fromtimestamp(now - 3600 + i, timezone.utc).isoformat()
+            fh.write(f"{i},{t},grid,X,закрыта,лонг,100,1,-1.13\n")
+        for i in range(13):
+            t = datetime.fromtimestamp(now - 1800 + i, timezone.utc).isoformat()
+            fh.write(f"{100 + i},{t},grid,X,закрыта,шорт,100,1,-0.16\n")
+    out = expectancy.cull(e, "основной", now)
+    assert len(out) == 1 and "лонг" in out[0]
+    kinds = {d["kind"] for d in directives.get(e).active(now, "grid") if d["bot"] == "grid"}
+    assert kinds == {"no_long"}
+    assert expectancy.stats(tmp_path, now)["grid"]["n"] == 47        # общий отчёт — по боту, как раньше

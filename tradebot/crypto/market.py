@@ -63,6 +63,20 @@ DEADLINE_S = float(os.getenv("PRICE_DEADLINE", "15"))
 BYBIT_URL = "https://api.bybit.com/v5/market"      # публичные данные боевого рынка (демо-счёт торгует по тем же ценам)
 BYBIT_INT = {60: "1", 300: "5", 900: "15", 3600: "60", 86400: "D"}
 BYBIT_LIMIT = 1000
+BYBIT_LIMIT_CODES = (10006, 10018)   # «слишком много запросов» в теле ответа при HTTP 200
+
+
+def _limit_wait(r, attempt: int) -> float:
+    """Сколько ждать после ответа «лимит»: до сброса окна по заголовку Bybit, иначе 0,5 с × попытку; не дольше 2 с."""
+    try:
+        reset = float((getattr(r, "headers", None) or {}).get("X-Bapi-Limit-Reset-Timestamp", 0)) / 1000
+        if reset:
+            return min(2.0, max(0.05, reset - time.time()))
+    except (TypeError, ValueError):
+        pass
+    return min(2.0, 0.5 * (attempt + 1))
+
+
 BYBIT_PACE = _Pace(float(os.getenv("BYBIT_PRICE_RPS", "20")))   # лимит Bybit — 600 запросов за 5 с с адреса
 SYMBOLS_TTL = 6 * 3600
 
@@ -122,16 +136,25 @@ class BybitMarket:
         self.s = session or requests.Session()
 
     def _get(self, path: str, params: dict) -> dict:
+        """03.12: лимит Bybit приходит двумя путями — HTTP 429/403 и retCode 10006 при HTTP 200 («Too many visits»).
+        Повторяем оба, ждём до сброса окна (заголовок X-Bapi-Limit-Reset-Timestamp, не дольше 2 с), а не уходим
+        сразу на запасной Coinbase: 61 переключение за час давали расхождения цен до 2,6%."""
         for attempt in range(RETRY_429 + 1):
             BYBIT_PACE.wait()
             r = self.s.get(f"{BYBIT_URL}/{path}", params=params, timeout=TIMEOUT_S)
-            if getattr(r, "status_code", 200) not in (429, 403) or attempt == RETRY_429:
+            code = getattr(r, "status_code", 200)
+            limited = code in (429, 403)
+            j = None
+            if not limited:
+                r.raise_for_status()
+                j = r.json()
+                limited = j.get("retCode", 0) in BYBIT_LIMIT_CODES
+            if not limited or attempt == RETRY_429:
                 break
-            time.sleep(0.5 * (attempt + 1))
-        r.raise_for_status()
-        j = r.json()
-        if j.get("retCode", 0) != 0:
-            raise RuntimeError(f"Bybit {path}: {j.get('retCode')} {j.get('retMsg')}")
+            time.sleep(_limit_wait(r, attempt))
+        if j is None:
+            r.raise_for_status()
+            j = r.json()
         return j.get("result") or {}
 
     def symbols(self) -> set:

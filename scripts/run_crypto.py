@@ -1010,6 +1010,13 @@ def main() -> None:
         except Exception as e:  # noqa: BLE001
             print(f"watchdog error: {type(e).__name__}: {e}", flush=True)
         marks.append(("дежурный и риск-офис", time.time()))
+        try:                                   # 03.12: ротация журналов раз в час (файлы арены +1–2 МБ/ч, OOM 03.12)
+            from tradebot.crypto import logrotate
+            for m in logrotate.tick(cfg.state_dir, eng.lock, arena.lock if arena else None):
+                print(f"ротация журналов: {m}", flush=True)
+        except Exception as e:  # noqa: BLE001
+            print(f"logrotate error: {type(e).__name__}: {e}", flush=True)
+        marks.append(("ротация журналов", time.time()))
         # 03.12: часовые задачи (чекап, сводка начальников, отсев по ожиданию, разбор причин с проверкой на истории,
         # быстрый цикл обучения) шли прямо в цикле цен. На 20+ монетах и 1 vCPU они тянулись минутами: 02.12 в 22:00 и
         # 23:20 UTC цикл стоял 3–4 мин, сторож писал «боты не отвечают», стопы держал стоп-дублёр. Теперь они идут

@@ -149,3 +149,13 @@ def test_trade_plan_is_not_an_alert():
     txt = ("📋 План сделки М-0312-1003-sch_grid_short-SOL: sch_grid_short шорт SOL по 65.24 (1 диапазон = 1.60%)"
            " — веду в тени: пишу, что сделал бы\n   почему: сбой сетки не наблюдается, золотой стоп 75")
     assert alertq.classify(txt) is None
+
+
+def test_call_echo_of_open_alert_is_not_new_alert():
+    """03.12 Т-492: «📞 Вызов Центра №363: Т-490 инцидент С1: …» стал новой С1 — двойной учёт одной тревоги."""
+    from tradebot.crypto import alertq
+    echo = ("📞 Вызов Центра №363: Т-490 инцидент С1: 🛑 Мозг: золотой стоп trend SOL по 66.5042 — убыток дошёл "
+            "до 1.0% капитала бота. Монета у бота на паузе 24 ч.")
+    assert alertq.classify(echo) is None
+    own = "📞 Вызов Центра №335: чекап: «сделки пересчитаны независимо» не выполнено — расхождения: арена 51"
+    assert alertq.classify(own) is not None

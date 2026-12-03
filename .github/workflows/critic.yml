@@ -1,0 +1,47 @@
+# 03.12 Д-1 плана «до фондов»: независимый ИИ-критик каждой правки торговли до вливания в main.
+# Включается переменной репозитория CRITIC=on и секретом ANTHROPIC_API_KEY (только после «да» Станислава на расход).
+# Вердикт — комментарием в PR; «ОТКЛОНИТЬ» — красная проверка.
+name: critic
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "tradebot/crypto/**"
+      - "tradebot/desk/**"
+      - "tradebot/stocks/**"
+      - "config/settings.env"
+      - "scripts/run_crypto.py"
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  critic:
+    if: vars.CRITIC == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q anthropic
+      - name: разбор
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          printf '%s' "$PR_BODY" > /tmp/pr.md
+          set +e
+          python scripts/critic.py --base origin/main --head HEAD --pr "$PR" --body-file /tmp/pr.md --out /tmp/critic
+          echo "rc=$?" >> "$GITHUB_ENV"
+      - name: комментарий в PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          f=$(ls /tmp/critic/*.md 2>/dev/null | head -1)
+          [ -n "$f" ] && gh api "repos/${{ github.repository }}/issues/$PR/comments" -F body=@"$f" --silent
+          exit ${rc:-0}

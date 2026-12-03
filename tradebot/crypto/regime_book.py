@@ -133,6 +133,8 @@ def main_weights(key: str, e=None) -> dict:
         c = C if key in ("up", "down") else 0.0
         out = {b: v * (1 - c) for b, v in out.items()}
         out["cta"] = c
+    if e is not None and key in ("up", "down"):
+        out = confidence(out, e)
     if e is not None and getattr(e, "arena_names", None) is None and reflow_on():
         br = getattr(e, "brain", None)
         try:
@@ -153,6 +155,60 @@ def main_weights(key: str, e=None) -> dict:
             for n in names:
                 out[n] = sw.get(n, 0.0)
     return out
+
+
+DIRECTED = ("trend", "breakout", "cta")
+
+
+def conf_mode() -> str:
+    """Г-3 (03.12): REGIME_CONF=on — урезка работает; shadow — только считается и пишется; off — выключено."""
+    v = os.getenv("REGIME_CONF", "shadow").lower()
+    return v if v in ("on", "shadow", "off") else "shadow"
+
+
+def conf_shift(w: dict, m: float) -> dict:
+    """Направленные стратегии ×m, освобождённое — сетке и лесенке (возврат к среднему) до потолка 50%;
+    не влезло — назад направленным пропорционально. Учебный кошелёк не трогаем."""
+    out = dict(w)
+    dirs = [b for b in DIRECTED if out.get(b, 0) > 0]
+    recv = [b for b in ("grid", "ladder") if out.get(b, 0) > 0]
+    if m >= 1 or not dirs or not recv:
+        return out
+    free = 0.0
+    for b in dirs:
+        free += out[b] * (1 - m)
+        out[b] *= m
+    for _ in range(3):
+        room = {b: CAP - out[b] for b in recv if CAP - out[b] > 1e-9}
+        if free <= 1e-9 or not room:
+            break
+        tot = sum(out[b] for b in room)
+        given = 0.0
+        for b in room:
+            g = min(free * out[b] / tot, room[b])
+            out[b] += g
+            given += g
+        free -= given
+    if free > 1e-9:
+        tot = sum(out[b] for b in dirs)
+        for b in dirs:
+            out[b] += free * out[b] / tot
+    return out
+
+
+def confidence(w: dict, e) -> dict:
+    """Г-3: у режима за 7 дней нет преимущества (ход BTC в его сторону ≤ 0) → направленные вдвое, доля — сетке.
+    Как у фондов: размер от уверенности в прогнозе. Только основной счёт (арена — свои доли)."""
+    if getattr(e, "arena_names", None) is not None or conf_mode() == "off":
+        return w
+    d = desk_of(e)
+    try:
+        m = d.conf_mult() if d is not None and hasattr(d, "conf_mult") else 1.0
+    except Exception as ex:  # noqa: BLE001
+        print(f"confidence error: {type(ex).__name__}: {ex}", flush=True)
+        return w
+    e.conf_would = m                      # для отчёта: что сделала бы урезка в режиме shadow
+    return conf_shift(w, m) if conf_mode() == "on" else w
 
 
 REFLOW_KEEP = 0.2       # заблокированной стратегии остаётся 20% её доли: она продолжает подавать заявки и «стучаться»

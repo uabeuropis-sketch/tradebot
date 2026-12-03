@@ -838,6 +838,15 @@ class Engine:
             return self.hist
         return {c: (h[:-1] if h and h[-1].t + 3600 > now else h) for c, h in self.hist.items()}
 
+    def _desk_due(self) -> bool:
+        """Есть закрытый час BTC новее последнего учтённого отделом режима."""
+        h = self.hist.get("BTC") or []
+        now = self.now or 0
+        if not h:
+            return False
+        last = h[-1].t if h[-1].t + 3600 <= now or not now else (h[-2].t if len(h) > 1 else None)
+        return last is not None and last > self.desk.t
+
     def _desk_catchup(self) -> bool:
         """03.12: отдел режима догоняет пропущенные закрытые часы (перезапуск службы, простой процесса) — каждый час
         засчитывается по своей свече, подтверждение не теряется и не ждёт часами после старта. Не больше 48 часов."""
@@ -1133,7 +1142,13 @@ class Engine:
     def end_of_slice(self, hours: float) -> None:
         with self.lock:
             self._hour_now = self.hour_tick()
-            if self._hour_now:
+            run_v2 = self._hour_now
+            if getattr(self, "v2", False) and self.desk.t is not None:
+                # 03.12: отдел режима идёт по закрытой свече BTC, а не по первому проходу часа. Минутные свечи монет
+                # приходят в разных проходах: час уже начался, а BTC свой час ещё не закрыл — отдел видел старую
+                # свечу, и час подтверждения терялся до следующего часа. Теперь — в первом проходе с новой свечой BTC.
+                run_v2 = self._desk_due() or (self._hour_now and (self.now or 0) - self.desk.t >= 3 * 3600)
+            if run_v2:
                 try:
                     self._v2_hour()
                 except Exception as e:  # noqa: BLE001

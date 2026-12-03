@@ -295,3 +295,24 @@ def test_desk_catches_up_missed_hours(tmp_path, monkeypatch):
     e._desk_catchup()
     assert calls == [last - 4 * 3600, last - 3 * 3600, last - 2 * 3600, last - 3600, last]
     assert d.t == last
+
+
+def test_desk_waits_for_btc_hour_close(tmp_path, monkeypatch):
+    """03.12: час начался, а свеча BTC ещё не закрыта — отдел ждёт её, а не теряет час."""
+    from tradebot.crypto import drills
+    from tradebot.crypto.config import CryptoConfig
+    from tradebot.crypto.engine import Engine
+    monkeypatch.setenv("MAIN_STRATEGY", "v2")
+    e = Engine(CryptoConfig(state_dir=tmp_path), persist=False)
+    for c in e.all_coins:
+        e.seed_history(c, drills._bars(1500))
+    e._v2_hour()
+    t0 = e.desk.t
+    assert not e._desk_due()
+    e.now += 3600                           # новый час, а BTC ещё без новой закрытой свечи
+    assert not e._desk_due()
+    b = e.hist["BTC"][-1]
+    e.hist["BTC"].append(type(b)(b.t + 3600, b.close, b.close, b.close, b.close))
+    assert e._desk_due()
+    e.end_of_slice(1 / 60)
+    assert e.desk.t == t0 + 3600 and not e._desk_due()

@@ -193,7 +193,14 @@ def c_regime_fresh(d, pts):
 
 
 def c_regime_accuracy(d, pts):
-    return (0, "точность режима (прогноз → факт) не считается — метрики нет")
+    r = d.get("regime_accuracy.json")
+    if not r:
+        return (0, "точность режима (прогноз → факт) ещё не считается на сервере")
+    a, n = r.get("7d", [0, 0])
+    if n < 24:
+        return (0, f"точность режима: фактов за 7 дней {n} (нужно ≥24)")
+    acc = a / n
+    return (pts if acc >= 0.6 else (pts // 2 if acc >= 0.5 else 0), f"точность режима за 7 дней {acc:.0%} на {n} часах (цель 60%)")
 
 
 def c_regime_confirm(d, pts):
@@ -368,7 +375,7 @@ def c_committee(d, pts):
     r = _promise(d, "Д-55")
     if not r:
         return NA
-    return (pts if r["status"] == "ok" else 0, "недельный комитет: " + str(r.get("evidence", ""))[:70])
+    return (pts if r["status"] == "ok" else 0, "утренний комитет: " + str(r.get("evidence", ""))[:70])
 
 
 def c_audit_pack(d, pts):
@@ -475,7 +482,7 @@ DIRECTIONS = [
         ("договорённости без красных", 3, c_promises),
         ("план на завтра каждый вечер", 1, c_plan),
         ("расход ИИ ≤$4/сутки", 1, c_ai_budget),
-        ("недельный комитет по капиталу", 1, c_committee),
+        ("ежедневный утренний комитет по капиталу", 1, c_committee),
         ("пакет внешнего аудита", 1, c_audit_pack),
     ]),
     ("Результат", 12, [
@@ -509,7 +516,7 @@ def score(d: dict) -> dict:
 def read_dir(path: Path) -> dict:
     names = ["checkup.json", "oversight.json", "speed.json", "promises.json", "mirror_bybit.json",
              "scoreboard.json", "heads.json", "price_source.json", "library.json", "think.json",
-             "scenarios.json", "summary.md", "settings.md", "stocks/state.json"]
+             "scenarios.json", "regime_accuracy.json", "summary.md", "settings.md", "stocks/state.json"]
     return {n: _load(path, n) for n in names}
 
 

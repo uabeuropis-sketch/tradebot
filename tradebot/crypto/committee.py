@@ -1,4 +1,6 @@
-"""Недельный комитет по капиталу (01.12.2026, регламент Mercury по образцу фондов, Д-55).
+"""Комитет по капиталу (01.12.2026, регламент Mercury по образцу фондов, Д-55). С 03.12 (ускорение сроков, «да»
+Станислава): КАЖДЫЙ ДЕНЬ УТРОМ в 7:00 NY (12:00 UTC), перед брифингом 7:52 и открытием акций 9:30, по вчерашнему дню и
+скользящим 7 дням: как утреннее совещание фонда — не объяснять вчера, а выставить план на сегодня (Станислав 03.12).
 
 В мультистратегийном фонде раз в неделю собирается комитет: по каждой команде (капсуле) — итог недели, живые
 показатели, нарушения лимитов, и решение: добавить капитал, урезать, выключить, повысить по лестнице. Решение
@@ -26,8 +28,8 @@ from pathlib import Path
 
 from . import allocator
 
-HOUR_UTC = 16          # 19:00 Минск
-WEEKDAY = 6            # воскресенье
+HOUR_UTC = 12          # 7:00 NY — утреннее совещание перед торговым днём, вместе с советом модели
+WEEKDAY = None         # каждый день (до 03.12 — воскресенье)
 
 
 def _load(p: Path) -> dict:
@@ -39,7 +41,7 @@ def _load(p: Path) -> dict:
 
 def due(now: float, folder: Path) -> bool:
     d = datetime.fromtimestamp(now, timezone.utc)
-    if d.weekday() != WEEKDAY or d.hour < HOUR_UTC:
+    if (WEEKDAY is not None and d.weekday() != WEEKDAY) or d.hour < HOUR_UTC:
         return False
     return not (Path(folder) / "committee" / f"{d:%Y-%m-%d}.md").exists()
 
@@ -132,7 +134,7 @@ def meeting(state_dir: Path, now: float) -> tuple[Path, str]:
     sd = Path(state_dir)
     rows = review_book(sd, "основной", now) + review_book(sd / "arena", "арена", now)
     day = datetime.fromtimestamp(now, timezone.utc).strftime("%Y-%m-%d")
-    lines = [f"# Недельный комитет по капиталу — {day}", "",
+    lines = [f"# Комитет по капиталу — {day} (скользящие 7 дней)", "",
              "Решения по основному счёту — только с «да» Станислава. По арене Центр применяет сам и отвечает ниже.", "",
              "| Счёт | Бот | Неделя $ | С открытыми $ | Дней | Сделок | t | Просадка | Ступень | Стоп-кран | Доля платформы | По плану | Предложение |",
              "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
@@ -150,7 +152,7 @@ def meeting(state_dir: Path, now: float) -> tuple[Path, str]:
     act = [r for r in rows if not r["decision"].startswith("без изменений")]
     best = sorted(rows, key=lambda r: -r["week_usd"])[:3]
     worst = sorted(rows, key=lambda r: r["week_usd"])[:3]
-    txt = [f"🧭 Недельный комитет по капиталу ({day}): ботов {len(rows)}, предложений {len(act)}"]
+    txt = [f"🧭 Комитет по капиталу ({day}, 7 дней): ботов {len(rows)}, предложений {len(act)}"]
     if best:
         txt.append("Лучшие недели: " + ", ".join(f"{r['bot']} {r['week_usd']:+,.0f}$" for r in best))
     if worst:

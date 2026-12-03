@@ -44,7 +44,7 @@ def test_catastrophe_in_any_window_and_live_judge():
 
 
 def test_registry_flags_flood_and_overdue(tmp_path, monkeypatch):
-    monkeypatch.setattr(v, "ROLLOUT_SINCE", "2099-01-01")   # здесь проверяем «одно за 72 ч»; выкладку — test_rollout
+    monkeypatch.setattr(v, "ROLLOUT_SINCE", "2099-01-01")   # здесь проверяем «одно за раз»; выкладку — test_rollout
     reg = tmp_path / "e.csv"
     assert not v.check(NOW, reg)["ok"]                                          # пустой реестр — тревога
     v.record({"date": "2027-01-15T00:00", "id": "X", "kind": "правило", "decision": "влито"}, reg)
@@ -64,3 +64,17 @@ def test_registry_flags_flood_and_overdue(tmp_path, monkeypatch):
 def test_repo_registry_is_readable():
     rows = v.load()
     assert rows and all(x["kind"] in v.KINDS for x in rows)
+
+
+def test_parallel_changes_in_different_strategies_ok(tmp_path, monkeypatch):
+    # 03.12 (ускорение сроков): одно изменение за раз — на стратегию, разные стратегии меняются параллельно
+    monkeypatch.setattr(v, "ROLLOUT_SINCE", "2099-01-01")
+    reg = tmp_path / "e.csv"
+    v.record({"date": "2027-01-15T00:00", "id": "A", "kind": "правило", "decision": "влито", "bot": "grid"}, reg)
+    v.record({"date": "2027-01-15T02:00", "id": "B", "kind": "правило", "decision": "влито", "bot": "trend"}, reg)
+    t = v._ts("2027-01-15T02:00")
+    assert v.check(t + 3600, reg)["ok"]
+    v.record({"date": "2027-01-15T05:00", "id": "C", "kind": "правило", "decision": "влито", "bot": "grid"}, reg)
+    c = v.check(t + 4 * 3600, reg)
+    assert not c["ok"] and "A и C" in c["detail"]
+    assert v.check(t + 30 * 3600, reg)["ok"]                                     # прошло 24 ч — спокойно

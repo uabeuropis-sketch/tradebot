@@ -949,6 +949,15 @@ class Engine:
             self._v2_migrate()
         fresh = self.desk.t is None
         changed = self._desk_catchup()
+        if self.persist and self.desk.t is not None:   # 03.12: точность режима прогноз → факт каждый час
+            try:
+                from . import regime_score
+                btc = self.hist.get("BTC") or []
+                regime_score.record(self.cfg.state_dir, self.desk.t, self.desk.state, self.desk.score,
+                                    next((b.close for b in reversed(btc) if b.t == self.desk.t), 0.0))
+                regime_score.save(self.cfg.state_dir, float(self.now or 0))
+            except Exception as e:  # noqa: BLE001
+                print(f"regime_score error: {type(e).__name__}: {e}", flush=True)
         if fresh and self.desk.t is not None:
             # первый расчёт: не ждём суток подтверждения, берём режим по текущему счёту голосов
             d = self.desk

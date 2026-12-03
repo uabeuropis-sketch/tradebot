@@ -412,6 +412,26 @@ class Brain:
             self._breadth_cache = c
         return c[1], c[2]
 
+    def scen_guard(self) -> str | None:
+        """Р-17 (Станислав 03.12): предохранитель риск-офиса на загрузку депозита. Худшие 5% сценариев портфеля
+        на сутки хуже −2,5% счёта → новые входы основного вдвое; снимается, когда риск вернулся выше −2%
+        (гистерезис, чтобы не дёргаться на границе). Позиции, стопы и выходы не трогает."""
+        if os.getenv("SCEN_GUARD", "on").lower() in ("off", "no", "0"):
+            return None
+        ro = getattr(self.eng, "riskoffice", None)
+        p = (((getattr(ro, "scen", None) or {}).get("основной") or {}).get("portfolio") or {})
+        w = p.get("worst")
+        if not p.get("n") or w is None:
+            return None
+        on_ = -float(os.getenv("SCEN_GUARD_ON", "0.025"))
+        off_ = -float(os.getenv("SCEN_GUARD_OFF", "0.02"))
+        was = getattr(self, "_scen_half", False)
+        self._scen_half = w <= on_ or (was and w < off_)
+        if not self._scen_half:
+            return None
+        return (f"риск-офис (Р-17): худшие 5% сценариев на сутки {w:+.2%} счёта хуже {on_:.1%} — новые входы вдвое, "
+                f"пока риск не вернётся выше {off_:.0%}")
+
     def _check_open(self, bot, coin, q, price, bad_px, maker=False):
         e = self.eng
         acc = e.account
@@ -471,6 +491,9 @@ class Brain:
         if vs >= float(os.getenv("VOL_SPIKE_X", "3")):
             return q * 0.5, "урезано", (f"всплеск волатильности: час BTC в {vs:.1f} раза шире среднего за сутки — "
                                         "размер вдвое, пока рынок не успокоится")
+        sg = self.scen_guard() if not hasattr(e, "arena_names") else None
+        if sg:
+            return q * 0.5, "урезано", sg
         if not hasattr(e, "arena_names"):
             from . import events
             ev = events.window(float(getattr(e, "now", 0) or 0))

@@ -443,3 +443,48 @@ def test_replay_same_minute_with_drifting_size_is_not_duplicated(tmp_path):
     assert len(j.read_text().splitlines()) == 2 and not seen
     b.fill("x", "AAVE", -1.1975, 96.18, True, "добор")    # вторая сделка в ту же минуту — уже новая
     assert len(j.read_text().splitlines()) == 3 and len(seen) == 1
+
+
+def test_replay_keys_expire_after_catch_up_window(tmp_path):
+    """03.12 (ревизия В-2): ключ повтора жил до следующего перезапуска — через часы настоящий выход сетки на том же
+    уровне тем же объёмом считался «повтором»: счёт его исполнял, а trades.csv и зеркало биржи — нет."""
+    from datetime import datetime, timezone
+    from tradebot.crypto import paper
+    j = tmp_path / "journal.csv"
+    now = {"t": T0}
+    clock = lambda: datetime.fromtimestamp(now["t"], timezone.utc)  # noqa: E731
+    a = PaperAccount({"x": 1000.0}, 0.0, 0.001, 0.0, journal=j, clock=clock)
+    a.fill("x", "BNB", -0.5, 560.0, True, "вход")
+    saved = a.to_dict()
+    now["t"] = T0 + 600
+    a.fill("x", "BNB", 0.5, 555.0, True, "цель")
+    b = PaperAccount({"x": 1000.0}, 0.0, 0.001, 0.0, journal=j, clock=clock)
+    b.load(saved)
+    b.load_replay(datetime.fromtimestamp(T0 + 60, timezone.utc).isoformat(timespec="seconds"))
+    b.fill("x", "BNB", -0.5, 560.0, True, "вход снова")          # после догона позиции нет — открываем заново
+    now["t"] = T0 + 600 + paper.REPLAY_WINDOW_S + 60              # окно догона прошло
+    seen = []
+    b.on_fill = seen.append
+    b.fill("x", "BNB", 0.5, 555.0, True, "цель")                  # тот же уровень и объём через часы — настоящий выход
+    assert len(seen) == 1 and not b.replay
+
+
+def test_dust_overshoot_closes_without_flip(tmp_path):
+    """03.12 (В-2): перебор на пыль при закрытии не переворачивает позицию, остаток-пыль закрывается той же сделкой."""
+    a = PaperAccount({"x": 1000.0}, 0.0, 0.001, 0.0)
+    a.fill("x", "XLM", -400.0, 0.12, True, "вход")
+    a.fill("x", "XLM", 400.00001, 0.12, True, "выход")
+    assert a.sleeves["x"].pos("XLM").qty == 0
+    a.fill("x", "XLM", -400.0, 0.12, True, "вход")
+    a.fill("x", "XLM", 399.99999, 0.12, True, "выход")
+    assert a.sleeves["x"].pos("XLM").qty == 0
+
+
+def test_fills_index_starts_new_position_after_close():
+    """03.12 (В-2): после «закрыта» строки новой позиции (в т.ч. после переворота) не попадают в паспорт старой."""
+    from tradebot.crypto.engine import Engine
+    idx = {}
+    for i, a in enumerate(["открыта", "добор", "закрыта", "добор", "закрыта"]):
+        Engine._fills_add(idx, {"id": str(i), "bot": "g", "coin": "X", "action": a})
+    has_open, rows = idx[("g", "X")]
+    assert has_open and [r["id"] for r in rows] == ["3", "4"]

@@ -177,7 +177,7 @@ def c_library(d, pts):
     if not lib:
         return NA
     missing = [f["file"] for sh in lib.get("shelves", {}).values() for f in sh
-               if not f.get("exists") or f.get("issues")]
+               if (not f.get("exists") and not f.get("optional")) or f.get("issues")]
     got = pts if not missing else (pts // 2 if len(missing) <= 2 else 0)
     return (got, "файлов с проблемой: " + (", ".join(missing[:4]) if missing else "0"))
 

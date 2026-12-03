@@ -397,8 +397,9 @@ class Advisor:
         self.trust = Trust(eng.cfg.state_dir if eng.persist else None)
 
     def note(self, did: str, verdict: str, learn: dict, risk: dict | None, votes: list | None = None,
-             cuts: list | None = None) -> None:
+             cuts: list | None = None, advisory: list | None = None) -> None:
         self.decisions[did] = {"verdict": verdict, "learn": learn["verdict"], "cuts": cuts or [],
+                               "advisory": advisory or [],
                                "against": bool(risk and risk.get("against")),
                                "worst5_usd": (risk or {}).get("worst5_usd"), "votes": votes or []}
         if len(self.decisions) > 5000:

@@ -191,7 +191,7 @@ def decide(e, key: str, hits: list[dict], table: dict | None = None, trust: floa
     cands, off = {}, {}
     from . import live as _live
     ld = _live.load(getattr(getattr(e, "cfg", None), "state_dir", None))
-    for s in toolkit.CATALOG:
+    for s in toolkit.all_specs().values():
         if s["status"] != "school":
             continue
         n = toolkit.PREFIX + s["id"]

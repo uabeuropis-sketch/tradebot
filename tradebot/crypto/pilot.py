@@ -236,11 +236,23 @@ def open_risk(eng, bot: str) -> float:
     if not sl:
         return 0.0
     r = 0.0
+    from . import toolkit
+    bobj = (next((b for b in getattr(eng, "bots", []) if b.name == bot), None)
+            if toolkit.is_school(bot) else None)
     for c, p in sl.positions.items():
         q = getattr(p, "qty", 0) or 0
         if abs(q) <= 1e-12:
             continue
         g = golden_stop(eng, bot, q, p.avg, plan_budget(eng, bot, c), c)
+        if bobj is not None and g is not None:
+            # 03.12 учебный рукав: у шорта отскока и ретеста свой стоп в 2–4% от входа, а риск считался до золотого
+            # (до 15%) — четыре позиции съедали весь лимит кошелька. Считаем до ближайшего защитного стопа.
+            try:
+                g2, _ = protective_stop(eng, bobj, c, q, p.avg)
+                if g2 is not None and (g2 - g) * (1 if q > 0 else -1) > 0:
+                    g = g2
+            except Exception:  # noqa: BLE001
+                pass
         if g is not None:
             r += abs(q) * abs(p.avg - g)
     return r

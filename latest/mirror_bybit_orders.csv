@@ -115,3 +115,12 @@ time_utc,client_order_id,symbol,side,position_side,qty,note
 2026-12-03T06:23:55,sync-BNBUSDT-L-1796279035,BNBUSDT,BUY,LONG,0.38,отправлен
 2026-12-03T06:23:55,sync-BNBUSDT-L-1796279035,BNBUSDT,SYNC,LONG,0.382309,догон: на бирже 0.28, нужно 0.662309
 2026-12-03T06:25:17,mrc-2198-SEI-lad.add.half.na,SEIUSDT,SELL,SHORT,11261,отправлен
+2026-12-03T06:46:12,mrc-2311-SOL-lad.in.half.na,SOLUSDT,SELL,SHORT,0.8,отправлен
+2026-12-03T06:46:23,mrc-2312-PEPE-grd.part.exit.na,1000PEPEUSDT,SELL,LONG,10100,отправлен (закрытие 50% позиции биржи)
+2026-12-03T06:46:24,mrc-2313-BNB-grd.part.exit.na,BNBUSDT,SELL,LONG,0.33,отправлен (закрытие 50% позиции биржи)
+2026-12-03T06:46:24,mrc-2314-SUI-grd.part.exit.na,SUIUSDT,SELL,LONG,280,отправлен (закрытие 50% позиции биржи)
+2026-12-03T06:51:38,sync-SOLUSDT-S-1796280698,SOLUSDT,SELL,SHORT,3.6,отправлен
+2026-12-03T06:51:38,sync-SOLUSDT-S-1796280698,SOLUSDT,SYNC,SHORT,3.63756,догон: на бирже 0.8, нужно 4.43756
+2026-12-03T06:53:44,mrc-2338-PEPE-grd.part.exit.na,1000PEPEUSDT,SELL,LONG,5000,отправлен (закрытие 50% позиции биржи)
+2026-12-03T06:53:45,mrc-2339-BNB-grd.part.exit.na,BNBUSDT,SELL,LONG,0.16,отправлен (закрытие 50% позиции биржи)
+2026-12-03T06:53:45,mrc-2340-SUI-grd.part.exit.na,SUIUSDT,SELL,LONG,140,отправлен (закрытие 50% позиции биржи)

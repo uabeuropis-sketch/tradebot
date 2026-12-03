@@ -1,6 +1,6 @@
 # Сервер: версия и настройки
 
-- Стоит версия: 5ef650e635a2; отклонённых версий: 20
+- Стоит версия: a8ff15e43083; отклонённых версий: 20
 - Службы и таймеры из репозитория ставятся сами: да
 - Команда замены ключей tradebot-key: есть
 
@@ -22,6 +22,8 @@
   CRYPTO_COINS = SOL,DOGE,PEPE,ETH,BNB,SKY,ZEC,SEI,INJ,NEAR
   CRYPTO_GRID_COINS = SOL,DOGE,PEPE,ETH,BNB,XRP,ADA,LINK,AVAX,SUI,SKY,ZEC,SEI,INJ,ICP,FET,NEAR,OP,TIA,ARB
   CRYPTO_NO_CONFLICT = on
+  GOLDEN_BOOK_GATE = on
+  GOLDEN_BOOK_RISK = 0.02
   GOLDEN_RISK = 0.01
   GOLDEN_RISK_GRID = 0.01
   GRID_BREADTH_FLIP = on

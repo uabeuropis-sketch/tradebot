@@ -110,3 +110,29 @@ def test_heartbeat_shows_price_source(tmp_path):
         "no_symbol": ["XMR"], "errors": 0, "compare": {"BTC": {"n": 5, "avg_bp": 2.0, "max_bp": 6.0, "miss": 0}}}))
     p = sentinel._prices(tmp_path)
     assert p["source"] == "bybit" and p["avg_bp"] == 2.0 and p["max_bp"] == 6.0 and p["no_symbol"] == ["XMR"]
+
+
+def test_bybit_retcode_10006_is_retried_not_fallback(monkeypatch):
+    """03.12: лимит Bybit приходит как retCode 10006 при HTTP 200 — повторяем, а не уходим на запасной Coinbase."""
+    monkeypatch.setattr(market.time, "sleep", lambda s: None)
+    sess = _Sess(["BTCUSDT"], [(600, 100), (660, 101)])
+    real, n = sess.get, {"k": 0}
+
+    def flaky(url, params=None, timeout=None):
+        if url.endswith("kline") and n["k"] == 0:
+            n["k"] += 1
+            return _Resp({"retCode": 10006, "retMsg": "Too many visits. Exceeded the API Rate Limit."})
+        return real(url, params, timeout)
+    sess.get = flaky
+    bars = BybitMarket(sess).candles("BTC", 60, 600, 720)
+    assert [b.t for b in bars] == [600, 660] and n["k"] == 1
+
+
+def test_limit_wait_uses_reset_header(monkeypatch):
+    monkeypatch.setattr(market.time, "time", lambda: 1000.0)
+    r = _Resp({})
+    r.headers = {"X-Bapi-Limit-Reset-Timestamp": "1000300"}
+    assert abs(market._limit_wait(r, 0) - 0.3) < 1e-9
+    r.headers = {"X-Bapi-Limit-Reset-Timestamp": "1099000"}
+    assert market._limit_wait(r, 0) == 2.0
+    assert market._limit_wait(_Resp({}), 1) == 1.0

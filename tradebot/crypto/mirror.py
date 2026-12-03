@@ -372,6 +372,14 @@ def from_env(state_dir: Path) -> MirrorSet | None:
     b = _binance_from_env(state_dir)
     if b is not None:
         ms.append(b)
+    try:                                         # 03.12: демо Bybit (аккаунт Станислава, режим Demo Trading)
+        from .bybit_mirror import from_env as _byb
+        y = _byb(state_dir)
+    except Exception as e:  # noqa: BLE001
+        print(f"mirror: bybit не запущен: {e}", flush=True)
+        y = None
+    if y is not None:
+        ms.append(y)
     try:
         from .alpaca_mirror import from_env as _alp
         a = _alp(state_dir)

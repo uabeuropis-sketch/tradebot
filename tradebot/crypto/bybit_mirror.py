@@ -1,0 +1,299 @@
+"""Счёт биржи для крипты: ДЕМО-счёт фьючерсов Bybit (03.12.2026, решение Станислава: его аккаунт Bybit, режим Demo Trading).
+
+Каждая сделка основного счёта повторяется на демо Bybit (виртуальные USDT, настоящие цены Bybit), подсчёт свой.
+Ключи BYBIT_DEMO_API_KEY / BYBIT_DEMO_SECRET (`tradebot-key bybit`), созданные ВНУТРИ режима Demo Trading.
+
+Правила:
+* Только демо: адрес api-demo.bybit.com зашит, живого адреса в модуле нет. Ключ от живого счёта демо-адрес не примет.
+* Бессрочные контракты USDT (category=linear), режим хеджа (mode=3): лонг — positionIdx 1, шорт — 2; закрытие — reduceOnly.
+* Объём к шагу биржи (qtyStep), остаток меньше минимума копится и уходит со следующей сделкой — как у Binance.
+* Стоп у биржи: стоп-лосс самой позиции (/v5/position/trading-stop, tpslMode=Full, по цене маркировки) на самом
+  дальнем стопе ботов по монете и стороне. Сверка раз в минуту по позициям биржи: нет стопа или уровень ушёл
+  больше 0,2% — ставим заново (новый стоп позиции заменяет старый). Позиция без нашего уровня и без стопа — «БЕЗ СТОПА».
+* Запросы с адресов США Bybit отклоняет (403) — сервер должен стоять вне США (Франкфурт).
+* Ошибки не мешают торговле: отдельный поток, итог — в mirror_bybit.json, каждая заявка — в mirror_bybit_orders.csv.
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import math
+import os
+import queue
+import threading
+import time
+from pathlib import Path
+from urllib.parse import urlencode
+
+from .mirror import STOP_MOVE, _decimals, client_id, legs
+
+DEMO_URL = "https://api-demo.bybit.com"
+RECV = "10000"
+
+
+def candidates(coin: str) -> list[tuple[str, float]]:
+    """Символы Bybit для монеты: SOLUSDT, 1000PEPEUSDT, SHIB1000USDT, 10000…USDT (множитель цены и объёма)."""
+    c = coin.upper().split("-")[0]
+    return [(f"{c}USDT", 1.0), (f"1000{c}USDT", 1000.0), (f"{c}1000USDT", 1000.0), (f"10000{c}USDT", 10000.0),
+            (f"1000000{c}USDT", 1_000_000.0)]
+
+
+class BybitDemoMirror:
+    title = "демо Bybit"
+
+    def __init__(self, state_dir: Path, key: str, secret: str, scale: float = 1.0, session=None, name: str = "bybit"):
+        import requests
+        self.name = name
+        self.sd = Path(state_dir)
+        self.key, self.secret, self.scale = key, secret, scale
+        self.http = session or requests.Session()
+        self.base = None
+        self.q: queue.Queue = queue.Queue(maxsize=2000)
+        self.rules: dict[str, dict] = {}
+        self.rest: dict[tuple, float] = {}
+        self.stat = {"sent": 0, "errors": 0, "skipped": 0, "no_coin": 0, "last_error": "", "last_order": "",
+                     "base": "", "stops": 0, "positions": 0, "stops_placed": 0, "stops_error": "",
+                     "unprotected": [], "stops_t": 0}
+        self.thread: threading.Thread | None = None
+
+    # ---------- биржа ----------
+    def _req(self, method: str, path: str, params: dict | None = None):
+        ts = str(int(time.time() * 1000))
+        if method == "GET":
+            payload = urlencode(params or {})
+            url = f"{DEMO_URL}{path}" + (f"?{payload}" if payload else "")
+            body = None
+        else:
+            payload = json.dumps(params or {}, separators=(",", ":"))
+            url, body = f"{DEMO_URL}{path}", payload
+        sig = hmac.new(self.secret.encode(), (ts + self.key + RECV + payload).encode(), hashlib.sha256).hexdigest()
+        r = self.http.request(method, url, data=body, timeout=20, headers={
+            "X-BAPI-API-KEY": self.key, "X-BAPI-TIMESTAMP": ts, "X-BAPI-RECV-WINDOW": RECV, "X-BAPI-SIGN": sig,
+            "Content-Type": "application/json"})
+        if r.status_code == 403:
+            raise RuntimeError("Bybit закрыт для страны сервера (403) — сервер должен быть вне США")
+        try:
+            d = r.json()
+        except ValueError:
+            d = {}
+        if r.status_code != 200 or d.get("retCode", 0) != 0:
+            raise RuntimeError(f"{r.status_code} {d.get('retCode', '')} {str(d.get('retMsg', ''))[:120]}")
+        return d.get("result") or {}
+
+    def connect(self) -> bool:
+        try:
+            cursor = ""
+            while True:
+                p = {"category": "linear", "limit": 1000}
+                if cursor:
+                    p["cursor"] = cursor
+                res = self._req("GET", "/v5/market/instruments-info", p)
+                for s in res.get("list", []):
+                    if s.get("quoteCoin") != "USDT" or s.get("status", "Trading") != "Trading":
+                        continue
+                    lot, pf = s.get("lotSizeFilter") or {}, s.get("priceFilter") or {}
+                    self.rules[s["symbol"]] = {"step": float(lot.get("qtyStep") or 0.001),
+                                               "min_qty": float(lot.get("minOrderQty") or 0),
+                                               "min_usd": float(lot.get("minNotionalValue") or 5),
+                                               "tick": float(pf.get("tickSize") or 0)}
+                cursor = res.get("nextPageCursor") or ""
+                if not cursor:
+                    break
+            try:
+                self._req("POST", "/v5/position/switch-mode", {"category": "linear", "coin": "USDT", "mode": 3})
+            except RuntimeError as e:
+                if "110025" not in str(e):           # «режим уже такой» — это нормально
+                    raise
+            self.base = DEMO_URL
+            self.stat["base"] = "api-demo.bybit.com"
+            return True
+        except Exception as e:  # noqa: BLE001
+            self.stat["last_error"] = f"нет связи: {e}"[:300]
+            self.base = None
+            return False
+
+    def resolve(self, coin: str) -> tuple[str, float] | None:
+        for sym, mult in candidates(coin):
+            if sym in self.rules:
+                return sym, mult
+        return None
+
+    def _order(self, sym: str, side: str, pos_side: str, contracts: float, price: float, cid: str) -> None:
+        rule = self.rules[sym]
+        k = (sym, side, pos_side)
+        want = contracts + self.rest.get(k, 0.0)
+        step = rule["step"]
+        n = math.floor(want / step + 1e-6) * step
+        if n <= 0 or n < rule["min_qty"] or n * price < rule["min_usd"]:
+            self.rest[k] = want                         # мало для биржи — копим до следующей сделки
+            self.stat["skipped"] += 1
+            self._log(cid, sym, side, pos_side, want, "пропуск: меньше минимума биржи, остаток копится")
+            return
+        self.rest[k] = want - n
+        closing = (side == "SELL") == (pos_side == "LONG")
+        self._req("POST", "/v5/order/create", {
+            "category": "linear", "symbol": sym, "side": "Buy" if side == "BUY" else "Sell", "orderType": "Market",
+            "qty": f"{n:.{_decimals(step)}f}", "positionIdx": 1 if pos_side == "LONG" else 2,
+            "reduceOnly": closing, "orderLinkId": cid})
+        self.stat["sent"] += 1
+        self.stat["last_order"] = f"{time.strftime('%m-%d %H:%M', time.gmtime())} {side} {pos_side} {n:g} {sym} ({cid})"
+        self._log(cid, sym, side, pos_side, n, "отправлен")
+
+    def handle(self, f: dict, tid: str) -> None:
+        r = self.resolve(f["coin"])
+        for i, (side, pos_side, qty) in enumerate(legs(f)):
+            cid = client_id(f.get("bot", ""), tid, f["coin"], f.get("_tag", ""), i)
+            if r is None:
+                self.stat["skipped"] += 1
+                self.stat["no_coin"] += 1
+                self._log(cid, f["coin"], side, pos_side, qty, "пропуск: монеты нет на Bybit")
+                continue
+            sym, mult = r
+            self._order(sym, side, pos_side, qty * self.scale / mult, float(f["price"]) * mult, cid)
+
+    # ---------- стопы у биржи ----------
+    def set_stops(self, want: dict) -> None:
+        try:
+            self.q.put_nowait((dict(want), "__stops__"))
+        except queue.Full:
+            pass
+
+    def sync_stops(self, want: dict) -> None:
+        if self.base is None:
+            return
+        target = {}
+        for (coin, ps), px in want.items():
+            r = self.resolve(coin)
+            if r:
+                sym, mult = r
+                tick = (self.rules.get(sym) or {}).get("tick") or 0
+                v = float(px) * mult
+                if tick:
+                    n = v / tick
+                    v = round((math.floor(n + 1e-6) if ps == "LONG" else math.ceil(n - 1e-6)) * tick, _decimals(tick))
+                target[(sym, ps)] = v
+        res = self._req("GET", "/v5/position/list", {"category": "linear", "settleCoin": "USDT", "limit": 200})
+        unprotected, n_ok, n_pos = [], 0, 0
+        for p in res.get("list", []):
+            if float(p.get("size") or 0) <= 0:
+                continue
+            n_pos += 1
+            sym = p["symbol"]
+            ps = "LONG" if p.get("side") == "Buy" else "SHORT"
+            have = float(p.get("stopLoss") or 0)
+            px = target.get((sym, ps))
+            if px is None:
+                if have:
+                    n_ok += 1
+                else:
+                    unprotected.append(f"{sym} {ps}")
+                continue
+            if have and abs(have / px - 1) <= STOP_MOVE:
+                n_ok += 1
+                continue
+            tick = (self.rules.get(sym) or {}).get("tick") or 1e-8
+            try:
+                self._req("POST", "/v5/position/trading-stop", {
+                    "category": "linear", "symbol": sym, "tpslMode": "Full",
+                    "positionIdx": 1 if ps == "LONG" else 2, "stopLoss": f"{px:.{_decimals(tick)}f}",
+                    "slTriggerBy": "MarkPrice"})
+                n_ok += 1
+                self.stat["stops_placed"] += 1
+            except RuntimeError as e:
+                unprotected.append(f"{sym} {ps}")
+                self.stat["stops_error"] = f"{time.strftime('%m-%d %H:%M', time.gmtime())} {sym} {ps}: {e}"[:300]
+        self.stat.update(stops=n_ok, positions=n_pos, unprotected=unprotected[:10], stops_t=int(time.time()))
+
+    def set_balance(self, usd: float) -> str:
+        """Обнуление (04.12): выставить на демо ровно usd USDT (добавить или убрать виртуальные деньги)."""
+        res = self._req("GET", "/v5/account/wallet-balance", {"accountType": "UNIFIED", "coin": "USDT"})
+        have = 0.0
+        for acc in res.get("list", []):
+            for c in acc.get("coin", []):
+                if c.get("coin") == "USDT":
+                    have = float(c.get("walletBalance") or 0)
+        diff = round(usd - have, 2)
+        if abs(diff) < 1:
+            return f"на демо уже {have:.2f} USDT"
+        left = abs(diff)
+        while left >= 1:
+            part = min(left, 100000)
+            self._req("POST", "/v5/account/demo-apply-money", {
+                "adjustType": 0 if diff > 0 else 1, "utaDemoApplyMoney": [{"coin": "USDT", "amountStr": f"{part:.2f}"}]})
+            left -= part
+            if left >= 1:
+                time.sleep(61)                          # не чаще раза в минуту
+        return f"было {have:.2f} USDT, стало {usd:.2f}"
+
+    # ---------- поток ----------
+    def submit(self, f: dict, tid: str, tag: str = "") -> None:
+        try:
+            self.q.put_nowait((dict(f, _tag=tag), str(tid)))
+        except queue.Full:
+            self.stat["skipped"] += 1
+
+    def start(self) -> None:
+        self.thread = threading.Thread(target=self._run, name=f"mirror-{self.name}", daemon=True)
+        self.thread.start()
+
+    def _run(self) -> None:
+        while self.base is None:
+            if self.connect():
+                break
+            self._save()
+            time.sleep(600)
+        self._save()
+        while True:
+            f, tid = self.q.get()
+            try:
+                if tid == "__stops__":
+                    self.sync_stops(f)
+                else:
+                    self.handle(f, tid)
+            except Exception as e:  # noqa: BLE001 — счёт биржи никогда не мешает торговле
+                key = "stops_error" if tid == "__stops__" else "last_error"
+                if tid != "__stops__":
+                    self.stat["errors"] += 1
+                self.stat[key] = f"{time.strftime('%m-%d %H:%M', time.gmtime())} №{tid}: {e}"[:300]
+                print(f"mirror {self.name}: {self.stat[key]}", flush=True)
+            self._save()
+
+    def _log(self, cid: str, sym: str, side: str, pos_side: str, qty: float, note: str) -> None:
+        try:
+            p = self.sd / f"mirror_{self.name}_orders.csv"
+            new = not p.exists()
+            with p.open("a") as fh:
+                if new:
+                    fh.write("time_utc,client_order_id,symbol,side,position_side,qty,note\n")
+                fh.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime())},{cid},{sym},{side},{pos_side},{qty:g},{note}\n")
+        except OSError:
+            pass
+
+    def _save(self) -> None:
+        try:
+            (self.sd / f"mirror_{self.name}.json").write_text(json.dumps(
+                dict(self.stat, connected=self.base is not None, name=self.name, queue=self.q.qsize(),
+                     t=int(time.time())), ensure_ascii=False))
+        except OSError:
+            pass
+
+    def text(self) -> str:
+        s = self.stat
+        return (f"🪞 Демо Bybit: {'связь есть' if self.base else 'нет связи'}, ордеров {s['sent']}, пропущено "
+                f"{s['skipped']} (монет нет на Bybit {s['no_coin']}), ошибок {s['errors']}"
+                f"\n   🛡 стопов у биржи {s.get('stops', 0)} из {s.get('positions', 0)} позиций"
+                + (f", БЕЗ СТОПА: {', '.join(s['unprotected'])}" if s.get("unprotected") else "")
+                + (f"\n   последний: {s['last_order']}" if s["last_order"] else "")
+                + (f"\n   ошибка: {s['last_error']}" if s["last_error"] else ""))
+
+
+def from_env(state_dir: Path) -> BybitDemoMirror | None:
+    key, sec = os.getenv("BYBIT_DEMO_API_KEY", ""), os.getenv("BYBIT_DEMO_SECRET", "")
+    if not key or not sec:
+        return None
+    try:
+        scale = float(os.getenv("MIRROR_SCALE", "1"))
+    except ValueError:
+        scale = 1.0
+    return BybitDemoMirror(state_dir, key, sec, scale)

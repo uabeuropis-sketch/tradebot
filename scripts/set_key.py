@@ -10,6 +10,7 @@
   tradebot-key telegram   токен бота Telegram
   tradebot-key alpaca     ключи Alpaca paper (два: Key ID и Secret)
   tradebot-key binance    ключи ДЕМО-фьючерсов Binance (зеркало сделок для TradersDiaries)
+  tradebot-key bybit      ключи ДЕМО-счёта Bybit (создать внутри Demo Trading; счёт биржи для крипты, 03.12)
   tradebot-key alpaca_crypto  ключи ОТДЕЛЬНОГО бумажного крипто-счёта Alpaca (второй счёт биржи для крипты, 03.12)
   tradebot-key show       какие ключи заданы (только начало)
 """
@@ -37,6 +38,9 @@ KINDS = {
     # 02.12: демо-счёт Binance фьючерсов — зеркало сделок для дневника TradersDiaries (виртуальные деньги, не живые)
     "binance": ("Binance ДЕМО фьючерсы (зеркало для TradersDiaries)", ["BINANCE_DEMO_API_KEY", "BINANCE_DEMO_SECRET"],
                 "binance.com → режим Demo Trading → Управление API → создать ключ"),
+    # 03.12: демо Bybit — аккаунт Станислава, ключ создаётся ВНУТРИ режима Demo Trading
+    "bybit": ("Bybit ДЕМО фьючерсы (Demo Trading)", ["BYBIT_DEMO_API_KEY", "BYBIT_DEMO_SECRET"],
+              "bybit.com → аватар → Demo Trading → аватар → API → Create New Key"),
     # 03.12: второй счёт биржи для крипты — отдельный бумажный счёт Alpaca (не тот, где акции)
     "alpaca_crypto": ("Alpaca paper — отдельный крипто-счёт", ["ALPACA_CRYPTO_API_KEY", "ALPACA_CRYPTO_SECRET"],
                       "app.alpaca.markets → переключатель счетов → Open New Paper Account → API Keys"),
@@ -123,6 +127,8 @@ def check(name: str, values: dict) -> tuple[bool, str]:
                                       "APCA-API-SECRET-KEY": values["ALPACA_SECRET_KEY"]})
         elif name == "binance":
             return check_binance(values)
+        elif name == "bybit":
+            return check_bybit(values)
         elif name == "alpaca_crypto":
             if values["ALPACA_CRYPTO_API_KEY"] == current(read_lines()).get("ALPACA_API_KEY", "~"):
                 return False, "это ключ счёта акций — нужен ключ ОТДЕЛЬНОГО бумажного счёта"
@@ -136,6 +142,37 @@ def check(name: str, values: dict) -> tuple[bool, str]:
     if r.ok:
         return True, "сервис принял ключ"
     return False, f"сервис ответил {r.status_code} (ключ не принят)"
+
+
+def check_bybit(values: dict) -> tuple[bool, str]:
+    """Подписанный запрос баланса на ДЕМО-адресе Bybit. 403 — Bybit закрыт для страны сервера (США)."""
+    import hashlib
+    import hmac
+    import requests
+    ts, rw, q = str(int(time.time() * 1000)), "10000", "accountType=UNIFIED&coin=USDT"
+    sig = hmac.new(values["BYBIT_DEMO_SECRET"].encode(), (ts + values["BYBIT_DEMO_API_KEY"] + rw + q).encode(),
+                   hashlib.sha256).hexdigest()
+    try:
+        r = requests.get(f"https://api-demo.bybit.com/v5/account/wallet-balance?{q}", timeout=20, headers={
+            "X-BAPI-API-KEY": values["BYBIT_DEMO_API_KEY"], "X-BAPI-TIMESTAMP": ts, "X-BAPI-RECV-WINDOW": rw,
+            "X-BAPI-SIGN": sig})
+    except Exception as e:  # noqa: BLE001
+        return False, f"нет связи с демо Bybit ({type(e).__name__})"
+    if r.status_code == 403:
+        return False, "Bybit закрыт для страны сервера (403): сервер должен стоять вне США (Франкфурт)"
+    try:
+        d = r.json()
+    except ValueError:
+        d = {}
+    if d.get("retCode") == 0:
+        usdt = "?"
+        for acc in (d.get("result") or {}).get("list", []):
+            for c in acc.get("coin", []):
+                if c.get("coin") == "USDT":
+                    usdt = c.get("walletBalance")
+        return True, f"демо Bybit принял ключ, USDT на демо: {usdt}"
+    return False, (f"демо Bybit не принял ключ: {d.get('retMsg', r.status_code)}. Ключ должен быть создан ВНУТРИ "
+                   "Demo Trading, а адрес сервера — в списке разрешённых")
 
 
 def check_binance(values: dict) -> tuple[bool, str]:
@@ -202,7 +239,7 @@ def main(argv: list[str]) -> int:
                 print(f"  {k}: {preview(env[k])}")
         return 0
     if name not in KINDS and name != "other":
-        print("Не понял. Варианты: claude, openai, telegram, alpaca, alpaca_crypto, binance, other, show")
+        print("Не понял. Варианты: claude, openai, telegram, alpaca, alpaca_crypto, binance, bybit, other, show")
         return 1
     if name == "other":
         key = input("Имя строки (например TELEGRAM_GROUP_CHAT_ID): ").strip().upper()

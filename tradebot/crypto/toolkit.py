@@ -191,7 +191,7 @@ def coins_default(cfg) -> list:
 def make_bots(coins: list) -> list:
     """Боты учебного кошелька. Класс не найден (бот ещё не подключён) — стратегия пропускается, торговля не ломается."""
     out = []
-    rm = float(os.getenv("SCHOOL_RISK_MULT", "2") or 1)
+    rm = float(os.getenv("SCHOOL_RISK_MULT", "1") or 1)   # 03.12: база — кошелёк, 0,5% кошелька на сделку
     for i in enabled_ids():
         mod, cls, kw = BY_ID[i]["bot"]
         try:
@@ -211,7 +211,7 @@ def make_bots(coins: list) -> list:
         b.name = PREFIX + i
         b.school = True
         if hasattr(b, "risk"):
-            b.risk_mult = rm                                 # риск сделки — доля рукава × SCHOOL_RISK_MULT (≤1% рукава)
+            b.risk_mult = rm                                 # риск сделки — доля рукава × SCHOOL_RISK_MULT (0,5% кошелька)
         try:                                                 # причины стопов/тейков у ботов арены берутся по имени
             from .arena import ARENA_NAMES
             ARENA_NAMES.setdefault(b.name, "Учебный: " + BY_ID[i]["name"])

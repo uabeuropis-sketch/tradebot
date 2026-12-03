@@ -134,3 +134,10 @@ def test_trade_plan_with_golden_stop_is_not_sev1():
     t = "📋 План сделки М-0312-0009-grid-OP: grid лонг OP по 0.07173 — веду в тени; золотой стоп 0.0700"
     assert alertq.severity(t) == "С2"
     assert alertq.severity("🛡 позиция без стопа: OP") == "С1"
+
+
+def test_market_move_is_not_daily_loss():
+    """03.12 (Т-421): «BTC за сутки −6%» в размышлении мозга — ход рынка, а чекап принял его за убыток счёта."""
+    assert alertq.anomaly("Тезис входа спорный: BTC за сутки −6%, страх 13") == ""
+    assert alertq.anomaly("рынок за сутки -5%") == ""
+    assert "глубже дневного стопа" in alertq.anomaly("Основной: убыток за день −6% счёта")

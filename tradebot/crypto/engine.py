@@ -60,7 +60,12 @@ class Engine:
         # и риск-офиса (advisor.py), но и действует по ней: урезать вход ×0.5 или отказать. Увеличивать размер и
         # трогать выходы справка не может; лимиты мозга, стопы ботов и дневной стоп остаются последним рубежом.
         # Только живой счёт (прогоны на истории, экзамен и двойники — как раньше). Выключить: BRAIN_MAIN_GATES=off.
-        self.brain_gates = (persist and not hasattr(self, "arena_names")
+        # 03.12 (сверка с фондами): MAIN_HARD_ONLY=on — на основном решают только жёсткие проверки риска
+        # (Brain._check_open: стоп, размер, дневной стоп, кран, фильтры рынка, азбука, встречные позиции, объём,
+        # связанные монеты, бюджет). Отделы, учебник, совет, спор и ИИ-мозг пишут «урезал бы / отказал бы» в журнал.
+        self.hard_only = (persist and not hasattr(self, "arena_names")
+                          and os.getenv("MAIN_HARD_ONLY", "off").lower() in ("on", "yes", "1", "true"))
+        self.brain_gates = (persist and not hasattr(self, "arena_names") and not self.hard_only
                             and os.getenv("BRAIN_MAIN_GATES", "on").lower() not in ("off", "no", "0"))
         if self.brain_gates:
             for b in self.bots:

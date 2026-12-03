@@ -102,6 +102,21 @@ def d_grid_lots(tmp):
                                                else f"сетка открыла встречный шорт {q:.4f} без стопа")
 
 
+def d_main_hard_only(tmp):
+    """03.12: при MAIN_HARD_ONLY отделы на основном только советуют, а жёсткая проверка (дневной стоп) по-прежнему режет."""
+    e = _engine(tmp, persist=True)
+    if not getattr(e, "hard_only", False):
+        return "off", "MAIN_HARD_ONLY=off: на основном голосуют отделы"
+    bot = next(b for b in e.bots if b.name in ("trend", "breakout", "grid"))
+    coin = bot.coins[0]
+    px = e.prices[coin]
+    e.day_start_equity = e.account.equity(e.prices) * 10                  # день уже −90% → дневной стоп наверняка
+    got = e.brain.review(bot.name, coin, 50 / px, px, True, "учебная тревога")
+    ok = abs(got) < 1e-12
+    return ("ok" if ok else "fail"), ("жёсткая проверка (дневной стоп) остановила вход и при режиме «отделы советуют»"
+                                      if ok else "в режиме MAIN_HARD_ONLY вход прошёл через исчерпанный дневной стоп")
+
+
 def d_brain_gate(tmp):
     e = _engine(tmp, persist=True)
     if not getattr(e, "brain_gates", False):
@@ -1258,6 +1273,7 @@ SIGNALS = [
     ("вход по сигналу не состоялся", "Тренд", "повторить вход, пока сигнал жив", d_trend_retry),
     ("позицию урезали снаружи", "Сетка", "сверить лоты, не продавать лишнее", d_grid_lots),
     ("похожие сделки убыточны", "Мозг", "урезать ×0.5 или отказать", d_brain_gate),
+    ("вход основного при «отделы советуют»", "Мозг", "решают только жёсткие проверки риска", d_main_hard_only),
     ("серия убытков бота", "Мозг", "пауза новых входов 4 ч", d_cooldown),
     ("сторона бота проигрывает против рынка", "Мозг (арена)", "выключить сторону, пока рынок против", d_side_ban),
     ("почти все монеты растут, а бот шортит", "Мозг (основной)", "не открывать против ширины рынка", d_breadth_gate),

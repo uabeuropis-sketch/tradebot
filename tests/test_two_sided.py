@@ -116,3 +116,26 @@ def test_grid_stops_adding_lots_against_regime():
     assert acc.sleeves["grid"].pos("X").qty == pytest.approx(q1)
     bot.on_bar("X", Bar(120, 96.0, 100.1, 96.0, 100.0), ctx)        # старый лот закрывается с прибылью
     assert acc.sleeves["grid"].pos("X").qty == 0 and acc.sleeves["grid"].realized > 0
+
+
+def test_ladder_confirm_waits_for_hour_in_trade_side():
+    """03.12 вызов №270: копия арены ladder_confirm входит, только когда закрытый час идёт в сторону сделки."""
+    from tradebot.crypto.arena import ARENA_BOTS
+    bot, acc = ARENA_BOTS["ladder_confirm"](["X"]), None
+    assert bot.confirm_hour is True and not getattr(LadderBot(["X"]), "confirm_hour", False)
+    bot.name = "ladder"
+    acc = _acc("ladder")
+    h = _hist(1400, -0.0005)
+    h[-1] = Bar(h[-1].t, 99.0, 100.5, 98.9, 100.4)                # последний час закрылся ростом — против шорта
+    bot.on_hour("X", h, None)
+    bot.st["X"]["dir"] = -1
+    ctx = Ctx(acc, {"X": 100.0}, 1.0, True, 86400)
+    for t in (86400, 86460):
+        bot.on_bar("X", Bar(t, 100.0, 100.1, 99.8, 100.0), ctx)
+    assert acc.sleeves["ladder"].pos("X").qty == 0               # ждёт подтверждения
+    h[-1] = Bar(h[-1].t, 100.4, 100.5, 99.0, 99.1)                # час закрылся падением
+    bot.on_hour("X", h, None)
+    bot.st["X"]["dir"] = -1
+    for t in (86520, 86580):
+        bot.on_bar("X", Bar(t, 100.0, 100.1, 99.8, 100.0), ctx)
+    assert acc.sleeves["ladder"].pos("X").qty < 0

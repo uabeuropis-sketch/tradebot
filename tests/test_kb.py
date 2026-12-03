@@ -157,3 +157,38 @@ def test_note_main_feeds_school_weights(tmp_path):
     e.cfg = types.SimpleNamespace(state_dir=tmp_path)
     kb.note_main(e)
     assert e._kb_hits and (tmp_path / "kb_hours.csv").exists()
+
+
+def test_decide_weights_journal_and_trust(tmp_path, monkeypatch):
+    """Механизм решения: веса по проверке, отказы с причинами, условие опровержения, журнал, сверка прогноза."""
+    from tradebot.kb import decide
+    monkeypatch.setattr(decide, "proof", lambda s: {"verdict": "проверено", "sits": [], "line": "x"}
+                        if s == "rally_short" else {"verdict": "не подтверждено", "sits": [], "line": "y"})
+    e = _eng(-0.001)
+    e.cfg = types.SimpleNamespace(state_dir=tmp_path)
+    hits = [{"id": "down_strong", "score": 0.8, "why": ""}, {"id": "bear_rally", "score": 0.6, "why": ""}]
+    d = decide.decide(e, "down", hits)
+    c = d["cands"]
+    assert c["sch_rally_short"]["share"] > c["sch_grid_short"]["share"]       # проверенное весит больше
+    assert abs(sum(x["share"] for x in c.values()) - 1) < 0.01
+    assert d["refute"] and d["forecast"] and 0 < d["conf"] <= 1
+    up = decide.decide(e, "up", hits)
+    assert "sch_rally_short" in up["off"] and "режима" in up["off"]["sch_rally_short"]
+    assert "Опровергнет" in decide.text(d)
+    # журнал и сверка: прогноз «ниже» через 24 ч на падающем рынке сбывается → доверие растёт
+    e.now = e.hist["BTC"][-30].t
+    full = e.hist
+    e.hist = {k: v[:-29] for k, v in full.items()}
+    monkeypatch.setattr("tradebot.crypto.toolkit.regime", lambda e: "down")
+    decide.hour(e, hits)
+    e.hist, e.now = full, full["BTC"][-1].t
+    d2 = decide.hour(e, hits)
+    assert (tmp_path / "kb_decisions.csv").exists()
+    assert d2["checked"] and decide._load(tmp_path)["n"]["down"] == 1
+    # KB_FIT выключен → доли кошелька не меняются; включён → меняются по решению
+    from tradebot.crypto import toolkit
+    e._kb_hits, e._kb_decision = hits, d
+    monkeypatch.setenv("KB_FIT", "off")
+    assert toolkit.kb_fit(e, "sch_rally_short")[0] == 1.0
+    monkeypatch.setenv("KB_FIT", "on")
+    assert toolkit.kb_fit(e, "sch_rally_short")[0] > toolkit.kb_fit(e, "sch_grid_short")[0]

@@ -107,6 +107,14 @@ def _cut(text: str, limit: int) -> str:
     return b[:limit - 4].decode("utf-8", "ignore").rstrip() + " …"
 
 
+def proof_mark(sid: str) -> str:
+    """Отметка проверки на истории для мозга: ✓ проверено, ◐ работает в ситуации, ? гипотеза, ✗ не подтвердилось."""
+    from .decide import proof
+    v = proof(sid)["verdict"]
+    return "✓" if v == "проверено" else "◐" if v.startswith("работает") else "?" if v in ("гипотеза", "мало сделок") \
+        else "≈" if v == "слабо" else "✗"
+
+
 def strat_line(sid: str) -> str:
     s = STRAT.get(sid)
     if not s:
@@ -123,7 +131,8 @@ def brief(sid: str, limit: int = 3000) -> str:
     parts = [f"ПОЛКА «{h['name']}» [{sid}, {SHELF_GROUPS[h['group']]}]",
              "Признаки: " + h["signs"],
              "Игроки: " + "; ".join(h["players"][:4]),
-             "Стратегии: " + ", ".join(f"{STRAT[s]['name']} [{s}]" for s in h["strategies"][:6]),
+             "Стратегии (✓ проверено, ◐ в своей ситуации, ? гипотеза, ✗ история против): "
+             + ", ".join(f"{proof_mark(s)}{STRAT[s]['name']} [{s}]" for s in h["strategies"][:6]),
              "Правила: " + " | ".join(h["rules"][:4]),
              "Лайфхаки: " + " | ".join(h["hacks"][:3]),
              "Ловушки: " + " | ".join(h["traps"][:3]),
@@ -146,11 +155,14 @@ def strategy_card(sid: str) -> str:
     s = STRAT.get(sid)
     if not s:
         return ""
+    from .decide import proof
+    _pr = proof(sid)
     return (f"СТРАТЕГИЯ «{s['name']}» [{sid}] — {CATEGORIES[s['cat']]}, агрессивность {s['aggr']}/5, {s['horizon']}, "
             f"у нас: {s['status']}\nРежимы: {', '.join(REGIMES.get(x, x) for x in sorted(s['sits']))}\n"
             f"Вход: {s['entry']}\nВыход: {s['exit']}\nСтоп: {s['stop']}\nРазмер: {s['size']}\nВыключать: {s['off']}\n"
             f"Ловушки: {s['traps']}\nКто: {s['who']}\nИсточник: {s['src']}\n"
-            f"Полки: {' '.join(STRAT_SHELVES.get(sid, [])) or '—'}")
+            f"Полки: {' '.join(STRAT_SHELVES.get(sid, [])) or '—'}\n"
+            f"Проверка на истории: {_pr['verdict']} — {_pr['line']}")
 
 
 def player_card(pid: str) -> str:
@@ -409,7 +421,9 @@ DETECT_KEY = {v: k for k, v in DETECT.items()}
 def detect(e, n: int = 6) -> list[dict]:
     """Распознаватель для мозга: раз в час на движок (кэш), без чтения файлов и сети, кроме календаря событий."""
     now = int(getattr(e, "now", 0) or time.time())
-    key = (id(e), now // 3600)
+    btc = (getattr(e, "hist", {}) or {}).get("BTC") or []
+    # id(e) мог достаться новому движку после сборки мусора — в ключе и последняя свеча BTC
+    key = (id(e), now // 3600, len(btc), btc[-1].close if btc else 0)
     hit = _DET_CACHE.get(key)
     if hit is not None:
         return hit
@@ -492,6 +506,13 @@ def note_main(e) -> None:
         except OSError:
             pass
         e._kb_table = learn.load(sd)
+    if LAST.get("decided") != t // 3600:      # механизм решения (kb/decide.py): журнал и сверка прогноза раз в час
+        from . import decide
+        try:
+            e._kb_decision = LAST["decision"] = decide.hour(e, hits)
+            LAST["decided"] = t // 3600
+        except Exception:  # noqa: BLE001 — база знаний не должна мешать торговле
+            pass
 
 
 # ------------------------------------------------------------------ команды Telegram
@@ -501,6 +522,9 @@ def kb_command(arg: str, e=None) -> str:
     if arg.lower() in ("итоги", "опыт", "outcomes"):
         from . import learn
         return learn.text(learn.load(getattr(getattr(e, "cfg", None), "state_dir", None)))
+    if arg.lower() in ("решение", "decision"):
+        from . import decide
+        return decide.text(getattr(e, "_kb_decision", None) or LAST.get("decision"))
     if arg.lower() in ("кошельки", "wallets"):
         from . import wallets
         sd = getattr(getattr(e, "cfg", None), "state_dir", None)

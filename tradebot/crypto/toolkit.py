@@ -262,6 +262,9 @@ def kb_fit(e, name: str) -> tuple[float, str]:
     if not hits or os.getenv("KB_FIT", "off").lower() in ("off", "no", "0"):
         return 1.0, ""
     try:
+        if getattr(e, "_kb_decision", None):   # механизм решения: проверка на истории × полки × живой итог × уверенность
+            from ..kb import decide
+            return decide.fit(e, name)
         from ..kb import learn
         return learn.fit(name[len(PREFIX):] if name.startswith(PREFIX) else name, name, hits,
                          getattr(e, "_kb_table", None))

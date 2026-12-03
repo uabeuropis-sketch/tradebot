@@ -502,3 +502,16 @@ time_utc,client_order_id,symbol,side,position_side,qty,note
 2026-12-03T18:32:09,mrc-3742-SKY-sch.in.half.na-mkt,SKYUSDT,SELL,SHORT,8380,лимитка не исполнилась — остаток по рынку
 2026-12-03T18:44:04,mrc-3743-SOL-sch.in.half.na,SOLUSDT,SELL,SHORT,5.8,отправлен лимиткой maker 67.61
 2026-12-03T18:44:04,mrc-3743-SOL-sch.in.half.na-mkt,SOLUSDT,SELL,SHORT,5.8,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T19:01:03,mrc-3784-BNB-cta.in.half.na,BNBUSDT,SELL,SHORT,0.18,отправлен
+2026-12-03T19:01:03,mrc-3785-BNB-sch.in.half.na,BNBUSDT,SELL,SHORT,0.21,отправлен
+2026-12-03T19:01:03,mrc-3786-BTC-sch.in.half.na,BTCUSDT,SELL,SHORT,0.001,отправлен
+2026-12-03T19:01:03,mrc-3787-DOGE-cta.in.half.na,DOGEUSDT,SELL,SHORT,1559,отправлен
+2026-12-03T19:01:03,mrc-3788-DOGE-sch.in.half.na,DOGEUSDT,SELL,SHORT,12242,отправлен
+2026-12-03T19:01:04,mrc-3789-DOGE-sch.in.half.na,DOGEUSDT,SELL,SHORT,1733,отправлен
+2026-12-03T19:01:04,mrc-3790-ETH-cta.in.half.na,ETHUSDT,SELL,SHORT,0.05,отправлен
+2026-12-03T19:01:04,mrc-3791-PEPE-cta.in.half.na,1000PEPEUSDT,SELL,SHORT,19500,отправлен
+2026-12-03T19:01:04,mrc-3792-SEI-cta.in.half.na,SEIUSDT,SELL,SHORT,2082,отправлен
+2026-12-03T19:01:04,mrc-3793-SOL-cta.in.half.na,SOLUSDT,SELL,SHORT,1.1,отправлен
+2026-12-03T19:32:03,mrc-3794-BNB-sch.out.step.na,BNBUSDT,BUY,SHORT,0.37,отправлен лимиткой maker 504.07 (закрытие 49% позиции биржи)
+2026-12-03T19:32:03,mrc-3795-SOL-sch.out.step.na,SOLUSDT,BUY,SHORT,5.7,отправлен лимиткой maker 66.32 (закрытие 75% позиции биржи)
+2026-12-03T19:32:04,mrc-3794-BNB-sch.out.step.na-mkt,BNBUSDT,BUY,SHORT,0.37,лимитка отклонена (Cancelled) — остаток по рынку

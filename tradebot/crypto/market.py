@@ -287,7 +287,9 @@ def closed_minutes_many(coins: list[str], last: dict, workers: int | None = None
     workers = int(workers or os.getenv("PRICE_WORKERS", "4"))
     now = int(now or time.time())
     if fetch is None:
-        return _with_ws(coins, last, workers, now, deadline)
+        got = _with_ws(coins, last, workers, now, deadline)
+        _bybit_shadow(coins, got)
+        return got
     fetch = fetch or (lambda c: _thread_market().closed_minutes(c, last[c], now))
 
     def one(c):
@@ -304,6 +306,22 @@ def closed_minutes_many(coins: list[str], last: dict, workers: int | None = None
     ex.shutdown(wait=False, cancel_futures=True)     # опоздавшие не держат проход: их свечи — в следующем цикле
     return {c: (f.result()[1] if f.done() and not f.cancelled() else PriceLate(f"{c}: не успела за срок прохода"))
             for c, f in futs.items()}
+
+
+def _bybit_shadow(coins: list[str], got: dict, ws=None, clock=None) -> None:
+    """03.12 (решение 10:00 UTC: основной источник цен — Bybit): поток Bybit в тени сверяет свои закрытые минуты
+    с теми, по которым сейчас торгуем. Ошибка тени торговлю не трогает."""
+    try:
+        from . import ws_bybit
+        ws = ws or ws_bybit.get(coins)
+        if ws is None:
+            return
+        t = (clock or time.time)()
+        for c, bars in got.items():
+            if isinstance(bars, list) and bars:
+                ws.compare(c, bars, t)
+    except Exception as e:  # noqa: BLE001
+        print(f"ws bybit shadow: {type(e).__name__}: {e}", flush=True)
 
 
 def _with_ws(coins: list[str], last: dict, workers: int, now: int, deadline: float | None,

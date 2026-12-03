@@ -58,6 +58,9 @@ class RiskBot(Bot):
 
     def size_usd(self, ctx: Ctx, px: float, stop_px: float) -> float:
         eq = max(ctx.account.sleeves[self.name].equity(ctx.prices), 0.0)
+        if getattr(self, "school", False):    # 03.12 учебный кошелёк: риск сделки — доля кошелька (паспорт: ≤1%)
+            from . import toolkit
+            eq = toolkit.base(self.name, ctx.account, ctx.prices) or eq
         dist = abs(px - stop_px) / px
         if dist <= 0:
             return 0.0

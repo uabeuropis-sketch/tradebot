@@ -239,9 +239,10 @@ class AltsBtcBot(BearBot):
 
     def on_bar(self, coin, bar, ctx):
         self.st[coin]["px"] = bar.close
-        self.risk_mult = self.st[coin].get("rm", 1) if "sig" in self.st[coin] else 1
+        rm0 = self.__dict__.setdefault("_rm0", getattr(self, "risk_mult", 1))   # множитель учебного кошелька
+        self.risk_mult = rm0 * (self.st[coin].get("rm", 1) if "sig" in self.st[coin] else 1)
         super().on_bar(coin, bar, ctx)
-        self.risk_mult = 1
+        self.risk_mult = rm0
 
 
 class CapitulationBounceBot(BearBot):

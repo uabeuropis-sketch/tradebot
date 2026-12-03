@@ -115,6 +115,44 @@ def share() -> float:
         return 0.20
 
 
+def wallet(account, prices) -> float:
+    """Капитал учебного кошелька целиком: SCHOOL_SHARE × счёт основного. 03.12 (загрузка 0,36%): размер сделки и лимиты
+    риска учебных рукавов считались от капитала РУКАВА ($133–266 — кошелёк делится на 6 рукавов и ещё урезается по
+    занятости), поэтому лот сетки был $10, сделка шорта — $14–53, а лимит риска рукава $5 отказывал уже со второй
+    позиции. Паспорт кошелька — «сделка ≤1% КОШЕЛЬКА»: база размера теперь кошелёк, а общий риск всех рукавов
+    держит wallet_room (SCHOOL_BOOK_RISK)."""
+    try:
+        return share() * max(account.equity(prices), 0.0)
+    except Exception:  # noqa: BLE001
+        return 0.0
+
+
+def slots() -> int:
+    """На сколько монет одновременно рассчитан размер учебного рукава (SCHOOL_SLOTS, по умолчанию 6)."""
+    try:
+        return max(1, int(float(os.getenv("SCHOOL_SLOTS", "6"))))
+    except ValueError:
+        return 6
+
+
+def book_risk() -> float:
+    """Потолок общего открытого риска ВСЕХ учебных рукавов до золотых стопов, доля кошелька (SCHOOL_BOOK_RISK, 3%
+    кошелька ≈ 0,6% счёта основного при доле 20%). Выше 5% нельзя."""
+    try:
+        v = float(os.getenv("SCHOOL_BOOK_RISK", "0.03"))
+    except ValueError:
+        v = 0.03
+    return max(0.0, min(v, 0.05))
+
+
+def base(name: str, account, prices) -> float | None:
+    """База размера для рукава: кошелёк для учебного (при SCHOOL=on), None — у остальных своя (капитал рукава)."""
+    if not (is_school(name) and on()):
+        return None
+    w = wallet(account, prices)
+    return w if w > 0 else None
+
+
 def is_school(name: str) -> bool:
     return bool(name) and name.startswith(PREFIX)
 

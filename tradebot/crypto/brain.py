@@ -605,6 +605,13 @@ class Brain:
             books = [own]
             L = self.limits(max(own.equity(prices), 0.0))
             gross_now = own.notional(prices)
+            w_ = toolkit.base(bot, acc, prices)
+            if w_:
+                # 03.12 (загрузка 0,36%): рукав кошелька — $133–266, «размер одной сделки» резал шорт до $107, а лот
+                # сетки был $10. Лимиты учебного рукава — от всего кошелька и по всем его рукавам вместе.
+                books = [s_ for b_, s_ in acc.sleeves.items() if toolkit.is_school(b_)]
+                L = self.limits(w_)
+                gross_now = sum(s_.notional(prices) for s_ in books)
         else:
             books = list(acc.sleeves.values())
             gross_now = acc.notional(prices)

@@ -255,3 +255,16 @@ def test_brain_gate_refuses_entry_when_book_risk_full(tmp_path, monkeypatch):
     monkeypatch.setattr(pilot, "open_risk", lambda eng, b: 1e9)
     q, verdict, why = e.brain._check_open("grid", coin, 0.01, px, False, maker=True)
     assert q == 0 and ("нет места для риска" in why or verdict == "отклонено")
+
+
+def test_golden_stop_never_beyond_max_dist(monkeypatch):
+    """03.12 («да» Станислава 09:57): у мелкой позиции сетки бюджет/размер давал −52…−100% (у PEPE ниже нуля)."""
+    from types import SimpleNamespace
+
+    import pytest
+    monkeypatch.setattr(pilot, "GOLD_MAX_DIST", 0.15)
+    monkeypatch.setattr(pilot, "gold_floor", lambda eng, coin: 0.0)
+    eng = SimpleNamespace()
+    assert pilot.golden_stop(eng, "grid", 1e6, 3.3e-06, 96.0, "PEPE") == pytest.approx(3.3e-06 * 0.85)
+    assert pilot.golden_stop(eng, "grid", -1.0, 100.0, 500.0, "ETH") == pytest.approx(115.0)
+    assert pilot.golden_stop(eng, "grid", 10.0, 100.0, 5.0, "ETH") == pytest.approx(99.5)   # близкий стоп не трогаем

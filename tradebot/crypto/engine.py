@@ -207,10 +207,12 @@ class Engine:
     @staticmethod
     def _fills_add(idx: dict, r: dict) -> None:
         k = (r.get("bot"), r.get("coin"))
-        if r.get("action") == "открыта":
+        got = idx.get(k)
+        if r.get("action") == "открыта" or (got and got[1] and got[1][-1].get("action") == "закрыта"):
+            # 03.12 (ревизия В-2): после «закрыта» — новая позиция, даже если первая строка не «открыта» (переворот):
+            # иначе сделки старой позиции попадали в паспорт новой и средняя в ревизии не сходилась
             idx[k] = (True, [r])
         else:
-            got = idx.get(k)
             if got is None or not got[0]:
                 idx[k] = (False, [r])          # без «открыта» нужна только последняя строка
             else:
@@ -263,6 +265,11 @@ class Engine:
                 self._fills_add(self._fills_idx, dict(zip(self.TRADES_HEADER, row)))
         except OSError as e:
             print(f"trades.csv write failed: {e}", flush=True)
+        try:                                     # 03.12 (Е-1): качество исполнения каждой сделки — мейкер, проскальзывание
+            from .staff import log_execq
+            log_execq(self.cfg.state_dir, row[0], row[1], f)
+        except Exception as ex:  # noqa: BLE001 — отчёт не мешает сделке
+            print(f"execq error: {type(ex).__name__}: {ex}", flush=True)
         mr = getattr(self, "mirror", None)       # 02.12: зеркало на демо Binance для дневника TradersDiaries
         if mr is not None and not hasattr(self, "arena_names"):
             try:                                 # 02.12 метка сделки в номере ордера (tags.order_tag)

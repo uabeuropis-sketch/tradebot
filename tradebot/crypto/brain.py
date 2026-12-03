@@ -306,13 +306,25 @@ class Brain:
                     deputy.log_debate(e.cfg.state_dir, did, bot, coin, sign, vs, verdict)
             except Exception as ex:  # noqa: BLE001 — спор не мешает торговле
                 print(f"debate error: {type(ex).__name__}: {ex}", flush=True)
+            av = []
+            try:                                   # 03.12 (В-5): справка альтернативных данных — уровень «гипотеза»,
+                from . import altdata              # в подсчёт голосов не входит, правоту считает журнал доверия
+                sd = e.cfg.state_dir
+                if not (sd / altdata.FILE).exists() and (sd.parent / altdata.FILE).exists():
+                    sd = sd.parent                 # арена читает снимок основного
+                alt = altdata.cached_load(sd)
+                if alt:
+                    av = altdata.advisory_votes(alt, coin, sign)
+                    full += ". справка данных как у фондов (гипотеза, в счёт не идёт): " + altdata.advisory_text(av)
+            except Exception as ex:  # noqa: BLE001 — справка не мешает торговле
+                print(f"altdata advisory error: {type(ex).__name__}: {ex}", flush=True)
             self.last_decision[(bot, coin)] = {"id": did, "full": full, "short": short,
                                                "decide": (getattr(self, "_decision", None) or {}).get("text")}
             self._decision = None
             if getattr(self, "_cut_notes", None):
                 full += ". " + "; ".join(self._cut_notes)
                 self.last_decision[(bot, coin)]["full"] = full
-            adv.note(did, verdict, learn, risk, vs, cuts=list(getattr(self, "_cuts", None) or []))
+            adv.note(did, verdict, learn, risk, vs, cuts=list(getattr(self, "_cuts", None) or []), advisory=av)
             adv.record(bot, coin, q, price, approved, verdict, why, learn, applied, risk, did, full)
         except Exception as ex:  # noqa: BLE001 — справка не должна мешать торговле
             print(f"advisor error: {type(ex).__name__}: {ex}", flush=True)

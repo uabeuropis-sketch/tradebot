@@ -158,6 +158,12 @@ class Checkup:
         checks.append(drills.check_result(self.state_dir, now))   # видит — значит действует (учебные тревоги)
         checks.append(validate.check(now))                         # одно изменение правил за раз, проверки вперёд
         checks.append(alertq.check_result(self.state_dir, now))   # каждая тревога в Telegram закрыта Центром за час
+        try:                                                       # 03.12 (В-3…В-6): данные как у фондов свежие
+            from . import altdata
+            if getattr(eng, "insight", None) is not None:
+                checks.append(altdata.check(self.state_dir, now))
+        except Exception as e:  # noqa: BLE001
+            print(f"checkup altdata: {type(e).__name__}: {e}", flush=True)
         try:                                                       # опись: все на новой модели, старые — тенями
             st = getattr(eng, "stocks", None)              # акции на том же каркасе (01.12, docs/MARKETS_RU.md)
             rr = roster.build(eng, arena, stocks=st.roster_rows() if st is not None else None, now=now)

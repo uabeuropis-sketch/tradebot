@@ -1169,6 +1169,14 @@ def main() -> None:
             ap_calls, ap_msgs = continuity.step(cfg.state_dir, time.time())
             if ap_msgs:
                 panel.send("\n\n".join(ap_msgs))
+            try:                               # Е-4 (03.12): Центр молчит — мозг сам проходит чекап У1 по библии
+                from tradebot.crypto import autocheck
+                with eng.lock:
+                    ac = autocheck.step(cfg.state_dir, eng, time.time())
+                if ac:
+                    panel.send(ac)
+            except Exception as e:  # noqa: BLE001 — отчёт не мешает торговле
+                print(f"autocheck error: {type(e).__name__}: {e}", flush=True)
             with eng.lock:
                 look = eng.lookout.extra(eng, time.time())
             # 01.12 «мозг в моменте»: новая сделка или новая беда дозора — надзор в ту же минуту, иначе раз в 5 минут

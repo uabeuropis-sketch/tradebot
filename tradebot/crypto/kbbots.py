@@ -1,0 +1,623 @@
+"""Боты арены для стратегий базы трейдера без своего бота (А-8 плана «до фондов», 03.12.2026).
+
+Станислав: «набор стратегий под режим привести в соответствие с фондами… расширить это всё». У фондов тысячи
+стратегий под режимы; у нас в базе 132, а живые цифры были только у 23 (у остальных бота не было). Здесь — 20 ботов
+по правилам из карточек базы (`kb/strategies.py`: вход, выход, стоп, размер). Имя бота = id стратегии базы, поэтому
+живой статус (`kb/live.py`) сразу видит их сделки по режимам.
+
+Только арена: свой счёт $10 000 у каждого, риск сделки 0,5% (как в карточках), стоп у каждой позиции, стоп по
+времени, книга режимов по семье (возврат к среднему, тренд, пробой, медведь), мозг и стоп-кран арены как у всех.
+Основной счёт не трогают. В основной — только через паспорт стратегии и карточку (docs/STRATEGY_PROCESS_RU.md).
+Обе стороны там, где правило симметрично: мозг всё равно не пустит вход против рынка.
+"""
+from __future__ import annotations
+
+import math
+
+from .arena import ARENA_NAMES, atr4
+from .bear import BearBot, atr1, ema, rsi2
+from .market import Bar
+
+
+# ------------------------------------------------------------------ помощники
+def agg(hist: list, tf: int) -> list:
+    """Часовые свечи → свечи tf часов (группы по tf с конца; вызывать на закрытии блока)."""
+    if tf <= 1:
+        return hist
+    n = len(hist) // tf * tf
+    hs = hist[len(hist) - n:]
+    return [Bar(hs[i].t, hs[i].open, max(b.high for b in hs[i:i + tf]), min(b.low for b in hs[i:i + tf]),
+                hs[i + tf - 1].close) for i in range(0, n, tf)]
+
+
+def closed(hist: list, tf: int) -> bool:
+    """Последняя часовая свеча закрывает блок tf часов (по UTC)."""
+    return tf <= 1 or (hist[-1].t + 3600) % (tf * 3600) == 0
+
+
+def atr(bars: list, n: int = 14) -> float:
+    if len(bars) < n + 1:
+        return 0.0
+    return sum(max(b.high, a.close) - min(b.low, a.close) for a, b in zip(bars[-n - 1:-1], bars[-n:])) / n
+
+
+def sma(xs: list, n: int) -> float:
+    return sum(xs[-n:]) / n
+
+
+def sd(xs: list, n: int) -> float:
+    m = sma(xs, n)
+    return math.sqrt(sum((x - m) ** 2 for x in xs[-n:]) / n)
+
+
+def wma(xs: list, n: int) -> float:
+    w = range(1, n + 1)
+    return sum(a * b for a, b in zip(xs[-n:], w)) / sum(w)
+
+
+def hma_series(xs: list, n: int, k: int = 3) -> list:
+    """Последние k значений Hull MA: WMA(2·WMA(n/2) − WMA(n), √n)."""
+    h, m = n // 2, int(math.sqrt(n))
+    raw = [2 * wma(xs[:i], h) - wma(xs[:i], n) for i in range(len(xs) - m - k + 2, len(xs) + 1)]
+    return [wma(raw[:j], m) for j in range(m, len(raw) + 1)][-k:]
+
+
+def adx(bars: list, n: int = 14) -> tuple[float, float, float]:
+    """(ADX, +DI, −DI) по Уайлдеру."""
+    if len(bars) < 3 * n:
+        return 0.0, 0.0, 0.0
+    tr_s = pd_s = md_s = 0.0
+    dx = []
+    for i, (a, b) in enumerate(zip(bars[-3 * n - 1:-1], bars[-3 * n:])):
+        tr = max(b.high, a.close) - min(b.low, a.close)
+        up, dn = b.high - a.high, a.low - b.low
+        pdm = up if up > dn and up > 0 else 0.0
+        mdm = dn if dn > up and dn > 0 else 0.0
+        if i < n:
+            tr_s += tr
+            pd_s += pdm
+            md_s += mdm
+            continue
+        tr_s += tr - tr_s / n
+        pd_s += pdm - pd_s / n
+        md_s += mdm - md_s / n
+        pdi, mdi = 100 * pd_s / tr_s if tr_s else 0, 100 * md_s / tr_s if tr_s else 0
+        dx.append(100 * abs(pdi - mdi) / (pdi + mdi) if pdi + mdi else 0)
+    a = sum(dx[:n]) / n if len(dx) >= n else 0.0
+    for x in dx[n:]:
+        a = (a * (n - 1) + x) / n
+    return a, pdi, mdi
+
+
+def supertrend_dir(bars: list, n: int = 10, k: float = 3.0) -> list:
+    """Направление супертренда (+1/−1) по всем свечам."""
+    out, up_b, dn_b, d = [], 0.0, 0.0, 1
+    for i in range(len(bars)):
+        if i < n + 1:
+            out.append(0)
+            continue
+        a = atr(bars[:i + 1], n)
+        b = bars[i]
+        mid = (b.high + b.low) / 2
+        ub, lb = mid + k * a, mid - k * a
+        pc = bars[i - 1].close
+        up_b = ub if (not up_b or ub < up_b or pc > up_b) else up_b
+        dn_b = lb if (not dn_b or lb > dn_b or pc < dn_b) else dn_b
+        if d > 0 and b.close < dn_b:
+            d = -1
+        elif d < 0 and b.close > up_b:
+            d = 1
+        out.append(d)
+    return out
+
+
+def far(px: float, d: int) -> float:
+    return px * (1 + d * 0.9)                      # цели нет: выход по правилу стратегии
+
+
+# ------------------------------------------------------------------ основа
+class KbBot(BearBot):
+    """Бот стратегии базы: сигнал раз в tf часов, выход по своему правилу, стоп и стоп по времени — как у медведей."""
+    name = "kb"
+    fam = "meanrev"
+    tf = 1
+    need = 220
+    hold_h = 48.0
+    max_side_open = 4
+    risk = 0.005
+    no_standby = True                              # без «дежурства»: живой итог — только по сигналам стратегии
+
+    def __init__(self, coins):
+        super().__init__(coins)
+        self.family = self.fam                     # семья книги режимов (regime_book.family читает атрибут)
+
+    def signal(self, coin, bars, hist, ctx):       # → (d, stop, take, why) | None
+        return None
+
+    def exit(self, bars, d, s) -> str:             # → причина выхода | ""
+        return ""
+
+    def on_hour(self, coin, hist, ctx):
+        if not hist or not closed(hist, self.tf):
+            return
+        self._hist = hist
+        bars = agg(hist[-(self.need + 1) * self.tf:], self.tf)
+        s = self.st[coin]
+        q = ctx.account.sleeves[self.name].pos(coin).qty
+        if q and "entry" in s:
+            why = self.exit(bars, 1 if q > 0 else -1, s)
+            if why:
+                ctx.account.close(self.name, coin, bars[-1].close, f"{ARENA_NAMES[self.name]}: {why}")
+                self._flat(coin)
+            return
+        if len(bars) < self.need:
+            return
+        sig = self.signal(coin, bars, hist, ctx)
+        if sig:
+            s["sig"] = sig
+
+
+# ------------------------------------------------------------------ возврат к среднему
+class Rsi2Bot(KbBot):
+    """Коннорс RSI(2): выше EMA200 и RSI(2) < 10 — лонг; зеркально ниже EMA200 и RSI(2) > 90 — шорт. Стоп 1,5 ATR."""
+    name, fam, need = "rsi2_crypto", "meanrev", 600
+
+    def signal(self, coin, bars, hist, ctx):
+        cl = [b.close for b in bars]
+        e200, r, a, c = ema(cl[-600:], 200), rsi2(cl), atr1(bars), cl[-1]
+        if not a:
+            return None
+        if c > e200 and r < 10:
+            return 1, c - 1.5 * a, far(c, 1), f"RSI(2) {r:.0f} < 10 над EMA200 — откат в росте"
+        if c < e200 and r > 90:
+            return -1, c + 1.5 * a, far(c, -1), f"RSI(2) {r:.0f} > 90 под EMA200 — отскок в падении"
+        return None
+
+    def exit(self, bars, d, s):
+        cl = [b.close for b in bars]
+        r, e5 = rsi2(cl), ema(cl[-30:], 5)
+        if (d > 0 and (r > 70 or cl[-1] > e5)) or (d < 0 and (r < 30 or cl[-1] < e5)):
+            return f"выход по правилу: RSI(2) {r:.0f} / EMA5"
+        return ""
+
+
+class BollFadeBot(KbBot):
+    """Полосы Боллинджера: закрытие за полосой 2σ и следующая свеча обратно внутрь → к средней SMA20."""
+    name, fam, need, hold_h = "boll_fade", "meanrev", 30, 24.0
+
+    def signal(self, coin, bars, hist, ctx):
+        cl = [b.close for b in bars]
+        m0, s0 = sma(cl[:-1], 20), sd(cl[:-1], 20)
+        m1, s1 = sma(cl, 20), sd(cl, 20)
+        a, p, b = atr1(bars), bars[-2], bars[-1]
+        if not a or not s0:
+            return None
+        if p.close < m0 - 2 * s0 and b.close > m1 - 2 * s1 and b.close < m1:
+            return 1, min(p.low, b.low) - 0.3 * a, m1, "закрытие под полосой 2σ и возврат внутрь"
+        if p.close > m0 + 2 * s0 and b.close < m1 + 2 * s1 and b.close > m1:
+            return -1, max(p.high, b.high) + 0.3 * a, m1, "закрытие над полосой 2σ и возврат внутрь"
+        return None
+
+
+class ZScoreBot(KbBot):
+    """z-оценка к средней 48 ч: < −2 — лонг, > +2 — шорт; цель — средняя, стоп — z ±3,5, 48 ч."""
+    name, fam, need, hold_h = "zscore", "meanrev", 60, 48.0
+
+    def signal(self, coin, bars, hist, ctx):
+        cl = [b.close for b in bars]
+        m, s_ = sma(cl, 48), sd(cl, 48)
+        if not s_:
+            return None
+        z = (cl[-1] - m) / s_
+        if z < -2:
+            return 1, m - 3.5 * s_, m, f"z {z:+.1f} к средней 48 ч"
+        if z > 2:
+            return -1, m + 3.5 * s_, m, f"z {z:+.1f} к средней 48 ч"
+        return None
+
+
+class IbsBot(KbBot):
+    """IBS дня: закрытие в нижних 20% диапазона дня при цене выше средней 20 дней — лонг (зеркально — шорт);
+    выход — закрытие дня в другой половине диапазона; стоп 1,5 дневного ATR."""
+    name, fam, tf, need, hold_h = "ibs", "meanrev", 24, 22, 72.0
+
+    def signal(self, coin, bars, hist, ctx):
+        b, cl = bars[-1], [x.close for x in bars]
+        rng = b.high - b.low
+        a = atr(bars, 14)
+        if not rng or not a:
+            return None
+        ibs, m = (b.close - b.low) / rng, sma(cl, 20)
+        if ibs < 0.2 and b.close > m:
+            return 1, b.close - 1.5 * a, far(b.close, 1), f"IBS {ibs:.2f}: закрытие дня у минимума над средней 20 дн"
+        if ibs > 0.8 and b.close < m:
+            return -1, b.close + 1.5 * a, far(b.close, -1), f"IBS {ibs:.2f}: закрытие дня у максимума под средней 20 дн"
+        return None
+
+    def exit(self, bars, d, s):
+        b = bars[-1]
+        rng = b.high - b.low
+        ibs = (b.close - b.low) / rng if rng else 0.5
+        return f"IBS дня {ibs:.2f} — закрытие в другой половине" if (ibs > 0.5) == (d > 0) else ""
+
+
+class KeltnerFadeBot(KbBot):
+    """Канал Кельтнера: закрытие за каналом EMA20 ± 2 ATR и возврат внутрь → к средней."""
+    name, fam, need, hold_h = "keltner_fade", "meanrev", 70, 24.0
+
+    def signal(self, coin, bars, hist, ctx):
+        cl = [b.close for b in bars]
+        e0, e1, a = ema(cl[-60:-1], 20), ema(cl[-60:], 20), atr1(bars)
+        p, b = bars[-2], bars[-1]
+        if not a:
+            return None
+        if p.close < e0 - 2 * a and e1 - 2 * a < b.close < e1:
+            return 1, min(p.low, b.low) - 0.3 * a, e1, "закрытие под каналом Кельтнера и возврат"
+        if p.close > e0 + 2 * a and e1 < b.close < e1 + 2 * a:
+            return -1, max(p.high, b.high) + 0.3 * a, e1, "закрытие над каналом Кельтнера и возврат"
+        return None
+
+
+class TurtleSoupBot(KbBot):
+    """«Черепаший суп» (Рашке): новый минимум 20 свечей, и в течение 1–2 свечей цена снова выше прежнего минимума →
+    лонг (зеркально для максимума); стоп за новым экстремумом, цель — середина диапазона."""
+    name, fam, need, hold_h = "turtle_soup", "meanrev", 30, 24.0
+
+    def signal(self, coin, bars, hist, ctx):
+        a = atr1(bars)
+        if not a:
+            return None
+        b = bars[-1]
+        for k in (2, 3):                                     # пробой был 1–2 свечи назад
+            ref = bars[-k - 20:-k]
+            lo, hi = min(x.low for x in ref), max(x.high for x in ref)
+            pb = bars[-k:]
+            mid = (lo + hi) / 2
+            nlo, nhi = min(x.low for x in pb), max(x.high for x in pb)
+            if nlo < lo and b.close > lo and b.close < mid:
+                return 1, nlo - 0.2 * a, mid, "ложный пробой минимума 20 свечей — возврат внутрь"
+            if nhi > hi and b.close < hi and b.close > mid:
+                return -1, nhi + 0.2 * a, mid, "ложный пробой максимума 20 свечей — возврат внутрь"
+        return None
+
+
+class HolyGrailBot(KbBot):
+    """«Святой Грааль» (Рашке), 4 ч: ADX > 30, откат к EMA20 и свеча обратно по тренду; стоп за EMA20 + 0,5 ATR,
+    цель — прежний экстремум."""
+    name, fam, tf, need, hold_h = "holy_grail", "trend", 4, 60, 96.0
+
+    def signal(self, coin, bars, hist, ctx):
+        cl = [b.close for b in bars]
+        e, a = ema(cl[-60:], 20), atr(bars, 14)
+        x, pdi, mdi = adx(bars)
+        b = bars[-1]
+        if x < 30 or not a:
+            return None
+        hi, lo = max(z.high for z in bars[-20:]), min(z.low for z in bars[-20:])
+        if pdi > mdi and b.low <= e < b.close and hi > b.close:
+            return 1, e - 0.5 * a, hi, f"ADX {x:.0f}: откат к EMA20 в росте и свеча вверх"
+        if mdi > pdi and b.high >= e > b.close and lo < b.close:
+            return -1, e + 0.5 * a, lo, f"ADX {x:.0f}: откат к EMA20 в падении и свеча вниз"
+        return None
+
+
+class ShortTermRevBot(KbBot):
+    """Краткосрочный разворот: раз в сутки купить 3 худших за неделю и продать 3 лучших; неделя, стоп 3 ATR(4ч)."""
+    name, fam, need, hold_h = "short_term_rev", "meanrev", 1, 168.0
+    max_side_open = 3
+
+    def __init__(self, coins):
+        super().__init__(coins)
+        self.rel: dict = {}
+        self.day = -1
+
+    def on_hour(self, coin, hist, ctx):
+        s = self.st[coin]
+        s["atr"] = atr4(hist)
+        if len(hist) > 169:
+            self.rel[coin] = hist[-1].close / hist[-169].close - 1
+        day = int(ctx.now // 86400)
+        if day == self.day or len(self.rel) < 10:
+            return
+        self.day = day
+        ranked = sorted(self.rel, key=self.rel.get)
+        for c, d in [(c, 1) for c in ranked[:3]] + [(c, -1) for c in ranked[-3:]]:
+            st = self.st[c]
+            a, px = st.get("atr"), st.get("px")
+            if a and px:
+                st["sig"] = (d, px - d * 3 * a, far(px, d),
+                             f"разворот недели: {'худшая' if d > 0 else 'лучшая'} за 7 дней ({self.rel[c]:+.1%})")
+
+    def on_bar(self, coin, bar, ctx):
+        self.st[coin]["px"] = bar.close
+        super().on_bar(coin, bar, ctx)
+
+
+# ------------------------------------------------------------------ тренд
+class MaCrossBot(KbBot):
+    """Пересечение средних EMA20/EMA50 на 4 ч: вход по пересечению, выход по обратному, стоп 3 ATR."""
+    name, fam, tf, need, hold_h = "ma_cross", "trend", 4, 160, 24 * 20.0
+
+    def _x(self, bars):
+        cl = [b.close for b in bars]
+        return ema(cl[-150:], 20) - ema(cl[-150:], 50), ema(cl[-151:-1], 20) - ema(cl[-151:-1], 50)
+
+    def signal(self, coin, bars, hist, ctx):
+        now, prev = self._x(bars)
+        a, c = atr(bars, 14), bars[-1].close
+        if a and now > 0 >= prev:
+            return 1, c - 3 * a, far(c, 1), "EMA20 пересекла EMA50 вверх (4 ч)"
+        if a and now < 0 <= prev:
+            return -1, c + 3 * a, far(c, -1), "EMA20 пересекла EMA50 вниз (4 ч)"
+        return None
+
+    def exit(self, bars, d, s):
+        now, _ = self._x(bars)
+        return "обратное пересечение EMA20/EMA50" if now * d < 0 else ""
+
+
+class TurtleBot(KbBot):
+    """Черепахи (Деннис): пробой максимума/минимума 20 свечей 4 ч, выход — обратный пробой 10, стоп 2 ATR."""
+    name, fam, tf, need, hold_h = "turtle", "trend", 4, 40, 24 * 20.0
+
+    def signal(self, coin, bars, hist, ctx):
+        b, a = bars[-1], atr(bars, 20)
+        hi, lo = max(x.high for x in bars[-21:-1]), min(x.low for x in bars[-21:-1])
+        if a and b.close > hi:
+            return 1, b.close - 2 * a, far(b.close, 1), "пробой максимума 20 свечей (4 ч)"
+        if a and b.close < lo:
+            return -1, b.close + 2 * a, far(b.close, -1), "пробой минимума 20 свечей (4 ч)"
+        return None
+
+    def exit(self, bars, d, s):
+        b = bars[-1]
+        lo, hi = min(x.low for x in bars[-11:-1]), max(x.high for x in bars[-11:-1])
+        return "обратный пробой 10 свечей" if (d > 0 and b.close < lo) or (d < 0 and b.close > hi) else ""
+
+
+class SupertrendBot(KbBot):
+    """Супертренд (10, 3) на 4 ч по направлению старшего тренда (EMA200 4 ч): вход при смене цвета, выход — обратная
+    смена, стоп — линия индикатора (3 ATR)."""
+    name, fam, tf, need, hold_h = "supertrend", "trend", 4, 210, 24 * 20.0
+
+    def signal(self, coin, bars, hist, ctx):
+        dirs = supertrend_dir(bars[-80:])
+        cl = [b.close for b in bars]
+        e200, a, c = ema(cl, 200), atr(bars, 10), cl[-1]
+        if a and dirs[-1] > 0 >= dirs[-2] and c > e200:
+            return 1, c - 3 * a, far(c, 1), "супертренд стал зелёным над EMA200"
+        if a and dirs[-1] < 0 <= dirs[-2] and c < e200:
+            return -1, c + 3 * a, far(c, -1), "супертренд стал красным под EMA200"
+        return None
+
+    def exit(self, bars, d, s):
+        return "супертренд сменил цвет" if supertrend_dir(bars[-80:])[-1] * d < 0 else ""
+
+
+class HmaTrendBot(KbBot):
+    """Hull MA (55) на 4 ч: наклон сменил знак по направлению EMA200 — вход; обратная смена — выход; стоп 2 ATR."""
+    name, fam, tf, need, hold_h = "hma_trend", "trend", 4, 210, 24 * 20.0
+
+    def signal(self, coin, bars, hist, ctx):
+        cl = [b.close for b in bars]
+        h = hma_series(cl, 55, 3)
+        a, c, e200 = atr(bars, 14), cl[-1], ema(cl, 200)
+        if not a or len(h) < 3:
+            return None
+        if h[-1] > h[-2] <= h[-3] and c > e200:
+            return 1, c - 2 * a, far(c, 1), "наклон HMA55 повернул вверх над EMA200"
+        if h[-1] < h[-2] >= h[-3] and c < e200:
+            return -1, c + 2 * a, far(c, -1), "наклон HMA55 повернул вниз под EMA200"
+        return None
+
+    def exit(self, bars, d, s):
+        h = hma_series([b.close for b in bars], 55, 2)
+        return "наклон HMA повернул" if len(h) == 2 and (h[-1] - h[-2]) * d < 0 else ""
+
+
+class AdxTrendBot(KbBot):
+    """ADX (14, 4 ч) > 25 и +DI > −DI — лонг (наоборот — шорт); выход — ADX < 20; стоп 2 ATR."""
+    name, fam, tf, need, hold_h = "adx_trend", "trend", 4, 60, 24 * 20.0
+
+    def signal(self, coin, bars, hist, ctx):
+        x, pdi, mdi = adx(bars)
+        px, _, _ = adx(bars[:-1])
+        a, c = atr(bars, 14), bars[-1].close
+        if not a or x <= 25 or px > 25:                      # только при входе ADX в зону тренда
+            return None
+        d = 1 if pdi > mdi else -1
+        return d, c - d * 2 * a, far(c, d), f"ADX {x:.0f} > 25, {'+DI' if d > 0 else '−DI'} сверху"
+
+    def exit(self, bars, d, s):
+        x, pdi, mdi = adx(bars)
+        return f"ADX {x:.0f} < 20 — тренд выдохся" if x < 20 or (pdi - mdi) * d < 0 else ""
+
+
+class IchimokuBot(KbBot):
+    """Ишимоку на 4 ч: цена над облаком и Тенкан над Киджун — лонг (зеркально — шорт); выход — цена в облаке."""
+    name, fam, tf, need, hold_h = "ichimoku", "trend", 4, 90, 24 * 20.0
+
+    @staticmethod
+    def _cloud(bars):
+        def mid(xs):
+            return (max(x.high for x in xs) + min(x.low for x in xs)) / 2
+        tk, kj = mid(bars[-9:]), mid(bars[-26:])
+        past = bars[:-26]                                    # облако, построенное 26 свечей назад
+        sa = (mid(past[-9:]) + mid(past[-26:])) / 2
+        sb = mid(past[-52:])
+        return tk, kj, max(sa, sb), min(sa, sb)
+
+    def signal(self, coin, bars, hist, ctx):
+        tk, kj, top, bot = self._cloud(bars)
+        ptk, pkj, ptop, pbot = self._cloud(bars[:-1])
+        c, a = bars[-1].close, atr(bars, 14)
+        pc = bars[-2].close
+        if a and c > top and tk > kj and not (pc > ptop and ptk > pkj):
+            return 1, min(bot, c - 2 * a), far(c, 1), "цена над облаком, Тенкан над Киджун"
+        if a and c < bot and tk < kj and not (pc < pbot and ptk < pkj):
+            return -1, max(top, c + 2 * a), far(c, -1), "цена под облаком, Тенкан под Киджун"
+        return None
+
+    def exit(self, bars, d, s):
+        _, _, top, bot = self._cloud(bars)
+        c = bars[-1].close
+        return "цена вошла в облако" if (d > 0 and c < top) or (d < 0 and c > bot) else ""
+
+
+class TrendMtfBot(KbBot):
+    """Несколько таймфреймов: день и 4 ч в одну сторону (цена к EMA20 дня и EMA50 4 ч), вход по часу на откате
+    (RSI(2) часа против тренда); стоп за экстремумом 12 ч + 0,3 ATR, выход — часовой разворот против дня."""
+    name, fam, need, hold_h = "trend_mtf", "trend", 1, 72.0
+
+    def signal(self, coin, bars, hist, ctx):
+        if len(hist) < 24 * 25:
+            return None
+        cl = [b.close for b in hist]
+        d1 = [b.close for b in agg(hist[-24 * 25:], 24)]
+        h4 = [b.close for b in agg(hist[-4 * 120:], 4)]
+        c, a = cl[-1], atr1(hist)
+        dd = 1 if c > ema(d1, 20) else -1
+        if (1 if c > ema(h4, 50) else -1) != dd or not a:
+            return None
+        r = rsi2(cl)
+        if dd > 0 and r < 15:
+            return 1, min(b.low for b in hist[-12:]) - 0.3 * a, far(c, 1), "день и 4 ч вверх, откат часа (RSI2 < 15)"
+        if dd < 0 and r > 85:
+            return -1, max(b.high for b in hist[-12:]) + 0.3 * a, far(c, -1), "день и 4 ч вниз, отскок часа (RSI2 > 85)"
+        return None
+
+    def exit(self, bars, d, s):
+        h = getattr(self, "_hist", bars)
+        d1 = [b.close for b in agg(h[-24 * 25:], 24)]
+        c = h[-1].close
+        return "цена ушла против дневного тренда" if (c - ema(d1, 20)) * d < 0 else ""
+
+
+# ------------------------------------------------------------------ пробой
+class Nr7Bot(KbBot):
+    """NR7 на 4 ч: самая узкая свеча из 7 → вход на пробое её края следующей свечой; стоп — противоположный край,
+    цель — 2,5 диапазона."""
+    name, fam, tf, need, hold_h = "nr7", "breakout", 4, 10, 48.0
+
+    def signal(self, coin, bars, hist, ctx):
+        nr, b = bars[-2], bars[-1]
+        if (nr.high - nr.low) > min(x.high - x.low for x in bars[-8:-1]):
+            return None
+        rng = nr.high - nr.low
+        if not rng:
+            return None
+        if b.close > nr.high:
+            return 1, nr.low, b.close + 2.5 * rng, "пробой вверх узкой свечи NR7 (4 ч)"
+        if b.close < nr.low:
+            return -1, nr.high, b.close - 2.5 * rng, "пробой вниз узкой свечи NR7 (4 ч)"
+        return None
+
+
+class VolBreakoutBot(KbBot):
+    """Пробой волатильности (Ларри Вильямс): цена ушла от открытия дня больше чем на 0,6 × вчерашний диапазон →
+    вход по ходу, стоп — открытие дня, выход — закрытие дня."""
+    name, fam, need, hold_h = "vol_breakout", "breakout", 1, 24.0
+
+    def signal(self, coin, bars, hist, ctx):
+        h = hist[-1].t // 3600 % 24
+        if h == 23 or len(hist) < 48 + h:
+            return None
+        today = hist[-h - 1:]
+        y = hist[-h - 25:-h - 1]
+        yr = max(b.high for b in y) - min(b.low for b in y)
+        o, c = today[0].open, hist[-1].close
+        if not yr or any(abs(b.close - o) > 0.6 * yr for b in today[:-1]):   # первый пробой за день
+            return None
+        if c > o + 0.6 * yr:
+            return 1, o, far(c, 1), "ушла от открытия дня вверх больше 0,6 вчерашнего диапазона"
+        if c < o - 0.6 * yr:
+            return -1, o, far(c, -1), "ушла от открытия дня вниз больше 0,6 вчерашнего диапазона"
+        return None
+
+    def exit(self, bars, d, s):
+        return "закрытие дня" if bars[-1].t // 3600 % 24 == 23 else ""
+
+
+class LondonBreakBot(KbBot):
+    """Лондонский пробой: диапазон 00:00–07:00 UTC, пробой после 07:00 → по ходу; стоп — середина, выход — конец дня."""
+    name, fam, need, hold_h = "london_break", "breakout", 1, 16.0
+    max_side_open = 3
+
+    def signal(self, coin, bars, hist, ctx):
+        h = hist[-1].t // 3600 % 24
+        if not 7 <= h <= 11 or len(hist) < 24:
+            return None
+        asia = hist[-h - 1:-h + 6]                            # часы 0…6 сегодняшнего дня
+        if len(asia) != 7 or asia[0].t // 3600 % 24 != 0:
+            return None
+        hi, lo = max(b.high for b in asia), min(b.low for b in asia)
+        after = hist[-h + 6:-1]
+        if any(b.close > hi or b.close < lo for b in after):  # пробой уже был
+            return None
+        c, mid = hist[-1].close, (hi + lo) / 2
+        if c > hi:
+            return 1, mid, c + (hi - lo), "пробой азиатского диапазона вверх после 07:00 UTC"
+        if c < lo:
+            return -1, mid, c - (hi - lo), "пробой азиатского диапазона вниз после 07:00 UTC"
+        return None
+
+    def exit(self, bars, d, s):
+        return "конец дня" if bars[-1].t // 3600 % 24 == 23 else ""
+
+
+# ------------------------------------------------------------------ медведь
+class BreakdownShortBot(KbBot):
+    """Пробой вниз: закрытие под минимумом диапазона 3+ дней (72 ч, ширина ≤ 12%) → шорт, стоп — середина диапазона,
+    цель — высота диапазона."""
+    name, fam, need, hold_h = "breakdown_short", "bear", 80, 72.0
+
+    def signal(self, coin, bars, hist, ctx):
+        rng = bars[-73:-1]
+        hi, lo = max(b.high for b in rng), min(b.low for b in rng)
+        c = bars[-1].close
+        if lo <= 0 or (hi - lo) / lo > 0.12 or not c < lo <= bars[-2].close:
+            return None
+        return -1, (hi + lo) / 2, c - (hi - lo), "закрытие под минимумом трёхдневного диапазона"
+
+
+class LowerHighShortBot(KbBot):
+    """Нижняя вершина (4 ч): после падения отскок сделал вершину ниже прежней и развернулся (свеча закрылась под
+    минимумом предыдущей) → шорт, стоп над вершиной, выход — новый минимум (цель)."""
+    name, fam, tf, need, hold_h = "lower_high_short", "bear", 4, 60, 72.0
+
+    def signal(self, coin, bars, hist, ctx):
+        cl = [b.close for b in bars]
+        if cl[-1] > ema(cl, 50):
+            return None
+        a = atr(bars, 14)
+        piv = [i for i in range(len(bars) - 30, len(bars) - 2)
+               if bars[i].high == max(b.high for b in bars[max(0, i - 3):i + 4])]
+        if len(piv) < 2 or not a:
+            return None
+        h1, h2 = bars[piv[-2]].high, bars[piv[-1]].high
+        b, p = bars[-1], bars[-2]
+        if h2 < h1 and len(bars) - 1 - piv[-1] <= 3 and b.close < p.low:
+            low = min(x.low for x in bars[-30:])
+            if low < b.close:
+                return -1, h2 + 0.3 * a, low, "нижняя вершина после падения и разворот вниз"
+        return None
+
+
+KB_BOTS = {c.name: c for c in (Rsi2Bot, BollFadeBot, ZScoreBot, IbsBot, KeltnerFadeBot, TurtleSoupBot, HolyGrailBot,
+                               ShortTermRevBot, MaCrossBot, TurtleBot, SupertrendBot, HmaTrendBot, AdxTrendBot,
+                               IchimokuBot, TrendMtfBot, Nr7Bot, VolBreakoutBot, LondonBreakBot, BreakdownShortBot,
+                               LowerHighShortBot)}
+ARENA_NAMES.update({
+    "rsi2_crypto": "База: откат RSI(2)", "boll_fade": "База: возврат от полос Боллинджера",
+    "zscore": "База: z-оценка к средней", "ibs": "База: IBS дня", "keltner_fade": "База: возврат от канала Кельтнера",
+    "turtle_soup": "База: черепаший суп", "holy_grail": "База: святой Грааль", "short_term_rev": "База: разворот недели",
+    "ma_cross": "База: пересечение EMA20/50", "turtle": "База: черепахи", "supertrend": "База: супертренд",
+    "hma_trend": "База: тренд по HMA", "adx_trend": "База: тренд по ADX", "ichimoku": "База: Ишимоку",
+    "trend_mtf": "База: тренд нескольких таймфреймов", "nr7": "База: пробой NR7",
+    "vol_breakout": "База: пробой волатильности", "london_break": "База: лондонский пробой",
+    "breakdown_short": "База: шорт пробоя диапазона вниз", "lower_high_short": "База: шорт нижней вершины"})
+
+# семья и по имени класса: конвейер арены (pipeline.py) и книга режимов читают regime_book.FAMILY_BY_CLASS
+from . import regime_book as _rb  # noqa: E402
+for _c in KB_BOTS.values():
+    _rb.FAMILY_BY_CLASS.setdefault(_c.__name__, _c.fam)

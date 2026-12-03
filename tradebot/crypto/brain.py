@@ -37,7 +37,33 @@ def _on_env(key: str, default: str = "on") -> bool:
     return os.getenv(key, default).lower() not in ("off", "no", "0", "false")
 
 
-STARVE_H, STARVE_MIN, STARVE_SHARE = 6, 20, 0.8     # 01.12 чекап: тревога «капитал простаивает»
+T3_BLOCK_FAMILY = ("trend", "breakout", "pyramid", "fastbo")
+
+
+def t3_block_why(e, bot: str, coin: str, q: float) -> str:
+    """03.12 разбор минуса ядра (А-6): тренд и пробой открыли 5 шортов в 12:00 UTC после обвала BTC −11%, когда монеты
+    уже прошли 6–7,5 часовых диапазона за сутки в сторону входа, а база трейдера с 10:00 видела «капитуляцию»
+    («новых шортов на дне нет»). Т-3 только резал размер вдвое — отскок +5…7% забрал −$99 за 3 часа.
+    CODEX_T3_BLOCK=N: следующий за трендом вход после хода ≥ N диапазонов за сутки в его сторону — отказ, не половина
+    (как «не догонять» у черепах и CTA с входом на откате). 0 — выключено (по умолчанию). Выходы не трогает."""
+    try:
+        lim = float(os.getenv("CODEX_T3_BLOCK", "0") or 0)
+    except ValueError:
+        return ""
+    if lim <= 0 or not q:
+        return ""
+    fam = (getattr(e, "desk_base", {}).get(bot) or getattr(e, "bot_base", {}).get(bot, bot)).split("·")[0]
+    if fam.split("_")[0] not in T3_BLOCK_FAMILY:
+        return ""
+    from . import codex
+    run = codex.run_atr(list((getattr(e, "hist", None) or {}).get(coin) or []))
+    if run is None or run * (1 if q > 0 else -1) < lim:
+        return ""
+    return (f"Т-3 жёсткий: {coin} уже прошла {abs(run):.1f} диапазона за сутки в сторону входа "
+            f"(порог {lim:g}) — не догоняем, ждём отката")
+
+
+STARVE_H, STARVE_MIN, STARVE_SHARE = 6, 20, 0.8    # 01.12 чекап: тревога «капитал простаивает»
 REFUSE_LOG_S = int(os.getenv("BRAIN_REFUSE_LOG_S", "1800"))   # 02.12: одинаковый отказ в decisions.csv не чаще раза в 30 мин
 
 class Brain:
@@ -306,13 +332,25 @@ class Brain:
                     deputy.log_debate(e.cfg.state_dir, did, bot, coin, sign, vs, verdict)
             except Exception as ex:  # noqa: BLE001 — спор не мешает торговле
                 print(f"debate error: {type(ex).__name__}: {ex}", flush=True)
+            av = []
+            try:                                   # 03.12 (В-5): справка альтернативных данных — уровень «гипотеза»,
+                from . import altdata              # в подсчёт голосов не входит, правоту считает журнал доверия
+                sd = e.cfg.state_dir
+                if not (sd / altdata.FILE).exists() and (sd.parent / altdata.FILE).exists():
+                    sd = sd.parent                 # арена читает снимок основного
+                alt = altdata.cached_load(sd)
+                if alt:
+                    av = altdata.advisory_votes(alt, coin, sign)
+                    full += ". справка данных как у фондов (гипотеза, в счёт не идёт): " + altdata.advisory_text(av)
+            except Exception as ex:  # noqa: BLE001 — справка не мешает торговле
+                print(f"altdata advisory error: {type(ex).__name__}: {ex}", flush=True)
             self.last_decision[(bot, coin)] = {"id": did, "full": full, "short": short,
                                                "decide": (getattr(self, "_decision", None) or {}).get("text")}
             self._decision = None
             if getattr(self, "_cut_notes", None):
                 full += ". " + "; ".join(self._cut_notes)
                 self.last_decision[(bot, coin)]["full"] = full
-            adv.note(did, verdict, learn, risk, vs, cuts=list(getattr(self, "_cuts", None) or []))
+            adv.note(did, verdict, learn, risk, vs, cuts=list(getattr(self, "_cuts", None) or []), advisory=av)
             adv.record(bot, coin, q, price, approved, verdict, why, learn, applied, risk, did, full)
         except Exception as ex:  # noqa: BLE001 — справка не должна мешать торговле
             print(f"advisor error: {type(ex).__name__}: {ex}", flush=True)
@@ -521,6 +559,9 @@ class Brain:
         cc = self.corr_cap(bot, coin, q, price)
         if cc:
             return 0.0, "отклонено", cc
+        t3b = t3_block_why(e, bot, coin, q)
+        if t3b:
+            return 0.0, "отклонено", t3b
         vs = self.vol_spike() if not hasattr(e, "arena_names") else 0.0
         if vs >= float(os.getenv("VOL_SPIKE_X", "3")):
             return q * 0.5, "урезано", (f"всплеск волатильности: час BTC в {vs:.1f} раза шире среднего за сутки — "

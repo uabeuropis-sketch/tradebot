@@ -14,6 +14,8 @@ from pathlib import Path
 # тысячи раз в минуту (контекст ботов, мозг, ведущий). Любое изменение позиции или рукава двигает этот счётчик;
 # PaperAccount.equity/notional пересчитывают сумму, только если сдвинулся счётчик или цены.
 _VER = [0]
+DUST_USD = 0.01           # остаток позиции дешевле цента — пыль округлений, а не позиция
+REPLAY_WINDOW_S = 1800    # окно догона после перезапуска: повтор сделки ищем не дольше 30 мин после журнала
 
 
 @dataclass
@@ -88,6 +90,11 @@ class PaperAccount:
         # по лимитной цели (та же цена и объём) случался второй раз уже с другим временем (ladder BNB №468 09:45 и
         # №523 10:01, сверка Т-199). Для ЗАКРЫВАЮЩИХ сделок совпадение без времени тоже считаем повтором.
         self.replay_loose: dict = {}
+        # 03.12 ошибка (ревизия В-2: 85 расхождений арены, почти все — сетки): ключи повтора жили до следующего
+        # перезапуска. Сетка закрывает лоты на тех же уровнях тем же объёмом, и через часы настоящий выход совпадал
+        # с «повтором» без времени — счёт его исполнял, а trades.csv, база сделок и зеркало биржи его не видели
+        # (средняя в паспорте «прыгала»). Теперь повтор ищем только в окне догона после запуска.
+        self.replay_until = 0.0
         self.replaying = False
         self.levels_fn = None     # (bot, coin) -> {"stop": цена, "target": цена} для картинки сделки, если бот их знает
         self.rev = 0              # 03.12: счётчик изменений счёта (сделки, фандинг) — по нему движок кэширует капитал
@@ -129,10 +136,14 @@ class PaperAccount:
             p.qty = new
         else:                                                   # сокращаем / закрываем / переворачиваем
             close = min(abs(qty), abs(p.qty)) * (1 if p.qty > 0 else -1)
+            rest = qty + close
+            if rest and abs(rest) * price < DUST_USD:
+                rest = 0.0                  # перебор на пыль — не переворот (03.12, ревизия В-2)
+            if abs(p.qty - close) * price < DUST_USD:
+                close = p.qty               # остаток-пыль закрываем той же сделкой, а не отдельной «закрыта $0.00»
             pnl = close * (price - p.avg)
             s.realized += pnl
             p.qty -= close
-            rest = qty + close
             if abs(p.qty) < 1e-12:
                 p.qty, p.avg = 0.0, 0.0
                 if pnl - fee >= 0:
@@ -142,6 +153,8 @@ class PaperAccount:
             if rest:
                 p.qty, p.avg = rest, price
         key = self._key(bot, coin, qty, price)
+        if self.replay and self.clock().timestamp() > self.replay_until:
+            self.replay, self.replay_loose = {}, {}             # догон после запуска закончился
         self.replaying = bool(self.replay.get(key))
         if not self.replaying and before_qty and (before_qty > 0) != (qty > 0) and self.replay_loose.get(key[1:]):
             exact = next((k for k, n in self.replay.items() if n and k[1:] == key[1:]), None)
@@ -171,7 +184,7 @@ class PaperAccount:
                         lv = {}
                 self.on_fill(dict(**lv, bot=bot, coin=coin, qty=qty, price=price, fee=fee, pnl=pnl, reason=reason,
                                   before_qty=before_qty, before_avg=before_avg, after_qty=p.qty, after_avg=p.avg,
-                                  maker=bool(maker)))
+                                  maker=bool(maker), decided=decided))
             except Exception as e:  # noqa: BLE001 — отчёт не должен ломать сделку
                 print(f"on_fill failed: {type(e).__name__}: {e}", flush=True)
         return price
@@ -221,10 +234,12 @@ class PaperAccount:
         if not self.journal or not self.journal.exists():
             return 0
         n = 0
+        last = since_iso
         try:
             with self.journal.open(newline="") as f:
                 for r in csv.DictReader(f):
                     if (r.get("time_utc") or "") >= since_iso:
+                        last = max(last, r["time_utc"])
                         k = (r["time_utc"], r["bot"], r["coin"], r["side"], r["qty"], r["price"])
                         self.replay[k] = self.replay.get(k, 0) + 1
                         self.replay_loose[k[1:]] = self.replay_loose.get(k[1:], 0) + 1
@@ -232,6 +247,10 @@ class PaperAccount:
         except (OSError, KeyError, csv.Error):
             self.replay, self.replay_loose = {}, {}
             return 0
+        try:
+            self.replay_until = datetime.fromisoformat(last).timestamp() + REPLAY_WINDOW_S
+        except ValueError:
+            self.replay_until = 0.0
         return n
 
     def _log(self, bot, coin, qty, price, fee, pnl, reason):

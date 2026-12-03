@@ -742,6 +742,8 @@ def main() -> None:
     if lock is None:
         sys.exit(f"Боты уже работают (процесс {holder(cfg.state_dir)}). Вторая копия на том же счёте запрещена: "
                  "она перезаписывает состояние. Останови первую или используй systemctl restart tradebot-crypto.")
+    from tradebot.crypto import reset as acct_reset   # 04.12 обнуление: файлы старого счёта — в архив ДО движка
+    reset_msg = acct_reset.on_start(cfg.state_dir)
     eng = Engine(cfg)
     # Арена агрессивных ботов: свои счета $10 000 на каждого, тот же мозг, те же цены. ARENA=off выключает.
     from tradebot.crypto import arenaproc
@@ -868,6 +870,10 @@ def main() -> None:
         panel.send(start_msg)
     from tradebot.crypto.panel import RELEASE
     panel.release_intro(RELEASE)
+    if reset_msg:
+        print(reset_msg, flush=True)
+        panel.digest(reset_msg, "обнуление счетов")
+    acct_reset.finish_async(eng, lambda t: (print(t, flush=True), panel.digest(t, "обнуление счетов")))
     if panel_note:                                 # 03.12: служебная строка — только в журнал службы, не в Telegram
         print(panel_note, flush=True)              # (при петле перезапусков она уходила в группу каждые 1–2 мин)
     eng.stocks = start_stocks(eng, cfg)
@@ -936,6 +942,16 @@ def main() -> None:
     reloader.tick(eng, arena)                           # запомнить файлы правил: при старте они уже загружены
     while True:
         if stop_sig:
+            stop_now(eng, arena, stop_sig)
+        r_tag = acct_reset.due(cfg.state_dir)       # 04.12: разовое обнуление по ACCOUNT_RESET из settings.env
+        if r_tag:
+            r_msg = acct_reset.begin(eng, r_tag)
+            print(r_msg, flush=True)
+            try:
+                panel.digest(r_msg, "обнуление счетов")
+            except Exception:  # noqa: BLE001
+                pass
+            stop_sig["sig"] = f"обнуление {r_tag}"
             stop_now(eng, arena, stop_sig)
         if aview is not None:                    # копия арены от её службы: свежая раз в ARENA_VIEW_S, фоном
             aview.tick()

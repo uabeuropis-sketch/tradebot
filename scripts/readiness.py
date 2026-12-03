@@ -177,7 +177,7 @@ def c_library(d, pts):
     if not lib:
         return NA
     missing = [f["file"] for sh in lib.get("shelves", {}).values() for f in sh
-               if not f.get("exists") or f.get("issues")]
+               if (not f.get("exists") and not f.get("optional")) or f.get("issues")]
     got = pts if not missing else (pts // 2 if len(missing) <= 2 else 0)
     return (got, "файлов с проблемой: " + (", ".join(missing[:4]) if missing else "0"))
 
@@ -242,6 +242,17 @@ def c_neutral(d, pts):
 
 
 def c_expectancy(d, pts):
+    hj = d.get("honest.json")
+    if hj and hj.get("main"):            # А-5 (03.12): честная мерка — 7 дней С ОТКРЫТЫМИ позициями, а не закрытые сделки
+        base = {b: r for b, r in hj["main"].items() if not b.startswith("sch_") and r.get("n", 0) >= 3}
+        if base:
+            wk = {b: r.get("week", r.get("total", 0.0)) for b, r in base.items()}
+            plus = [b for b, v in wk.items() if v > 0]
+            hid = [b for b, r in base.items() if r.get("hides")]
+            got = pts if len(plus) * 2 >= len(base) and not hid else (pts // 2 if plus else 0)
+            return (got, f"7 дней с открытыми в плюсе {len(plus)} из {len(base)}: "
+                    + ", ".join(f"{b} {v:+.0f}$" for b, v in wk.items())
+                    + (f"; прячут минус: {', '.join(hid)}" if hid else ""))
     sb = d.get("scoreboard.json")
     if not sb:
         return NA
@@ -455,7 +466,7 @@ DIRECTIONS = [
         ("в текущем режиме ≥3 семьи и все торгуют", 4, c_families),
         ("паспорт у каждой стратегии", 3, c_passports),
         ("рыночно-нейтральный источник в работе", 3, c_neutral),
-        ("большинство ботов основного в плюсе за 7 дней", 4, c_expectancy),
+        ("большинство ботов основного в плюсе за 7 дней (с открытыми)", 4, c_expectancy),
     ]),
     ("Распределение капитала", 12, [
         ("депозит в работе", 6, c_util),
@@ -516,7 +527,7 @@ def score(d: dict) -> dict:
 def read_dir(path: Path) -> dict:
     names = ["checkup.json", "oversight.json", "speed.json", "promises.json", "mirror_bybit.json",
              "scoreboard.json", "heads.json", "price_source.json", "library.json", "think.json",
-             "scenarios.json", "regime_accuracy.json", "summary.md", "settings.md", "stocks/state.json"]
+             "scenarios.json", "regime_accuracy.json", "honest.json", "summary.md", "settings.md", "stocks/state.json"]
     return {n: _load(path, n) for n in names}
 
 

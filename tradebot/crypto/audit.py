@@ -37,6 +37,11 @@ TOL_AVG = 0.002         # средняя цена: 0,2%
 TOL_MFE = 0.01          # «лучший момент» в базе выше настоящего больше чем на 1% — ложный (внутри часа порядок неизвестен)
 TOL_BAR = 0.005         # цена выхода может выйти за свечу на 0,5% (проскальзывание, минутные свечи)
 OPENING = ("открыта", "добор")
+# 03.12 починка В-2: повтор сделки после перезапуска «глотал» настоящие выходы сеток (paper.replay_until) и после
+# переворота строки старой позиции шли в паспорт новой (engine._fills_add). Позиции, открытые до починки, несут
+# старые пропуски — их расхождения считаем отдельно («унаследованные»), чекап краснеет только от новых.
+FIX_UTC = "2026-12-04T00:00:00+00:00"
+DUST_USD = 0.05         # строка-пыль ($0.00 в trades.csv): средняя у остатка округлений не сверяется
 
 
 def _f(x, d=0.0) -> float:
@@ -75,7 +80,7 @@ def recompute(rec: dict) -> dict:
             if not qty:                          # позиция открыта до начала журнала: средняя — из строки выхода
                 avg, qty = _f(f.get("avg_entry")) or px, q
             claimed = _f(f.get("avg_entry"))
-            if claimed and avg and abs(claimed / avg - 1) > TOL_AVG:
+            if claimed and avg and usd >= DUST_USD and abs(claimed / avg - 1) > TOL_AVG:
                 avg_bad.append(f"{f.get('id')}: в паспорте {claimed:.6g}, пересчёт {avg:.6g}")
             c = min(q, qty)
             gross += sgn * c * (px - avg)
@@ -152,6 +157,7 @@ def check(rec: dict, lesson: dict | None = None) -> dict:
         if "хороший_выход" in tags and r["net"] < 0:
             probs.append("урок «хороший выход», а с учётом всех комиссий сделка в минусе")
     return {"id": rec.get("id"), "bot": rec.get("bot"), "coin": rec.get("coin"), "close_utc": rec.get("close_utc"),
+            "legacy": bool(probs) and "" < str(rec.get("open_utc") or "") < FIX_UTC,
             "net": round(r["net"], 2), "best": r["best"], "worst": r["worst"], "problems": probs,
             "kind": err_kind(rec.get("bot", ""), rec.get("reason_out", "")),
             "process": (lesson or {}).get("process", ""), "tags": (lesson or {}).get("tags", "")}
@@ -338,7 +344,9 @@ def run(state_dir: Path, now: float | None = None, hours: int = 24) -> dict:
         res = [check(r, les.get(str(r.get("id")))) for r in records(tdir, since)]
         rows += [dict(x, book=book) for x in res]
         n = len(res)
-        bad = [x for x in res if x["problems"]]
+        bad_all = [x for x in res if x["problems"]]
+        bad = [x for x in bad_all if not x.get("legacy")]
+        legacy = [x for x in bad_all if x.get("legacy")]
         losers = [x for x in res if x["net"] < 0]
         kinds = Counter(x["kind"] for x in losers)
         loss_by_kind = defaultdict(float)
@@ -347,6 +355,7 @@ def run(state_dir: Path, now: float | None = None, hours: int = 24) -> dict:
         books[book] = {
             "trades": n, "losers": len(losers), "net": round(sum(x["net"] for x in res), 2),
             "mismatch": len(bad), "examples": [{"id": x["id"], "problems": x["problems"][:3]} for x in bad[:10]],
+            "legacy": len(legacy), "legacy_examples": [x["id"] for x in legacy[:10]],
             "loss_kinds": [{"kind": k, "n": kinds[k], "usd": round(loss_by_kind[k], 2)}
                            for k in sorted(loss_by_kind, key=lambda k: loss_by_kind[k])[:8]],
             "process_bad": sum(1 for x in losers if x["process"] == "плохо"),
@@ -383,6 +392,7 @@ def text(res: dict) -> str:
     for book, b in (res.get("books") or {}).items():
         lines.append(f"{book}: сделок {b['trades']}, в минус {b['losers']}, итог {b['net']:+,.0f}$; "
                      f"расхождений с пересчётом {b['mismatch']}"
+                     + (f" (+{b['legacy']} унаследованных до починки 03.12)" if b.get("legacy") else "")
                      + (f"; минусов, которые были в плюсе ≥2%: {b['was_green_lost']}" if b["was_green_lost"] else "")
                      + (f"; ошибка процесса в {b['process_bad']} из {b['losers']} минусов" if b["losers"] else ""))
         for k in b["loss_kinds"][:5]:
@@ -403,6 +413,9 @@ def check_result(state_dir: Path, now: float) -> dict:
     bad = [(bk, b) for bk, b in res.get("books", {}).items() if b.get("mismatch")]
     n = sum(b.get("trades", 0) for b in res.get("books", {}).values())
     det = f"сделок {n}, ревизия {age:.0f} ч назад"
+    leg = sum(b.get("legacy", 0) for b in res.get("books", {}).values())
+    if leg:
+        det += f"; унаследованных расхождений (позиции открыты до починки 03.12) {leg}"
     if bad:
         det += "; расхождения: " + "; ".join(
             f"{bk} {b['mismatch']} (" + ", ".join(f"{e['id']}: {e['problems'][0]}" for e in b["examples"][:2]) + ")"

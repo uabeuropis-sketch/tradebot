@@ -183,6 +183,14 @@ def build(eng, arena, now: float, minutes: int = 30) -> tuple[dict, str]:
     d = danger(eng, "основной") + (danger(arena, "арена") if arena is not None else [])
     pack["danger"] = [t for _, _, t in d]
     lines += ["", "## Опасное сейчас"] + ([f"- {b}: {t}" for _, b, t in d] or ["- нет"])
+    try:                                        # 03.12 эталоны: где топ-кошельки Hyperliquid стоят против нас
+        from . import benchmarks
+        bm = benchmarks.load(eng.cfg.state_dir)
+        if bm:
+            lines += ["", "## Эталоны", benchmarks.text(bm)]
+            pack["benchmarks"] = [x for x in bm.get("vs_main", []) if x.get("flag")]
+    except Exception:  # noqa: BLE001
+        pass
     return pack, "\n".join(lines) + "\n"
 
 

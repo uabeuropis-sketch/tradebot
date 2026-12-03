@@ -319,6 +319,33 @@ def brain_check(state_dir: Path, now: float | None = None, kill=None) -> list[st
 HEARTBEAT_BRANCH = "heartbeat"
 
 
+def _deployed() -> str:
+    """Какой выпуск стоит на сервере (самообновление, ~/.tradebot_update_state.json)."""
+    try:
+        return json.loads((Path.home() / ".tradebot_update_state.json").read_text()).get("deployed", "")[:8]
+    except (OSError, ValueError, AttributeError):
+        return ""
+
+
+def _speed(state_dir: Path) -> dict:
+    """03.12: скорость цикла цен (speed.json, #202) — в пульс без списка циклов: видно каждые 5 мин,
+    даже когда выгрузка отчётов в ветку reports отстаёт."""
+    try:
+        d = json.loads((Path(state_dir) / "speed.json").read_text())
+    except (OSError, ValueError):
+        return {}
+    return {k: v for k, v in d.items() if k != "rows"} if isinstance(d, dict) else {}
+
+
+def _util(state_dir: Path) -> dict:
+    """Снимок загрузки капитала основного (utilization.py, раз в 5 мин) и главные причины отказов."""
+    try:
+        u = json.loads((Path(state_dir) / "utilization.json").read_text())
+    except (OSError, ValueError):
+        return {}
+    return u if isinstance(u, dict) else {}
+
+
 def push_heartbeat(work: Path, remote: str, key: Path | None, state_dir: Path, now: float | None = None) -> str:
     """Пульс сервера в ветку heartbeat: один коммит, который каждый раз перезаписывается (ветка не растёт)."""
     import subprocess
@@ -342,7 +369,8 @@ def push_heartbeat(work: Path, remote: str, key: Path | None, state_dir: Path, n
             ages[label] = None
     (work / "heartbeat.json").write_text(json.dumps({
         "time_utc": datetime.fromtimestamp(now, timezone.utc).isoformat(timespec="seconds"), "epoch": int(now),
-        "bots_age_s": ages, "service_active": service_alive()}, ensure_ascii=False, indent=1) + "\n")
+        "bots_age_s": ages, "service_active": service_alive(), "speed": _speed(state_dir),
+        "version": _deployed(), "utilization": _util(state_dir)}, ensure_ascii=False, indent=1) + "\n")
     for name in ("oversight.json", "center_pack.md"):   # сводка надзора и пакет мозга для обхода Центра — их читает Claude
         ov = Path(state_dir) / name
         try:

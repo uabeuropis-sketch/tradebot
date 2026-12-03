@@ -261,6 +261,61 @@ def run_once(state_dir: Path, mkt, send, now: float | None = None, restart=resta
     return msgs
 
 
+BRAIN_HANG_S = int(os.getenv("SENTINEL_BRAIN_HANG_S", "900"))   # 03.12: мозг-процесс молчит дольше — убить, systemd поднимет
+
+
+def _pid_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:                     # чужой процесс с тем же номером — не наш мозг
+        return False
+    except OSError:
+        return False
+
+
+def brain_check(state_dir: Path, now: float | None = None, kill=None) -> list[str]:
+    """03.12 (brainproc.py): мозг-процесс завис — убить SIGKILL (та же учётная запись bot), Restart=always поднимет
+    его заново. Боты в это время торгуют в прежних рамках. Пульса нет вовсе (служба не поставлена) — молчим."""
+    import signal
+
+    from . import brainproc
+    now = now or time.time()
+    if not brainproc.enabled():
+        return []
+    ls = brainproc.lease(state_dir)
+    if not ls.get("t") or not ls.get("pid"):
+        return []
+    age = now - float(ls["t"])
+    memo_f = Path(state_dir) / "sentinel_brain.json"
+    try:
+        memo = json.loads(memo_f.read_text())
+    except (OSError, ValueError):
+        memo = {}
+    msgs = []
+    pid = int(ls["pid"])
+    if age >= BRAIN_HANG_S and memo.get("killed") != [pid, ls["t"]] and _pid_alive(pid):
+        try:
+            (kill or os.kill)(pid, signal.SIGKILL)
+            ok = True
+        except OSError:
+            ok = False
+        memo["killed"] = [pid, ls["t"]]
+        msgs.append(f"🧠 Сторож: мозг-процесс завис на шаге «{ls.get('step', '?')}» ({age / 60:.0f} мин) — "
+                    + ("перезапускаю его. " if ok else "убить не получилось, нужен человек. ")
+                    + "Боты торгуют в прежних рамках, стопы на месте.")
+    elif age < BRAIN_HANG_S and memo.get("killed"):
+        memo = {}
+        msgs.append("✅ Сторож: мозг-процесс снова работает.")
+    try:
+        memo_f.write_text(json.dumps(memo))
+    except OSError:
+        pass
+    return msgs
+
+
 HEARTBEAT_BRANCH = "heartbeat"
 
 

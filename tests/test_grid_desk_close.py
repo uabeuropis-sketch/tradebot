@@ -29,3 +29,19 @@ def test_lots_kept_in_range_and_by_flag(tmp_path, monkeypatch):
     monkeypatch.setenv("GRID_DESK_CLOSE", "off")
     g.on_hour(coin, e.hist[coin], e._ctx("grid", coin))
     assert e.account.sleeves["grid"].pos(coin).qty > 0
+
+
+def test_restart_restores_regime_to_bots(tmp_path, monkeypatch):
+    """03.12: после перезапуска сервера боты до часа слушали «боковик» — лонги сетки против падения не закрывались."""
+    monkeypatch.setenv("MAIN_STRATEGY", "v2")
+    e = drills._engine(tmp_path, persist=True)
+    if not e.v2:
+        return
+    e.desk.t, e.desk.state = e.now - 3600, -1
+    e.save()
+    from tradebot.crypto.engine import Engine
+    e2 = Engine(e.cfg, persist=True)
+    assert e2.load()
+    assert e2.desk.state == -1
+    assert all(b.desk == -1 for b in e2.bots if b.desk is not None)
+    assert any(b.name == "grid" for b in e2.bots if b.desk is not None)

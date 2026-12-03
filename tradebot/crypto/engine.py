@@ -1638,6 +1638,13 @@ class Engine:
         ws = d.get("week_start")
         self.week_start = tuple(ws) if ws else None
         self.desk.load(d.get("desk"))
+        if self.v2 and self.desk.t is not None:
+            # 03.12: после перезапуска боты слушали «боковик» (desk=0 из __init__), пока отдел режима не пересчитается
+            # (до часа). В этот час сетка не закрывала лонги против падения (GRID_DESK_CLOSE) и брала сторону по своей
+            # монете. Теперь режим из сохранённого состояния сразу передаётся ботам.
+            for b in self.bots:
+                if b.desk is not None:
+                    b.desk = self.desk.state
         self.v2_migrated = bool(d.get("v2_migrated")) and d.get("strategy") == "v2"
         self.dstop_day, self.dstop_eq = (d.get("dstop") or [None, None])[:2]
         if self.v2 and d.get("fast"):

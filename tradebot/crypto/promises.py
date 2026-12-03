@@ -139,6 +139,8 @@ def p_brain_passport(c):
 
 def p_brain_gates(c):
     e = c.get("eng")
+    if (getattr(e, "hard_only", False) if e is not None else _env_on("MAIN_HARD_ONLY", "off")):
+        return "ok", "MAIN_HARD_ONLY: на основном решают жёсткие проверки, справка мозга — совет с табелем (03.12)"
     if e is None:
         return ("ok" if _env_on("BRAIN_MAIN_GATES", "on") else "red"), "по настройке"
     return ("ok" if getattr(e, "brain_gates", False) else "red"), (

@@ -480,6 +480,10 @@ class Thinker:
                     continue
                 it = items[x["n"] - 1]
                 if x["verdict"] in ("урезать", "закрыть") and it["book"] == "основной" and it.get("target"):
+                    if getattr(eng, "hard_only", False):   # 03.12: на основном вход решают жёсткие проверки, ИИ советует
+                        did.append(f"[{x['n']}] {it['target']['bot']} {it['target']['coin']}: совет «{x['verdict']}» "
+                                   "(не исполнен, MAIN_HARD_ONLY)")
+                        continue
                     r = self._act(eng, it["target"], x["verdict"], x["why"])
                     if r:
                         did.append(f"[{x['n']}] {it['target']['bot']} {it['target']['coin']}: {r}")

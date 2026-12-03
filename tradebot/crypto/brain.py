@@ -108,13 +108,15 @@ class Brain:
         return close_part + approved
 
     def _directed(self, bot, coin, q, verdict, why, adding: bool):
-        """Директивы Центра (directives.py): мозг читает их перед каждым решением; только урезают или отказывают."""
+        """Директивы Центра (directives.py): мозг читает их перед каждым решением; только урезают или отказывают.
+        03.12: при MAIN_HARD_ONLY директивы ИИ-мозга на основном — совет: пишутся в обоснование, вход не меняют."""
         self._dir_notes = []
         if not q:
             return q, verdict, why
         try:
             from . import directives
-            q2, notes, refuse = directives.get(self.eng).apply(self.eng.now or 0, bot, coin, q, adding)
+            q2, notes, refuse = directives.get(self.eng).apply(self.eng.now or 0, bot, coin, q, adding,
+                                                               advise_ai=getattr(self.eng, "hard_only", False))
         except Exception as ex:  # noqa: BLE001 — директивы не должны мешать торговле
             print(f"directives error: {type(ex).__name__}: {ex}", flush=True)
             return q, verdict, why
@@ -180,6 +182,9 @@ class Brain:
                        "directives": getattr(self, "_dir_notes", []),
                        "trust": getattr(getattr(self, "advisor", None), "trust", None), "may_act": may_act})
         miss = dc.quality(d["text"])
+        if approved and not may_act and getattr(e, "hard_only", False) and (miss or d["mult"] < 1):
+            d["text"] += ("\n   совет (не применён, MAIN_HARD_ONLY): "
+                          + ("отказал бы — не обосновал: " + ", ".join(miss) if miss else f"урезал бы ×{d['mult']:g}"))
         if approved and may_act:
             if miss:
                 return 0.0, "отклонено", "мозг не смог обосновать вход: " + ", ".join(miss), d

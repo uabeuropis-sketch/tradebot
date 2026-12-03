@@ -129,8 +129,10 @@ class Book:
         return [d for d in self.items if not d["off"] and d["until"] > now
                 and (bot is None or d["bot"] in ("*", bot)) and (coin is None or d["coin"] in ("*", coin))]
 
-    def apply(self, now: float, bot: str, coin: str, q: float, adding: bool) -> tuple[float, list[str], str]:
-        """Перед решением о входе: (новый размер, строки для рассуждения, причина отказа или '')."""
+    def apply(self, now: float, bot: str, coin: str, q: float, adding: bool,
+              advise_ai: bool = False) -> tuple[float, list[str], str]:
+        """Перед решением о входе: (новый размер, строки для рассуждения, причина отказа или '').
+        advise_ai (03.12, MAIN_HARD_ONLY): директивы ИИ-мозга только пишутся советом, вход не меняют."""
         notes, refuse = [], ""
         for d in self.active(now, bot, coin):
             k = d["kind"]
@@ -139,6 +141,9 @@ class Book:
             if not hit:
                 continue
             d["used"] += 1
+            if advise_ai and str(d.get("why", "")).startswith("ИИ-мозг"):
+                notes.append(f"{d['id']} «{self.label(d)}» — совет (не применён, MAIN_HARD_ONLY): {d['why']}")
+                continue
             notes.append(f"{d['id']} «{self.label(d)}» — {d['why']}")
             if k in ("no_long", "no_short", "no_add") and not refuse:
                 refuse = f"директива Центра {d['id']}: {self.label(d)} — {d['why']}"

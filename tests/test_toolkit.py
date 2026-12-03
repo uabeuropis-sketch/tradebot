@@ -168,3 +168,13 @@ def test_false_pause_from_old_state_is_lifted(tmp_path, monkeypatch):
     assert toolkit.guard(e)
     assert toolkit.tick(e) == ""
     assert not toolkit.guard(e) and "peak_pnl" in e.school_st
+
+
+def test_old_long_school_pause_shortened_to_setting(tmp_path, monkeypatch):
+    """03.12: «минута максимум» — пауза кошелька по старой длине 24 ч укорачивается сразу при проверке входа."""
+    from tradebot.crypto import drills, toolkit
+    monkeypatch.setenv("SCHOOL_DD_PAUSE_H", "0.0167")
+    e = drills._engine(tmp_path)
+    e.school_st = {"peak": 0.0, "until": e.now + 18 * 3600, "peak_pnl": 0.0}
+    toolkit.guard(e)
+    assert e.school_st["until"] <= e.now + 61

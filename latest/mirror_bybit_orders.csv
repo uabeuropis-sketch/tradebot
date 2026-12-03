@@ -46,3 +46,30 @@ time_utc,client_order_id,symbol,side,position_side,qty,note
 2026-12-03T04:38:12,mrc-1492-NEAR-grd.in.half.flat,NEARUSDT,BUY,LONG,926.4,отправлен
 2026-12-03T04:38:13,mrc-1493-NEAR-lad.out.gsl.na,NEARUSDT,SELL,LONG,442.9,отправлен (закрытие 48% позиции биржи)
 2026-12-03T04:39:17,mrc-1494-ZEC-grd.in.half.flat,ZECUSDT,BUY,LONG,3.9,отправлен
+2026-12-03T04:44:17,mrc-1495-ZEC-lad.add.half.flat,ZECUSDT,BUY,LONG,2.03,отправлен
+2026-12-03T04:46:36,mrc-1496-ZEC-lad.out.gsl.na,ZECUSDT,SELL,LONG,3.57,отправлен (закрытие 48% позиции биржи)
+2026-12-03T04:48:43,mrc-1497-INJ-grd.in.half.flat,INJUSDT,BUY,LONG,491.2,отправлен
+2026-12-03T04:48:43,mrc-1498-INJ-lad.add.half.flat,INJUSDT,BUY,LONG,256.6,отправлен
+2026-12-03T04:48:44,mrc-1499-INJ-lad.out.gsl.na,INJUSDT,SELL,LONG,450.9,отправлен (закрытие 48% позиции биржи)
+2026-12-03T04:48:45,mrc-1500-NEAR-grd.out.gsl.na,NEARUSDT,SELL,LONG,483.5,отправлен (закрытие 100% позиции биржи)
+2026-12-03T04:49:12,mrc-1501-ZEC-grd.out.gsl.na,ZECUSDT,SELL,LONG,0,пропуск: на бирже нет позиции этой стороны
+2026-12-03T04:59:09,mrc-1802-ETH-lad.out.tp.na,ETHUSDT,BUY,SHORT,3.33,отправлен (закрытие 65% позиции биржи)
+2026-12-03T05:01:38,mrc-1803-ETH-lad.in.half.na,ETHUSDT,SELL,SHORT,0.73,отправлен
+2026-12-03T05:13:54,sync-INJUSDT-L-1796274833,INJUSDT,BUY,LONG,491,отправлен
+2026-12-03T05:13:54,sync-INJUSDT-L-1796274833,INJUSDT,SYNC,LONG,491.003,догон: на бирже 0, нужно 491.003
+2026-12-03T05:14:16,mrc-1804-INJ-grd.out.gsl.na,INJUSDT,SELL,LONG,491,отправлен (закрытие 100% позиции биржи)
+2026-12-03T05:15:07,mrc-1805-ARB-grd.in.half.na,ARBUSDT,BUY,LONG,25507.7,отправлен
+2026-12-03T05:17:22,mrc-1806-SOL-lad.out.tp.na,SOLUSDT,BUY,SHORT,34,отправлен (закрытие 100% позиции биржи)
+2026-12-03T05:20:45,mrc-1807-ETH-grd.out.step.na,ETHUSDT,BUY,SHORT,1.79,отправлен (закрытие 71% позиции биржи)
+2026-12-03T05:22:26,mrc-1808-SUI-grd.out.step.na,SUIUSDT,BUY,SHORT,890,отправлен (закрытие 100% позиции биржи)
+2026-12-03T05:22:53,mrc-1809-PEPE-lad.out.sl.na,1000PEPEUSDT,SELL,LONG,353500,отправлен (закрытие 81% позиции биржи)
+2026-12-03T05:28:07,mrc-1855-ETH-lad.out.tp.na,ETHUSDT,BUY,SHORT,0.74,отправлен (закрытие 100% позиции биржи)
+2026-12-03T05:28:31,mrc-1856-ETH-lad.in.half.na,ETHUSDT,SELL,SHORT,0.14,отправлен
+2026-12-03T05:33:34,mrc-1857-SEI-lad.out.tp.na,SEIUSDT,BUY,SHORT,38965,отправлен (закрытие 100% позиции биржи)
+2026-12-03T05:35:13,mrc-1858-SOL-lad.in.half.na,SOLUSDT,SELL,SHORT,1.6,отправлен
+2026-12-03T05:36:23,mrc-1859-ICP-grd.out.sl.na,ICPUSDT,SELL,LONG,0,пропуск: на бирже нет позиции этой стороны
+2026-12-03T05:36:24,mrc-1860-ARB-grd.out.sl.na,ARBUSDT,SELL,LONG,0,пропуск: на бирже нет позиции этой стороны
+2026-12-03T05:36:24,mrc-1861-BNB-lad.out.sl.na,BNBUSDT,SELL,LONG,2.12,отправлен (закрытие 67% позиции биржи)
+2026-12-03T05:36:24,mrc-1862-AVAX-grd.out.sl.na,AVAXUSDT,SELL,LONG,185,отправлен (закрытие 100% позиции биржи)
+2026-12-03T05:36:25,mrc-1863-SKY-lad.out.sl.na,SKYUSDT,SELL,LONG,23310,отправлен (закрытие 28% позиции биржи)
+2026-12-03T05:39:57,mrc-1864-ETH-lad.out.tp.na,ETHUSDT,BUY,SHORT,0.14,отправлен (закрытие 100% позиции биржи)

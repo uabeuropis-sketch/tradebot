@@ -6,3 +6,4 @@ matplotlib>=3.8  # картинки закрытых сделок в Telegram (�
 python-dotenv>=1.0
 pytest>=8.0
 anthropic>=2.14  # по желанию: ИИ-разбор журнала, нужен ANTHROPIC_API_KEY
+websocket-client>=1.6

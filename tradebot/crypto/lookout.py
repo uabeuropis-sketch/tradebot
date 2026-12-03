@@ -25,6 +25,7 @@ Tick (своё сообщение и вызов через call_center) оста
 from __future__ import annotations
 
 import csv
+import json
 import os
 from collections import deque
 from datetime import datetime, timezone
@@ -39,6 +40,9 @@ IDLE_HOLD = float(os.getenv("IDLE_HOLD_S", "60"))   # 02.12 Станислав: 
 DAY_WARN = 0.02
 COOLDOWN = 6 * 3600
 HEADER = ["time_utc", "kind", "text"]
+
+
+BREAK_AGAIN_H = float(os.getenv("BREAK_AGAIN_H", "6"))   # тот же пробой не режем второй раз раньше
 
 
 class Lookout:
@@ -172,6 +176,12 @@ class Lookout:
             t += f". Мозг снял свои директивы {', '.join(lifted)}"
         return [("idle", t)]
 
+    def _save_break(self, path: Path) -> None:
+        try:
+            path.write_text(json.dumps({"side": self.break_side, "cut_side": self.cut_side, "cut_t": self.cut_t}))
+        except OSError as e:
+            print(f"lookout break save failed: {e}", flush=True)
+
     def _break(self, eng, now: float) -> list[tuple[str, str]]:
         """02.12 защита полной загрузки: пробой коридора BTC (закрытие часа за краем 7 дней) — сетка и лесенка основного
         снимают половину позиций ПРОТИВ пробоя один раз на пробой (выход — всегда можно), новые входы против пробоя мозг
@@ -182,12 +192,31 @@ class Lookout:
             side, why = eng.brain.range_break()
         except Exception:  # noqa: BLE001
             return []
+        # 03.12: сторона пробоя жила только в памяти — после перезапуска службы (обновление, сторож) тот же пробой
+        # снимал «половину» ещё раз: 05:55 и 06:10 UTC grid PEPE/BNB/SUI срезаны дважды (75% вместо 50%), журнал
+        # исполнений разошёлся со счётом (Т-403). Теперь сторона пробоя хранится в файле и переживает перезапуск.
+        # Цена, вернувшаяся на минуты в коридор, тоже не даёт срезать ту же сторону снова раньше чем через BREAK_AGAIN_H.
+        bf = self.state_dir / "lookout_break.json"
+        if not hasattr(self, "break_side"):
+            try:
+                d = json.loads(bf.read_text())
+                self.break_side, self.cut_side, self.cut_t = (int(d.get("side", 0)), int(d.get("cut_side", 0)),
+                                                              float(d.get("cut_t", 0)))
+            except (OSError, ValueError, TypeError, AttributeError):
+                self.break_side, self.cut_side, self.cut_t = 0, 0, 0.0
         if not side:
-            self.break_side = 0
+            if self.break_side:
+                self.break_side = 0
+                self._save_break(bf)
             return []
-        if getattr(self, "break_side", 0) == side:
+        if self.break_side == side:
             return []
         self.break_side = side
+        if self.cut_side == side and now - self.cut_t < BREAK_AGAIN_H * 3600:
+            self._save_break(bf)
+            return []
+        self.cut_side, self.cut_t = side, now
+        self._save_break(bf)
         cut = []
         p = eng.prices or {}
         pool = {d["coin"]: d.get("corr", 1.0) for d in (getattr(eng, "scout_pool", None) or [])}

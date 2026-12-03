@@ -109,6 +109,8 @@ def closed_minutes_many(coins: list[str], last: dict, workers: int | None = None
     или исключение}. Порядок обработки задаёт вызывающий — как раньше. PRICE_WORKERS=1 — по очереди."""
     workers = int(workers or os.getenv("PRICE_WORKERS", "4"))
     now = int(now or time.time())
+    if fetch is None:
+        return _with_ws(coins, last, workers, now, deadline)
     fetch = fetch or (lambda c: _thread_market().closed_minutes(c, last[c], now))
 
     def one(c):
@@ -125,3 +127,38 @@ def closed_minutes_many(coins: list[str], last: dict, workers: int | None = None
     ex.shutdown(wait=False, cancel_futures=True)     # опоздавшие не держат проход: их свечи — в следующем цикле
     return {c: (f.result()[1] if f.done() and not f.cancelled() else PriceLate(f"{c}: не успела за срок прохода"))
             for c, f in futs.items()}
+
+
+def _with_ws(coins: list[str], last: dict, workers: int, now: int, deadline: float | None,
+             ws=None, rest=None, clock=None) -> dict:
+    """03.12: WebSocket — основной путь, REST — запасной (ws_prices.py). shadow: всё по REST + сверка с потоком."""
+    from . import ws_prices
+    clock = clock or time.time
+    if ws is None:
+        ws = ws_prices.get(coins)
+    rest = rest or (lambda c: _thread_market().closed_minutes(c, last[c], now))
+    if ws is None:
+        return closed_minutes_many(coins, last, workers, fetch=rest, now=now, deadline=deadline)
+    t = clock()
+    if ws_prices.mode() == "on":
+        if 0 <= t - (int(t) - int(t) % 60) < ws_prices.GRACE:   # только что закрылась минута — ждём поздние сделки
+            time.sleep(ws_prices.GRACE - (t - (int(t) - int(t) % 60)))
+            t = clock()
+        out, need = {}, []
+        for c in coins:
+            got = ws.closed(c, last[c], t)
+            if got is None:
+                need.append(c)
+            else:
+                out[c] = got
+        ws.used["ws"] += len(out)
+        ws.used["rest"] += len(need)
+        if need:
+            out.update(closed_minutes_many(need, last, workers, fetch=rest, now=now, deadline=deadline))
+        return {c: out[c] for c in coins}
+    got = closed_minutes_many(coins, last, workers, fetch=rest, now=now, deadline=deadline)
+    t = clock()
+    for c, bars in got.items():
+        if isinstance(bars, list) and bars:
+            ws.compare(c, bars, t)
+    return got

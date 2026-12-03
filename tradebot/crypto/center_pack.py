@@ -19,8 +19,10 @@
 from __future__ import annotations
 
 import csv
+import io
 import json
-from collections import Counter, deque
+import re
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -41,10 +43,31 @@ def _ts(s: str) -> float:
         return 0.0
 
 
-def _tail(path: Path, n: int = 3000) -> list[dict]:
+_REC = re.compile(rb'^[^,"\r\n]{1,24},\d{4}-\d\d-\d\dT')    # начало записи trades.csv: номер, время
+
+
+def _tail(path: Path, n: int = 3000, since: float | None = None) -> list[dict]:
+    """Последние n записей CSV (у записей бывают многострочные поля), читая файл с конца кусками.
+    03.12 скорость: раньше файл читался целиком — trades.csv арены 40+ МБ, пакет Центру стоил циклу 7 с.
+    since — можно остановиться, как только самая ранняя прочитанная запись старше since."""
     try:
-        with path.open(newline="") as fh:
-            return list(deque(csv.DictReader(fh), maxlen=n))
+        with path.open("rb") as fh:
+            head = fh.readline()
+            size = fh.seek(0, 2)
+            chunk = 1 << 20
+            while True:
+                off = max(len(head), size - chunk)
+                fh.seek(off)
+                data = fh.read(size - off)
+                if off > len(head):
+                    lines = data.split(b"\n")[1:]          # обрывок строки до границы куска
+                    i = next((k for k, ln in enumerate(lines) if _REC.match(ln)), len(lines))
+                    data = b"\n".join(lines[i:])
+                rows = list(csv.DictReader(io.StringIO((head + data).decode("utf-8", "replace"), newline="")))
+                if (off <= len(head) or len(rows) >= n
+                        or (since is not None and rows and _ts(rows[0].get("time_utc", "")) < since)):
+                    return rows[-n:]
+                chunk *= 4
     except OSError:
         return []
 
@@ -117,7 +140,7 @@ def danger(eng, book: str) -> list[tuple]:
 
 
 def _book_trades(sd: Path, since: float) -> list[dict]:
-    return [r for r in _tail(Path(sd) / "trades.csv") if _ts(r.get("time_utc", "")) >= since]
+    return [r for r in _tail(Path(sd) / "trades.csv", since=since) if _ts(r.get("time_utc", "")) >= since]
 
 
 def _rejects(eng, since: float) -> tuple[int, int, list]:

@@ -245,6 +245,13 @@ class Brain:
                 self.advisor = Advisor(e)
             adv = self.advisor
             sign = 1 if q > 0 else -1
+            if not approved and e.persist and (e.now or 0) - adv.logged.get(
+                    (bot, coin, "buy" if q > 0 else "sell", verdict), -1e18) < 3600:
+                # 03.12 скорость: заявка уже отклонена, а справка может только урезать или отказать — решение не
+                # изменится. Полный разбор (обучение, риск, спор отделов, учебник) по такой заявке уже записан в этот
+                # час (досье и спор пишутся раз в час на бот × монету × сторону). Сетки повторяют отклонённую заявку
+                # каждую минуту: на арене это 95% заявок и половина времени прохода свечи.
+                return approved, verdict, why
             learn = adv.learning(bot, coin, sign)
             risk, applied = None, False
             if lg:
@@ -317,6 +324,21 @@ class Brain:
         ma_h, back = getattr(e, "ADAPT_REG", (72, 24))
         if len(h) <= max(ma_h, back):
             return 0, ""
+        # 03.12 скорость: ответ зависит только от закрытых часовых свечей BTC и монеты — считаем раз в час на монету,
+        # а не на каждую заявку (сетки арены шлют их сотнями в минуту)
+        hc = (getattr(e, "hist", None) or {}).get(coin) or []
+        key = (coin, len(h), h[-1].t, h[-1].close, hc[-1].t if hc else None, hc[-1].close if hc else None, len(hc),
+               ma_h, back)
+        memo = self.__dict__.setdefault("_btc_side_memo", {})
+        if key in memo:
+            return memo[key]
+        if len(memo) > 2000:
+            memo.clear()
+        memo[key] = res = self._btc_side_calc(coin, h, ma_h, back)
+        return res
+
+    def _btc_side_calc(self, coin, h, ma_h, back) -> tuple[int, str]:
+        e = self.eng
         px = h[-1].close
         ma = sum(b.close for b in h[-ma_h:]) / ma_h
         ago = h[-1 - back].close
@@ -447,6 +469,7 @@ class Brain:
             self._anomaly(bot, "заявка на открытие, хотя бот на паузе")
             return 0.0, "отклонено", "бот на паузе"
         cd = getattr(e, "cooldown", None) or {}
+        _relax_pauses(e, bot, coin)
         if cd.get(bot, 0) > (e.now or 0):
             # право мозга (oversight.py, 01.12): пауза новых входов после серии убытков; не аномалия, бот исправен
             return 0.0, "отклонено", "пауза после серии убытков"
@@ -842,3 +865,27 @@ class Brain:
             out.append(f"{t[5:16]} {bot} {coin} {'покупка' if side == 'buy' else 'продажа'} ${float(ask):,.0f} → "
                        f"{verdict} (${float(ok):,.0f}): {why}. Бот: {basis}")
         return "\n".join(out)
+
+
+def _relax_pauses(e, bot: str, coin: str) -> None:
+    """03.12 Станислав: «никаких суток, никаких часов мы не ждём». Паузы, поставленные по старым длинам (золотой стоп
+    24 ч, серия убытков 4 ч), укорачиваются до текущих настроек (GOLDEN_PAUSE_H, OVERSIGHT_COOLDOWN_H) без ожидания."""
+    now = float(e.now or 0)
+    try:
+        from .pilot import GOLD_PAUSE_H
+        pl = getattr(e, "pilot", None)
+        k = f"{bot}|{coin}"
+        cap = now + GOLD_PAUSE_H * 3600
+        if pl is not None and pl.pause.get(k, 0) > cap + 60:
+            old = pl.pause[k]
+            pl.pause[k] = cap
+            b = next((x for x in getattr(e, "bots", []) if x.name == bot), None)
+            st = getattr(b, "st", None)
+            if isinstance(st, dict) and isinstance(st.get(coin), dict) and abs(st[coin].get("cool_until", 0) - old) < 1:
+                st[coin]["cool_until"] = cap          # та же пауза золотого стопа в состоянии бота
+        from .oversight import COOLDOWN_H
+        cd = getattr(e, "cooldown", None)
+        if cd and cd.get(bot, 0) > now + COOLDOWN_H * 3600 + 60:
+            cd[bot] = now + COOLDOWN_H * 3600
+    except Exception as ex:  # noqa: BLE001 — укорачивание пауз не должно мешать решению
+        print(f"relax pauses error: {type(ex).__name__}: {ex}", flush=True)

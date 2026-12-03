@@ -182,3 +182,11 @@ def test_school_open_risk_counts_bot_own_stop(tmp_path, monkeypatch):
     b.st.setdefault(c, {})["stop"] = px * 1.02
     own = pilot.open_risk(e, "sch_rally_short")
     assert own < gold and abs(own - 4.0) < 1.0, (own, gold)
+def test_old_long_school_pause_shortened_to_setting(tmp_path, monkeypatch):
+    """03.12: «минута максимум» — пауза кошелька по старой длине 24 ч укорачивается сразу при проверке входа."""
+    from tradebot.crypto import drills, toolkit
+    monkeypatch.setenv("SCHOOL_DD_PAUSE_H", "0.0167")
+    e = drills._engine(tmp_path)
+    e.school_st = {"peak": 0.0, "until": e.now + 18 * 3600, "peak_pnl": 0.0}
+    toolkit.guard(e)
+    assert e.school_st["until"] <= e.now + 61

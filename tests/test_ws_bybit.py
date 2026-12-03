@@ -52,3 +52,14 @@ def test_shadow_hook_never_breaks_trading():
             raise RuntimeError("boom")
     market._bybit_shadow(["SOL"], {"SOL": [Bar(T0, 1, 1, 1, 1)]}, ws=Bad())     # без исключения
     assert ws_bybit.get(["SOL"]) is None                                         # под pytest поток не стартует
+
+
+def test_closed_all_minutes_or_none():
+    w = _ws()
+    w.feed(kline("SOLUSDT", T0, 100, 103, 99, 101), T0 + 60.5)
+    assert w.closed("SOL", T0 - 60, T0 + 61) == [Bar(T0, 100, 103, 99, 101)]
+    assert w.closed("SOL", T0 - 60, T0 + 121) is None                   # минуты T0+60 ещё нет — REST
+    w.feed(kline("SOLUSDT", T0 + 60, 101, 102, 100, 102), T0 + 120.3)
+    assert len(w.closed("SOL", T0 - 60, T0 + 121)) == 2
+    assert w.closed("SOL", T0 - 60, T0 + 200) is None                   # поток молчит >30 с — не верим
+    assert w.closed("XYZ", T0 - 60, T0 + 121) is None

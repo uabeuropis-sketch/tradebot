@@ -176,6 +176,23 @@ class BybitWsBars:
                     for x in sorted(b)[:-KEEP_MIN]:
                         del b[x]
 
+    # --- выдача ---------------------------------------------------------------------------------------------
+    def closed(self, coin: str, since: int, now: float):
+        """Закрытые минуты после since из потока или None, если хоть одной минуты нет (тогда — REST).
+        Bybit шлёт закрытую минуту по каждому контракту, и пустых минут у него нет, поэтому пропуск — это сбой связи."""
+        from .market import Bar
+        cur = int(now) - int(now) % 60
+        if cur <= since + 60:
+            return []
+        with self.lock:
+            b = self.bars.get(coin.upper())
+            if not b or self.up_since is None or now - self.last_msg > 30:
+                return None
+            want = range(since + 60, cur, 60)
+            if any(m not in b for m in want):
+                return None
+            return [Bar(m, *b[m]) for m in want]
+
     # --- сверка -----------------------------------------------------------------------------------------
     def compare(self, coin: str, rest_bars: list, now: float) -> None:
         """Тень: свечи текущего источника против закрытых минут Bybit. Сверяем только минуты, когда связь была."""

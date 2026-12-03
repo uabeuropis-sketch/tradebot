@@ -293,7 +293,22 @@ def atr(bars, n=14):
     return sum(tr) / n
 
 
-RSI2_UNIVERSE = ["SPY", "QQQ", "IWM", "DIA", "AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "META", "JPM", "XOM", "COST", "LLY"]
+# Пул RSI-2 с 04.12 (да Станислава 03.12, разведка scripts/stock_pool_scan.py): не ручной список, а правило —
+# оборот ≥ $1,5 млрд в день и ATR 1,5–7% (на 02.12 прошли 38 бумаг; NVDA и AMD добавлены — их пропустит/пустит фильтр ATR).
+# На истории: та же средняя сделка (+0,49% за 3 года), сигналов в 2,5 раза больше. Пересчёт пула — раз в месяц тем же сканом.
+RSI2_UNIVERSE = ["SPY", "QQQ", "IWM", "DIA", "XLK", "SMH", "XLF", "XLV", "XLE", "EEM", "EFA", "GLD",
+                 "AAPL", "MSFT", "NVDA", "AMD", "AMZN", "GOOGL", "META", "AVGO", "TSLA", "PLTR", "NFLX", "ORCL", "CRM",
+                 "JPM", "BAC", "GS", "V", "MA", "BRK.B", "UNH", "LLY", "JNJ", "HD", "COST", "WMT", "KO", "XOM", "CAT"]
+# Отрасль бумаги — не больше 2 позиций на отрасль (в распродажу сигналы приходят пачкой и ходят как одна бумага).
+SECTOR = {"SPY": "индекс", "QQQ": "индекс", "IWM": "индекс", "DIA": "индекс", "EEM": "мир", "EFA": "мир", "GLD": "золото",
+          "XLK": "техи", "SMH": "техи", "AAPL": "техи", "MSFT": "техи", "NVDA": "техи", "AMD": "техи", "AVGO": "техи",
+          "ORCL": "техи", "CRM": "техи", "PLTR": "техи", "GOOGL": "связь", "META": "связь", "NFLX": "связь",
+          "AMZN": "потреб", "TSLA": "потреб", "HD": "потреб", "COST": "быт", "WMT": "быт", "KO": "быт",
+          "XLF": "финансы", "JPM": "финансы", "BAC": "финансы", "GS": "финансы", "V": "финансы", "MA": "финансы",
+          "BRK.B": "финансы", "XLV": "здоровье", "UNH": "здоровье", "LLY": "здоровье", "JNJ": "здоровье",
+          "XLE": "энергия", "XOM": "энергия", "CAT": "промышл"}
+# Почти одна и та же бумага (корреляция за год 0,88–0,97): одновременно держим только одну из группы.
+CLUSTER = {"SPY", "QQQ", "DIA", "XLK", "SMH"}
 MACRO_UNIVERSE = ["SPY", "QQQ", "EFA", "EEM", "GLD", "SLV", "TLT", "IEF", "UUP", "USO", "DBA", "XLE"]
 
 
@@ -320,6 +335,7 @@ class RSI2Bot(CloseWindowBot):
     выход, когда цена закрылась выше 5-дневной средней или через 5 дней; аварийный стоп 2.5 ATR. Только лонг.
     На истории (research, 28.11): 2x +1.5%/мес, просадка −20% — лучшая из проверенных идей на акциях."""
     slots, rsi_in, hold_days, stop_atr = 5, 10.0, 5, 2.5
+    atr_min, atr_max, per_sector = 0.015, 0.07, 2     # правило пула: ATR 1,5–7% цены (выше — гэпы мимо стопа)
     fractional = True
     pilot = True
 
@@ -353,15 +369,26 @@ class RSI2Bot(CloseWindowBot):
             past = [b for b in bars.get(sym, []) if ny(b[0]).strftime("%Y-%m-%d") < today]
             cl = _closes(past) + [px[sym]]
             m200, r, a = sma(cl, 200), rsi(cl, 2), atr(past)
-            if m200 and r is not None and a and px[sym] > m200 and r < self.rsi_in:
+            if m200 and r is not None and a and px[sym] > m200 and r < self.rsi_in \
+                    and self.atr_min <= a / px[sym] <= self.atr_max:
                 cands.append((r, sym, a))
-        for r, sym, a in sorted(cands)[:max(self.slots - len(s.pos), 0)]:
+        free = max(self.slots - len(s.pos), 0)
+        held = list(s.pos)
+        for r, sym, a in sorted(cands):
+            if free <= 0:
+                break
+            sec = SECTOR.get(sym, sym)
+            if sum(SECTOR.get(h, h) == sec for h in held) >= self.per_sector:
+                continue
+            if sym in CLUSTER and any(h in CLUSTER for h in held):
+                continue
             c = px[sym]
             stop = c - self.stop_atr * a
             q = eng.size(self, sym, c, stop, E * self.lev / self.slots)
-            if q > 0:
-                eng.trade(self, sym, q, f"откат в тренде: RSI(2) {r:.0f} < {self.rsi_in:.0f}, цена выше 200-дневной средней",
-                          stop=stop, days=0)
+            if q > 0 and eng.trade(self, sym, q, f"откат в тренде: RSI(2) {r:.0f} < {self.rsi_in:.0f}, цена выше 200-дневной средней",
+                                   stop=stop, days=0):
+                held.append(sym)
+                free -= 1
 
 
 class MacroRotationBot(CloseWindowBot):
@@ -413,8 +440,11 @@ class MacroRotationBot(CloseWindowBot):
 
 
 def default_bots() -> list[Bot]:
-    return [SideAvgBot("sideavg_2x", "Усреднение 2x", 2.0), SideAvgBot("sideavg_1x", "Усреднение 1x", 1.0),
-            ORBBot("orb_4x", "Пробой утра 4x", 4.0), ORBBot("orb_2x", "Пробой утра 2x", 2.0),
+    """С 04.12 (да Станислава 03.12): 5 ботов с деньгами. Пробой утра на SPY/QQQ снят с денег — за 60 дней −20,8R и
+    −15,9R, вживую −$132; его измеряет тенью ночная проверка на истории (orb_study.py). Вернуть: STOCK_ORB=on."""
+    orb = [ORBBot("orb_4x", "Пробой утра 4x", 4.0), ORBBot("orb_2x", "Пробой утра 2x", 2.0)] \
+        if os.getenv("STOCK_ORB", "off").lower() in ("on", "yes", "1") else []
+    return [SideAvgBot("sideavg_2x", "Усреднение 2x", 2.0), SideAvgBot("sideavg_1x", "Усреднение 1x", 1.0)] + orb + [
             RSI2Bot("rsi2_1x", "Откат в тренде 1x", 1.0), RSI2Bot("rsi2_2x", "Откат в тренде 2x", 2.0),
             MacroRotationBot("macro_rot", "Ротация фондов", 1.0)] + _option_bots()
 
@@ -497,6 +527,14 @@ class StockEngine:
                 flat = True
         if self.sleeves and flat and eq > 0 and abs(cap / eq - 1) > 0.10:
             self.events.append(f"ℹ️ Акции: счёт Alpaca теперь ${eq:,.0f} (у ботов было ${cap:,.0f}), позиций нет, делю заново.")
+            self.sleeves = {}
+        names = {b.name for b in self.bots}
+        gone = [k for k, v in self.sleeves.items() if k not in names and not v.pos]
+        for k in gone:                       # бот снят (например, пробой утра 04.12): пустой счёт бота убираем
+            del self.sleeves[k]
+        if gone and eq > 0 and all(not s.pos for s in self.sleeves.values()):
+            self.events.append("ℹ️ Акции: сняты боты " + ", ".join(gone) + f", позиций нет — делю ${eq:,.0f} заново "
+                               f"на {len(self.bots)} ботов.")
             self.sleeves = {}
         share = 1.0 / max(len(self.bots), 1)
         new = [b for b in self.bots if b.name not in self.sleeves]

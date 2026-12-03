@@ -245,6 +245,13 @@ class Brain:
                 self.advisor = Advisor(e)
             adv = self.advisor
             sign = 1 if q > 0 else -1
+            if not approved and e.persist and (e.now or 0) - adv.logged.get(
+                    (bot, coin, "buy" if q > 0 else "sell", verdict), -1e18) < 3600:
+                # 03.12 скорость: заявка уже отклонена, а справка может только урезать или отказать — решение не
+                # изменится. Полный разбор (обучение, риск, спор отделов, учебник) по такой заявке уже записан в этот
+                # час (досье и спор пишутся раз в час на бот × монету × сторону). Сетки повторяют отклонённую заявку
+                # каждую минуту: на арене это 95% заявок и половина времени прохода свечи.
+                return approved, verdict, why
             learn = adv.learning(bot, coin, sign)
             risk, applied = None, False
             if lg:
@@ -317,6 +324,21 @@ class Brain:
         ma_h, back = getattr(e, "ADAPT_REG", (72, 24))
         if len(h) <= max(ma_h, back):
             return 0, ""
+        # 03.12 скорость: ответ зависит только от закрытых часовых свечей BTC и монеты — считаем раз в час на монету,
+        # а не на каждую заявку (сетки арены шлют их сотнями в минуту)
+        hc = (getattr(e, "hist", None) or {}).get(coin) or []
+        key = (coin, len(h), h[-1].t, h[-1].close, hc[-1].t if hc else None, hc[-1].close if hc else None, len(hc),
+               ma_h, back)
+        memo = self.__dict__.setdefault("_btc_side_memo", {})
+        if key in memo:
+            return memo[key]
+        if len(memo) > 2000:
+            memo.clear()
+        memo[key] = res = self._btc_side_calc(coin, h, ma_h, back)
+        return res
+
+    def _btc_side_calc(self, coin, h, ma_h, back) -> tuple[int, str]:
+        e = self.eng
         px = h[-1].close
         ma = sum(b.close for b in h[-ma_h:]) / ma_h
         ago = h[-1 - back].close

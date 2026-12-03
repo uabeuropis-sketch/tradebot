@@ -177,6 +177,40 @@ class Engine:
         self._trade_seq += 1
         return self._trade_seq
 
+    def _position_fills(self, bot: str, coin: str) -> list[dict]:
+        """Строки trades.csv текущей позиции бота по монете (как charts.position_fills), но из памяти.
+        03.12 скорость: раньше на КАЖДОЕ закрытие сделки весь trades.csv читался заново — у арены это 40+ МБ и
+        растёт без ротации; закрытие стоило 0,3–2 с, сотни закрытий на обвале стояли минутами. Теперь файл читается
+        один раз (при первом закрытии после запуска), дальше строки добавляются в память в момент записи."""
+        idx = self.__dict__.get("_fills_idx")
+        if idx is None:
+            import csv
+            idx = {}
+            try:
+                with (self.cfg.state_dir / "trades.csv").open(newline="") as fh:
+                    for r in csv.DictReader(fh):
+                        self._fills_add(idx, r)
+            except OSError:
+                pass
+            self._fills_idx = idx
+        got = idx.get((bot, coin))
+        if not got:
+            return []
+        has_open, rows = got
+        return list(rows) if has_open else rows[-1:]
+
+    @staticmethod
+    def _fills_add(idx: dict, r: dict) -> None:
+        k = (r.get("bot"), r.get("coin"))
+        if r.get("action") == "открыта":
+            idx[k] = (True, [r])
+        else:
+            got = idx.get(k)
+            if got is None or not got[0]:
+                idx[k] = (False, [r])          # без «открыта» нужна только последняя строка
+            else:
+                got[1].append(r)
+
     def _on_fill(self, f: dict) -> None:
         """Каждая сделка получает номер и строку в базе trades.csv; в Telegram уходит микроотчёт."""
         self.fills_n = getattr(self, "fills_n", 0) + 1     # 01.12: мозг реагирует на событие (надзор в ту же минуту)
@@ -220,6 +254,8 @@ class Engine:
                 if new:
                     w.writerow(self.TRADES_HEADER)
                 w.writerow(row)
+            if self.__dict__.get("_fills_idx") is not None:     # строка уже в файле — и в памяти для разборов
+                self._fills_add(self._fills_idx, dict(zip(self.TRADES_HEADER, row)))
         except OSError as e:
             print(f"trades.csv write failed: {e}", flush=True)
         mr = getattr(self, "mirror", None)       # 02.12: зеркало на демо Binance для дневника TradersDiaries
@@ -281,9 +317,9 @@ class Engine:
     def _tradedb(self, f: dict, tid: str) -> dict | None:
         """Запись закрытой сделки в базу для разборов и моделей (tradedb.py) и разбор с уроком (postmortem.py).
         Возвращает урок для подписи. Сбой не мешает торговле."""
-        from . import charts, postmortem, tradedb
+        from . import postmortem, tradedb
         try:
-            fills = charts.position_fills(self.cfg.state_dir / "trades.csv", f["bot"], f["coin"])
+            fills = self._position_fills(f["bot"], f["coin"])
             if not fills:
                 return None
             base = (getattr(self, "desk_base", {}).get(f["bot"])            # быстрые копии арены: «fastbo·15м»
@@ -463,7 +499,7 @@ class Engine:
         bars = list(self.hist.get(f["coin"], []))
         if len(bars) < 5:
             return False
-        fills = charts.position_fills(self.cfg.state_dir / "trades.csv", f["bot"], f["coin"])
+        fills = self._position_fills(f["bot"], f["coin"])
         side = fills[0].get("side", "лонг") if fills else "лонг"
         title = f"№{tid} · {self.names.get(f['bot'], f['bot'])} · {f['coin']} {side}"
         self.charts.append({"bars": bars, "coin": f["coin"], "title": title, "fills": fills, "side": side,

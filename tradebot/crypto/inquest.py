@@ -693,7 +693,11 @@ def backfill(state_dir: Path, hist: dict | None, equity: float | None, book: str
             idx = [r for r in csv.DictReader(fh) if (r.get("close_utc") or "") >= since]
     except OSError:
         return 0
-    done = {r.get("id") for r in load(d)}
+    try:                                     # 03.12: только номера, построчно (inquest.csv арены — десятки МБ)
+        with (d / "inquest.csv").open(newline="", errors="replace") as fh:
+            done = {r.get("id") for r in csv.DictReader(fh)}
+    except OSError:
+        done = set()
     dirs = [Path(state_dir)] + ([Path(state_dir).parent] if book == "арена" else [])
     n = 0
     for r in idx:

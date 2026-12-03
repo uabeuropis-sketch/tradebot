@@ -389,7 +389,7 @@ class Thinker:
             system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral", "ttl": "1h"}}],
             messages=[{"role": "user", "content": user}])
         from tradebot import llm_ledger
-        llm_ledger.note("мозг", llm_ledger.TRADING, MODEL, msg.usage)
+        llm_ledger.note("мозг", llm_ledger.TRADING, MODEL, getattr(msg, "usage", None))
         u = msg.usage
         cost = ((u.input_tokens or 0) * PRICE_IN + (u.output_tokens or 0) * PRICE_OUT
                 + (getattr(u, "cache_creation_input_tokens", 0) or 0) * PRICE_CW

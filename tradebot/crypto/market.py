@@ -26,6 +26,29 @@ def product_id(coin: str) -> str:
     return f"{coin.upper()}-USD"
 
 
+class _Pace:
+    """03.12 (дежурный 03:27: «ошибок за час 113: цены 56, цены арены 57», в журнале 429 Too Many Requests): после
+    параллельного опроса (#197) 4 потока вместе превышали лимит Coinbase 10 запросов/с, и каждый 429 по монете
+    основного обрывал весь проход цен. Общий для всех потоков темп: не чаще PRICE_RPS запросов в секунду (по умолчанию 8)."""
+
+    def __init__(self, rps: float):
+        self.gap = 1.0 / max(rps, 0.1)
+        self.lock = threading.Lock()
+        self.next_t = 0.0
+
+    def wait(self) -> None:
+        with self.lock:
+            now = time.monotonic()
+            t = max(now, self.next_t)
+            self.next_t = t + self.gap
+        if t > now:
+            time.sleep(t - now)
+
+
+PACE = _Pace(float(os.getenv("PRICE_RPS", "8")))
+RETRY_429 = int(os.getenv("PRICE_RETRY_429", "2"))
+
+
 class CoinbaseMarket:
     def __init__(self, session: requests.Session | None = None):
         self.s = session or requests.Session()
@@ -37,14 +60,18 @@ class CoinbaseMarket:
         a = start
         while a < end:
             b = min(a + step, end)
-            r = self.s.get(f"{BASE}/{product_id(coin)}/candles",
-                           params={"start": str(a), "end": str(b), "granularity": GRAN[seconds]}, timeout=20)
+            for attempt in range(RETRY_429 + 1):
+                PACE.wait()
+                r = self.s.get(f"{BASE}/{product_id(coin)}/candles",
+                               params={"start": str(a), "end": str(b), "granularity": GRAN[seconds]}, timeout=20)
+                if getattr(r, "status_code", 200) != 429 or attempt == RETRY_429:
+                    break
+                time.sleep(0.5 * (attempt + 1))         # 429: короткая пауза и повтор (лимит Coinbase — на секунду)
             r.raise_for_status()
             for c in r.json().get("candles", []):
                 bar = Bar(int(c["start"]), float(c["open"]), float(c["high"]), float(c["low"]), float(c["close"]))
                 out[bar.t] = bar
             a = b
-            time.sleep(0.15)  # бережём лимит запросов
         return [out[k] for k in sorted(out)]
 
     def closed_minutes(self, coin: str, since: int, now: int | None = None) -> list[Bar]:

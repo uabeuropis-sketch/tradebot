@@ -88,7 +88,7 @@ def ai_review(text: str) -> str | None:
             messages=[{"role": "user", "content": text}],
         )
         from tradebot import llm_ledger
-        llm_ledger.note("вечерний разбор", llm_ledger.OTHER, MODEL, msg.usage)
+        llm_ledger.note("вечерний разбор", llm_ledger.OTHER, MODEL, getattr(msg, "usage", None))
         if msg.stop_reason == "refusal":
             return None
         return "".join(b.text for b in msg.content if b.type == "text").strip() or None

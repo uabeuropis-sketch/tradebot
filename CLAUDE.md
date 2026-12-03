@@ -79,6 +79,10 @@
 - `tradebot/crypto/export.py` + `scripts/export_reports.py` — раз в час отчёты в ветку `reports` репозитория (только белый список файлов, секреты вычищаются)
 - `tradebot/selfupdate.py` + `scripts/self_update.py` — сервер раз в час в :45 (решение Станислава 02.12; до tradebot-setup — 30 мин) ставит новый `main`: тесты → установка → проверка → откат.
   Значит, всё, что попало в `main`, через 10–30 минут торгует. В `main` только код с зелёными тестами и по `docs/STRATEGY_PROCESS_RU.md`.
+  ПРОВЕРКА НА ИСТОРИИ (03.12, обещано Станиславу): правка торговли (`tradebot/crypto`, `tradebot/desk`, `config/settings.env`,
+  `scripts/run_crypto.py`) вливается в `main` только с зелёным `history-gate` (CI на PR) или локальным
+  `python scripts/history_gate.py --data <market/1h из reports> --base <папка с main>`: v2 с настройками не хуже main больше
+  0,2%/мес на окне подбора (IS) и свежем (OOS). Хуже — только с «да» Станислава и этой таблицей. Таблицу — в описание PR.
 - `config/settings.env` — несекретные настройки сервера (Id чатов, лимиты, расписания, вкл/выкл ботов), главнее .env;
   меняешь коммитом в `main`, сервер применяет сам через ≤10 мин. Секреты и предохранители денег — только .env (`tradebot/repo_settings.py`).
   Изменения торговли (плечо, доли, стопы) и там только по `docs/STRATEGY_PROCESS_RU.md` и «да» Станислава.

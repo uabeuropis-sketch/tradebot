@@ -44,6 +44,11 @@ def daily_review(eng, panel, arena=None) -> None:
         panel.digest(promises.text(promises.run(eng.cfg.state_dir, eng, arena, eng.now)), "договорённости")
     except Exception as e:  # noqa: BLE001
         print(f"promises error: {type(e).__name__}: {e}", flush=True)
+    try:                                          # табло основного по стратегиям (разбор фондов 03.12)
+        from tradebot.crypto import scoreboard
+        panel.digest(scoreboard.text(scoreboard.build(eng.cfg.state_dir, eng, now=eng.now)), "табло")
+    except Exception as e:  # noqa: BLE001
+        print(f"scoreboard error: {type(e).__name__}: {e}", flush=True)
     try:                                          # ревизия ВСЕХ сделок за сутки независимым пересчётом (аудит 01.12)
         from tradebot.crypto import audit
         panel.digest(audit.text(audit.run(eng.cfg.state_dir, eng.now)), "ревизия сделок")

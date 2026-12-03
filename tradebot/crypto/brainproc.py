@@ -166,6 +166,30 @@ def drain(state_dir: Path, engines: dict, now: float | None = None) -> list[str]
     return out
 
 
+def forward_arena(state_dir: Path, adir: Path) -> int:
+    """Арена отдельной службой (arenaproc.py): строки рамок мозга для арены — в её папку рамок, остальное остаётся
+    торговле основного. Возвращает, сколько файлов затронуто."""
+    from . import arenaproc
+    d = Path(state_dir) / INBOX
+    n = 0
+    for p in sorted(d.glob("*.txt")) if d.is_dir() else []:
+        try:
+            text = p.read_text()
+        except OSError:
+            continue
+        a_text, rest = arenaproc.split(text)
+        if not a_text:
+            continue
+        arenaproc.forward(adir, a_text, "brain")
+        if any(ln.strip().startswith("!") for ln in rest.splitlines()):
+            _write(p, rest)
+        else:
+            with contextlib.suppress(OSError):
+                p.unlink()
+        n += 1
+    return n
+
+
 @contextlib.contextmanager
 def capture_directives(eng, book: str, out: list):
     """Отдел в мозг-процессе ставит директивы как раньше (directives.get(eng).add), но в копию книги;
@@ -364,6 +388,12 @@ def light_engines(cfg=None, arena_on: bool = True):
                 e.prices[c] = px
     if arena is not None:
         arena.closed_n = int(feed.get("arena_closed_n", 0) or 0)
+        from . import arenaproc                                   # арена отдельной службой: её цены — в её файле
+        af = arenaproc.read_feed(arenaproc.arena_dir(cfg.state_dir))
+        if af and float(af.get("t", 0)) > float(feed.get("t", 0)) - 120 and not feed.get("arena_prices"):
+            for c, px in (af.get("prices") or {}).items():
+                arena.prices[c] = px
+            arena.closed_n = int(af.get("closed_n", 0) or 0)
     if feed.get("stocks_t"):
         eng.stocks = StocksView(feed)
     return eng, arena

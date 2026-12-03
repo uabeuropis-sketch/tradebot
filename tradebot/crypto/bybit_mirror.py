@@ -289,6 +289,10 @@ class BybitDemoMirror(AutoScale):
                 break
             self._save()
             time.sleep(600)
+        try:                                     # баланс счёта сразу после связи — в mirror_<имя>.json
+            self._refresh_equity(force=True)
+        except Exception:  # noqa: BLE001
+            pass
         self._save()
         while True:
             f, tid = self.q.get()

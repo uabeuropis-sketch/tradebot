@@ -361,3 +361,15 @@ def test_alpaca_auto_scale_sell_fraction_and_no_leverage_cap(tmp_path):
     assert post[0]["side"] == "buy" and post[0]["qty"] == "7.000"    # хотели 10 SOL = $700, денег $500 → 500·0,98/70
     assert m.stat["capped"] == 1 and "нет плеча" in (tmp_path / "mirror_alpaca_crypto_orders.csv").read_text()
     assert post[1]["side"] == "sell" and post[1]["qty"] == "4.000"   # закрыл половину — половина из 8 на счёте
+
+
+def test_equity_visible_in_state(tmp_path):
+    import json as _j
+    h = _BybScaleHttp(equity="50000")
+    from tradebot.crypto.bybit_mirror import BybitDemoMirror
+    m = BybitDemoMirror(tmp_path, "k", "s", session=h, auto=True)
+    m.set_ref_equity(9630.5)
+    m._refresh_equity(force=True)
+    m._save()
+    st = _j.loads((tmp_path / "mirror_bybit.json").read_text())
+    assert st["equity"] == 50000 and st["equity_main"] == 9630.5

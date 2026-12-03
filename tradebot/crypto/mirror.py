@@ -151,6 +151,7 @@ class AutoScale:
     def set_ref_equity(self, eq: float) -> None:
         if eq and eq > 0:
             self.ref_eq = float(eq)
+            self.stat["equity_main"] = round(self.ref_eq, 2)
 
     def _refresh_equity(self, force: bool = False) -> None:
         if not self.auto or (not force and time.time() - self.ex_eq_t < EQUITY_EVERY_S):
@@ -158,6 +159,7 @@ class AutoScale:
         v = float(self._exchange_equity() or 0)
         if v > 0:
             self.ex_eq = v
+            self.stat["equity"] = round(v, 2)          # капитал счёта биржи — виден в mirror_<имя>.json
         self.ex_eq_t = time.time()
 
     def current_scale(self) -> float:
@@ -319,6 +321,10 @@ class Mirror(AutoScale):
                 break
             self._save()
             time.sleep(600)
+        try:                                     # баланс счёта сразу после связи — в mirror_<имя>.json
+            self._refresh_equity(force=True)
+        except Exception:  # noqa: BLE001
+            pass
         self._save()
         while True:
             f, tid = self.q.get()

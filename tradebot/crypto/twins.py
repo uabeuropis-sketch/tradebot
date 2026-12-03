@@ -45,6 +45,8 @@ VARIANTS: dict[str, tuple[str, dict]] = {
     "K": ("боты применяют книгу ситуаций", {"situ_react": True}),
     "T": ("подтягивающийся стоп 3 диапазона", {"trail_atr": 3.0}),
     "W": ("размер от волатильности 0.5% счёта", {"vol_size": 0.005}),
+    # 03.12 Б-3: паритет риска как у CTA только тренду и пробою (×0,5…×2 от медианы, средний размер прежний)
+    "VP": ("тренд и пробой: размер по паритету риска (как CTA)", {"vol_parity": 2.0, "only": ["trend", "breakout"]}),
     "C": ("лимит на связанные монеты 2 позиции", {"corr_units": 2.0}),
     # 01.12 сверка с фондами: сетка (50% капитала) без стопа и вне дневного стопа — страховка только сетке, решение 03.12
     "GS": ("страховка сетки: позиция по монете теряет не больше 2% счёта", {"loss_cap": 0.02, "only": ["grid"]}),
@@ -121,7 +123,7 @@ def replay(folder, start_ts: int, variant: dict, warm_h: int = WARM_H, end_ts: i
                 b.situ_react = bool(variant["situ_react"])
             if "grid_step" in variant and b.name == "grid":
                 b.step = float(variant["grid_step"])
-            for attr in ("trail_atr", "vol_size", "corr_units", "guard_be"):
+            for attr in ("trail_atr", "vol_size", "corr_units", "guard_be", "vol_parity"):
                 if attr in variant and b.name in variant.get("only", [b.name]):
                     setattr(b, attr, float(variant[attr]))
         if "situ_react" in variant:                   # книга только из свечей ДО старта прогона — без подглядывания

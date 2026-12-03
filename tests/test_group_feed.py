@@ -19,8 +19,10 @@ BRAIN = ("решение М-0212-1901-grid-ADA: урезано. правила: 
          "     • учебник У-9 (режимы): за — боковик\n   директивы Центра: Ц-4 «учесть»")
 
 
-def _state(tmp_path, now=None):
-    now = now or datetime.now(timezone.utc)
+def _state(tmp_path):
+    now = datetime.now(timezone.utc)
+    if now.hour < 6:                 # 03.12: в 00:00–06:00 UTC сделка «3 ч назад» — вчера, «сегодня» её не находило
+        now = now.replace(hour=6, minute=0)
     t = lambda h: (now - timedelta(hours=h)).isoformat(timespec="seconds")
     rows = [
         dict(id="705", time_utc=t(5), bot="grid", coin="ADA", action="открыта", side="шорт", usd="115", price="0.146",
@@ -61,9 +63,8 @@ def test_close_inherits_entry_tags_and_exit_kind(tmp_path):
 
 
 def test_search_by_words_similar_and_number(tmp_path):
-    noon = datetime.now(timezone.utc).replace(hour=12, minute=0, second=0, microsecond=0)
-    _state(tmp_path, noon)            # 03.12: в 00–03 UTC сделка «3 ч назад» была вчера — тест падал и держал обновление
-    res = tags.search(tmp_path, "сетке минус сегодня", noon.timestamp())   # корень слова, итог, период
+    _state(tmp_path)
+    res = tags.search(tmp_path, "сетке минус сегодня")              # корень слова, итог, период
     assert [r["id"] for r in res["rows"]] == ["706"] and "минус" in res["terms"]
     res = tags.search(tmp_path, "лесенка цель")
     assert [r["id"] for r in res["rows"]] == ["709"]

@@ -62,3 +62,12 @@ def test_hour_writes_shadow(tmp_path, monkeypatch):
     assert d["shadow"]["hours"] == 1 and d["shadow"]["trades"] == 3
     assert d["last"]["tilt"]["grid"] >= d["last"]["tilt"]["trend"]
     assert "Двойник" in txt
+
+
+def test_snapshot_uses_honest_measure_equal_to_equity():
+    """03.12: снимок считает тем же honest.row, что конвейер и комитет; совпадает с equity − capital."""
+    from tradebot.crypto.paper import Position
+    s = Sleeve(capital=1000.0, realized=30.0, fees=2.0, funding=1.0)
+    s.positions["BTC"] = Position(qty=0.01, avg=50000.0)
+    snap = booktilt.snapshot({"trend": s}, {"BTC": 51000.0}, 0.0)
+    assert snap["pnl"]["trend"] == round(s.equity({"BTC": 51000.0}) - s.capital, 2) == 37.0

@@ -201,6 +201,49 @@ def dump_stacks(name: str = "tradebot-crypto") -> bool:
     return False
 
 
+CRASH_N = int(os.getenv("SENTINEL_CRASH_N", "3"))         # перезапусков службы за CRASH_WIN_S — уже «падает по кругу»
+CRASH_WIN_S = int(os.getenv("SENTINEL_CRASH_WIN_S", "900"))
+
+
+def service_restarts(name: str = "tradebot-crypto") -> tuple[int | None, str]:
+    """Сколько раз systemd перезапускал службу (NRestarts) и почему она упала последний раз (Result)."""
+    try:
+        r = subprocess.run(["/usr/bin/systemctl", "show", name, "-p", "NRestarts", "-p", "Result"],
+                           capture_output=True, text=True, timeout=10)
+        kv = dict(x.split("=", 1) for x in r.stdout.splitlines() if "=" in x)
+        return int(kv.get("NRestarts", "")), kv.get("Result", "")
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None, ""
+
+
+def crashloop(state_dir: Path, now: float, probe=service_restarts) -> str | None:
+    """03.12 (ошибка): служба 45 мин падала по памяти каждые 90 с, а сторож молчал — между падениями пульс свежий.
+    Теперь: CRASH_N и больше перезапусков за CRASH_WIN_S → тревога С1 (не чаще раза в час), с причиной от systemd."""
+    n, why = probe()
+    if n is None:
+        return None
+    f = state_dir / "sentinel_restarts.json"
+    try:
+        mem = json.loads(f.read_text())
+    except (OSError, ValueError):
+        mem = {}
+    pts = [p for p in mem.get("pts", []) if now - p[0] <= CRASH_WIN_S] + [[now, n]]
+    mem["pts"] = pts
+    grew = n - min(p[1] for p in pts) if pts else 0
+    out = None
+    if grew >= CRASH_N and now - mem.get("alert_at", 0) >= 3600:
+        mem["alert_at"] = now
+        reason = {"oom-kill": "не хватает памяти (OOM)", "exit-code": "падает с ошибкой",
+                  "signal": "убита сигналом"}.get(why, why or "причина неизвестна")
+        out = (f"🚨 Сторож: сбой — служба ботов падает по кругу: {grew} перезапусков за {CRASH_WIN_S // 60} мин, "
+               f"причина: {reason}. Торговля фактически стоит, стопы держу сам. Нужен Центр.")
+    try:
+        f.write_text(json.dumps(mem))
+    except OSError:
+        pass
+    return out
+
+
 def run_once(state_dir: Path, mkt, send, now: float | None = None, restart=restart_service,
              dump=dump_stacks) -> list[str]:
     """Проверка основного портфеля и арены, тревоги один раз на случай простоя. Возвращает отправленное.
@@ -256,6 +299,13 @@ def run_once(state_dir: Path, mkt, send, now: float | None = None, restart=resta
         memo_f.write_text(json.dumps(memo))
     except OSError:
         pass
+    try:
+        cl = crashloop(Path(state_dir), now)
+    except Exception as e:  # noqa: BLE001 — проверка перезапусков не должна мешать стоп-дублёру
+        cl = None
+        print(f"crashloop check error: {type(e).__name__}: {e}", flush=True)
+    if cl:
+        msgs.append(cl)
     for m in msgs:
         send(m)
     return msgs

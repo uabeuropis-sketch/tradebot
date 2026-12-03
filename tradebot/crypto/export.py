@@ -164,6 +164,58 @@ def server_status(env_file: Path) -> str:
         "", "```", repo_settings.describe(env_file), "```"])
 
 
+# 03.12: arena/dossiers.csv дорос до 101 МБ, GitHub отклонил весь отчёт (предел 100 МБ на файл) — 1,5 часа без отчётов.
+# Один большой файл больше никогда не блокирует выгрузку: длинные журналы режем до хвоста, прочее крупное пропускаем.
+EXPORT_MAX_BYTES = int(os.getenv("EXPORT_MAX_MB", "40")) * 1024 * 1024
+GITHUB_HARD_BYTES = 95 * 1024 * 1024
+TAIL_SUFFIXES = (".csv", ".log", ".txt", ".md")
+
+
+def cap_text(text: str, name: str, limit: int | None = None) -> str | None:
+    """Текст не больше limit байт: журнал (csv/log/txt/md) — заголовок + последние строки, остальное — None (пропуск)."""
+    limit = EXPORT_MAX_BYTES if limit is None else limit
+    data = text.encode("utf-8", errors="replace")
+    if len(data) <= limit:
+        return text
+    if not name.endswith(TAIL_SUFFIXES):
+        print(f"export: {name} {len(data) / 1e6:.1f} МБ — больше предела, пропущен", flush=True)
+        return None
+    head = text.split("\n", 1)[0] + "\n" if name.endswith(".csv") else ""
+    keep = max(0, limit - len(head.encode()) - 8)
+    tail = data[-keep:].decode("utf-8", errors="ignore") if keep else ""
+    tail = tail.split("\n", 1)[1] if "\n" in tail else tail          # без обрезанной первой строки
+    print(f"export: {name} {len(data) / 1e6:.1f} МБ — в отчёт только хвост {limit / 1e6:.0f} МБ", flush=True)
+    return head + tail
+
+
+def _put(path: Path, text: str, name: str) -> bool:
+    t = cap_text(text, name)
+    if t is None:
+        if path.exists():
+            path.unlink()
+        return False
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(t)
+    return True
+
+
+def guard_sizes(repo: Path, limit: int | None = None) -> list[str]:
+    """Последний рубеж перед git add: файл больше предела GitHub режем до хвоста (журналы) или убираем из отчёта."""
+    limit = GITHUB_HARD_BYTES if limit is None else limit
+    fixed = []
+    for f in repo.rglob("*"):
+        if ".git" in f.parts or not f.is_file() or f.stat().st_size <= limit:
+            continue
+        rel = str(f.relative_to(repo))
+        t = cap_text(f.read_text(errors="replace"), rel, limit) if f.suffix in TAIL_SUFFIXES else None
+        if t is None:
+            f.unlink()
+        else:
+            f.write_text(t)
+        fixed.append(rel)
+    return fixed
+
+
 def build(state_dir: Path, out_dir: Path, env_file: Path, log_text: str | None = None) -> list[str]:
     """Собирает папку latest/ в репозитории. Возвращает список записанных файлов."""
     secrets = env_secrets(env_file)
@@ -172,18 +224,14 @@ def build(state_dir: Path, out_dir: Path, env_file: Path, log_text: str | None =
     written = []
     for name in EXPORT_FILES:
         src = state_dir / name
-        if src.exists():
-            (dst / name).parent.mkdir(parents=True, exist_ok=True)
-            (dst / name).write_text(scrub(src.read_text(errors="replace"), secrets))
+        if src.exists() and _put(dst / name, scrub(src.read_text(errors="replace"), secrets), name):
             written.append(f"latest/{name}")
     arena = state_dir / "arena"                    # арена агрессивных ботов (с 28.11.2026), те же файлы
     if arena.is_dir():
         (dst / "arena").mkdir(exist_ok=True)
         for name in EXPORT_FILES:
             src = arena / name
-            if src.exists():
-                (dst / "arena" / name).parent.mkdir(parents=True, exist_ok=True)
-                (dst / "arena" / name).write_text(scrub(src.read_text(errors="replace"), secrets))
+            if src.exists() and _put(dst / "arena" / name, scrub(src.read_text(errors="replace"), secrets), name):
                 written.append(f"latest/arena/{name}")
     stocks = state_dir / "stocks"                  # боты на акциях, бумага Alpaca (с 29.11.2026)
     if stocks.is_dir():
@@ -192,9 +240,7 @@ def build(state_dir: Path, out_dir: Path, env_file: Path, log_text: str | None =
         for name in ("state.json", "trades.csv", "decisions.csv", "plans.json", "shadows.csv",
                      "tradedb/index.csv", "tradedb/lessons.csv"):
             src = stocks / name
-            if src.exists():
-                (dst / "stocks" / name).parent.mkdir(parents=True, exist_ok=True)
-                (dst / "stocks" / name).write_text(scrub(src.read_text(errors="replace"), secrets))
+            if src.exists() and _put(dst / "stocks" / name, scrub(src.read_text(errors="replace"), secrets), name):
                 written.append(f"latest/stocks/{name}")
     (dst / "summary.md").write_text(scrub(summary(state_dir), secrets))
     written.append("latest/summary.md")
@@ -330,14 +376,36 @@ def push(repo: Path, remote: str, key: Path | None, branch: str = "reports") -> 
         if _git(repo, "fetch", "-q", "origin", branch, env=env).returncode == 0:
             _git(repo, "reset", "-q", "--soft", f"origin/{branch}")
     _git(repo, "remote", "set-url", "origin", remote)
+    for rel in guard_sizes(repo):
+        print(f"export: {rel} больше предела GitHub — урезан или убран", flush=True)
     _git(repo, "add", "-A")
-    if _git(repo, "diff", "--cached", "--quiet").returncode == 0:
+    if _git(repo, "diff", "--cached", "--quiet").returncode == 0 and _ahead(repo, branch, env) == 0:
         return "нет изменений"
     _git(repo, "commit", "-q", "-m", f"отчёт {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC")
     r = _git(repo, "push", "-q", "origin", f"HEAD:{branch}", env=env)
+    if r.returncode == 0:
+        return "отправлено"
+    # 03.12: отказ (большой файл в неотправленном коммите, переезд сервера, чужой коммит в ветке) — не копим
+    # отказы час за часом: все неотправленные коммиты сворачиваем в один поверх ветки на GitHub и шлём заново.
+    first = scrub(r.stderr.strip()[-300:], [])
+    if _git(repo, "fetch", "-q", "origin", branch, env=env).returncode != 0:
+        raise RuntimeError("git push не удался: " + first)
+    _git(repo, "reset", "-q", "--soft", f"origin/{branch}")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", f"отчёт {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC (после отказа)")
+    r = _git(repo, "push", "-q", "origin", f"HEAD:{branch}", env=env)
     if r.returncode != 0:
         raise RuntimeError("git push не удался: " + scrub(r.stderr.strip()[-500:], []))
-    return "отправлено"
+    return "отправлено (неотправленные коммиты свёрнуты в один после отказа: " + first[-120:] + ")"
+
+
+def _ahead(repo: Path, branch: str, env: dict) -> int:
+    """Сколько локальных коммитов ещё не на GitHub (по последнему известному origin/<ветка>)."""
+    r = _git(repo, "rev-list", "--count", f"origin/{branch}..HEAD")
+    try:
+        return int(r.stdout.strip()) if r.returncode == 0 else 0
+    except ValueError:
+        return 0
 
 
 def git_env(key: Path | None) -> dict:

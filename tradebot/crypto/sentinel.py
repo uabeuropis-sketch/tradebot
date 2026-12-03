@@ -49,6 +49,39 @@ def snapshot(eng) -> dict:
     return {"wall": time.time(), "now": int(eng.now or 0), "positions": pos}
 
 
+PROGRESS = "progress.json"
+PROGRESS_FRESH_S = 120                     # файл хода старше — поток записи мёртв, значит и процесс
+
+
+def write_progress(state_dir, engines) -> None:
+    """03.12: ход цикла отдельно от пульса. Поток пишет раз в 20 с время свечи каждого счёта: при догоне после простоя
+    проход длится минуты, пульс стоит, а время свечи идёт вперёд — это не зависание, перезапуск начал бы догон заново."""
+    try:
+        vals = [int(getattr(e, "now", 0) or 0) for e in engines if e is not None]
+        (Path(state_dir) / PROGRESS).write_text(json.dumps({"wall": time.time(), "bar": sum(vals)}))
+    except (OSError, TypeError, ValueError):
+        pass
+
+
+def progressing(state_dir: Path, now: float, memo: dict) -> bool:
+    """True — время свечи сдвигалось за последние RESTART_AFTER_S секунд (цикл догоняет, а не висит)."""
+    try:
+        p = json.loads((Path(state_dir) / PROGRESS).read_text())
+    except (OSError, ValueError):
+        return False
+    if now - float(p.get("wall", 0)) > PROGRESS_FRESH_S:
+        return False
+    bar = int(p.get("bar", 0))
+    last = memo.get("prog")
+    if not last:                                  # первое наблюдение — сравнить не с чем
+        memo["prog"] = [bar, now]
+        return False
+    if last[0] != bar:
+        last = [bar, now]
+    memo["prog"] = last
+    return now - last[1] < RESTART_AFTER_S
+
+
 def write_snapshot(eng) -> None:
     d = Path(eng.cfg.state_dir)
     try:
@@ -244,8 +277,68 @@ def crashloop(state_dir: Path, now: float, probe=service_restarts) -> str | None
     return out
 
 
+INCIDENTS = "incidents.jsonl"      # 03.12: события сторожа с диагнозом — мозгу (run_brain читает) и Центру
+BRAIN_QUIET_S = 600                # мозг-процесс молчит дольше — он тоже не видит аварию, тревога Центру
+
+PLAYBOOK = {   # диагноз → что делает сторож (готовый сценарий, без самодеятельности)
+    "oom": "памяти не хватает: не перезапускаю (systemd поднимает сам, мой перезапуск ничего не даст), "
+           "стопы держу сам; нужна починка причины — Центр",
+    "crash": "служба падает с ошибкой: не перезапускаю поверх systemd, стопы держу сам; нужен Центр",
+    "down": "служба остановлена: поднимаю сразу",
+    "starting": "служба только что запущена и грузит историю: жду до 15 мин, не трогаю",
+    "catchup": "цикл догоняет пропущенные минуты (время свечи идёт): жду, не перезапускаю",
+    "hung": "цикл стоит, время свечи не двигается: снимок потоков в журнал и перезапуск",
+}
+
+
+def diagnose(age: float, alive, prog: bool, uptime, why: str = "") -> str:
+    """03.12 (Станислав: «дать сторожу больше ума»): сначала диагноз, потом действие по PLAYBOOK.
+    why — последняя причина падения от systemd (Result)."""
+    if why == "oom-kill":
+        return "oom"
+    if alive is False:
+        return "crash" if why in ("exit-code", "signal", "core-dump") else "down"
+    if prog:
+        return "catchup"
+    if uptime is not None and uptime < START_GRACE_S:
+        return "starting"
+    return "hung"
+
+
+def brain_quiet(state_dir: Path, now: float) -> float | None:
+    """Сколько секунд молчит мозг-процесс (None — его нет или не узнать)."""
+    try:
+        from . import brainproc
+        if not brainproc.enabled():
+            return None
+        ls = brainproc.lease(state_dir)
+        return now - float(ls["t"]) if ls.get("t") else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def record_incident(state_dir: Path, now: float, code: str, age: float, text: str) -> None:
+    """Событие с диагнозом — в incidents.jsonl (мозг читает раз в 30 с, пишет в книгу опыта)."""
+    try:
+        f = Path(state_dir) / INCIDENTS
+        old = f.read_text().splitlines()[-199:] if f.exists() else []
+        row = json.dumps({"t": now, "diag": code, "age": round(age), "action": PLAYBOOK.get(code, ""),
+                          "text": text}, ensure_ascii=False)
+        f.write_text("\n".join(old + [row]) + "\n")
+    except OSError:
+        pass
+
+
+def read_incidents(state_dir: Path, since: float) -> list[dict]:
+    try:
+        rows = [json.loads(x) for x in (Path(state_dir) / INCIDENTS).read_text().splitlines() if x.strip()]
+    except (OSError, ValueError):
+        return []
+    return [r for r in rows if float(r.get("t", 0)) > since]
+
+
 def run_once(state_dir: Path, mkt, send, now: float | None = None, restart=restart_service,
-             dump=dump_stacks) -> list[str]:
+             dump=dump_stacks, restarts_probe=service_restarts) -> list[str]:
     """Проверка основного портфеля и арены, тревоги один раз на случай простоя. Возвращает отправленное.
     Основной портфель и арена живут в одном процессе, поэтому «завис» решаем по основному: если он свежий,
     а файл арены старый, значит арену выключили, и тревоги нет."""
@@ -256,6 +349,7 @@ def run_once(state_dir: Path, mkt, send, now: float | None = None, restart=resta
     except (OSError, ValueError):
         memo = {}
     msgs = []
+    moving = progressing(Path(state_dir), now, memo)      # память хода ведём всегда, чтобы при простое было с чем сравнить
     main = check(Path(state_dir), mkt, now)
     results = [("основной", main)]
     if main["stale"]:
@@ -281,20 +375,35 @@ def run_once(state_dir: Path, mkt, send, now: float | None = None, restart=resta
                            + ". Стопы открытых позиций держу сам по ценам Coinbase.")
         else:
             memo["svc_down"] = service_alive() is False
-        # 02.12 (В-11): служба упала и сама не поднялась — перезапуск сразу, ждать зависания незачем
-        hung = age >= RESTART_AFTER_S
-        if hung and not memo.get("svc_down"):
-            up = service_uptime()
-            hung = up is None or up >= START_GRACE_S      # процесс только что стартовал — даём ему загрузиться
-        if (memo.get("svc_down") or hung) and now - memo.get("restart_at", 0) >= RESTART_EVERY_S:
+        # 03.12: сначала диагноз, потом действие по PLAYBOOK (раньше догон и OOM принимали за зависание)
+        prog = not memo.get("svc_down") and moving
+        up = None if memo.get("svc_down") or prog else service_uptime()
+        try:
+            why = restarts_probe()[1]
+        except Exception:  # noqa: BLE001
+            why = ""
+        code = diagnose(age, False if memo.get("svc_down") else True, prog, up, why)
+        if memo.get("diag") != code:
+            memo["diag"] = code
+            bq = brain_quiet(Path(state_dir), now)
+            line = f"🩺 Сторож: диагноз — {code}: {PLAYBOOK[code]}."
+            if bq is not None and bq >= BRAIN_QUIET_S:
+                line += f" Мозг-процесс тоже молчит {bq / 60:.0f} мин — аварию видит только Центр."
+            msgs.append(line)
+            record_incident(Path(state_dir), now, code, age, line)
+        act = code == "down" or (code == "hung" and age >= RESTART_AFTER_S)
+        if act and now - memo.get("restart_at", 0) >= RESTART_EVERY_S:
             memo["restart_at"] = now
-            if not memo.get("svc_down"):
+            if code == "hung":
                 dump()                                   # второй снимок перед перезапуском: стоит ли там же
             ok = restart()
             msgs.append("🔄 Сторож: перезапускаю службу ботов" + ("" if ok else " — не получилось, нужен человек"))
+            record_incident(Path(state_dir), now, "restart", age, msgs[-1])
     elif memo.get("down_since"):
-        msgs.append(f"✅ Сторож: боты снова работают, простой {(now - memo['down_since']) / 60:.0f} мин.")
-        memo = {}
+        msgs.append(f"✅ Сторож: боты снова работают, простой {(now - memo['down_since']) / 60:.0f} мин"
+                    + (f" (диагноз был: {memo['diag']})" if memo.get("diag") else "") + ".")
+        record_incident(Path(state_dir), now, "ok", 0.0, msgs[-1])
+        memo = {"prog": memo.get("prog")}
     try:
         memo_f.write_text(json.dumps(memo))
     except OSError:

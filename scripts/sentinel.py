@@ -24,8 +24,9 @@ def main() -> int:
         send = print
     else:
         from tradebot.crypto.panel import CryptoPanel
-        panel = CryptoPanel(SimpleNamespace(cfg=cfg))
-        send = panel.send
+        panel = CryptoPanel(SimpleNamespace(cfg=cfg, persist=True))
+        # 03.12 (Станислав): сторож и стоп-дублёр — мозгу и Центру (очередь тревог, center_feed), не в группу
+        send = lambda m: panel.alert(m, whole=True)   # noqa: E731
     msgs = sentinel.run_once(cfg.state_dir, CoinbaseMarket(), send,
                              restart=(lambda: False) if a.dry_run else sentinel.restart_service)
     if not a.dry_run:                            # 03.12: мозг-процесс отдельно от ботов — тоже под присмотром

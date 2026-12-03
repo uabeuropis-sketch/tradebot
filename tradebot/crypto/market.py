@@ -1,6 +1,8 @@
 """Рыночные данные Coinbase Advanced Trade (публичные эндпоинты, ключи не нужны)."""
 from __future__ import annotations
 
+import os
+import threading
 import time
 from dataclasses import dataclass
 
@@ -52,3 +54,34 @@ class CoinbaseMarket:
         if cur <= since + 60:
             return []
         return [b for b in self.candles(coin, 60, since + 60, cur) if since < b.t < cur]
+
+
+_tls = threading.local()
+
+
+def _thread_market() -> "CoinbaseMarket":
+    m = getattr(_tls, "mkt", None)
+    if m is None:
+        m = _tls.mkt = CoinbaseMarket()
+    return m
+
+
+def closed_minutes_many(coins: list[str], last: dict, workers: int | None = None,
+                        fetch=None, now: int | None = None) -> dict:
+    """03.12 (журнал 00:12–00:55: «цикл 71–102 с — цены 55–99 с»): ~50 монет опрашивались по очереди, и свеча
+    доходила до мозга через 1–1,5 мин. Теперь параллельно пулом из 4 потоков (сеть, а не процессор; 4 — с запасом к лимиту Coinbase 10 запросов/с): {монета: свечи
+    или исключение}. Порядок обработки задаёт вызывающий — как раньше. PRICE_WORKERS=1 — по очереди."""
+    workers = int(workers or os.getenv("PRICE_WORKERS", "4"))
+    now = int(now or time.time())
+    fetch = fetch or (lambda c: _thread_market().closed_minutes(c, last[c], now))
+
+    def one(c):
+        try:
+            return c, fetch(c)
+        except Exception as e:  # noqa: BLE001 — решает вызывающий: основной — ошибка цикла, арена — пропуск
+            return c, e
+    if workers <= 1 or len(coins) <= 1:
+        return dict(one(c) for c in coins)
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="prices") as ex:
+        return dict(ex.map(one, coins))

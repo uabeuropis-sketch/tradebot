@@ -16,7 +16,7 @@ from tradebot.crypto.config import CryptoConfig  # noqa: E402
 from tradebot.crypto.arena import ArenaEngine  # noqa: E402
 from tradebot.crypto.engine import HIST_HOURS, Engine  # noqa: E402
 from tradebot.crypto.lock import acquire, holder  # noqa: E402
-from tradebot.crypto.market import CoinbaseMarket  # noqa: E402
+from tradebot.crypto.market import CoinbaseMarket, closed_minutes_many  # noqa: E402
 from tradebot.crypto.panel import CryptoPanel  # noqa: E402
 from tradebot.crypto import center_pack, oversight, riskoffice, watchdog  # noqa: E402
 from tradebot.crypto.review import ai_review, digest  # noqa: E402
@@ -846,12 +846,12 @@ def main() -> None:
                     print(f"diary build error: {type(e).__name__}: {e}", flush=True)
         try:
             fresh, pass_lag = 0, 0.0
+            got = closed_minutes_many(list(feed), last)     # 03.12: параллельно, порядок обработки прежний
             for c in feed:
-                try:
-                    new_bars = mkt.closed_minutes(c, last[c])
-                except Exception:  # noqa: BLE001 — сбой одной монеты арены не останавливает остальные
+                new_bars = got.get(c, [])
+                if isinstance(new_bars, Exception):     # сбой одной монеты арены не останавливает остальные
                     if c in eng.all_coins:
-                        raise
+                        raise new_bars
                     watchdog.note_error("цены арены")
                     continue
                 for bar in new_bars:

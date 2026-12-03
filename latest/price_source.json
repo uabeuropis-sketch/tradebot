@@ -1,6 +1,6 @@
 {
  "primary": 20,
- "backup": 95,
+ "backup": 92,
  "no_symbol": [
   "FET"
  ],
@@ -8,5 +8,5 @@
  "last_error": "",
  "source": "bybit",
  "compare": {},
- "t": 1796330893
+ "t": 1796334509
 }

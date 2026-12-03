@@ -375,6 +375,10 @@ class BreakoutBot(Bot):
         acc = ctx.account
         q = acc.sleeves[self.name].pos(coin).qty
         reg = s.get("reg", 1)
+        if self.desk is not None:
+            # 03.12: режим берём живым от отдела, а не из последнего закрытия часа монеты — иначе после смены режима
+            # пробой ждал до часа следующей свечи (10:00 режим «падение», а пробой до 11:00 считал боковик)
+            reg = self.desk or None
         if reg is None:                        # v2, боковик: только выходы
             reg = 1 if q > 0 else (-1 if q < 0 else 0)
             if not q:

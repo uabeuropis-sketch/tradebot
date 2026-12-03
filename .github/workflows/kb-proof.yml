@@ -21,6 +21,8 @@ jobs:
       - run: pip install -q -r requirements.txt
       - name: история Binance и прогон
         run: python scripts/kb_proof.py --binance ../binance1h --out kb_proof
+      - name: те же стратегии с издержками мейкера (0,04% за круг) — гипотеза «лимитные входы»
+        run: python scripts/kb_proof.py --data ../binance1h --out kb_proof_maker --fee 0.0004 --no-shelves
       - uses: actions/upload-artifact@v4
         with:
           name: kb-proof

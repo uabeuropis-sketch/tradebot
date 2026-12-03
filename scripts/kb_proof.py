@@ -60,7 +60,10 @@ def main() -> None:
     ap.add_argument("--binance")
     ap.add_argument("--data")
     ap.add_argument("--out", default="kb_proof")
+    ap.add_argument("--fee", type=float, default=proof.FEE, help="издержки за круг (0.0012 — тейкер; 0.0004 — мейкер)")
+    ap.add_argument("--no-shelves", action="store_true")
     a = ap.parse_args()
+    proof.FEE = a.fee
     folder = Path(a.binance or a.data)
     if a.binance:
         download(folder)
@@ -68,15 +71,20 @@ def main() -> None:
     b = hist["BTC"]
     period = time.strftime("%m.%Y", time.gmtime(b[250].t)) + "–" + time.strftime("%m.%Y", time.gmtime(b[-1].t))
     rows = proof.run_all(hist)
-    md = proof.markdown(rows, period)
-    vr = verify.evaluate(verify.run(folder))
-    md += "\n" + verify.markdown(vr, period)
+    md = proof.markdown(rows, period).replace("30 монет", f"{len(hist)} монет")
+    if a.fee != 0.0012:
+        md = md.replace("издержки 0,12% за круг", f"издержки {a.fee:.2%} за круг".replace(".", ","))
+    vr = [] if a.no_shelves else verify.evaluate(verify.run(folder))
+    if vr:
+        md += "\n" + verify.markdown(vr, period)
     Path(a.out + ".md").write_text(md)
     Path(a.out + ".json").write_text(json.dumps({"period": period, "strategies": rows, "shelves": vr}, ensure_ascii=False))
     if os.getenv("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
             f.write(md)
     print(md)
+    print("KB_PROOF_JSON " + json.dumps({"period": period, "fee": a.fee, "strategies": rows, "shelves": vr},
+                                        ensure_ascii=False))
 
 
 if __name__ == "__main__":

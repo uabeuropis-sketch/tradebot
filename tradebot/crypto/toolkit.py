@@ -247,9 +247,26 @@ def weights(e, key: str | None = None) -> dict:
     if not ch:
         return {}
     w = {n: (0.5 if (spec(n) or {}).get("neutral") or (spec(n) or {}).get("against") else 1.0) for n in ch}
+    for n in w:                              # этап 2 (03.12): база трейдера — полки ситуации и опыт по ним
+        w[n] *= kb_fit(e, n)[0]
     tot = sum(w.values())
     S = share()
     return {n: S * v / tot * (0.25 + 0.75 * busy(e, n)) for n, v in w.items()}
+
+
+def kb_fit(e, name: str) -> tuple[float, str]:
+    """Поправка доли учебной стратегии по базе трейдера (kb.learn.fit): советуют ли её действующие полки и как она
+    торговала в этой ситуации вживую. Делёж внутри доли кошелька — общий риск не растёт."""
+    hits = getattr(e, "_kb_hits", None)
+    # 03.12 07:25 Станислав: торговать по базе — только после её проверки; до того KB_FIT=off, данные копятся
+    if not hits or os.getenv("KB_FIT", "off").lower() in ("off", "no", "0"):
+        return 1.0, ""
+    try:
+        from ..kb import learn
+        return learn.fit(name[len(PREFIX):] if name.startswith(PREFIX) else name, name, hits,
+                         getattr(e, "_kb_table", None))
+    except Exception:  # noqa: BLE001 — база знаний не должна мешать торговле
+        return 1.0, ""
 
 
 def sides(name: str, key: str) -> list[int]:
@@ -359,6 +376,10 @@ def text(e) -> str:
     w = weights(e, key)
     if w:
         lines.append("Мозг включил (доля счёта): " + ", ".join(f"{(spec(n) or {}).get('name', n)} {v:.1%}" for n, v in w.items()) + ".")
+        fits = [(n, kb_fit(e, n)) for n in w]
+        fits = [f"{(spec(n) or {}).get('name', n)} ×{f:.2g} ({why})" for n, (f, why) in fits if why]
+        if fits:
+            lines.append("📖 По базе трейдера: " + "; ".join(fits) + ".")
     else:
         lines.append("Ни одна учебная стратегия не подходит рынку — доля кошелька работает в ядре.")
     have = [b for b in getattr(e, "bots", []) if is_school(b.name)]

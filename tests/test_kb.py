@@ -127,3 +127,33 @@ def test_wallet_parsers():
     assert r["life_d"] == 400 and 0.1 < r["dd"] < 0.2
     assert wallets.verdict(r["life_d"], r["dd"]) == "учиться"
     assert wallets.verdict(30, 0.7) == "антипример"
+
+
+def test_stage2_fit_and_outcomes(tmp_path, monkeypatch):
+    monkeypatch.setenv("KB_FIT", "on")
+    """Этап 2: полки советуют стратегию → её доля в кошельке больше; опыт в минусе → меньше."""
+    from tradebot.kb import learn
+    hits = [{"id": "bear_rally", "score": 0.7, "why": ""}]
+    f, why = learn.fit("rally_short", "sch_rally_short", hits)
+    assert f > 1 and "bear_rally" in why
+    assert learn.fit("capit_bounce", "sch_capit_bounce", hits)[0] == 1.0
+    bad = {"bear_rally": {"sch_rally_short": {"n": 10, "wins": 2, "pnl": -50.0}}}
+    assert learn.fit("rally_short", "sch_rally_short", hits, bad)[0] < f
+    # журнал: вход в час, когда действовала полка, выход с прибылью → полка × бот
+    t0 = 1796200000 // 3600 * 3600
+    learn.log_hour(tmp_path, t0, hits)
+    iso = lambda t: time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(t))  # noqa: E731
+    (tmp_path / "journal.csv").write_text(
+        "time_utc,bot,coin,side,qty,price,notional,fee,realized_pnl,reason\n"
+        f"{iso(t0 + 60)},sch_rally_short,ETH,sell,1,100,100,0.1,0.00,вход\n"
+        f"{iso(t0 + 7200)},sch_rally_short,ETH,buy,1,90,90,0.1,10.00,выход\n")
+    t = learn.outcomes(tmp_path, now=t0 + 8000)
+    assert t["bear_rally"]["sch_rally_short"] == {"n": 1, "wins": 1, "pnl": 10.0}
+    assert "сделок" in learn.text(t)
+
+
+def test_note_main_feeds_school_weights(tmp_path):
+    e = _eng(-0.001)
+    e.cfg = types.SimpleNamespace(state_dir=tmp_path)
+    kb.note_main(e)
+    assert e._kb_hits and (tmp_path / "kb_hours.csv").exists()

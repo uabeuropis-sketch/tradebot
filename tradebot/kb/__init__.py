@@ -479,13 +479,28 @@ LAST: dict = {"t": 0, "hits": [], "text": ""}
 
 def note_main(e) -> None:
     """Раз в час из движка основного счёта: запомнить ситуацию для размышлений мозга (think.py) и /kb."""
-    LAST.update(t=int(getattr(e, "now", 0) or time.time()), hits=detect(e), text=context(e))
+    hits = detect(e)
+    t = int(getattr(e, "now", 0) or time.time())
+    LAST.update(t=t, hits=hits, text=context(e))
+    e._kb_hits = hits                        # этап 2: учебный кошелёк делит долю по полкам (toolkit.weights)
+    sd = getattr(getattr(e, "cfg", None), "state_dir", None)
+    if sd and getattr(e, "persist", True) and LAST.get("logged") != t // 3600:
+        from . import learn
+        try:
+            learn.log_hour(sd, t, hits)
+            LAST["logged"] = t // 3600
+        except OSError:
+            pass
+        e._kb_table = learn.load(sd)
 
 
 # ------------------------------------------------------------------ команды Telegram
 def kb_command(arg: str, e=None) -> str:
     """/kb — что сейчас на рынке по базе и оглавление; /kb <слова> — поиск по полкам, стратегиям и игрокам."""
     arg = (arg or "").strip()
+    if arg.lower() in ("итоги", "опыт", "outcomes"):
+        from . import learn
+        return learn.text(learn.load(getattr(getattr(e, "cfg", None), "state_dir", None)))
     if arg.lower() in ("кошельки", "wallets"):
         from . import wallets
         sd = getattr(getattr(e, "cfg", None), "state_dir", None)

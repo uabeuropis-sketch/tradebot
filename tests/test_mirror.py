@@ -512,3 +512,35 @@ def test_bybit_maker_falls_back_to_market(tmp_path):
     m3 = _byb(h3, tmp_path)
     m3.handle({"coin": "SOL", "bot": "grid", "price": 70, "qty": 1.0, "before_qty": 0, "after_qty": 1.0, "maker": True}, "1")
     assert m3.check_pending() == 0 and not m3.pending
+
+
+def test_derivs_backoff_after_failure(monkeypatch):
+    """03.12: после 429 источник не дёргается снова 5 мин (раньше — каждый проход, цены тормозили)."""
+    import requests
+
+    from tradebot.crypto import derivs
+    calls = []
+
+    def bad():
+        calls.append(1)
+        raise requests.HTTPError("429")
+    derivs._cache.pop("t:x", None)
+    derivs._failed.pop("t:x", None)
+    assert derivs._cached("t:x", bad, ttl=60) is None
+    assert derivs._cached("t:x", bad, ttl=60) is None
+    assert len(calls) == 1
+
+
+def test_farthest_stops_capped_for_exchange():
+    """03.12: золотой стоп мелкой позиции сетки ушёл ниже нуля (PEPE) и на −52% (BNB) — Bybit такой стоп не ставит.
+    У биржи стоп не дальше EXCH_STOP_MAX от входа, и у позиции без стопа он тоже есть."""
+    pos = [{"coin": "PEPE", "qty": 1e6, "avg": 3.3e-06, "stop": -1.5e-06},
+           {"coin": "BNB", "qty": 0.03, "avg": 540.0, "stop": 262.0},
+           {"coin": "ADA", "qty": 10, "avg": 1.0, "stop": None},
+           {"coin": "ETH", "qty": -0.1, "avg": 2000.0, "stop": 2100.0}]
+    out = mirror.farthest_stops(pos)
+    cap = 1 - mirror.EXCH_STOP_MAX
+    assert abs(out[("PEPE", "LONG")] - 3.3e-06 * cap) < 1e-15
+    assert abs(out[("BNB", "LONG")] - 540.0 * cap) < 1e-9
+    assert abs(out[("ADA", "LONG")] - cap) < 1e-12
+    assert out[("ETH", "SHORT")] == 2100.0                     # близкий стоп бота не трогаем

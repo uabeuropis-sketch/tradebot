@@ -1,581 +1,559 @@
-2026-12-03T16:03:50+00:00 mercury-fra python[46942]: 🧠⏸ Мозг (арена): «Тень · сетка, мозг слушает Центр обучения» 5 убытков подряд (убыток $21). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
-2026-12-03T16:03:50+00:00 mercury-fra python[46942]: 📥 Т-530 → Мозг · С2; Центр ответит в течение часа
-2026-12-03T16:05:45+00:00 mercury-fra python[46942]: telegram: отчёт доставлен, message_id 3425 (чат -5316192564)
-2026-12-03T16:06:30+00:00 mercury-fra python[46942]: → Центру и мозгу:
-2026-12-03T16:06:30+00:00 mercury-fra python[46942]: ✅ Вызов №346 снят: очередь тревог: 3 без ответа Центра дольше часа — Т-510, Т-511, Т-513
-2026-12-03T16:31:16+00:00 mercury-fra python[46942]: → Центру и мозгу:
-2026-12-03T16:31:16+00:00 mercury-fra python[46942]: ✅ Вызов №370 снят: основной: «Грид 2%» PEPE лонг застрял: 42 ч, цена против позиции -2.3%
-2026-12-03T16:31:16+00:00 mercury-fra python[46942]: ✅ Вызов №323 снят: очередь тревог: 1 без ответа Центра дольше часа — Т-519
-2026-12-03T16:31:16+00:00 mercury-fra python[46942]: ✅ Вызов №333 снят: опасная сделка: «Грид 2%» SUI лонг $9 против BTC (-8.9% за сутки) и в минусе
-2026-12-03T16:34:15+00:00 mercury-fra python[46942]: → Центру и мозгу:
-2026-12-03T16:34:15+00:00 mercury-fra python[46942]: ✅ Вызов №346 снят: очередь тревог: 3 без ответа Центра дольше часа — Т-519, Т-520, Т-521
-2026-12-03T16:46:25+00:00 mercury-fra python[46942]: → Центру и мозгу:
-2026-12-03T16:46:25+00:00 mercury-fra python[46942]: ✅ Вызов №322 снят: очередь тревог: 4 без ответа Центра дольше часа — Т-519, Т-520, Т-521, Т-522
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]: Thread 0x00007dcd1e0fd6c0 (most recent call first):
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/usr/lib/python3.12/threading.py", line 359 in wait
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/usr/lib/python3.12/threading.py", line 655 in wait
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/home/bot/tradebot/tradebot/crypto/ws_bybit.py", line 115 in ping
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]: Thread 0x00007dcd1e8fe6c0 (most recent call first):
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/usr/lib/python3.12/selectors.py", line 468 in select
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/websocket/_dispatcher.py", line 122 in select
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/websocket/_dispatcher.py", line 106 in read
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/websocket/_app.py", line 451 in initialize_socket
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/websocket/_app.py", line 601 in run_forever
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/home/bot/tradebot/tradebot/crypto/ws_bybit.py", line 91 in _run
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]: Thread 0x00007dcd1f7ff6c0 (most recent call first):
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/home/bot/tradebot/scripts/run_crypto.py", line 571 in stocks_loop
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]: Thread 0x00007dcd2cdd06c0 (most recent call first):
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/home/bot/tradebot/scripts/run_crypto.py", line 447 in notes_loop
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]: Thread 0x00007dcd2d5d16c0 (most recent call first):
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/usr/lib/python3.12/ssl.py", line 1117 in read
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/usr/lib/python3.12/ssl.py", line 1265 in recv_into
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/usr/lib/python3.12/socket.py", line 707 in readinto
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/usr/lib/python3.12/http/client.py", line 297 in _read_status
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/usr/lib/python3.12/http/client.py", line 336 in begin
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/usr/lib/python3.12/http/client.py", line 1457 in getresponse
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/urllib3/connection.py", line 638 in getresponse
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/urllib3/connectionpool.py", line 540 in _make_request
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/urllib3/connectionpool.py", line 793 in urlopen
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/requests/adapters.py", line 696 in send
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/requests/sessions.py", line 784 in send
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/requests/sessions.py", line 651 in request
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/requests/api.py", line 71 in request
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/requests/api.py", line 134 in post
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/home/bot/tradebot/tradebot/crypto/panel.py", line 621 in _call
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/home/bot/tradebot/tradebot/crypto/panel.py", line 1587 in poll_forever
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]: Thread 0x00007dcd2ddd26c0 (most recent call first):
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/home/bot/tradebot/scripts/run_crypto.py", line 462 in insight_loop
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]: Thread 0x00007dcd44bfe6c0 (most recent call first):
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/home/bot/tradebot/scripts/run_crypto.py", line 729 in _progress_loop
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]: Thread 0x00007dcd45bff6c0 (most recent call first):
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/usr/lib/python3.12/threading.py", line 355 in wait
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/usr/lib/python3.12/queue.py", line 171 in get
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/home/bot/tradebot/tradebot/crypto/bybit_mirror.py", line 513 in _run
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]: Current thread 0x00007dcd4843e080 (most recent call first):
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/home/bot/tradebot/scripts/run_crypto.py", line 1106 in main
-2026-12-03T16:49:58+00:00 mercury-fra python[46942]:   File "/home/bot/tradebot/scripts/run_crypto.py", line 1110 in <module>
-2026-12-03T16:50:41+00:00 mercury-fra systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
-2026-12-03T16:50:42+00:00 mercury-fra python[46942]: остановка по сигналу 15: проход цен доведён, состояние сохранено
-2026-12-03T16:50:42+00:00 mercury-fra systemd[1]: tradebot-crypto.service: Deactivated successfully.
-2026-12-03T16:50:42+00:00 mercury-fra systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-03T16:50:42+00:00 mercury-fra systemd[1]: tradebot-crypto.service: Consumed 15min 35.936s CPU time, 586.1M memory peak, 0B memory swap peak.
-2026-12-03T16:50:42+00:00 mercury-fra systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-03T16:51:10+00:00 mercury-fra python[48886]: [архив дня · запуск службы] 🤖 Крипто-боты запущены (продолжение), режим БУМАГА, плечо 4x. /help — команды.
-2026-12-03T16:51:13+00:00 mercury-fra python[48886]: 🧠 Отделы работают отдельным процессом мозга: цикл цен их больше не ждёт.
-2026-12-03T16:51:16+00:00 mercury-fra python[48886]: derivs book:PEPE: HTTPError: 429 Client Error: Too Many Requests for url: https://api.coinbase.com/api/v3/brokerage/market/product_book?product_id=PEPE-USD&limit=250
-2026-12-03T16:51:16+00:00 mercury-fra python[48886]: derivs book:SUI: HTTPError: 429 Client Error: Too Many Requests for url: https://api.coinbase.com/api/v3/brokerage/market/product_book?product_id=SUI-USD&limit=250
-2026-12-03T16:51:40+00:00 mercury-fra python[48886]: рамка мозга: 🧭 Мозг принял директиву Ц-124 (арена, grid_kb, все монеты): не входить в шорт до 04.12 16:51 UTC. Причина: отсев по ожиданию: за сутки 96 шорти, ожидание -0.02$ на сделку (прибыль 0.39$, убыток -2.29$, плюсовых 84%). Читаю её перед каждым решением.
-2026-12-03T16:51:44+00:00 mercury-fra python[48886]: → Центру и мозгу:
-2026-12-03T16:51:44+00:00 mercury-fra python[48886]: 🛡 Риск-офис: весь портфель
-2026-12-03T16:51:44+00:00 mercury-fra python[48886]: основной: капитал $9,469; лонги $20 (3), шорты $971 (7); перекос -10%, плечо 0.10x
-2026-12-03T16:51:44+00:00 mercury-fra python[48886]:    BTC −10% за час → +1.0% счёта, BTC +10% → -1.0%; больше всего теряет SUI -0.0%
-2026-12-03T16:51:44+00:00 mercury-fra python[48886]: арена: капитал $1,003,804; лонги $2,832 (79), шорты $124,070 (491); перекос -12%, плечо 0.13x
-2026-12-03T16:51:44+00:00 mercury-fra python[48886]:    BTC −10% за час → +1.2% счёта, BTC +10% → -1.2%; больше всего теряет UNI -0.0%
-2026-12-03T16:51:44+00:00 mercury-fra python[48886]: ⚠️ основной: 7 шортов одновременно — позиции ведут себя как одна большая ставка
-2026-12-03T16:51:44+00:00 mercury-fra python[48886]: ⚠️ арена: 491 шортов одновременно — позиции ведут себя как одна большая ставка
-2026-12-03T16:51:44+00:00 mercury-fra python[48886]: 🎲 Сценарии на сутки (основной): 2000 путей из 60 похожих часов истории.
-2026-12-03T16:51:44+00:00 mercury-fra python[48886]:    в среднем +0.04% счёта; худшие 5% путей -0.99%; потерять больше 2% — 0% путей
-2026-12-03T16:51:44+00:00 mercury-fra python[48886]:    grid PEPE $+3: совет «развернуть» (худшие 5% -0.01%, закрыть лучше в 67% путей, развернуть — в 67%)
-2026-12-03T16:51:44+00:00 mercury-fra python[48886]: 🎲 арена: худшие 5% путей за сутки -1.24%, потерять больше 2% — 0%
-2026-12-03T16:51:44+00:00 mercury-fra python[48886]: 📖 Книга ситуаций: такой ситуации в книге нет.
-2026-12-03T16:51:44+00:00 mercury-fra python[48886]: 📥 Т-524 (повтор 2) → Риск-офис; Центр ответит в течение часа
-2026-12-03T16:51:45+00:00 mercury-fra python[48886]: ротация журналов: arena/dossiers.csv: 37 → 20 МБ, начало в dossiers-20261203-1651.csv.gz
-2026-12-03T16:51:47+00:00 mercury-fra python[48886]: → Центру и мозгу:
-2026-12-03T16:51:47+00:00 mercury-fra python[48886]: 📞 Вызов Центра №390: основной: мозг отклонил 13 из 13 заявок за час — причины: учебный кошелёк на паузе до 18 ч ×9, план мозга ×2, закон П-2 ×2
-2026-12-03T16:51:47+00:00 mercury-fra python[48886]: Центр (Claude) получит его в течение 5–15 минут и ответит здесь, что делаем.
-2026-12-03T16:51:47+00:00 mercury-fra python[48886]: 📥 Т-531 → Мозг · С2; Центр ответит в течение часа
-2026-12-03T16:51:47+00:00 mercury-fra python[48886]: ✅ Вызов №372 снят: дозор: депозит простаивает 59.8 мин: в рынке 10% (норма ≥ 90%). Отказы за час: sch_grid_short: учебный кошелёк на паузе до 18 ч ×590; grid: закон П-2 ×262; sch_grid_short: учебный кошелёк на паузе до 19 ч ×121; grid: план мозга ×69
-2026-12-03T16:51:47+00:00 mercury-fra python[48886]: ✅ Вызов №359 снят: разбор причин: 🔁 Повтор причины (арена): grid — «доборы увеличили убыток» 233 раз за 7 дней, −$1,242.23, на этих сделках можно было спасти +$689.45 (№ А-251550, А-251551, А-251552, А-254095, А-254095). Отдел: Бот: добор. Проверка на истории: «не доливать против движения» на 400 сделках бота за 30 дней дал бы +$718.80 (лучше в 284, хуже в 19). Предложение совету: тень с этим правилом на арене.
-2026-12-03T16:51:47+00:00 mercury-fra python[48886]: ✅ Вызов №362 снят: разбор причин: 🔁 Повтор причины (арена): grid — «цена сразу пошла против» 23 раз за 7 дней, −$93.86, на этих сделках можно было спасти +$46.99 (№ А-251504, А-251515, А-251536, А-251541, А-254096). Отдел: Бот: вход. Проверка на истории для «ждать подтверждения входа (закрытие часа в сторону сделки)» пока недоступна — Центр разбирает вручную.
-2026-12-03T16:51:47+00:00 mercury-fra python[48886]: ✅ Вызов №367 снят: разбор причин: 🔁 Повтор причины (арена): grid — «был плюс — не забрали часть» 11 раз за 7 дней, −$30.35, на этих сделках можно было спасти +$19.47 (№ А-232481, А-232482, А-251292, А-251303, А-254141). Отдел: Бот: фиксация прибыли. Проверка на истории: «забрать половину на +1 ATR» на 400 сделках бота за 30 дней дал бы +$61.60 (лучше в 38, хуже в 23). Предложение совету: тень с этим правилом на арене.
-2026-12-03T16:51:47+00:00 mercury-fra python[48886]: ✅ Вызов №360 снят: разбор причин: 🔁 Повтор причины (арена): dca — «цена сразу пошла против» 43 раз за 7 дней, −$174.60, на этих сделках можно было спасти +$87.39 (№ А-232908, А-232910, А-232912, А-251537, А-254143). Отдел: Бот: вход. Проверка на истории для «ждать подтверждения входа (закрытие часа в сторону сделки)» пока недоступна — Центр разбирает вручную.
-2026-12-03T16:51:47+00:00 mercury-fra python[48886]: ✅ Вызов №323 снят: очередь тревог: 1 без ответа Центра дольше часа — Т-523
-2026-12-03T16:52:02+00:00 mercury-fra python[48886]: быстрые копии арены: история свечей [1, 5, 15] мин загружена
-2026-12-03T16:52:48+00:00 mercury-fra python[48886]: → Центру и мозгу:
-2026-12-03T16:52:48+00:00 mercury-fra python[48886]: ✅ Вызов №285 снят: дозор: ошибка повторилась 3-й раз за неделю: grid: стоп-дублёр: бот не отвечал, стоп #сработал в ####:#UTC (AVAX -0.10%)
-2026-12-03T16:52:48+00:00 mercury-fra python[48886]: ✅ Вызов №287 снят: дозор: ошибка повторилась 4-й раз за неделю: grid: стоп-дублёр: бот не отвечал, стоп #сработал в ####:#UTC (DOGE -0.10%)
-2026-12-03T16:52:48+00:00 mercury-fra python[48886]: ✅ Вызов №294 снят: дозор: ошибка повторилась 18-й раз за неделю: grid: защита: пробой коридора — половина позиции против пробоя (BT (SUI -0.00%)
-2026-12-03T16:52:48+00:00 mercury-fra python[48886]: ✅ Вызов №299 снят: дозор: ошибка повторилась 16-й раз за неделю: grid: защита: пробой коридора — половина позиции против пробоя (BT (PEPE -0.00%)
-2026-12-03T16:52:48+00:00 mercury-fra python[48886]: ✅ Вызов №300 снят: дозор: ошибка повторилась 17-й раз за неделю: grid: защита: пробой коридора — половина позиции против пробоя (BT (BNB -0.00%)
-2026-12-03T16:56:23+00:00 mercury-fra python[48886]: → Центру и мозгу:
-2026-12-03T16:56:23+00:00 mercury-fra python[48886]: 📞 Вызов Центра №391: чекап: «сделки пересчитаны независимо» не выполнено — сделок 6316, ревизия 2 ч назад; расхождения: основной 1 (3079: средняя цена: 3079: в паспорте 704.12, пересчёт 725.604); арена 75 (А-105473: итог: в базе +7.17$, пересчёт +8.88$, А-108147: итог: в базе -2.30$, пересчёт -0.53$) — через 0.1 ч после обновления 14b1093a: проверить, не оно ли виновато; откат — прошлый выпуск в ~/releases
-2026-12-03T16:56:23+00:00 mercury-fra python[48886]: 📞 Вызов Центра №392: чекап: «изменения правил: одно за раз, у каждого проверка вперёд» не выполнено — в реестре 29 записей, изменений правил 14; PR64 и PR65 влиты с разницей 0 ч — эффект не разделить; PR65 и PR66 влиты с разницей 0 ч — эффект не разделить; PR66 и PR67 влиты с разницей 0 ч — эффект не разделить; PR67 и PR87 влиты с разницей 8 ч — эффект не разделить — через 0.1 ч после обновления 14b1093a: проверить, не оно ли виновато; откат — прошлый выпуск в ~/releases
-2026-12-03T16:56:23+00:00 mercury-fra python[48886]: 📞 Вызов Центра №393: чекап: «каждая тревога закрыта Центром за час» не выполнено — Т-523 без ответа 1.1 ч; Т-524 без ответа 1.1 ч; Т-525 без ответа 1.1 ч; Т-264 С1: нет разбора за 24 ч — через 0.1 ч после обновления 14b1093a: проверить, не оно ли виновато; откат — прошлый выпуск в ~/releases
-2026-12-03T16:56:23+00:00 mercury-fra python[48886]: 📞 Вызов Центра №394: чекап: «договорённости выполняются на сервере» не выполнено — красные: Д-18 ревизия ВСЕХ сделок за сутки независимым пересчётом — сделок 6316, ревизия 2 ч назад; расхождения: основной 1 (3079: средняя цена: 3079: в паспорте 704.12, пересчёт 725.604); арена 75 (А-105473: итог: в базе +7.17$, пересчёт +8.88$, А-108147: итог: в базе -2.30$, пересчёт -0.53$); Д-34 двойник v1 рядом с v2 для сравнения — двойники ночью: файла twins.json нет; Д-37 каждая тревога в Telegram — номер, отдел, ответ Центра за час; противоречие договорённости — вызов сразу — Т-523 без ответа 1.1 ч; Т-524 без ответа 1.1 ч; Т-525 без ответа 1.1 ч; Т-264 С1: нет разбора за 24 ч; Д-54 инциденты по уровням С1/С2 со сроком разбора + вечерняя книга прибыли: откуда каждый доллар — инциденты без разбора в срок: Т-264 С1; Д-68 весь депозит работает: в работе ≥50% капитала основного; ниже дольше часа — красная зона, мозг перекладывает деньги за минуты, Центр чинит в том же обходе — в работе 10% капитала основного (норма 90%) уже 18.5 ч — sch_grid_short: учебный кошелёк на паузе до 18 ч ×12; grid: закон П-2 ×3; grid: план мозга ×2; Д-69 Сергей — равный партнёр: на каждый вопрос в группе полный ответ; мозг не знает — «секунду, спрошу Claude», ответ Центра за минуты — без ответа дольше 30 мин: В-30 (Siarhei i, 44 мин) — через 0.1 ч после обновления 14b1093a: проверить, не оно ли виновато; откат — прошлый выпуск в ~/releases
-2026-12-03T16:56:23+00:00 mercury-fra python[48886]: Центр (Claude) получит его в течение 5–15 минут и ответит здесь, что делаем.
-2026-12-03T16:56:23+00:00 mercury-fra python[48886]: 📥 Т-532 → Разборы сделок · С1; Центр ответит в течение часа; разбор «причина и исправление» за 24 ч
-2026-12-03T17:00:41+00:00 mercury-fra python[48886]: → Центру и мозгу:
-2026-12-03T17:00:41+00:00 mercury-fra python[48886]: 🔁 Повтор причины (арена): grid — «был плюс — не защитили» 9 раз за 7 дней, −$34.78, на этих сделках можно было спасти +$37.43 (№ А-182338, А-189293, А-232616, А-232639, А-255254). Отдел: Бот: фиксация прибыли. Проверка на истории: «перенести стоп в безубыток после хода в плюс» на 400 сделках бота за 30 дней дал бы −$33.20 (лучше в 8, хуже в 5) — в целом не помогает, это не системная ошибка правила; правило не трогаем, ищем другую причину.
-2026-12-03T17:00:41+00:00 mercury-fra python[48886]: 📥 Т-533 → Дежурная часть · С2; Центр ответит в течение часа
-2026-12-03T17:01:48+00:00 mercury-fra python[48886]: → Центру и мозгу:
-2026-12-03T17:01:48+00:00 mercury-fra python[48886]: ✅ Вызов №381 снят: основной: простой: «🎓 Зеркальная сетка в шорт» 3 ч не получил ни одного входа — отклонено 36 заявок, чаще всего «учебный кошелёк на паузе до 18 ч: просадка кошелька −10% от пика; позиции доводя». Проверить, верна ли причина.
-2026-12-03T17:02:49+00:00 mercury-fra python[48886]: → Центру и мозгу:
-2026-12-03T17:02:49+00:00 mercury-fra python[48886]: 🛡 Риск-офис · капитал простаивает: мозг отказал «grid» в 100% заявок за 6 ч (61 заявок, главная причина — закон П-2). Части модели противоречат друг другу, разбор — Центр.
-2026-12-03T17:02:49+00:00 mercury-fra python[48886]: 📥 Т-527 (повтор 2) → Риск-офис; Центр ответит в течение часа
-2026-12-03T17:02:49+00:00 mercury-fra python[48886]: 🛡 Риск-офис · капитал простаивает: мозг отказал «sch_grid_short» в 97% заявок за 6 ч (135 заявок, главная причина — учебный кошелёк на паузе до 18 ч). Части модели противоречат друг другу, разбор — Центр.
-2026-12-03T17:02:49+00:00 mercury-fra python[48886]: 📥 Т-526 (повтор 2) → Риск-офис; Центр ответит в течение часа
-2026-12-03T17:02:49+00:00 mercury-fra python[48886]: 🏟 🛡 Риск-офис · сверка не сходится: dca_nochase: реализовано расходятся на $+0.07; ladder_confirm: реализовано расходятся на $+0.08
-2026-12-03T17:02:49+00:00 mercury-fra python[48886]: 📥 Т-534 → Риск-офис · С1; Центр ответит в течение часа; разбор «причина и исправление» за 24 ч
-2026-12-03T17:02:51+00:00 mercury-fra python[48886]: → Центру и мозгу:
-2026-12-03T17:02:51+00:00 mercury-fra python[48886]: 📞 Вызов Центра №395: Т-534 инцидент С1: 🏟 🛡 Риск-офис · сверка не сходится: dca_nochase: реализовано расходятся на $+0.07; ladder_confirm: реализовано расходятся на $+0.08
-2026-12-03T17:02:51+00:00 mercury-fra python[48886]: 📞 Вызов Центра №396: очередь тревог: 7 без ответа Центра дольше часа — Т-523, Т-524, Т-525, Т-526, Т-527, Т-528, Т-529
-2026-12-03T17:02:51+00:00 mercury-fra python[48886]: Центр (Claude) получит его в течение 5–15 минут и ответит здесь, что делаем.
-2026-12-03T17:02:51+00:00 mercury-fra python[48886]: ✅ Вызов №346 снят: очередь тревог: 3 без ответа Центра дольше часа — Т-523, Т-524, Т-525
-2026-12-03T17:08:16+00:00 mercury-fra python[48886]: → Центру и мозгу:
-2026-12-03T17:08:16+00:00 mercury-fra python[48886]: 🧠⏸ Мозг (арена): «Контроль · Лесенка как на основном (v2)» 31 убытков подряд (убыток $172). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 26 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
-2026-12-03T17:08:16+00:00 mercury-fra python[48886]: 📥 Т-535 → Мозг · С2; Центр ответит в течение часа
-2026-12-03T17:08:16+00:00 mercury-fra python[48886]: 🧠⏸ Мозг (арена): «Тень · лесенка шаг 1.5%» 25 убытков подряд (убыток $168). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 20 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
-2026-12-03T17:08:16+00:00 mercury-fra python[48886]: 📥 Т-536 → Мозг · С2; Центр ответит в течение часа
-2026-12-03T17:10:14+00:00 mercury-fra python[48886]: → Центру и мозгу:
-2026-12-03T17:10:14+00:00 mercury-fra python[48886]: 🧠⏸ Мозг (арена): «Тень · лесенка без изменений под стоп-краном (двойник контроля)» 29 убытков подряд (убыток $180). Новые входы на паузе 4 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 24 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
-2026-12-03T17:10:14+00:00 mercury-fra python[48886]: 📥 Т-537 → Мозг · С1; Центр ответит в течение часа; разбор «причина и исправление» за 24 ч
-2026-12-03T17:11:19+00:00 mercury-fra python[48886]: telegram: отчёт доставлен, message_id 3437 (чат -5316192564)
-2026-12-03T17:11:19+00:00 mercury-fra python[48886]: telegram: отчёт доставлен, message_id 3438 (чат -5316192564)
-2026-12-03T17:13:14+00:00 mercury-fra python[48886]: → Центру и мозгу:
-2026-12-03T17:13:14+00:00 mercury-fra python[48886]: ✅ Вызов №377 снят: очередь тревог: 8 без ответа Центра дольше часа — Т-523, Т-524, Т-525, Т-526, Т-527, Т-528, Т-529, Т-530
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]: Thread 0x00007145d27fc6c0 (most recent call first):
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/usr/lib/python3.12/threading.py", line 359 in wait
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/usr/lib/python3.12/threading.py", line 655 in wait
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/home/bot/tradebot/tradebot/crypto/ws_bybit.py", line 115 in ping
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]: Thread 0x00007145e90fe6c0 (most recent call first):
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/usr/lib/python3.12/selectors.py", line 468 in select
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/websocket/_dispatcher.py", line 122 in select
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/websocket/_dispatcher.py", line 106 in read
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/websocket/_app.py", line 451 in initialize_socket
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/websocket/_app.py", line 601 in run_forever
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/home/bot/tradebot/tradebot/crypto/ws_bybit.py", line 91 in _run
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]: Thread 0x00007145e9fff6c0 (most recent call first):
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/home/bot/tradebot/scripts/run_crypto.py", line 571 in stocks_loop
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]: Thread 0x00007145eb5766c0 (most recent call first):
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/home/bot/tradebot/scripts/run_crypto.py", line 447 in notes_loop
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]: Thread 0x00007145ebd776c0 (most recent call first):
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/usr/lib/python3.12/ssl.py", line 1117 in read
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/usr/lib/python3.12/ssl.py", line 1265 in recv_into
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/usr/lib/python3.12/socket.py", line 707 in readinto
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/usr/lib/python3.12/http/client.py", line 297 in _read_status
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/usr/lib/python3.12/http/client.py", line 336 in begin
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/usr/lib/python3.12/http/client.py", line 1457 in getresponse
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/urllib3/connection.py", line 638 in getresponse
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/urllib3/connectionpool.py", line 540 in _make_request
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/urllib3/connectionpool.py", line 793 in urlopen
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/requests/adapters.py", line 696 in send
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/requests/sessions.py", line 784 in send
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/requests/sessions.py", line 651 in request
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/requests/api.py", line 71 in request
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/requests/api.py", line 134 in post
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/home/bot/tradebot/tradebot/crypto/panel.py", line 621 in _call
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/home/bot/tradebot/tradebot/crypto/panel.py", line 1587 in poll_forever
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]: Thread 0x00007145ec5786c0 (most recent call first):
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/home/bot/tradebot/scripts/run_crypto.py", line 462 in insight_loop
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]: Thread 0x00007146033fe6c0 (most recent call first):
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/home/bot/tradebot/scripts/run_crypto.py", line 729 in _progress_loop
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]: Thread 0x00007146043ff6c0 (most recent call first):
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/usr/lib/python3.12/threading.py", line 355 in wait
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/usr/lib/python3.12/queue.py", line 171 in get
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/home/bot/tradebot/tradebot/crypto/bybit_mirror.py", line 513 in _run
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]: Current thread 0x0000714606bdf080 (most recent call first):
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/home/bot/tradebot/scripts/run_crypto.py", line 1106 in main
-2026-12-03T17:14:52+00:00 mercury-fra python[48886]:   File "/home/bot/tradebot/scripts/run_crypto.py", line 1110 in <module>
-2026-12-03T17:15:30+00:00 mercury-fra systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
-2026-12-03T17:15:33+00:00 mercury-fra python[48886]: остановка по сигналу 15: проход цен доведён, состояние сохранено
-2026-12-03T17:15:33+00:00 mercury-fra systemd[1]: tradebot-crypto.service: Deactivated successfully.
-2026-12-03T17:15:33+00:00 mercury-fra systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-03T17:15:33+00:00 mercury-fra systemd[1]: tradebot-crypto.service: Consumed 7min 8.995s CPU time, 615.0M memory peak, 0B memory swap peak.
-2026-12-03T17:15:33+00:00 mercury-fra systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-03T17:16:03+00:00 mercury-fra python[50121]: [архив дня · запуск службы] 🤖 Крипто-боты запущены (продолжение), режим БУМАГА, плечо 4x. /help — команды.
-2026-12-03T17:16:06+00:00 mercury-fra python[50121]: 🧠 Отделы работают отдельным процессом мозга: цикл цен их больше не ждёт.
-2026-12-03T17:16:09+00:00 mercury-fra python[50121]: derivs book:TIA: HTTPError: 429 Client Error: Too Many Requests for url: https://api.coinbase.com/api/v3/brokerage/market/product_book?product_id=TIA-USD&limit=250
-2026-12-03T17:16:29+00:00 mercury-fra python[50121]: → Центру и мозгу:
-2026-12-03T17:16:29+00:00 mercury-fra python[50121]: 🛡 Риск-офис: весь портфель
-2026-12-03T17:16:29+00:00 mercury-fra python[50121]: основной: капитал $9,476; лонги $20 (3), шорты $1,550 (12); перекос -16%, плечо 0.17x
-2026-12-03T17:16:29+00:00 mercury-fra python[50121]:    BTC −10% за час → +1.6% счёта, BTC +10% → -1.6%; больше всего теряет SUI -0.0%
-2026-12-03T17:16:29+00:00 mercury-fra python[50121]: арена: капитал $1,004,311; лонги $2,728 (76), шорты $125,159 (500); перекос -12%, плечо 0.13x
-2026-12-03T17:16:29+00:00 mercury-fra python[50121]:    BTC −10% за час → +1.2% счёта, BTC +10% → -1.2%; больше всего теряет UNI -0.0%
-2026-12-03T17:16:29+00:00 mercury-fra python[50121]: ⚠️ основной: 12 шортов одновременно — позиции ведут себя как одна большая ставка
-2026-12-03T17:16:29+00:00 mercury-fra python[50121]: ⚠️ арена: 500 шортов одновременно — позиции ведут себя как одна большая ставка
-2026-12-03T17:16:29+00:00 mercury-fra python[50121]: 🎲 Сценарии на сутки (основной): 2000 путей из 60 похожих часов истории.
-2026-12-03T17:16:29+00:00 mercury-fra python[50121]:    в среднем +0.04% счёта; худшие 5% путей -1.54%; потерять больше 2% — 1% путей
-2026-12-03T17:16:29+00:00 mercury-fra python[50121]:    grid PEPE $+3: совет «закрыть» (худшие 5% -0.01%, закрыть лучше в 63% путей, развернуть — в 63%)
-2026-12-03T17:16:29+00:00 mercury-fra python[50121]: 🎲 арена: худшие 5% путей за сутки -1.17%, потерять больше 2% — 0%
-2026-12-03T17:16:29+00:00 mercury-fra python[50121]: 📖 Книга ситуаций: такой ситуации в книге нет.
-2026-12-03T17:16:29+00:00 mercury-fra python[50121]: 📥 Т-538 → Риск-офис · С2; Центр ответит в течение часа
-2026-12-03T17:16:30+00:00 mercury-fra python[50121]: ротация журналов: arena/debate.csv: 32 → 20 МБ, начало в debate-20261203-1716.csv.gz
-2026-12-03T17:16:31+00:00 mercury-fra python[50121]: → Центру и мозгу:
-2026-12-03T17:16:31+00:00 mercury-fra python[50121]: ✅ Вызов №372 снят: дозор: депозит простаивает 23.6 мин: в рынке 17% (норма ≥ 90%). Отказы за час: sch_grid_short: учебный кошелёк на паузе до 18 ч ×119; grid: план мозга ×61; grid: закон П-2 ×58; sch_grid_short: конфликт ×37
-2026-12-03T17:16:31+00:00 mercury-fra python[50121]: ✅ Вызов №320 снят: разбор причин: 🔁 Повтор причины (арена): grid — «был плюс — не защитили» 9 раз за 7 дней, −$34.78, на этих сделках можно было спасти +$37.43 (№ А-182338, А-189293, А-232616, А-232639, А-255254). Отдел: Бот: фиксация прибыли. Проверка на истории: «перенести стоп в безубыток после хода в плюс» на 400 сделках бота за 30 дней дал бы −$33.20 (лучше в 8, хуже в 5) — в целом не помогает, это не системная ошибка правила; правило не трогаем, ищем другую причину.
-2026-12-03T17:16:44+00:00 mercury-fra python[50121]: быстрые копии арены: история свечей [1, 5, 15] мин загружена
-2026-12-03T17:17:32+00:00 mercury-fra python[50121]: telegram: отчёт доставлен, message_id 3441 (чат -5316192564)
-2026-12-03T17:17:32+00:00 mercury-fra python[50121]: → Центру и мозгу:
-2026-12-03T17:17:32+00:00 mercury-fra python[50121]: 🔴 Простой капитала: в работе 17% (норма 90%) уже 1 мин.
-2026-12-03T17:17:32+00:00 mercury-fra python[50121]: Держат: sch_grid_short: конфликт ×5; grid: план мозга ×4; grid: закон С-5 ×3; sch_grid_short: нет места для риска ×3
-2026-12-03T17:17:32+00:00 mercury-fra python[50121]: Сам снял ложных пауз: 19.
-2026-12-03T17:17:32+00:00 mercury-fra python[50121]: 📥 Т-539 → Дежурная часть · С2; Центр ответит в течение часа
-2026-12-03T17:17:34+00:00 mercury-fra python[50121]: → Центру и мозгу:
-2026-12-03T17:17:34+00:00 mercury-fra python[50121]: ✅ Вызов №285 снят: дозор: ошибка повторилась 3-й раз за неделю: grid: стоп-дублёр: бот не отвечал, стоп #сработал в ####:#UTC (AVAX -0.10%)
-2026-12-03T17:17:34+00:00 mercury-fra python[50121]: ✅ Вызов №287 снят: дозор: ошибка повторилась 4-й раз за неделю: grid: стоп-дублёр: бот не отвечал, стоп #сработал в ####:#UTC (DOGE -0.10%)
-2026-12-03T17:17:34+00:00 mercury-fra python[50121]: ✅ Вызов №294 снят: дозор: ошибка повторилась 18-й раз за неделю: grid: защита: пробой коридора — половина позиции против пробоя (BT (SUI -0.00%)
-2026-12-03T17:17:34+00:00 mercury-fra python[50121]: ✅ Вызов №299 снят: дозор: ошибка повторилась 16-й раз за неделю: grid: защита: пробой коридора — половина позиции против пробоя (BT (PEPE -0.00%)
-2026-12-03T17:17:34+00:00 mercury-fra python[50121]: ✅ Вызов №300 снят: дозор: ошибка повторилась 17-й раз за неделю: grid: защита: пробой коридора — половина позиции против пробоя (BT (BNB -0.00%)
-2026-12-03T17:18:37+00:00 mercury-fra python[50121]: → Центру и мозгу:
-2026-12-03T17:18:37+00:00 mercury-fra python[50121]: 📞 Вызов Центра №397: основной: мозг отклонил 9 из 9 заявок за час — причины: план мозга ×2, конфликт ×2, закон С-5 ×2
-2026-12-03T17:18:37+00:00 mercury-fra python[50121]: Центр (Claude) получит его в течение 5–15 минут и ответит здесь, что делаем.
-2026-12-03T17:19:40+00:00 mercury-fra python[50121]: → Центру и мозгу:
-2026-12-03T17:19:40+00:00 mercury-fra python[50121]: 📞 Вызов Центра №398: основной: мозг отклонил 19 из 19 заявок за час — причины: закон С-5 ×7, план мозга ×5, закон Т-2 ×3
-2026-12-03T17:19:40+00:00 mercury-fra python[50121]: Центр (Claude) получит его в течение 5–15 минут и ответит здесь, что делаем.
-2026-12-03T17:21:16+00:00 mercury-fra python[50121]: → Центру и мозгу:
-2026-12-03T17:21:16+00:00 mercury-fra python[50121]: 📞 Вызов Центра №399: чекап: «сделки пересчитаны независимо» не выполнено — сделок 6316, ревизия 2 ч назад; расхождения: основной 1 (3079: средняя цена: 3079: в паспорте 704.12, пересчёт 725.604); арена 75 (А-105473: итог: в базе +7.17$, пересчёт +8.88$, А-108147: итог: в базе -2.30$, пересчёт -0.53$) — через 0.1 ч после обновления 783c3b54: проверить, не оно ли виновато; откат — прошлый выпуск в ~/releases
-2026-12-03T17:21:16+00:00 mercury-fra python[50121]: 📞 Вызов Центра №400: чекап: «изменения правил: одно за раз, у каждого проверка вперёд» не выполнено — в реестре 29 записей, изменений правил 14; PR64 и PR65 влиты с разницей 0 ч — эффект не разделить; PR65 и PR66 влиты с разницей 0 ч — эффект не разделить; PR66 и PR67 влиты с разницей 0 ч — эффект не разделить; PR67 и PR87 влиты с разницей 8 ч — эффект не разделить — через 0.1 ч после обновления 783c3b54: проверить, не оно ли виновато; откат — прошлый выпуск в ~/releases
-2026-12-03T17:21:16+00:00 mercury-fra python[50121]: 📞 Вызов Центра №401: чекап: «каждая тревога закрыта Центром за час» не выполнено — Т-264 С1: нет разбора за 24 ч — через 0.1 ч после обновления 783c3b54: проверить, не оно ли виновато; откат — прошлый выпуск в ~/releases
-2026-12-03T17:21:16+00:00 mercury-fra python[50121]: 📞 Вызов Центра №402: чекап: «договорённости выполняются на сервере» не выполнено — красные: Д-18 ревизия ВСЕХ сделок за сутки независимым пересчётом — сделок 6316, ревизия 2 ч назад; расхождения: основной 1 (3079: средняя цена: 3079: в паспорте 704.12, пересчёт 725.604); арена 75 (А-105473: итог: в базе +7.17$, пересчёт +8.88$, А-108147: итог: в базе -2.30$, пересчёт -0.53$); Д-34 двойник v1 рядом с v2 для сравнения — двойники ночью: файла twins.json нет; Д-37 каждая тревога в Telegram — номер, отдел, ответ Центра за час; противоречие договорённости — вызов сразу — Т-264 С1: нет разбора за 24 ч; Д-54 инциденты по уровням С1/С2 со сроком разбора + вечерняя книга прибыли: откуда каждый доллар — инциденты без разбора в срок: Т-264 С1; Д-68 весь депозит работает: в работе ≥50% капитала основного; ниже дольше часа — красная зона, мозг перекладывает деньги за минуты, Центр чинит в том же обходе — в работе 17% капитала основного (норма 90%) уже 18.9 ч — grid: план мозга ×2; sch_grid_short: конфликт ×2; grid: закон С-5 ×1; Д-69 Сергей — равный партнёр: на каждый вопрос в группе полный ответ; мозг не знает — «секунду, спрошу Claude», ответ Центра за минуты — без ответа дольше 30 мин: В-30 (Siarhei i, 69 мин) — через 0.1 ч после обновления 783c3b54: проверить, не оно ли виновато; откат — прошлый выпуск в ~/releases
-2026-12-03T17:21:16+00:00 mercury-fra python[50121]: Центр (Claude) получит его в течение 5–15 минут и ответит здесь, что делаем.
-2026-12-03T17:21:16+00:00 mercury-fra python[50121]: 📥 Т-532 (повтор 2) → Разборы сделок; Центр ответит в течение часа
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]: Thread 0x00007d88527fc6c0 (most recent call first):
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/usr/lib/python3.12/threading.py", line 359 in wait
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/usr/lib/python3.12/threading.py", line 655 in wait
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/home/bot/tradebot/tradebot/crypto/ws_bybit.py", line 115 in ping
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]: Thread 0x00007d88695fe6c0 (most recent call first):
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/usr/lib/python3.12/selectors.py", line 468 in select
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/websocket/_dispatcher.py", line 122 in select
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/websocket/_dispatcher.py", line 106 in read
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/websocket/_app.py", line 451 in initialize_socket
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/websocket/_app.py", line 601 in run_forever
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/home/bot/tradebot/tradebot/crypto/ws_bybit.py", line 91 in _run
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]: Thread 0x00007d886a4ff6c0 (most recent call first):
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/home/bot/tradebot/scripts/run_crypto.py", line 571 in stocks_loop
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]: Thread 0x00007d886b7fe6c0 (most recent call first):
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/home/bot/tradebot/scripts/run_crypto.py", line 447 in notes_loop
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]: Thread 0x00007d886bfff6c0 (most recent call first):
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/usr/lib/python3.12/ssl.py", line 1117 in read
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/usr/lib/python3.12/ssl.py", line 1265 in recv_into
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/usr/lib/python3.12/socket.py", line 707 in readinto
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/usr/lib/python3.12/http/client.py", line 297 in _read_status
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/usr/lib/python3.12/http/client.py", line 336 in begin
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/usr/lib/python3.12/http/client.py", line 1457 in getresponse
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/urllib3/connection.py", line 638 in getresponse
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/urllib3/connectionpool.py", line 540 in _make_request
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/urllib3/connectionpool.py", line 793 in urlopen
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/requests/adapters.py", line 696 in send
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/requests/sessions.py", line 784 in send
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/requests/sessions.py", line 651 in request
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/requests/api.py", line 71 in request
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/requests/api.py", line 134 in post
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/home/bot/tradebot/tradebot/crypto/panel.py", line 621 in _call
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/home/bot/tradebot/tradebot/crypto/panel.py", line 1587 in poll_forever
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]: Thread 0x00007d8870a936c0 (most recent call first):
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/home/bot/tradebot/scripts/run_crypto.py", line 462 in insight_loop
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]: Thread 0x00007d88879226c0 (most recent call first):
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/home/bot/tradebot/scripts/run_crypto.py", line 729 in _progress_loop
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]: Thread 0x00007d88889236c0 (most recent call first):
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/usr/lib/python3.12/threading.py", line 355 in wait
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/usr/lib/python3.12/queue.py", line 171 in get
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/home/bot/tradebot/tradebot/crypto/bybit_mirror.py", line 513 in _run
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]: Current thread 0x00007d888b0f6080 (most recent call first):
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/home/bot/tradebot/scripts/run_crypto.py", line 1116 in main
-2026-12-03T17:22:13+00:00 mercury-fra python[50121]:   File "/home/bot/tradebot/scripts/run_crypto.py", line 1120 in <module>
-2026-12-03T17:22:48+00:00 mercury-fra systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
-2026-12-03T17:22:51+00:00 mercury-fra python[50121]: остановка по сигналу 15: проход цен доведён, состояние сохранено
-2026-12-03T17:22:51+00:00 mercury-fra systemd[1]: tradebot-crypto.service: Deactivated successfully.
-2026-12-03T17:22:51+00:00 mercury-fra systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-03T17:22:51+00:00 mercury-fra systemd[1]: tradebot-crypto.service: Consumed 2min 1.236s CPU time, 478.6M memory peak, 0B memory swap peak.
-2026-12-03T17:22:51+00:00 mercury-fra systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
-2026-12-03T17:23:01+00:00 mercury-fra python[50905]: [архив дня · запуск службы] 🤖 Крипто-боты запущены (продолжение), режим БУМАГА, плечо 4x. /help — команды.
-2026-12-03T17:23:03+00:00 mercury-fra python[50905]: 🧠 Отделы работают отдельным процессом мозга: цикл цен их больше не ждёт.
-2026-12-03T17:23:05+00:00 mercury-fra python[50905]: derivs book:SKY: HTTPError: 429 Client Error: Too Many Requests for url: https://api.coinbase.com/api/v3/brokerage/market/product_book?product_id=SKY-USD&limit=250
-2026-12-03T17:23:26+00:00 mercury-fra python[50905]: → Центру и мозгу:
-2026-12-03T17:23:26+00:00 mercury-fra python[50905]: 🛡 Риск-офис: весь портфель
-2026-12-03T17:23:26+00:00 mercury-fra python[50905]: основной: капитал $9,476; лонги $20 (3), шорты $1,550 (12); перекос -16%, плечо 0.17x
-2026-12-03T17:23:26+00:00 mercury-fra python[50905]:    BTC −10% за час → +1.6% счёта, BTC +10% → -1.6%; больше всего теряет SUI -0.0%
-2026-12-03T17:23:26+00:00 mercury-fra python[50905]: арена: капитал $1,004,075; лонги $2,858 (77), шорты $134,880 (577); перекос -13%, плечо 0.14x
-2026-12-03T17:23:26+00:00 mercury-fra python[50905]:    BTC −10% за час → +1.3% счёта, BTC +10% → -1.3%; больше всего теряет UNI -0.0%
-2026-12-03T17:23:26+00:00 mercury-fra python[50905]: ⚠️ основной: 12 шортов одновременно — позиции ведут себя как одна большая ставка
-2026-12-03T17:23:26+00:00 mercury-fra python[50905]: ⚠️ арена: 577 шортов одновременно — позиции ведут себя как одна большая ставка
-2026-12-03T17:23:26+00:00 mercury-fra python[50905]: 🎲 Сценарии на сутки (основной): 2000 путей из 60 похожих часов истории.
-2026-12-03T17:23:26+00:00 mercury-fra python[50905]:    в среднем +0.04% счёта; худшие 5% путей -1.54%; потерять больше 2% — 1% путей
-2026-12-03T17:23:26+00:00 mercury-fra python[50905]:    grid PEPE $+3: совет «закрыть» (худшие 5% -0.01%, закрыть лучше в 63% путей, развернуть — в 63%)
-2026-12-03T17:23:26+00:00 mercury-fra python[50905]: 🎲 арена: худшие 5% путей за сутки -1.27%, потерять больше 2% — 0%
-2026-12-03T17:23:26+00:00 mercury-fra python[50905]: 📖 Книга ситуаций: такой ситуации в книге нет.
-2026-12-03T17:23:26+00:00 mercury-fra python[50905]: 📥 Т-538 (повтор 2) → Риск-офис; Центр ответит в течение часа
-2026-12-03T17:23:27+00:00 mercury-fra python[50905]: ротация журналов: arena/dossiers.csv: 32 → 20 МБ, начало в dossiers-20261203-1723.csv.gz
-2026-12-03T17:23:28+00:00 mercury-fra python[50905]: → Центру и мозгу:
-2026-12-03T17:23:28+00:00 mercury-fra python[50905]: 📞 Вызов Центра №403: основной: мозг отклонил 16 из 16 заявок за час — причины: план мозга ×5, закон С-5 ×5, конфликт ×2
-2026-12-03T17:23:28+00:00 mercury-fra python[50905]: Центр (Claude) получит его в течение 5–15 минут и ответит здесь, что делаем.
-2026-12-03T17:23:28+00:00 mercury-fra python[50905]: ✅ Вызов №372 снят: дозор: депозит простаивает 4.7 мин: в рынке 17% (норма ≥ 90%). Отказы за час: grid: закон С-5 ×28; grid: план мозга ×22; sch_grid_short: конфликт ×14; sch_grid_short: закон Т-2 ×14
-2026-12-03T17:23:47+00:00 mercury-fra python[50905]: быстрые копии арены: история свечей [1, 5, 15] мин загружена
-2026-12-03T17:24:30+00:00 mercury-fra python[50905]: telegram: отчёт доставлен, message_id 3445 (чат -5316192564)
-2026-12-03T17:24:30+00:00 mercury-fra python[50905]: → Центру и мозгу:
-2026-12-03T17:24:30+00:00 mercury-fra python[50905]: 🔴 Простой капитала: в работе 17% (норма 90%) уже 1 мин.
-2026-12-03T17:24:30+00:00 mercury-fra python[50905]: Держат: grid: план мозга ×11; grid: закон С-5 ×9; sch_grid_short: закон Т-2 ×6; sch_grid_short: конфликт ×3
-2026-12-03T17:24:30+00:00 mercury-fra python[50905]: Ложных пауз не нашёл — разбирает Центр.
-2026-12-03T17:24:30+00:00 mercury-fra python[50905]: 📥 Т-539 (повтор 2) → Дежурная часть; Центр ответит в течение часа
-2026-12-03T17:24:31+00:00 mercury-fra python[50905]: → Центру и мозгу:
-2026-12-03T17:24:31+00:00 mercury-fra python[50905]: 📞 Вызов Центра №404: основной: мозг отклонил 18 из 18 заявок за час — причины: закон С-5 ×7, план мозга ×5, конфликт ×2
-2026-12-03T17:24:31+00:00 mercury-fra python[50905]: Центр (Claude) получит его в течение 5–15 минут и ответит здесь, что делаем.
-2026-12-03T17:24:31+00:00 mercury-fra python[50905]: ✅ Вызов №285 снят: дозор: ошибка повторилась 3-й раз за неделю: grid: стоп-дублёр: бот не отвечал, стоп #сработал в ####:#UTC (AVAX -0.10%)
-2026-12-03T17:24:31+00:00 mercury-fra python[50905]: ✅ Вызов №287 снят: дозор: ошибка повторилась 4-й раз за неделю: grid: стоп-дублёр: бот не отвечал, стоп #сработал в ####:#UTC (DOGE -0.10%)
-2026-12-03T17:24:31+00:00 mercury-fra python[50905]: ✅ Вызов №294 снят: дозор: ошибка повторилась 18-й раз за неделю: grid: защита: пробой коридора — половина позиции против пробоя (BT (SUI -0.00%)
-2026-12-03T17:24:31+00:00 mercury-fra python[50905]: ✅ Вызов №299 снят: дозор: ошибка повторилась 16-й раз за неделю: grid: защита: пробой коридора — половина позиции против пробоя (BT (PEPE -0.00%)
-2026-12-03T17:24:31+00:00 mercury-fra python[50905]: ✅ Вызов №300 снят: дозор: ошибка повторилась 17-й раз за неделю: grid: защита: пробой коридора — половина позиции против пробоя (BT (BNB -0.00%)
-2026-12-03T17:30:06+00:00 mercury-fra python[50905]: → Центру и мозгу:
-2026-12-03T17:30:06+00:00 mercury-fra python[50905]: 📞 Вызов Центра №405: чекап: «сделки пересчитаны независимо» не выполнено — сделок 6316, ревизия 3 ч назад; расхождения: основной 1 (3079: средняя цена: 3079: в паспорте 704.12, пересчёт 725.604); арена 75 (А-105473: итог: в базе +7.17$, пересчёт +8.88$, А-108147: итог: в базе -2.30$, пересчёт -0.53$) — через 0.1 ч после обновления 8a249b1a: проверить, не оно ли виновато; откат — прошлый выпуск в ~/releases
-2026-12-03T17:30:06+00:00 mercury-fra python[50905]: 📞 Вызов Центра №406: чекап: «изменения правил: одно за раз, у каждого проверка вперёд» не выполнено — в реестре 29 записей, изменений правил 14; PR64 и PR65 влиты с разницей 0 ч — эффект не разделить; PR65 и PR66 влиты с разницей 0 ч — эффект не разделить; PR66 и PR67 влиты с разницей 0 ч — эффект не разделить; PR67 и PR87 влиты с разницей 8 ч — эффект не разделить — через 0.1 ч после обновления 8a249b1a: проверить, не оно ли виновато; откат — прошлый выпуск в ~/releases
-2026-12-03T17:30:06+00:00 mercury-fra python[50905]: 📞 Вызов Центра №407: чекап: «каждая тревога закрыта Центром за час» не выполнено — Т-264 С1: нет разбора за 24 ч; Т-273 С1: нет разбора за 24 ч — через 0.1 ч после обновления 8a249b1a: проверить, не оно ли виновато; откат — прошлый выпуск в ~/releases
-2026-12-03T17:30:06+00:00 mercury-fra python[50905]: 📞 Вызов Центра №408: чекап: «договорённости выполняются на сервере» не выполнено — красные: Д-18 ревизия ВСЕХ сделок за сутки независимым пересчётом — сделок 6316, ревизия 3 ч назад; расхождения: основной 1 (3079: средняя цена: 3079: в паспорте 704.12, пересчёт 725.604); арена 75 (А-105473: итог: в базе +7.17$, пересчёт +8.88$, А-108147: итог: в базе -2.30$, пересчёт -0.53$); Д-34 двойник v1 рядом с v2 для сравнения — двойники ночью: файла twins.json нет; Д-37 каждая тревога в Telegram — номер, отдел, ответ Центра за час; противоречие договорённости — вызов сразу — Т-264 С1: нет разбора за 24 ч; Т-273 С1: нет разбора за 24 ч; Д-54 инциденты по уровням С1/С2 со сроком разбора + вечерняя книга прибыли: откуда каждый доллар — инциденты без разбора в срок: Т-264 С1, Т-273 С1; Д-68 весь депозит работает: в работе ≥50% капитала основного; ниже дольше часа — красная зона, мозг перекладывает деньги за минуты, Центр чинит в том же обходе — в работе 17% капитала основного (норма 90%) уже 19.1 ч — grid: план мозга ×38; grid: закон С-5 ×38; sch_grid_short: закон Т-2 ×17; Д-79 на обучении депозит работает всегда; простой без причины дольше ~10 мин — инцидент — в работе 17%, ниже нормы 1144 мин (больше часа), причина: grid: план мозга ×38; grid: закон С-5 ×38 — через 0.1 ч после обновления 8a249b1a: проверить, не оно ли виновато; откат — прошлый выпуск в ~/releases
-2026-12-03T17:30:06+00:00 mercury-fra python[50905]: Центр (Claude) получит его в течение 5–15 минут и ответит здесь, что делаем.
-2026-12-03T17:30:06+00:00 mercury-fra python[50905]: 📥 Т-532 (повтор 3) → Разборы сделок; Центр ответит в течение часа
-2026-12-03T17:40:21+00:00 mercury-fra python[50905]: → Центру и мозгу:
-2026-12-03T17:40:21+00:00 mercury-fra python[50905]: 📞 Вызов Центра №409: основной: мозг отклонил 19 из 19 заявок за час — причины: план мозга ×6, закон С-5 ×6, закон Т-2 ×3
-2026-12-03T17:40:21+00:00 mercury-fra python[50905]: 📞 Вызов Центра №410: основной: простой: «Грид 2%» 3 ч не получил ни одного входа — отклонено 50 заявок, чаще всего «план мозга: grid сейчас только шорт (рынок падает: только шорты, монеты в собств». Проверить, верна ли причина.
-2026-12-03T17:40:21+00:00 mercury-fra python[50905]: Центр (Claude) получит его в течение 5–15 минут и ответит здесь, что делаем.
+2026-12-03T17:48:28+00:00 mercury-fra python[50905]: 📥 Т-540 → Мозг · С2; Центр ответит в течение часа
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]: Thread 0x0000714df08e06c0 (most recent call first):
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/usr/lib/python3.12/threading.py", line 359 in wait
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/usr/lib/python3.12/threading.py", line 655 in wait
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/home/bot/tradebot/tradebot/crypto/ws_bybit.py", line 115 in ping
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]: Thread 0x0000714df30e96c0 (most recent call first):
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/usr/lib/python3.12/selectors.py", line 468 in select
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/websocket/_dispatcher.py", line 122 in select
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/websocket/_dispatcher.py", line 106 in read
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/websocket/_app.py", line 451 in initialize_socket
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/websocket/_app.py", line 601 in run_forever
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/home/bot/tradebot/tradebot/crypto/ws_bybit.py", line 91 in _run
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]: Thread 0x0000714df3fea6c0 (most recent call first):
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/home/bot/tradebot/scripts/run_crypto.py", line 571 in stocks_loop
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]: Thread 0x0000714df53d76c0 (most recent call first):
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/home/bot/tradebot/scripts/run_crypto.py", line 447 in notes_loop
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]: Thread 0x0000714e0b7fe6c0 (most recent call first):
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/usr/lib/python3.12/ssl.py", line 1117 in read
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/usr/lib/python3.12/ssl.py", line 1265 in recv_into
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/usr/lib/python3.12/socket.py", line 707 in readinto
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/usr/lib/python3.12/http/client.py", line 297 in _read_status
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/usr/lib/python3.12/http/client.py", line 336 in begin
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/usr/lib/python3.12/http/client.py", line 1457 in getresponse
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/urllib3/connection.py", line 638 in getresponse
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/urllib3/connectionpool.py", line 540 in _make_request
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/urllib3/connectionpool.py", line 793 in urlopen
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/requests/adapters.py", line 696 in send
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/requests/sessions.py", line 784 in send
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/requests/sessions.py", line 651 in request
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/requests/api.py", line 71 in request
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/requests/api.py", line 134 in post
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/home/bot/tradebot/tradebot/crypto/panel.py", line 621 in _call
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/home/bot/tradebot/tradebot/crypto/panel.py", line 1587 in poll_forever
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]: Thread 0x0000714e0bfff6c0 (most recent call first):
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/home/bot/tradebot/scripts/run_crypto.py", line 462 in insight_loop
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]: Thread 0x0000714e191fe6c0 (most recent call first):
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/home/bot/tradebot/scripts/run_crypto.py", line 748 in _progress_loop
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]: Thread 0x0000714e1a1ff6c0 (most recent call first):
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/usr/lib/python3.12/ssl.py", line 1117 in read
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/usr/lib/python3.12/ssl.py", line 1265 in recv_into
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/usr/lib/python3.12/socket.py", line 707 in readinto
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/usr/lib/python3.12/http/client.py", line 297 in _read_status
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/usr/lib/python3.12/http/client.py", line 336 in begin
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/usr/lib/python3.12/http/client.py", line 1457 in getresponse
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/urllib3/connection.py", line 638 in getresponse
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/urllib3/connectionpool.py", line 540 in _make_request
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/urllib3/connectionpool.py", line 793 in urlopen
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/requests/adapters.py", line 696 in send
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/requests/sessions.py", line 784 in send
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/requests/sessions.py", line 651 in request
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/home/bot/tradebot/tradebot/crypto/bybit_mirror.py", line 93 in _req
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/home/bot/tradebot/tradebot/crypto/bybit_mirror.py", line 369 in _sl_orders
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/home/bot/tradebot/tradebot/crypto/bybit_mirror.py", line 430 in sync_stops
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/home/bot/tradebot/tradebot/crypto/bybit_mirror.py", line 516 in _run
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]: Current thread 0x0000714e1cb51080 (most recent call first):
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/home/bot/tradebot/scripts/run_crypto.py", line 1150 in main
+2026-12-03T17:49:42+00:00 mercury-fra python[50905]:   File "/home/bot/tradebot/scripts/run_crypto.py", line 1154 in <module>
+2026-12-03T17:50:15+00:00 mercury-fra systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
+2026-12-03T17:50:16+00:00 mercury-fra python[50905]: остановка по сигналу 15: проход цен доведён, состояние сохранено
+2026-12-03T17:50:16+00:00 mercury-fra systemd[1]: tradebot-crypto.service: Deactivated successfully.
+2026-12-03T17:50:16+00:00 mercury-fra systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
+2026-12-03T17:50:16+00:00 mercury-fra systemd[1]: tradebot-crypto.service: Consumed 3min 769ms CPU time, 556.5M memory peak, 0B memory swap peak.
+2026-12-03T17:50:16+00:00 mercury-fra systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
+2026-12-03T17:50:17+00:00 mercury-fra python[52296]: 🏟 арена работает отдельной службой (tradebot-arena); здесь — её копия для отчётов
+2026-12-03T17:50:22+00:00 mercury-fra python[52296]: [архив дня · запуск службы] 🤖 Крипто-боты запущены (продолжение), режим БУМАГА, плечо 4x. /help — команды.
+2026-12-03T17:50:24+00:00 mercury-fra python[52296]: 🧠 Отделы работают отдельным процессом мозга: цикл цен их больше не ждёт.
+2026-12-03T17:50:24+00:00 mercury-fra python[52296]: telegram: повтор гашу (4 за час): 📈 Акции (бумага Alpaca) продолжаю: счёт $9,860, покупательная сила $18,310, шорты да, дневные сделки: лимит 3 за 5 дней,
+2026-12-03T17:50:25+00:00 mercury-fra python[52296]: → Центру и мозгу:
+2026-12-03T17:50:25+00:00 mercury-fra python[52296]: 🛡 Риск-офис: весь портфель
+2026-12-03T17:50:25+00:00 mercury-fra python[52296]: основной: капитал $9,471; лонги $20 (3), шорты $1,517 (11); перекос -16%, плечо 0.16x
+2026-12-03T17:50:25+00:00 mercury-fra python[52296]:    BTC −10% за час → +1.6% счёта, BTC +10% → -1.6%; больше всего теряет SUI -0.0%
+2026-12-03T17:50:25+00:00 mercury-fra python[52296]: арена: капитал $1,000,492; лонги $0 (0), шорты $0 (0); перекос +0%, плечо 0.00x
+2026-12-03T17:50:25+00:00 mercury-fra python[52296]:    BTC −10% за час → +0.0% счёта, BTC +10% → +0.0%
+2026-12-03T17:50:25+00:00 mercury-fra python[52296]: ⚠️ основной: 11 шортов одновременно — позиции ведут себя как одна большая ставка
+2026-12-03T17:50:25+00:00 mercury-fra python[52296]: 🎲 Сценарии на сутки (основной): 2000 путей из 60 похожих часов истории.
+2026-12-03T17:50:25+00:00 mercury-fra python[52296]:    в среднем +0.03% счёта; худшие 5% путей -1.52%; потерять больше 2% — 0% путей
+2026-12-03T17:50:25+00:00 mercury-fra python[52296]:    grid PEPE $+3: совет «закрыть» (худшие 5% -0.01%, закрыть лучше в 63% путей, развернуть — в 63%)
+2026-12-03T17:50:25+00:00 mercury-fra python[52296]: 📖 Книга ситуаций: такой ситуации в книге нет.
+2026-12-03T17:50:25+00:00 mercury-fra python[52296]: 📥 Т-538 (повтор 3) → Риск-офис; Центр ответит в течение часа
+2026-12-03T17:50:26+00:00 mercury-fra python[52296]: → Центру и мозгу:
+2026-12-03T17:50:26+00:00 mercury-fra python[52296]: 📞 Вызов Центра №411: дозор: ошибка повторилась 3-й раз за неделю: grid: стоп-дублёр: бот не отвечал, стоп #сработал в ####:#UTC (AVAX -0.10%)
+2026-12-03T17:50:26+00:00 mercury-fra python[52296]: 📞 Вызов Центра №412: Т-541 инцидент С1: 🔁 сбой: одно и то же сообщение в группу 4 раз за час — повторы гашу, Центр, найди причину: «📈 Акции (бумага Alpaca) продолжаю: счёт $9,860, покупательная сила $18,310, шорты да, дневные сделки: лимит
+2026-12-03T17:50:26+00:00 mercury-fra python[52296]: Центр (Claude) получит его в течение 5–15 минут и ответит здесь, что делаем.
+2026-12-03T17:50:26+00:00 mercury-fra python[52296]: 📥 Т-542 → Дежурная часть · С1; Центр ответит в течение часа; разбор «причина и исправление» за 24 ч
+2026-12-03T17:50:26+00:00 mercury-fra python[52296]: ✅ Вызов №372 снят: дозор: депозит простаивает 26.1 мин: в рынке 16% (норма ≥ 90%). Отказы за час: grid: план мозга ×150; grid: закон С-5 ×95; sch_grid_short: закон Т-2 ×74; sch_grid_short: конфликт ×70
+2026-12-03T17:51:29+00:00 mercury-fra python[52296]: telegram: отчёт доставлен, message_id 3449 (чат -5316192564)
+2026-12-03T17:51:30+00:00 mercury-fra python[52296]: → Центру и мозгу:
+2026-12-03T17:51:30+00:00 mercury-fra python[52296]: 🔴 Простой капитала: в работе 17% (норма 90%) уже 1 мин.
+2026-12-03T17:51:30+00:00 mercury-fra python[52296]: Держат: grid: закон С-5 ×6; grid: план мозга ×4; sch_grid_short: конфликт ×3; sch_grid_short: закон Т-2 ×3
+2026-12-03T17:51:30+00:00 mercury-fra python[52296]: Ложных пауз не нашёл — разбирает Центр.
+2026-12-03T17:51:30+00:00 mercury-fra python[52296]: 📥 Т-539 (повтор 3) → Дежурная часть; Центр ответит в течение часа
+2026-12-03T17:51:31+00:00 mercury-fra python[52296]: → Центру и мозгу:
+2026-12-03T17:51:31+00:00 mercury-fra python[52296]: ✅ Вызов №287 снят: дозор: ошибка повторилась 4-й раз за неделю: grid: стоп-дублёр: бот не отвечал, стоп #сработал в ####:#UTC (DOGE -0.10%)
+2026-12-03T17:51:31+00:00 mercury-fra python[52296]: ✅ Вызов №294 снят: дозор: ошибка повторилась 18-й раз за неделю: grid: защита: пробой коридора — половина позиции против пробоя (BT (SUI -0.00%)
+2026-12-03T17:51:31+00:00 mercury-fra python[52296]: ✅ Вызов №299 снят: дозор: ошибка повторилась 16-й раз за неделю: grid: защита: пробой коридора — половина позиции против пробоя (BT (PEPE -0.00%)
+2026-12-03T17:51:31+00:00 mercury-fra python[52296]: ✅ Вызов №300 снят: дозор: ошибка повторилась 17-й раз за неделю: grid: защита: пробой коридора — половина позиции против пробоя (BT (BNB -0.00%)
+2026-12-03T17:56:36+00:00 mercury-fra python[52296]: → Центру и мозгу:
+2026-12-03T17:56:36+00:00 mercury-fra python[52296]: 📞 Вызов Центра №413: чекап: «сделки пересчитаны независимо» не выполнено — сделок 6401, ревизия 0 ч назад; расхождения: основной 1 (3079: средняя цена: 3079: в паспорте 704.12, пересчёт 725.604); арена 85 (А-105473: итог: в базе +7.17$, пересчёт +8.88$, А-108147: итог: в базе -2.30$, пересчёт -0.53$) — через 0.1 ч после обновления 4943b44c: проверить, не оно ли виновато; откат — прошлый выпуск в ~/releases
+2026-12-03T17:56:36+00:00 mercury-fra python[52296]: 📞 Вызов Центра №414: чекап: «изменения правил: одно за раз, у каждого проверка вперёд» не выполнено — в реестре 29 записей, изменений правил 14; PR64 и PR65 влиты с разницей 0 ч — эффект не разделить; PR65 и PR66 влиты с разницей 0 ч — эффект не разделить; PR66 и PR67 влиты с разницей 0 ч — эффект не разделить; PR67 и PR87 влиты с разницей 8 ч — эффект не разделить — через 0.1 ч после обновления 4943b44c: проверить, не оно ли виновато; откат — прошлый выпуск в ~/releases
+2026-12-03T17:56:36+00:00 mercury-fra python[52296]: 📞 Вызов Центра №415: чекап: «каждая тревога закрыта Центром за час» не выполнено — Т-531 без ответа 1.1 ч; Т-264 С1: нет разбора за 24 ч; Т-273 С1: нет разбора за 24 ч — через 0.1 ч после обновления 4943b44c: проверить, не оно ли виновато; откат — прошлый выпуск в ~/releases
+2026-12-03T17:56:36+00:00 mercury-fra python[52296]: 📞 Вызов Центра №416: чекап: «договорённости выполняются на сервере» не выполнено — красные: Д-18 ревизия ВСЕХ сделок за сутки независимым пересчётом — сделок 6401, ревизия 0 ч назад; расхождения: основной 1 (3079: средняя цена: 3079: в паспорте 704.12, пересчёт 725.604); арена 85 (А-105473: итог: в базе +7.17$, пересчёт +8.88$, А-108147: итог: в базе -2.30$, пересчёт -0.53$); Д-34 двойник v1 рядом с v2 для сравнения — двойники ночью: файла twins.json нет; Д-37 каждая тревога в Telegram — номер, отдел, ответ Центра за час; противоречие договорённости — вызов сразу — Т-531 без ответа 1.1 ч; Т-264 С1: нет разбора за 24 ч; Т-273 С1: нет разбора за 24 ч; Д-54 инциденты по уровням С1/С2 со сроком разбора + вечерняя книга прибыли: откуда каждый доллар — инциденты без разбора в срок: Т-264 С1, Т-273 С1; Д-68 весь депозит работает: в работе ≥50% капитала основного; ниже дольше часа — красная зона, мозг перекладывает деньги за минуты, Центр чинит в том же обходе — в работе 17% капитала основного (норма 90%) уже 19.5 ч — grid: закон С-5 ×6; grid: план мозга ×4; sch_grid_short: конфликт ×3; Д-79 на обучении депозит работает всегда; простой без причины дольше ~10 мин — инцидент — в работе 17%, ниже нормы 1172 мин (больше часа), причина: grid: закон С-5 ×6; grid: план мозга ×4 — через 0.1 ч после обновления 4943b44c: проверить, не оно ли виновато; откат — прошлый выпуск в ~/releases
+2026-12-03T17:56:36+00:00 mercury-fra python[52296]: Центр (Claude) получит его в течение 5–15 минут и ответит здесь, что делаем.
+2026-12-03T17:56:36+00:00 mercury-fra python[52296]: 📥 Т-532 (повтор 4) → Разборы сделок; Центр ответит в течение часа
+2026-12-03T18:00:11+00:00 mercury-fra python[52296]: → Центру и мозгу:
+2026-12-03T18:00:11+00:00 mercury-fra python[52296]: 🔁 Повтор причины (основной): grid — «вход против рынка» 7 раз за 7 дней, −$53.42, на этих сделках можно было спасти +$53.42 (№ 1860, 1862, 1923, 3672, 3672). Отдел: Бот: вход. Это азбука, правило уже жёсткое: с 01.12 (#121) мозг не пускает вход и добор против направления BTC. Повтор после включения — ошибка мозга, разбирает Центр.
+2026-12-03T18:00:11+00:00 mercury-fra python[52296]: 📥 Т-543 → Дозор · С2; Центр ответит в течение часа
+2026-12-03T18:00:12+00:00 mercury-fra python[52296]: → Центру и мозгу:
+2026-12-03T18:00:12+00:00 mercury-fra python[52296]: 🔁 Повтор причины (основной): grid — «разворот рынка увидели поздно» 3 раз за 7 дней, −$17.04, на этих сделках можно было спасти +$26.48 (№ 1859, 1916, 3673). Отдел: Отдел режима рынка. Проверка на истории: «закрыть по первому сигналу разворота ширины рынка» на 45 сделках бота за 30 дней дал бы +$51.49 (лучше в 12, хуже в 7). Предложение совету: тень с этим правилом на арене.
+2026-12-03T18:00:14+00:00 mercury-fra python[52296]: → Центру и мозгу:
+2026-12-03T18:00:14+00:00 mercury-fra python[52296]: 🧠⏸ Мозг (арена): «Тень · лесенка: в боковике от обоих краёв, без фильтра BTC» 16 убытков подряд (убыток $141). Новые входы на паузе 0.0167 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 11 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-03T18:00:14+00:00 mercury-fra python[52296]: 📥 Т-544 → Мозг · С2; Центр ответит в течение часа
+2026-12-03T18:00:14+00:00 mercury-fra python[52296]: 📞 Вызов Центра №417: основной: «Грид 2%» 4 убыточных сделок подряд (убыток $5)
+2026-12-03T18:00:14+00:00 mercury-fra python[52296]: 📞 Вызов Центра №418: дозор: ошибка повторилась 3-й раз за неделю: grid: сетка: режим рынка — падение, закрываю лоты против режима (SUI -0.00%)
+2026-12-03T18:00:14+00:00 mercury-fra python[52296]: Центр (Claude) получит его в течение 5–15 минут и ответит здесь, что делаем.
+2026-12-03T18:00:14+00:00 mercury-fra python[52296]: 📥 Т-545 → Дежурная часть · С2; Центр ответит в течение часа
+2026-12-03T18:00:14+00:00 mercury-fra python[52296]: ✅ Вызов №321 снят: основной: «Грид 2%» BNB лонг застрял: 33 ч, цена против позиции -8.5%
+2026-12-03T18:00:14+00:00 mercury-fra python[52296]: ✅ Вызов №370 снят: основной: «Грид 2%» PEPE лонг застрял: 43 ч, цена против позиции -3.7%
+2026-12-03T18:00:14+00:00 mercury-fra python[52296]: ✅ Вызов №331 снят: опасная сделка: «Грид 2%» PEPE лонг $3 против BTC (-11.2% за сутки) и в минусе
+2026-12-03T18:00:14+00:00 mercury-fra python[52296]: ✅ Вызов №332 снят: опасная сделка: «Грид 2%» BNB лонг $8 против BTC (-11.2% за сутки) и в минусе
+2026-12-03T18:00:14+00:00 mercury-fra python[52296]: ✅ Вызов №333 снят: опасная сделка: «Грид 2%» SUI лонг $9 против BTC (-11.2% за сутки) и в минусе
+2026-12-03T18:01:14+00:00 mercury-fra python[52296]: → Центру и мозгу:
+2026-12-03T18:01:14+00:00 mercury-fra python[52296]: 📞 Вызов Центра №419: разбор причин: 🔁 Повтор причины (основной): grid — «вход против рынка» 7 раз за 7 дней, −$53.42, на этих сделках можно было спасти +$53.42 (№ 1860, 1862, 1923, 3672, 3672). Отдел: Бот: вход. Это азбука, правило уже жёсткое: с 01.12 (#121) мозг не пускает вход и добор против направления BTC. Повтор после включения — ошибка мозга, разбирает Центр.
+2026-12-03T18:01:14+00:00 mercury-fra python[52296]: 📞 Вызов Центра №420: разбор причин: 🔁 Повтор причины (основной): grid — «разворот рынка увидели поздно» 3 раз за 7 дней, −$17.04, на этих сделках можно было спасти +$26.48 (№ 1859, 1916, 3673). Отдел: Отдел режима рынка. Проверка на истории: «закрыть по первому сигналу разворота ширины рынка» на 45 сделках бота за 30 дней дал бы +$51.49 (лучше в 12, хуже в 7). Предложение совету: тень с этим правилом на арене.
+2026-12-03T18:01:14+00:00 mercury-fra python[52296]: Центр (Claude) получит его в течение 5–15 минут и ответит здесь, что делаем.
+2026-12-03T18:01:14+00:00 mercury-fra python[52296]: 📥 Т-546 → Дозор · С2; Центр ответит в течение часа
+2026-12-03T18:01:14+00:00 mercury-fra python[52296]: ✅ Вызов №389 снят: очередь тревог: 2 без ответа Центра дольше часа — Т-531, Т-532
+2026-12-03T18:02:17+00:00 mercury-fra python[52296]: → Центру и мозгу:
+2026-12-03T18:02:17+00:00 mercury-fra python[52296]: 🛡 Риск-офис · капитал простаивает: мозг отказал «grid» в 100% заявок за 6 ч (82 заявок, главная причина — закон С-5). Части модели противоречат друг другу, разбор — Центр.
+2026-12-03T18:02:17+00:00 mercury-fra python[52296]: 📥 Т-547 → Риск-офис · С2; Центр ответит в течение часа
+2026-12-03T18:02:17+00:00 mercury-fra python[52296]: 🛡 Риск-офис · капитал простаивает: мозг отказал «sch_grid_short» в 98% заявок за 6 ч (82 заявок, главная причина — закон Т-2). Части модели противоречат друг другу, разбор — Центр.
+2026-12-03T18:02:17+00:00 mercury-fra python[52296]: 📥 Т-548 → Риск-офис · С2; Центр ответит в течение часа
+2026-12-03T18:02:17+00:00 mercury-fra python[52296]: 🏟 🛡 Риск-офис · сверка не сходится: dca_nochase: реализовано расходятся на $+0.14; grid_kb: реализовано расходятся на $+0.05
+2026-12-03T18:02:17+00:00 mercury-fra python[52296]: 📥 Т-549 → Риск-офис · С1; Центр ответит в течение часа; разбор «причина и исправление» за 24 ч
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]: Thread 0x0000797c9bfff6c0 (most recent call first):
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/usr/lib/python3.12/threading.py", line 359 in wait
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/usr/lib/python3.12/threading.py", line 655 in wait
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/home/bot/tradebot/tradebot/crypto/ws_bybit.py", line 115 in ping
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]: Thread 0x0000797ca39fe6c0 (most recent call first):
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/usr/lib/python3.12/selectors.py", line 468 in select
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/websocket/_dispatcher.py", line 122 in select
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/websocket/_dispatcher.py", line 106 in read
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/websocket/_app.py", line 451 in initialize_socket
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/websocket/_app.py", line 601 in run_forever
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/home/bot/tradebot/tradebot/crypto/ws_bybit.py", line 91 in _run
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]: Thread 0x0000797ca48ff6c0 (most recent call first):
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/home/bot/tradebot/scripts/run_crypto.py", line 580 in stocks_loop
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]: Thread 0x0000797cc27fc6c0 (most recent call first):
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/home/bot/tradebot/scripts/run_crypto.py", line 456 in notes_loop
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]: Thread 0x0000797cc37fe6c0 (most recent call first):
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/usr/lib/python3.12/ssl.py", line 1117 in read
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/usr/lib/python3.12/ssl.py", line 1265 in recv_into
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/usr/lib/python3.12/socket.py", line 707 in readinto
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/usr/lib/python3.12/http/client.py", line 297 in _read_status
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/usr/lib/python3.12/http/client.py", line 336 in begin
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/usr/lib/python3.12/http/client.py", line 1457 in getresponse
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/urllib3/connection.py", line 638 in getresponse
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/urllib3/connectionpool.py", line 540 in _make_request
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/urllib3/connectionpool.py", line 793 in urlopen
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/requests/adapters.py", line 696 in send
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/requests/sessions.py", line 784 in send
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/requests/sessions.py", line 651 in request
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/requests/api.py", line 71 in request
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/requests/api.py", line 134 in post
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/home/bot/tradebot/tradebot/crypto/panel.py", line 621 in _call
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/home/bot/tradebot/tradebot/crypto/panel.py", line 1587 in poll_forever
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]: Thread 0x0000797cc2ffd6c0 (most recent call first):
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/home/bot/tradebot/scripts/run_crypto.py", line 471 in insight_loop
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]: Thread 0x0000797cc89a26c0 (most recent call first):
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/home/bot/tradebot/scripts/run_crypto.py", line 777 in _progress_loop
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]: Thread 0x0000797cca5ff6c0 (most recent call first):
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/usr/lib/python3.12/threading.py", line 355 in wait
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/usr/lib/python3.12/queue.py", line 171 in get
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/home/bot/tradebot/tradebot/crypto/bybit_mirror.py", line 513 in _run
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]: Current thread 0x0000797ccc275080 (most recent call first):
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/home/bot/tradebot/scripts/run_crypto.py", line 1194 in main
+2026-12-03T18:04:11+00:00 mercury-fra python[52296]:   File "/home/bot/tradebot/scripts/run_crypto.py", line 1198 in <module>
+2026-12-03T18:04:44+00:00 mercury-fra systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
+2026-12-03T18:04:47+00:00 mercury-fra python[52296]: остановка по сигналу 15: проход цен доведён, состояние сохранено
+2026-12-03T18:04:47+00:00 mercury-fra systemd[1]: tradebot-crypto.service: Deactivated successfully.
+2026-12-03T18:04:47+00:00 mercury-fra systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
+2026-12-03T18:04:47+00:00 mercury-fra systemd[1]: tradebot-crypto.service: Consumed 52.173s CPU time, 394.8M memory peak, 0B memory swap peak.
+2026-12-03T18:04:47+00:00 mercury-fra systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
+2026-12-03T18:04:48+00:00 mercury-fra python[53273]: 🏟 арена работает отдельной службой (tradebot-arena); здесь — её копия для отчётов
+2026-12-03T18:04:56+00:00 mercury-fra python[53273]: [архив дня · запуск службы] 🤖 Крипто-боты запущены (продолжение), режим БУМАГА, плечо 4x. /help — команды.
+2026-12-03T18:04:58+00:00 mercury-fra python[53273]: 📈 Акции (бумага Alpaca) продолжаю: счёт $9,859, покупательная сила $18,309, шорты да, дневные сделки: лимит 3 за 5 дней, использовано 0.
+2026-12-03T18:05:01+00:00 mercury-fra python[53273]: 🧠 Отделы работают отдельным процессом мозга: цикл цен их больше не ждёт.
+2026-12-03T18:05:08+00:00 mercury-fra python[53273]: → Центру и мозгу:
+2026-12-03T18:05:08+00:00 mercury-fra python[53273]: 🛡 Риск-офис: весь портфель
+2026-12-03T18:05:08+00:00 mercury-fra python[53273]: основной: капитал $9,497; лонги $0 (0), шорты $1,596 (12); перекос -17%, плечо 0.17x
+2026-12-03T18:05:08+00:00 mercury-fra python[53273]:    BTC −10% за час → +1.7% счёта, BTC +10% → -1.7%; больше всего теряет BNB +0.0%
+2026-12-03T18:05:08+00:00 mercury-fra python[53273]: арена: капитал $1,015,182; лонги $2,009 (80), шорты $199,487 (651); перекос -19%, плечо 0.20x
+2026-12-03T18:05:08+00:00 mercury-fra python[53273]:    BTC −10% за час → +1.9% счёта, BTC +10% → -1.9%; больше всего теряет UNI -0.0%
+2026-12-03T18:05:08+00:00 mercury-fra python[53273]: ⚠️ основной: 12 шортов одновременно — позиции ведут себя как одна большая ставка
+2026-12-03T18:05:08+00:00 mercury-fra python[53273]: ⚠️ арена: 651 шортов одновременно — позиции ведут себя как одна большая ставка
+2026-12-03T18:05:08+00:00 mercury-fra python[53273]: 🎲 Сценарии на сутки (основной): 2000 путей из 60 похожих часов истории.
+2026-12-03T18:05:08+00:00 mercury-fra python[53273]:    в среднем -0.10% счёта; худшие 5% путей -1.92%; потерять больше 2% — 2% путей
+2026-12-03T18:05:08+00:00 mercury-fra python[53273]:    sch_retest_short SEI $-318: совет «закрыть» (худшие 5% -0.15%, закрыть лучше в 61% путей, развернуть — в 59%)
+2026-12-03T18:05:08+00:00 mercury-fra python[53273]: 📖 Книга ситуаций: такой ситуации в книге нет.
+2026-12-03T18:05:08+00:00 mercury-fra python[53273]: 📥 Т-550 → Риск-офис · С2; Центр ответит в течение часа
+2026-12-03T18:05:10+00:00 mercury-fra python[53273]: → Центру и мозгу:
+2026-12-03T18:05:10+00:00 mercury-fra python[53273]: 📞 Вызов Центра №421: основной: мозг отклонил 12 из 12 заявок за час — причины: закон С-5 ×8, закон Т-2 ×3, нет места для риска ×1
+2026-12-03T18:05:10+00:00 mercury-fra python[53273]: 📞 Вызов Центра №422: дозор: ошибка повторилась 4-й раз за неделю: grid: стоп-дублёр: бот не отвечал, стоп #сработал в ####:#UTC (DOGE -0.10%)
+2026-12-03T18:05:10+00:00 mercury-fra python[53273]: Центр (Claude) получит его в течение 5–15 минут и ответит здесь, что делаем.
+2026-12-03T18:05:10+00:00 mercury-fra python[53273]: 📥 Т-551 → Дежурная часть · С2; Центр ответит в течение часа
+2026-12-03T18:05:10+00:00 mercury-fra python[53273]: ✅ Вызов №372 снят: дозор: депозит простаивает 10.8 мин: в рынке 17% (норма ≥ 90%). Отказы за час: sch_grid_short: закон Т-2 ×48; grid: закон С-5 ×39; grid: план мозга ×38; sch_grid_short: конфликт ×26
+2026-12-03T18:06:11+00:00 mercury-fra python[53273]: telegram: отчёт доставлен, message_id 3456 (чат -5316192564)
+2026-12-03T18:06:11+00:00 mercury-fra python[53273]: → Центру и мозгу:
+2026-12-03T18:06:11+00:00 mercury-fra python[53273]: 🔴 Простой капитала: в работе 17% (норма 90%) уже 1 мин.
+2026-12-03T18:06:11+00:00 mercury-fra python[53273]: Держат: grid: закон С-5 ×22; sch_grid_short: закон Т-2 ×7; sch_grid_short: нет места для риска ×4
+2026-12-03T18:06:11+00:00 mercury-fra python[53273]: Ложных пауз не нашёл — разбирает Центр.
+2026-12-03T18:06:11+00:00 mercury-fra python[53273]: 📥 Т-552 → Дежурная часть · С2; Центр ответит в течение часа
+2026-12-03T18:06:13+00:00 mercury-fra python[53273]: → Центру и мозгу:
+2026-12-03T18:06:13+00:00 mercury-fra python[53273]: 🧠⏸ Мозг (арена): «DCA-лесенка» 11 убытков подряд (убыток $50). Новые входы на паузе 0.0167 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 6 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-03T18:06:13+00:00 mercury-fra python[53273]: 📥 Т-553 → Мозг · С2; Центр ответит в течение часа
+2026-12-03T18:06:13+00:00 mercury-fra python[53273]: ✅ Вызов №294 снят: дозор: ошибка повторилась 18-й раз за неделю: grid: защита: пробой коридора — половина позиции против пробоя (BT (SUI -0.00%)
+2026-12-03T18:06:13+00:00 mercury-fra python[53273]: ✅ Вызов №299 снят: дозор: ошибка повторилась 16-й раз за неделю: grid: защита: пробой коридора — половина позиции против пробоя (BT (PEPE -0.00%)
+2026-12-03T18:06:13+00:00 mercury-fra python[53273]: ✅ Вызов №300 снят: дозор: ошибка повторилась 17-й раз за неделю: grid: защита: пробой коридора — половина позиции против пробоя (BT (BNB -0.00%)
+2026-12-03T18:10:00+00:00 mercury-fra python[53273]: telegram: отчёт доставлен, message_id 3457 (чат -5316192564)
+2026-12-03T18:12:03+00:00 mercury-fra python[53273]: /home/bot/tradebot/tradebot/crypto/charts.py:186: UserWarning: Glyph 127891 (\N{GRADUATION CAP}) missing from font(s) DejaVu Sans.
+2026-12-03T18:12:03+00:00 mercury-fra python[53273]:   fig.savefig(buf, format="png")
+2026-12-03T18:12:05+00:00 mercury-fra python[53273]: → Центру и мозгу:
+2026-12-03T18:12:05+00:00 mercury-fra python[53273]: 🧠⏸ Мозг (арена): «Тень · сетка как основной v2: 10 уровней, первый лот у рынка (контроль к grid_l5)» 23 убытков подряд (убыток $148). Новые входы на паузе 0.0167 ч, открытые позиции и стопы работают. Входы перекрыты сразу на 5-м убытке; ещё 18 — открытые до паузы позиции, закрытые по своим стопам. Пропущенные входы пишу виртуальными — проверим, помогает ли пауза.
+2026-12-03T18:12:05+00:00 mercury-fra python[53273]: 📥 Т-554 → Мозг · С2; Центр ответит в течение часа
+2026-12-03T18:12:05+00:00 mercury-fra python[53273]: 📞 Вызов Центра №423: чекап: «сделки пересчитаны независимо» не выполнено — сделок 6401, ревизия 1 ч назад; расхождения: основной 1 (3079: средняя цена: 3079: в паспорте 704.12, пересчёт 725.604); арена 85 (А-105473: итог: в базе +7.17$, пересчёт +8.88$, А-108147: итог: в базе -2.30$, пересчёт -0.53$) — через 0.1 ч после обновления a73d9ee5: проверить, не оно ли виновато; откат — прошлый выпуск в ~/releases
+2026-12-03T18:12:05+00:00 mercury-fra python[53273]: 📞 Вызов Центра №424: чекап: «изменения правил: одно за раз, у каждого проверка вперёд» не выполнено — в реестре 31 записей, изменений правил 14; PR64 и PR65 влиты с разницей 0 ч — эффект не разделить; PR65 и PR66 влиты с разницей 0 ч — эффект не разделить; PR66 и PR67 влиты с разницей 0 ч — эффект не разделить; PR67 и PR87 влиты с разницей 8 ч — эффект не разделить — через 0.1 ч после обновления a73d9ee5: проверить, не оно ли виновато; откат — прошлый выпуск в ~/releases
+2026-12-03T18:12:05+00:00 mercury-fra python[53273]: 📞 Вызов Центра №425: чекап: «договорённости выполняются на сервере» не выполнено — красные: Д-18 ревизия ВСЕХ сделок за сутки независимым пересчётом — сделок 6401, ревизия 1 ч назад; расхождения: основной 1 (3079: средняя цена: 3079: в паспорте 704.12, пересчёт 725.604); арена 85 (А-105473: итог: в базе +7.17$, пересчёт +8.88$, А-108147: итог: в базе -2.30$, пересчёт -0.53$); Д-34 двойник v1 рядом с v2 для сравнения — двойники ночью: файла twins.json нет; Д-68 весь депозит работает: в работе ≥50% капитала основного; ниже дольше часа — красная зона, мозг перекладывает деньги за минуты, Центр чинит в том же обходе — в работе 17% капитала основного (норма 90%) уже 19.8 ч — grid: закон С-5 ×44; sch_grid_short: закон Т-2 ×21; sch_grid_short: нет места для риска ×10; Д-79 на обучении депозит работает всегда; простой без причины дольше ~10 мин — инцидент — в работе 17%, ниже нормы 1186 мин (больше часа), причина: grid: закон С-5 ×44; sch_grid_short: закон Т-2 ×21 — через 0.1 ч после обновления a73d9ee5: проверить, не оно ли виновато; откат — прошлый выпуск в ~/releases
+2026-12-03T18:12:05+00:00 mercury-fra python[53273]: Центр (Claude) получит его в течение 5–15 минут и ответит здесь, что делаем.
+2026-12-03T18:12:05+00:00 mercury-fra python[53273]: 📥 Т-555 → Разборы сделок · С1; Центр ответит в течение часа; разбор «причина и исправление» за 24 ч
+2026-12-03T18:13:08+00:00 mercury-fra python[53273]: → Центру и мозгу:
+2026-12-03T18:13:08+00:00 mercury-fra python[53273]: 📞 Вызов Центра №426: основной: мозг отклонил 12 из 13 заявок за час — причины: закон С-5 ×9, закон Т-2 ×3
+2026-12-03T18:13:08+00:00 mercury-fra python[53273]: Центр (Claude) получит его в течение 5–15 минут и ответит здесь, что делаем.
+2026-12-03T18:14:02+00:00 mercury-fra python[53273]: /home/bot/tradebot/tradebot/crypto/charts.py:186: UserWarning: Glyph 127891 (\N{GRADUATION CAP}) missing from font(s) DejaVu Sans.
+2026-12-03T18:14:02+00:00 mercury-fra python[53273]:   fig.savefig(buf, format="png")
+2026-12-03T18:14:02+00:00 mercury-fra python[53273]: /home/bot/tradebot/tradebot/crypto/charts.py:186: UserWarning: Glyph 127891 (\N{GRADUATION CAP}) missing from font(s) DejaVu Sans.
+2026-12-03T18:14:02+00:00 mercury-fra python[53273]:   fig.savefig(buf, format="png")
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]: Thread 0x0000730768ffa6c0 (most recent call first):
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/usr/lib/python3.12/threading.py", line 359 in wait
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/usr/lib/python3.12/threading.py", line 655 in wait
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/home/bot/tradebot/tradebot/crypto/ws_bybit.py", line 115 in ping
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]: Thread 0x000073076b7ff6c0 (most recent call first):
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/usr/lib/python3.12/selectors.py", line 468 in select
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/websocket/_dispatcher.py", line 122 in select
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/websocket/_dispatcher.py", line 106 in read
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/websocket/_app.py", line 451 in initialize_socket
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/websocket/_app.py", line 601 in run_forever
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/home/bot/tradebot/tradebot/crypto/ws_bybit.py", line 91 in _run
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]: Thread 0x000073076e8ff6c0 (most recent call first):
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/home/bot/tradebot/scripts/run_crypto.py", line 580 in stocks_loop
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]: Thread 0x0000730790f1f6c0 (most recent call first):
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/home/bot/tradebot/scripts/run_crypto.py", line 456 in notes_loop
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]: Thread 0x000073077bfff6c0 (most recent call first):
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/usr/lib/python3.12/ssl.py", line 1117 in read
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/usr/lib/python3.12/ssl.py", line 1265 in recv_into
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/usr/lib/python3.12/socket.py", line 707 in readinto
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/usr/lib/python3.12/http/client.py", line 297 in _read_status
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/usr/lib/python3.12/http/client.py", line 336 in begin
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/usr/lib/python3.12/http/client.py", line 1457 in getresponse
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/urllib3/connection.py", line 638 in getresponse
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/urllib3/connectionpool.py", line 540 in _make_request
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/urllib3/connectionpool.py", line 793 in urlopen
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/requests/adapters.py", line 696 in send
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/requests/sessions.py", line 784 in send
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/requests/sessions.py", line 651 in request
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/requests/api.py", line 71 in request
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/home/bot/tradebot/.venv/lib/python3.12/site-packages/requests/api.py", line 134 in post
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/home/bot/tradebot/tradebot/crypto/panel.py", line 621 in _call
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/home/bot/tradebot/tradebot/crypto/panel.py", line 1587 in poll_forever
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]: Thread 0x00007307917206c0 (most recent call first):
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/home/bot/tradebot/scripts/run_crypto.py", line 471 in insight_loop
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]: Thread 0x00007307927226c0 (most recent call first):
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/home/bot/tradebot/scripts/run_crypto.py", line 783 in _progress_loop
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]: Thread 0x000073079467f6c0 (most recent call first):
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/usr/lib/python3.12/threading.py", line 355 in wait
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/usr/lib/python3.12/queue.py", line 171 in get
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/home/bot/tradebot/tradebot/crypto/bybit_mirror.py", line 513 in _run
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/usr/lib/python3.12/threading.py", line 1010 in run
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/usr/lib/python3.12/threading.py", line 1073 in _bootstrap_inner
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/usr/lib/python3.12/threading.py", line 1030 in _bootstrap
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]: Current thread 0x00007307962a3080 (most recent call first):
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/home/bot/tradebot/scripts/run_crypto.py", line 1200 in main
+2026-12-03T18:18:57+00:00 mercury-fra python[53273]:   File "/home/bot/tradebot/scripts/run_crypto.py", line 1204 in <module>
+2026-12-03T18:19:04+00:00 mercury-fra python[53273]: /home/bot/tradebot/tradebot/crypto/charts.py:186: UserWarning: Glyph 127891 (\N{GRADUATION CAP}) missing from font(s) DejaVu Sans.
+2026-12-03T18:19:04+00:00 mercury-fra python[53273]:   fig.savefig(buf, format="png")
+2026-12-03T18:19:32+00:00 mercury-fra systemd[1]: Stopping tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram...
+2026-12-03T18:19:35+00:00 mercury-fra python[53273]: остановка по сигналу 15: проход цен доведён, состояние сохранено
+2026-12-03T18:19:35+00:00 mercury-fra systemd[1]: tradebot-crypto.service: Deactivated successfully.
+2026-12-03T18:19:35+00:00 mercury-fra systemd[1]: Stopped tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
+2026-12-03T18:19:35+00:00 mercury-fra systemd[1]: tradebot-crypto.service: Consumed 54.684s CPU time, 311.7M memory peak, 0B memory swap peak.
+2026-12-03T18:19:35+00:00 mercury-fra systemd[1]: Started tradebot-crypto.service - tradebot: крипто-боты (paper) + пульт Telegram.
+2026-12-03T18:19:36+00:00 mercury-fra python[54437]: 🏟 арена работает отдельной службой (tradebot-arena); здесь — её копия для отчётов
+2026-12-03T18:19:40+00:00 mercury-fra python[54437]: [архив дня · запуск службы] 🤖 Крипто-боты запущены (продолжение), режим БУМАГА, плечо 4x. /help — команды.
+2026-12-03T18:19:41+00:00 mercury-fra python[54437]: 📈 Акции (бумага Alpaca) продолжаю: счёт $9,856, покупательная сила $18,305, шорты да, дневные сделки: лимит 3 за 5 дней, использовано 0.
+2026-12-03T18:19:41+00:00 mercury-fra python[54437]: telegram: отчёт доставлен, message_id 3462 (чат -5316192564)
+2026-12-03T18:19:43+00:00 mercury-fra python[54437]: 🧠 Отделы работают отдельным процессом мозга: цикл цен их больше не ждёт.
+2026-12-03T18:19:43+00:00 mercury-fra python[54437]: → Центру и мозгу:
+2026-12-03T18:19:43+00:00 mercury-fra python[54437]: 🛡 Риск-офис: весь портфель
+2026-12-03T18:19:43+00:00 mercury-fra python[54437]: основной: капитал $9,499; лонги $0 (0), шорты $1,363 (9); перекос -14%, плечо 0.14x
+2026-12-03T18:19:43+00:00 mercury-fra python[54437]:    BTC −10% за час → +1.4% счёта, BTC +10% → -1.4%; больше всего теряет DOGE +0.0%
+2026-12-03T18:19:43+00:00 mercury-fra python[54437]: арена: капитал $1,018,770; лонги $2,266 (84), шорты $191,064 (625); перекос -19%, плечо 0.19x
+2026-12-03T18:19:43+00:00 mercury-fra python[54437]:    BTC −10% за час → +1.8% счёта, BTC +10% → -1.8%; больше всего теряет ALGO -0.0%
+2026-12-03T18:19:43+00:00 mercury-fra python[54437]: ⚠️ основной: 9 шортов одновременно — позиции ведут себя как одна большая ставка
+2026-12-03T18:19:43+00:00 mercury-fra python[54437]: ⚠️ арена: 625 шортов одновременно — позиции ведут себя как одна большая ставка
+2026-12-03T18:19:43+00:00 mercury-fra python[54437]: 🎲 Сценарии на сутки (основной): 2000 путей из 60 похожих часов истории.
+2026-12-03T18:19:43+00:00 mercury-fra python[54437]:    в среднем -0.06% счёта; худшие 5% путей -1.61%; потерять больше 2% — 1% путей
+2026-12-03T18:19:43+00:00 mercury-fra python[54437]:    sch_retest_short SEI $-318: совет «закрыть» (худшие 5% -0.14%, закрыть лучше в 62% путей, развернуть — в 59%)
+2026-12-03T18:19:43+00:00 mercury-fra python[54437]: 📖 Книга ситуаций: такой ситуации в книге нет.
+2026-12-03T18:19:43+00:00 mercury-fra python[54437]: 📥 Т-550 (повтор 2) → Риск-офис; Центр ответит в течение часа
+2026-12-03T18:19:43+00:00 mercury-fra python[54437]: ротация журналов: arena/dossiers.csv: 34 → 20 МБ, начало в dossiers-20261203-1819.csv.gz
+2026-12-03T18:19:45+00:00 mercury-fra python[54437]: → Центру и мозгу:
+2026-12-03T18:19:45+00:00 mercury-fra python[54437]: 📞 Вызов Центра №427: дозор: ошибка повторилась 18-й раз за неделю: grid: защита: пробой коридора — половина позиции против пробоя (BT (SUI -0.00%)
+2026-12-03T18:19:45+00:00 mercury-fra python[54437]: Центр (Claude) получит его в течение 5–15 минут и ответит здесь, что делаем.
+2026-12-03T18:19:45+00:00 mercury-fra python[54437]: 📥 Т-556 → Дежурная часть · С2; Центр ответит в течение часа
+2026-12-03T18:19:45+00:00 mercury-fra python[54437]: ✅ Вызов №372 снят: дозор: депозит простаивает 14.0 мин: в рынке 14% (норма ≥ 90%). Отказы за час: grid: закон С-5 ×46; sch_grid_short: закон Т-2 ×35; sch_grid_short: нет места для риска ×12
+2026-12-03T18:20:48+00:00 mercury-fra python[54437]: telegram: отчёт доставлен, message_id 3466 (чат -5316192564)
+2026-12-03T18:20:48+00:00 mercury-fra python[54437]: → Центру и мозгу:
+2026-12-03T18:20:48+00:00 mercury-fra python[54437]: 🔴 Простой капитала: в работе 14% (норма 90%) уже 1 мин.
+2026-12-03T18:20:48+00:00 mercury-fra python[54437]: Держат: sch_grid_short: закон Т-2 ×1
+2026-12-03T18:20:48+00:00 mercury-fra python[54437]: Ложных пауз не нашёл — разбирает Центр.
+2026-12-03T18:20:48+00:00 mercury-fra python[54437]: 📥 Т-552 (повтор 2) → Дежурная часть; Центр ответит в течение часа
+2026-12-03T18:20:50+00:00 mercury-fra python[54437]: → Центру и мозгу:
+2026-12-03T18:20:50+00:00 mercury-fra python[54437]: ✅ Вызов №299 снят: дозор: ошибка повторилась 16-й раз за неделю: grid: защита: пробой коридора — половина позиции против пробоя (BT (PEPE -0.00%)
+2026-12-03T18:20:50+00:00 mercury-fra python[54437]: ✅ Вызов №300 снят: дозор: ошибка повторилась 17-й раз за неделю: grid: защита: пробой коридора — половина позиции против пробоя (BT (BNB -0.00%)
+2026-12-03T18:26:55+00:00 mercury-fra python[54437]: → Центру и мозгу:
+2026-12-03T18:26:55+00:00 mercury-fra python[54437]: 📞 Вызов Центра №428: чекап: «сделки пересчитаны независимо» не выполнено — сделок 6401, ревизия 1 ч назад; расхождения: основной 1 (3079: средняя цена: 3079: в паспорте 704.12, пересчёт 725.604); арена 85 (А-105473: итог: в базе +7.17$, пересчёт +8.88$, А-108147: итог: в базе -2.30$, пересчёт -0.53$) — через 0.1 ч после обновления 19d38d73: проверить, не оно ли виновато; откат — прошлый выпуск в ~/releases
+2026-12-03T18:26:55+00:00 mercury-fra python[54437]: 📞 Вызов Центра №429: чекап: «изменения правил: одно за раз, у каждого проверка вперёд» не выполнено — в реестре 32 записей, изменений правил 14; PR64 и PR65 влиты с разницей 0 ч — эффект не разделить; PR65 и PR66 влиты с разницей 0 ч — эффект не разделить; PR66 и PR67 влиты с разницей 0 ч — эффект не разделить; PR67 и PR87 влиты с разницей 8 ч — эффект не разделить — через 0.1 ч после обновления 19d38d73: проверить, не оно ли виновато; откат — прошлый выпуск в ~/releases
+2026-12-03T18:26:55+00:00 mercury-fra python[54437]: 📞 Вызов Центра №430: чекап: «договорённости выполняются на сервере» не выполнено — красные: Д-18 ревизия ВСЕХ сделок за сутки независимым пересчётом — сделок 6401, ревизия 1 ч назад; расхождения: основной 1 (3079: средняя цена: 3079: в паспорте 704.12, пересчёт 725.604); арена 85 (А-105473: итог: в базе +7.17$, пересчёт +8.88$, А-108147: итог: в базе -2.30$, пересчёт -0.53$); Д-34 двойник v1 рядом с v2 для сравнения — двойники ночью: файла twins.json нет; Д-68 весь депозит работает: в работе ≥50% капитала основного; ниже дольше часа — красная зона, мозг перекладывает деньги за минуты, Центр чинит в том же обходе — в работе 14% капитала основного (норма 90%) уже 20.0 ч — sch_grid_short: закон Т-2 ×1; Д-79 на обучении депозит работает всегда; простой без причины дольше ~10 мин — инцидент — в работе 14%, ниже нормы 1201 мин (больше часа), причина: sch_grid_short: закон Т-2 ×1 — через 0.1 ч после обновления 19d38d73: проверить, не оно ли виновато; откат — прошлый выпуск в ~/releases
+2026-12-03T18:26:55+00:00 mercury-fra python[54437]: Центр (Claude) получит его в течение 5–15 минут и ответит здесь, что делаем.
+2026-12-03T18:26:55+00:00 mercury-fra python[54437]: 📥 Т-555 (повтор 2) → Разборы сделок; Центр ответит в течение часа
+2026-12-03T18:30:10+00:00 mercury-fra python[54437]: telegram: отчёт доставлен, message_id 3469 (чат -5316192564)
+2026-12-03T18:30:10+00:00 mercury-fra python[54437]: telegram: отчёт доставлен, message_id 3470 (чат -5316192564)
+2026-12-03T18:30:10+00:00 mercury-fra python[54437]: telegram: отчёт доставлен, message_id 3471 (чат -5316192564)
 
 
 ===== tradebot-sentinel (сторож) =====
-2026-12-03T17:17:35+00:00 mercury-fra python[50182]: сторож: всё в порядке
-2026-12-03T17:17:35+00:00 mercury-fra python[50182]: новых вызовов нет
-2026-12-03T17:17:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T17:17:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T17:18:33+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T17:18:34+00:00 mercury-fra python[50199]: сторож: всё в порядке
-2026-12-03T17:18:34+00:00 mercury-fra python[50199]: новых вызовов нет
-2026-12-03T17:18:34+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T17:18:34+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T17:19:30+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T17:19:32+00:00 mercury-fra python[50315]: сторож: всё в порядке
-2026-12-03T17:19:32+00:00 mercury-fra python[50315]: вызов №397 отправлен в линию связи
-2026-12-03T17:19:32+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T17:19:32+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T17:20:30+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T17:20:35+00:00 mercury-fra python[50342]: сторож: всё в порядке
-2026-12-03T17:20:35+00:00 mercury-fra python[50342]: вызов №398 отправлен в линию связи
-2026-12-03T17:20:35+00:00 mercury-fra python[50342]: пульс отправлен
-2026-12-03T17:20:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T17:20:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T17:21:30+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T17:21:32+00:00 mercury-fra python[50390]: сторож: всё в порядке
-2026-12-03T17:21:32+00:00 mercury-fra python[50390]: вызов №402 отправлен в линию связи
-2026-12-03T17:21:33+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T17:21:33+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T17:22:30+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T17:22:30+00:00 mercury-fra python[50891]: сторож: всё в порядке
-2026-12-03T17:22:30+00:00 mercury-fra python[50891]: новых вызовов нет
-2026-12-03T17:22:30+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T17:22:30+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T17:23:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T17:23:37+00:00 mercury-fra python[50953]: сторож: всё в порядке
-2026-12-03T17:23:37+00:00 mercury-fra python[50953]: вызов №403 отправлен в линию связи
-2026-12-03T17:23:37+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T17:23:37+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T17:24:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T17:24:36+00:00 mercury-fra python[50981]: сторож: всё в порядке
-2026-12-03T17:24:36+00:00 mercury-fra python[50981]: вызов №404 отправлен в линию связи
-2026-12-03T17:24:37+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T17:24:37+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T17:25:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T17:25:37+00:00 mercury-fra python[51010]: сторож: всё в порядке
-2026-12-03T17:25:37+00:00 mercury-fra python[51010]: новых вызовов нет
-2026-12-03T17:25:37+00:00 mercury-fra python[51010]: пульс отправлен
-2026-12-03T17:25:37+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T17:25:37+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T17:26:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T17:26:35+00:00 mercury-fra python[51040]: сторож: всё в порядке
-2026-12-03T17:26:35+00:00 mercury-fra python[51040]: новых вызовов нет
-2026-12-03T17:26:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T17:26:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T17:27:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T17:27:35+00:00 mercury-fra python[51059]: сторож: всё в порядке
-2026-12-03T17:27:35+00:00 mercury-fra python[51059]: новых вызовов нет
-2026-12-03T17:27:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T17:27:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T17:28:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T17:28:34+00:00 mercury-fra python[51088]: сторож: всё в порядке
-2026-12-03T17:28:34+00:00 mercury-fra python[51088]: новых вызовов нет
-2026-12-03T17:28:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T17:28:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T17:29:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T17:29:35+00:00 mercury-fra python[51107]: сторож: всё в порядке
-2026-12-03T17:29:35+00:00 mercury-fra python[51107]: новых вызовов нет
-2026-12-03T17:29:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T17:29:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T17:30:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T17:30:39+00:00 mercury-fra python[51126]: сторож: всё в порядке
-2026-12-03T17:30:39+00:00 mercury-fra python[51126]: вызов №408 отправлен в линию связи
-2026-12-03T17:30:39+00:00 mercury-fra python[51126]: пульс отправлен
-2026-12-03T17:30:39+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T17:30:39+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T17:31:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T17:31:35+00:00 mercury-fra python[51164]: сторож: всё в порядке
-2026-12-03T17:31:35+00:00 mercury-fra python[51164]: новых вызовов нет
-2026-12-03T17:31:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T17:31:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T17:32:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T17:32:35+00:00 mercury-fra python[51182]: сторож: всё в порядке
-2026-12-03T17:32:35+00:00 mercury-fra python[51182]: новых вызовов нет
-2026-12-03T17:32:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T17:32:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T17:33:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T17:33:35+00:00 mercury-fra python[51208]: сторож: всё в порядке
-2026-12-03T17:33:35+00:00 mercury-fra python[51208]: новых вызовов нет
-2026-12-03T17:33:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T17:33:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T17:34:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T17:34:35+00:00 mercury-fra python[51225]: сторож: всё в порядке
-2026-12-03T17:34:35+00:00 mercury-fra python[51225]: новых вызовов нет
-2026-12-03T17:34:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T17:34:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T17:35:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T17:35:37+00:00 mercury-fra python[51248]: сторож: всё в порядке
-2026-12-03T17:35:37+00:00 mercury-fra python[51248]: новых вызовов нет
-2026-12-03T17:35:37+00:00 mercury-fra python[51248]: пульс отправлен
-2026-12-03T17:35:37+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T17:35:37+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T17:36:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T17:36:35+00:00 mercury-fra python[51276]: сторож: всё в порядке
-2026-12-03T17:36:35+00:00 mercury-fra python[51276]: новых вызовов нет
-2026-12-03T17:36:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T17:36:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T17:37:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T17:37:35+00:00 mercury-fra python[51295]: сторож: всё в порядке
-2026-12-03T17:37:35+00:00 mercury-fra python[51295]: новых вызовов нет
-2026-12-03T17:37:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T17:37:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T17:38:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T17:38:35+00:00 mercury-fra python[51322]: сторож: всё в порядке
-2026-12-03T17:38:35+00:00 mercury-fra python[51322]: новых вызовов нет
-2026-12-03T17:38:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T17:38:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T17:39:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T17:39:34+00:00 mercury-fra python[51339]: сторож: всё в порядке
-2026-12-03T17:39:34+00:00 mercury-fra python[51339]: новых вызовов нет
-2026-12-03T17:39:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T17:39:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T17:40:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T17:40:39+00:00 mercury-fra python[51360]: сторож: всё в порядке
-2026-12-03T17:40:39+00:00 mercury-fra python[51360]: вызов №410 отправлен в линию связи
-2026-12-03T17:40:39+00:00 mercury-fra python[51360]: пульс отправлен
-2026-12-03T17:40:39+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T17:40:39+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T17:41:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T17:41:35+00:00 mercury-fra python[51397]: сторож: всё в порядке
-2026-12-03T17:41:35+00:00 mercury-fra python[51397]: новых вызовов нет
-2026-12-03T17:41:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T17:41:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T17:42:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T17:42:35+00:00 mercury-fra python[51414]: сторож: всё в порядке
-2026-12-03T17:42:35+00:00 mercury-fra python[51414]: новых вызовов нет
-2026-12-03T17:42:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T17:42:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T17:43:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T17:43:35+00:00 mercury-fra python[51449]: сторож: всё в порядке
-2026-12-03T17:43:35+00:00 mercury-fra python[51449]: новых вызовов нет
-2026-12-03T17:43:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T17:43:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T17:44:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T17:44:35+00:00 mercury-fra python[51466]: сторож: всё в порядке
-2026-12-03T17:44:35+00:00 mercury-fra python[51466]: новых вызовов нет
-2026-12-03T17:44:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T17:44:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T17:45:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T17:45:37+00:00 mercury-fra python[51489]: сторож: всё в порядке
-2026-12-03T17:45:37+00:00 mercury-fra python[51489]: новых вызовов нет
-2026-12-03T17:45:37+00:00 mercury-fra python[51489]: пульс отправлен
-2026-12-03T17:45:37+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T17:45:37+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T18:01:33+00:00 mercury-fra python[52717]: сторож: всё в порядке
+2026-12-03T18:01:33+00:00 mercury-fra python[52717]: вызов №420 отправлен в линию связи
+2026-12-03T18:01:33+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T18:01:33+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T18:01:33+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Consumed 1.002s CPU time.
+2026-12-03T18:02:30+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T18:02:30+00:00 mercury-fra python[52746]: сторож: всё в порядке
+2026-12-03T18:02:30+00:00 mercury-fra python[52746]: новых вызовов нет
+2026-12-03T18:02:30+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T18:02:30+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T18:03:30+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T18:03:30+00:00 mercury-fra python[52766]: сторож: всё в порядке
+2026-12-03T18:03:30+00:00 mercury-fra python[52766]: новых вызовов нет
+2026-12-03T18:03:30+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T18:03:30+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T18:04:30+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T18:04:30+00:00 mercury-fra python[53259]: сторож: всё в порядке
+2026-12-03T18:04:30+00:00 mercury-fra python[53259]: новых вызовов нет
+2026-12-03T18:04:30+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T18:04:30+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T18:05:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T18:05:39+00:00 mercury-fra python[53329]: сторож: всё в порядке
+2026-12-03T18:05:39+00:00 mercury-fra python[53329]: вызов №422 отправлен в линию связи
+2026-12-03T18:05:39+00:00 mercury-fra python[53329]: пульс отправлен
+2026-12-03T18:05:39+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T18:05:39+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T18:06:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T18:06:35+00:00 mercury-fra python[53373]: сторож: всё в порядке
+2026-12-03T18:06:35+00:00 mercury-fra python[53373]: новых вызовов нет
+2026-12-03T18:06:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T18:06:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T18:07:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T18:07:35+00:00 mercury-fra python[53390]: сторож: всё в порядке
+2026-12-03T18:07:35+00:00 mercury-fra python[53390]: новых вызовов нет
+2026-12-03T18:07:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T18:07:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T18:08:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T18:08:35+00:00 mercury-fra python[53407]: сторож: всё в порядке
+2026-12-03T18:08:35+00:00 mercury-fra python[53407]: новых вызовов нет
+2026-12-03T18:08:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T18:08:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T18:09:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T18:09:35+00:00 mercury-fra python[53424]: сторож: всё в порядке
+2026-12-03T18:09:35+00:00 mercury-fra python[53424]: новых вызовов нет
+2026-12-03T18:09:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T18:09:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T18:10:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T18:10:36+00:00 mercury-fra python[53459]: сторож: всё в порядке
+2026-12-03T18:10:36+00:00 mercury-fra python[53459]: новых вызовов нет
+2026-12-03T18:10:36+00:00 mercury-fra python[53459]: пульс отправлен
+2026-12-03T18:10:36+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T18:10:36+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T18:11:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T18:11:35+00:00 mercury-fra python[53492]: сторож: всё в порядке
+2026-12-03T18:11:35+00:00 mercury-fra python[53492]: новых вызовов нет
+2026-12-03T18:11:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T18:11:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T18:12:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T18:12:37+00:00 mercury-fra python[53509]: сторож: всё в порядке
+2026-12-03T18:12:37+00:00 mercury-fra python[53509]: вызов №425 отправлен в линию связи
+2026-12-03T18:12:37+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T18:12:37+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T18:13:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T18:13:37+00:00 mercury-fra python[53535]: сторож: всё в порядке
+2026-12-03T18:13:37+00:00 mercury-fra python[53535]: вызов №426 отправлен в линию связи
+2026-12-03T18:13:37+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T18:13:37+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T18:14:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T18:14:34+00:00 mercury-fra python[53732]: сторож: всё в порядке
+2026-12-03T18:14:34+00:00 mercury-fra python[53732]: новых вызовов нет
+2026-12-03T18:14:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T18:14:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T18:15:31+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T18:15:34+00:00 mercury-fra python[53766]: сторож: всё в порядке
+2026-12-03T18:15:34+00:00 mercury-fra python[53766]: новых вызовов нет
+2026-12-03T18:15:34+00:00 mercury-fra python[53766]: пульс отправлен
+2026-12-03T18:15:34+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T18:15:34+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T18:16:30+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T18:16:30+00:00 mercury-fra python[53892]: сторож: всё в порядке
+2026-12-03T18:16:30+00:00 mercury-fra python[53892]: новых вызовов нет
+2026-12-03T18:16:30+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T18:16:30+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T18:17:30+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T18:17:30+00:00 mercury-fra python[53917]: сторож: всё в порядке
+2026-12-03T18:17:30+00:00 mercury-fra python[53917]: новых вызовов нет
+2026-12-03T18:17:30+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T18:17:30+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T18:18:30+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T18:18:30+00:00 mercury-fra python[53940]: сторож: всё в порядке
+2026-12-03T18:18:30+00:00 mercury-fra python[53940]: новых вызовов нет
+2026-12-03T18:18:30+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T18:18:30+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T18:19:30+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T18:19:30+00:00 mercury-fra python[54428]: сторож: всё в порядке
+2026-12-03T18:19:30+00:00 mercury-fra python[54428]: новых вызовов нет
+2026-12-03T18:19:31+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T18:19:31+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T18:20:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T18:20:39+00:00 mercury-fra python[54503]: сторож: всё в порядке
+2026-12-03T18:20:39+00:00 mercury-fra python[54503]: вызов №427 отправлен в линию связи
+2026-12-03T18:20:39+00:00 mercury-fra python[54503]: пульс отправлен
+2026-12-03T18:20:39+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T18:20:39+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T18:21:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T18:21:35+00:00 mercury-fra python[54541]: сторож: всё в порядке
+2026-12-03T18:21:35+00:00 mercury-fra python[54541]: новых вызовов нет
+2026-12-03T18:21:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T18:21:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T18:22:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T18:22:35+00:00 mercury-fra python[54558]: сторож: всё в порядке
+2026-12-03T18:22:35+00:00 mercury-fra python[54558]: новых вызовов нет
+2026-12-03T18:22:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T18:22:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T18:23:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T18:23:35+00:00 mercury-fra python[54575]: сторож: всё в порядке
+2026-12-03T18:23:35+00:00 mercury-fra python[54575]: новых вызовов нет
+2026-12-03T18:23:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T18:23:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T18:24:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T18:24:35+00:00 mercury-fra python[54592]: сторож: всё в порядке
+2026-12-03T18:24:35+00:00 mercury-fra python[54592]: новых вызовов нет
+2026-12-03T18:24:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T18:24:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T18:25:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T18:25:37+00:00 mercury-fra python[54627]: сторож: всё в порядке
+2026-12-03T18:25:37+00:00 mercury-fra python[54627]: новых вызовов нет
+2026-12-03T18:25:37+00:00 mercury-fra python[54627]: пульс отправлен
+2026-12-03T18:25:37+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T18:25:37+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T18:26:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T18:26:35+00:00 mercury-fra python[54655]: сторож: всё в порядке
+2026-12-03T18:26:35+00:00 mercury-fra python[54655]: новых вызовов нет
+2026-12-03T18:26:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T18:26:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T18:27:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T18:27:37+00:00 mercury-fra python[54673]: сторож: всё в порядке
+2026-12-03T18:27:37+00:00 mercury-fra python[54673]: вызов №430 отправлен в линию связи
+2026-12-03T18:27:37+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T18:27:37+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T18:28:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T18:28:35+00:00 mercury-fra python[54701]: сторож: всё в порядке
+2026-12-03T18:28:35+00:00 mercury-fra python[54701]: новых вызовов нет
+2026-12-03T18:28:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T18:28:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T18:29:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T18:29:35+00:00 mercury-fra python[54720]: сторож: всё в порядке
+2026-12-03T18:29:35+00:00 mercury-fra python[54720]: новых вызовов нет
+2026-12-03T18:29:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T18:29:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
 
 
 ===== tradebot-brain (мозг-процесс, 03.12) =====
-2026-12-03T09:50:01+00:00 mercury-fra systemd[1]: tradebot-brain.service: Deactivated successfully.
-2026-12-03T09:50:01+00:00 mercury-fra systemd[1]: tradebot-brain.service: Consumed 1min 19.244s CPU time.
-2026-12-03T09:50:16+00:00 mercury-fra systemd[1]: tradebot-brain.service: Scheduled restart job, restart counter is at 5.
-2026-12-03T09:50:16+00:00 mercury-fra systemd[1]: Started tradebot-brain.service - tradebot: мозг-процесс — отделы отдельно от торгового цикла (чекап, разборы, обучение).
-2026-12-03T09:50:17+00:00 mercury-fra python[30815]: 🧠 мозг-процесс запущен (pid 30815), проход раз в 30 с
-2026-12-03T09:56:47+00:00 mercury-fra python[30815]: 🏆 Эталоны Hyperliquid: 1 кошельков (история ≥90 дн., просадка ≤25%, плечо ≤5x), лучший: доход месяца +466%, просадка -6%
-2026-12-03T09:56:47+00:00 mercury-fra python[30815]:    расхождений с топ-5 по нашим монетам нет
-2026-12-03T09:59:47+00:00 mercury-fra python[30815]: мозг: авария от сторожа — catchup: 🩺 Сторож: диагноз — catchup: цикл догоняет пропущенные минуты (время свечи идёт): жду, не перезапускаю.
-2026-12-03T10:03:47+00:00 mercury-fra python[30815]: мозг: авария от сторожа — ok: ✅ Сторож: боты снова работают, простой 8 мин (диагноз был: catchup).
-2026-12-03T10:26:48+00:00 mercury-fra python[30815]: 🏆 Эталоны Hyperliquid: 1 кошельков (история ≥90 дн., просадка ≤25%, плечо ≤5x), лучший: доход месяца +466%, просадка -6%
-2026-12-03T10:26:48+00:00 mercury-fra python[30815]:    расхождений с топ-5 по нашим монетам нет
-2026-12-03T10:51:18+00:00 mercury-fra python[30815]: мозг: код обновлён — перезапуск на новой версии
-2026-12-03T10:51:18+00:00 mercury-fra systemd[1]: tradebot-brain.service: Deactivated successfully.
-2026-12-03T10:51:18+00:00 mercury-fra systemd[1]: tradebot-brain.service: Consumed 1min 25.731s CPU time.
-2026-12-03T10:51:33+00:00 mercury-fra systemd[1]: tradebot-brain.service: Scheduled restart job, restart counter is at 6.
-2026-12-03T10:51:33+00:00 mercury-fra systemd[1]: Started tradebot-brain.service - tradebot: мозг-процесс — отделы отдельно от торгового цикла (чекап, разборы, обучение).
-2026-12-03T10:51:33+00:00 mercury-fra python[33700]: 🧠 мозг-процесс запущен (pid 33700), проход раз в 30 с
-2026-12-03T10:51:35+00:00 mercury-fra python[33700]: → Центру и мозгу:
-2026-12-03T10:51:35+00:00 mercury-fra python[33700]: 🧮 Отсев по ожиданию (раз в час):
-2026-12-03T10:51:35+00:00 mercury-fra python[33700]: основной: ⛔ Грид 2% выключен на 24 ч — отсев по ожиданию: за сутки 43 сделок, ожидание -1.07$ на сделку (прибыль 5.09$, убыток -3.18$, плюсовых 26%)
-2026-12-03T10:51:36+00:00 mercury-fra python[33700]: мозг: рамок торговле 1
-2026-12-03T10:57:04+00:00 mercury-fra python[33700]: 🏆 Эталоны Hyperliquid: 1 кошельков (история ≥90 дн., просадка ≤25%, плечо ≤5x), лучший: доход месяца +466%, просадка -6%
 2026-12-03T10:57:04+00:00 mercury-fra python[33700]:    расхождений с топ-5 по нашим монетам нет
 2026-12-03T11:27:05+00:00 mercury-fra python[33700]: 🏆 Эталоны Hyperliquid: 1 кошельков (история ≥90 дн., просадка ≤25%, плечо ≤5x), лучший: доход месяца +466%, просадка -6%
 2026-12-03T11:27:05+00:00 mercury-fra python[33700]:    расхождений с топ-5 по нашим монетам нет
@@ -704,3 +682,25 @@
 2026-12-03T17:31:00+00:00 mercury-fra python[50948]: [архив дня · разбор причин (арена)] 🔍 Разбор каждой сделки (арена): закрыто 6511, убыточных 966 (−$9,008.93). У каждой убыточной — причина, отдел и вид обрыва:
 2026-12-03T17:31:00+00:00 mercury-fra python[50948]:   • №А-251414 trend_part ETH шорт −$107.64: отделы отработали, рынок не дал
 2026-12-03T17:31:00+00:00 mercury-fra python[50948]: мозг: медленный проход 36 с (торговля не ждала)
+2026-12-03T17:50:32+00:00 mercury-fra python[50948]: мозг: код обновлён — перезапуск на новой версии
+2026-12-03T17:50:33+00:00 mercury-fra systemd[1]: tradebot-brain.service: Deactivated successfully.
+2026-12-03T17:50:33+00:00 mercury-fra systemd[1]: tradebot-brain.service: Consumed 58.560s CPU time, 340.1M memory peak, 0B memory swap peak.
+2026-12-03T17:50:48+00:00 mercury-fra systemd[1]: tradebot-brain.service: Scheduled restart job, restart counter is at 14.
+2026-12-03T17:50:48+00:00 mercury-fra systemd[1]: Started tradebot-brain.service - tradebot: мозг-процесс — отделы отдельно от торгового цикла (чекап, разборы, обучение).
+2026-12-03T17:50:49+00:00 mercury-fra python[52354]: 🧠 мозг-процесс запущен (pid 52354), проход раз в 30 с
+2026-12-03T17:58:50+00:00 mercury-fra python[52354]: 🏆 Эталоны Hyperliquid: 1 кошельков (история ≥90 дн., просадка ≤25%, плечо ≤5x), лучший: доход месяца +466%, просадка -6%
+2026-12-03T17:58:50+00:00 mercury-fra python[52354]:    расхождений с топ-5 по нашим монетам нет
+2026-12-03T18:04:49+00:00 mercury-fra python[52354]: мозг: код обновлён — перезапуск на новой версии
+2026-12-03T18:04:50+00:00 mercury-fra systemd[1]: tradebot-brain.service: Deactivated successfully.
+2026-12-03T18:04:50+00:00 mercury-fra systemd[1]: tradebot-brain.service: Consumed 32.282s CPU time.
+2026-12-03T18:05:05+00:00 mercury-fra systemd[1]: tradebot-brain.service: Scheduled restart job, restart counter is at 15.
+2026-12-03T18:05:05+00:00 mercury-fra systemd[1]: Started tradebot-brain.service - tradebot: мозг-процесс — отделы отдельно от торгового цикла (чекап, разборы, обучение).
+2026-12-03T18:05:05+00:00 mercury-fra python[53313]: 🧠 мозг-процесс запущен (pid 53313), проход раз в 30 с
+2026-12-03T18:19:37+00:00 mercury-fra python[53313]: мозг: код обновлён — перезапуск на новой версии
+2026-12-03T18:19:37+00:00 mercury-fra systemd[1]: tradebot-brain.service: Deactivated successfully.
+2026-12-03T18:19:37+00:00 mercury-fra systemd[1]: tradebot-brain.service: Consumed 39.182s CPU time.
+2026-12-03T18:19:52+00:00 mercury-fra systemd[1]: tradebot-brain.service: Scheduled restart job, restart counter is at 16.
+2026-12-03T18:19:52+00:00 mercury-fra systemd[1]: Started tradebot-brain.service - tradebot: мозг-процесс — отделы отдельно от торгового цикла (чекап, разборы, обучение).
+2026-12-03T18:19:53+00:00 mercury-fra python[54471]: 🧠 мозг-процесс запущен (pid 54471), проход раз в 30 с
+2026-12-03T18:28:54+00:00 mercury-fra python[54471]: 🏆 Эталоны Hyperliquid: 1 кошельков (история ≥90 дн., просадка ≤25%, плечо ≤5x), лучший: доход месяца +466%, просадка -6%
+2026-12-03T18:28:54+00:00 mercury-fra python[54471]:    расхождений с топ-5 по нашим монетам нет

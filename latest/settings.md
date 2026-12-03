@@ -1,6 +1,6 @@
 # Сервер: версия и настройки
 
-- Стоит версия: 8a249b1a7461; отклонённых версий: 21
+- Стоит версия: 19d38d732547; отклонённых версий: 21
 - Службы и таймеры из репозитория ставятся сами: да
 - Команда замены ключей tradebot-key: есть
 
@@ -11,12 +11,16 @@
   ALERTS_TO_GROUP = off
   ALPACA_CRYPTO_MIRROR = off
   ARENA_CHART_SHARE = 0.003
+  ARENA_PROC = on
   ARENA_TRADE_ALERTS = off
-  BOOK_W_DOWN_BREAKOUT = 0
+  BOOK_W_DOWN_BREAKOUT = 0.3
   BOOK_W_DOWN_GRID = 0.2
-  BOOK_W_DOWN_TREND = 0.8
-  BOOK_W_UP_BREAKOUT = 0
-  BOOK_W_UP_TREND = 0.6
+  BOOK_W_DOWN_TREND = 0.5
+  BOOK_W_RANGE_GRID = 0.5
+  BOOK_W_RANGE_LADDER = 0.5
+  BOOK_W_UP_BREAKOUT = 0.15
+  BOOK_W_UP_GRID = 0.4
+  BOOK_W_UP_TREND = 0.45
   BRAIN_AUTOPAUSE_H = 0.0167
   BRAIN_NET_CAP = 0.25
   BRAKE_HALF_DD = 0.15
@@ -24,6 +28,7 @@
   CODEX_EXP_SINCE_MAIN = ladder=2026-12-02T00:00
   CODEX_OFF = П-2
   CODEX_REVENGE_MIN = 1
+  CORE_CTA_SHARE = 0.10
   COUNCIL = on
   COUNCIL_AI = on
   CRITIC = off
@@ -44,6 +49,7 @@
   LAB = timer
   MAIN_GUARD_BE_TREND = 2
   MAIN_HALF_DD = on
+  MAIN_HARD_ONLY = on
   MAIN_STRATEGY = v2
   OVERSIGHT_COOLDOWN_H = 0.0167
   OVERSIGHT_SIDE_BAN_H = 0.0167

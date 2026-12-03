@@ -480,3 +480,21 @@ time_utc,client_order_id,symbol,side,position_side,qty,note
 2026-12-03T17:01:12,mrc-3574-SEI-sch.in.half.na,SEIUSDT,SELL,SHORT,11571,отправлен лимиткой maker 0.03401
 2026-12-03T17:01:12,mrc-3575-SEI-sch.in.half.na,SEIUSDT,SELL,SHORT,49050,отправлен
 2026-12-03T17:01:17,mrc-3572-DOGE-sch.in.half.na-mkt,DOGEUSDT,SELL,SHORT,7012,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T17:48:02,mrc-3670-BTC-sch.out.step.na,BTCUSDT,BUY,SHORT,0.003,отправлен лимиткой maker 52950 (закрытие 5% позиции биржи)
+2026-12-03T17:51:07,mrc-3671-SOL-sch.in.half.na,SOLUSDT,SELL,SHORT,5.7,отправлен лимиткой maker 68.25
+2026-12-03T17:51:07,mrc-3671-SOL-sch.in.half.na-mkt,SOLUSDT,SELL,SHORT,5.7,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T18:00:05,mrc-3672-BNB-grd.out.step.na,BNBUSDT,SELL,LONG,0.05,отправлен (закрытие 100% позиции биржи)
+2026-12-03T18:00:06,mrc-3673-PEPE-grd.out.step.na,1000PEPEUSDT,SELL,LONG,5000,отправлен (закрытие 100% позиции биржи)
+2026-12-03T18:00:06,mrc-3674-SUI-grd.out.step.na,SUIUSDT,SELL,LONG,40,отправлен (закрытие 100% позиции биржи)
+2026-12-03T18:01:03,mrc-3675-BNB-sch.in.half.na,BNBUSDT,SELL,SHORT,0.38,отправлен лимиткой maker 513.94
+2026-12-03T18:01:03,mrc-3676-XRP-grd.out.step.na,XRPUSDT,BUY,SHORT,56.6,отправлен лимиткой maker 0.8592 (закрытие 100% позиции биржи)
+2026-12-03T18:01:04,mrc-3675-BNB-sch.in.half.na-mkt,BNBUSDT,SELL,SHORT,0.38,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T18:10:02,mrc-3715-DOGE-grd.part.step.na,DOGEUSDT,BUY,SHORT,877,отправлен лимиткой maker 0.05528 (закрытие 10% позиции биржи)
+2026-12-03T18:12:02,mrc-3716-SEI-sch.out.step.na,SEIUSDT,BUY,SHORT,11571,отправлен лимиткой maker 0.0332 (закрытие 19% позиции биржи)
+2026-12-03T18:13:03,mrc-3717-PEPE-sch.in.half.na,1000PEPEUSDT,SELL,SHORT,120100,отправлен лимиткой maker 0.003266
+2026-12-03T18:14:02,mrc-3718-DOGE-sch.out.step.na,DOGEUSDT,BUY,SHORT,7015,отправлен лимиткой maker 0.0548 (закрытие 89% позиции биржи)
+2026-12-03T18:14:03,mrc-3719-SOL-sch.out.step.na,SOLUSDT,BUY,SHORT,5.7,отправлен лимиткой maker 66.87 (закрытие 89% позиции биржи)
+2026-12-03T18:14:03,mrc-3719-SOL-sch.out.step.na-mkt,SOLUSDT,BUY,SHORT,5.7,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T18:19:02,mrc-3720-ETH-sch.out.step.na,ETHUSDT,BUY,SHORT,0.24,отправлен лимиткой maker 1578.43 (закрытие 56% позиции биржи)
+2026-12-03T18:19:03,mrc-3720-ETH-sch.out.step.na-mkt,ETHUSDT,BUY,SHORT,0.24,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T18:21:03,mrc-3741-AVAX-grd.part.step.na,AVAXUSDT,BUY,SHORT,8,отправлен лимиткой maker 6.07 (закрытие 14% позиции биржи)

@@ -346,6 +346,29 @@ def _util(state_dir: Path) -> dict:
     return u if isinstance(u, dict) else {}
 
 
+MIRROR_KEYS = ("connected", "positions", "stops", "unprotected", "stops_t", "errors", "last_error", "stops_error",
+               "maker_sent", "maker_market", "equity", "scale", "t")
+
+
+def _mirrors(state_dir: Path) -> dict:
+    """Короткая сводка зеркал бирж (mirror_<имя>.json): позиции, стопы, ошибки, лимитки — чтобы Claude сверял
+    демо-счета по пульсу раз в 5 мин, а не ждал часового отчёта (правило «СРАЗУ», 03.12)."""
+    out = {}
+    for f in sorted(Path(state_dir).glob("mirror_*.json")):
+        try:
+            d = json.loads(f.read_text())
+        except (OSError, ValueError):
+            continue
+        if not isinstance(d, dict):
+            continue
+        row = {k: d[k] for k in MIRROR_KEYS if k in d}
+        for k in ("positions", "stops"):              # в файле — число, но на всякий случай список → длина
+            if isinstance(row.get(k), (list, dict)):
+                row[k] = len(row[k])
+        out[f.stem[len("mirror_"):]] = row
+    return out
+
+
 def push_heartbeat(work: Path, remote: str, key: Path | None, state_dir: Path, now: float | None = None) -> str:
     """Пульс сервера в ветку heartbeat: один коммит, который каждый раз перезаписывается (ветка не растёт)."""
     import subprocess
@@ -370,7 +393,8 @@ def push_heartbeat(work: Path, remote: str, key: Path | None, state_dir: Path, n
     (work / "heartbeat.json").write_text(json.dumps({
         "time_utc": datetime.fromtimestamp(now, timezone.utc).isoformat(timespec="seconds"), "epoch": int(now),
         "bots_age_s": ages, "service_active": service_alive(), "speed": _speed(state_dir),
-        "version": _deployed(), "utilization": _util(state_dir)}, ensure_ascii=False, indent=1) + "\n")
+        "version": _deployed(), "utilization": _util(state_dir),
+        "mirrors": _mirrors(state_dir)}, ensure_ascii=False, indent=1) + "\n")
     for name in ("oversight.json", "center_pack.md"):   # сводка надзора и пакет мозга для обхода Центра — их читает Claude
         ov = Path(state_dir) / name
         try:

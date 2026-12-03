@@ -70,6 +70,8 @@ def on() -> bool:
 
 
 def family(bot) -> str:
+    if getattr(bot, "family", ""):          # 03.12: рукав CTA в ядре — семья «тренд» (в кошельке тот же класс — «bear»)
+        return bot.family
     for cls in type(bot).__mro__:
         f = FAMILY_BY_CLASS.get(cls.__name__)
         if f:
@@ -106,6 +108,14 @@ def main_key(e) -> str:
     return {1: "up", -1: "down"}.get(d.state, "range")
 
 
+def core_cta() -> float:
+    """Доля рукава тренда CTA в ядре основного (CORE_CTA_SHARE, 0 — выключен; не больше 0,2)."""
+    try:
+        return max(0.0, min(0.2, float(os.getenv("CORE_CTA_SHARE", "0") or 0)))
+    except ValueError:
+        return 0.0
+
+
 def main_weights(key: str, e=None) -> dict:
     w = dict(MAIN_W.get(key) or MAIN_W["up"])
     for b in w:
@@ -114,6 +124,13 @@ def main_weights(key: str, e=None) -> dict:
             w[b] = float(v)
     tot = sum(w.values()) or 1.0
     out = {b: v / tot for b, v in w.items()}
+    C = core_cta()
+    if C > 0:
+        # 03.12 карточка Станислава «Рукав 10% в ядро»: тренд CTA по всем монетам (лонг и шорт, гипотеза) — доля C
+        # в росте и падении за счёт остальных пропорционально; в боковике тренду не место — капитал у сетки/лесенки
+        c = C if key in ("up", "down") else 0.0
+        out = {b: v * (1 - c) for b, v in out.items()}
+        out["cta"] = c
     if e is not None:
         # 03.12 учебный кошелёк (toolkit.py): мозг выбрал стратегии под рынок — им доля SCHOOL_SHARE, ядру остальное.
         # Ни одна не подходит — вся доля у ядра (депозит не стоит). Рукава кошелька вне выбора — 0 (доводят позиции).

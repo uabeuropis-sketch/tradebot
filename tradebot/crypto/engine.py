@@ -19,7 +19,7 @@ from .regime_desk import RegimeDesk
 from .strategies import BreakoutBot, Ctx, GridBot, LadderBot, TrendBot
 
 HIST_HOURS = 1400
-NAMES = {"ladder": "Лесенка", "grid": "Грид 2%", "breakout": "Пробой", "trend": "Тренд 4ч"}
+NAMES = {"ladder": "Лесенка", "grid": "Грид 2%", "breakout": "Пробой", "trend": "Тренд 4ч", "cta": "Тренд CTA (гипотеза)"}
 UTIL_SNAP_S = int(os.getenv("UTIL_SNAP_S", "300"))      # 03.12: снимок доли капитала в работе — раз в 5 мин
 
 
@@ -519,7 +519,13 @@ class Engine:
         if self.v2:
             w = {b: float(os.getenv(f"V2_W_{b.upper()}", v)) for b, v in self.V2_WEIGHTS.items()}
             tot = sum(w.values()) or 1.0
-            return {b: v / tot for b, v in w.items()}       # лесенка — 0: её полка остаётся только для учёта
+            out = {b: v / tot for b, v in w.items()}        # лесенка — 0: её полка остаётся только для учёта
+            from .regime_book import core_cta
+            C = core_cta() if not hasattr(self, "arena_names") else 0.0
+            if C > 0:                                       # 03.12 рукав тренда CTA в ядре (карточка Станислава)
+                out = {b: v * (1 - C) for b, v in out.items()}
+                out["cta"] = C
+            return out
         w = self.cfg.weights
         return {b: w[b] / sum(w.values()) for b in ("ladder", "grid", "breakout", "trend")}
 
@@ -554,6 +560,14 @@ class Engine:
             for b in bots:
                 if b.name == "grid":               # 02.12: стартовый запас сетки в боковике (GridBot.start_lots)
                     b.start_lots = int(os.getenv("GRID_START_LOTS", "3"))
+            if "cta" in self.target_w:
+                # 03.12 карточка Станислава «Рукав 10% в ядро»: тренд CTA по всем монетам, лонг и шорт (ГИПОТЕЗА)
+                from . import arena                         # bear.py и arena.py импортируют друг друга: arena первой
+                from .bear import CtaTrendBot
+                cb = CtaTrendBot(list(cfg.coins), side=0, risk=0.01)
+                cb.name, cb.family = "cta", "trend"
+                arena.ARENA_NAMES.setdefault("cta", "Тренд CTA (ядро)")
+                bots.append(cb)
             return bots
         return [LadderBot(cfg.coins, two_sided=ts),
                 GridBot(cfg.coins, two_sided=ts and os.getenv("CRYPTO_GRID_SHORT", "on") != "off",
@@ -1658,7 +1672,7 @@ class Engine:
         self.account.load(d["account"])
         from . import toolkit
         for b, sl_ in self.account.sleeves.items():
-            if toolkit.is_school(b) and b not in d["account"]:
+            if (toolkit.is_school(b) or b == "cta") and b not in d["account"]:
                 sl_.capital = 0.0        # кошелёк появился после сохранения: деньги придут книгой режимов из свободных
         self.school_st = d.get("school_st") or {"peak": 0.0, "until": 0}
         # сделки, которые попали в журнал после этого сохранения, при прогоне тех же минут не пишем второй раз

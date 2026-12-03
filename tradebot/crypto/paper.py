@@ -74,12 +74,14 @@ class PaperAccount:
         self.replay_loose: dict = {}
         self.replaying = False
         self.levels_fn = None     # (bot, coin) -> {"stop": цена, "target": цена} для картинки сделки, если бот их знает
+        self.rev = 0              # 03.12: счётчик изменений счёта (сделки, фандинг) — по нему движок кэширует капитал
 
     # ---- исполнение ----
     def fill(self, bot: str, coin: str, qty: float, price: float, maker: bool, reason: str,
              edge: float | None = None) -> float:
         """qty > 0 купить, < 0 продать. Маркет-заявки получают проскальзывание. Возвращает цену исполнения.
         Если подключён мозг, он может урезать или отклонить открывающую часть заявки (см. last_filled)."""
+        self.rev += 1
         if qty and self.gate is not None:
             pre = self.sleeves[bot].pos(coin).qty
             self.cur_edge = edge      # ожидаемое движение сделки (доля), мозг сравнивает его с комиссиями
@@ -165,6 +167,7 @@ class PaperAccount:
 
     def charge_funding(self, prices: dict, annual: float, hours: float) -> None:
         rate = annual / (365 * 24) * hours
+        self.rev += 1
         for s in self.sleeves.values():
             for c, p in s.positions.items():
                 if p.qty and c in prices:

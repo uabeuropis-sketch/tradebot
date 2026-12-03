@@ -543,8 +543,18 @@ class Engine:
 
     # ---------- контекст для ботов ----------
     def _ctx(self, bot: str | None = None, coin: str | None = None) -> Ctx:
-        eq = self.account.equity(self.prices) if self.prices else self.cfg.paper_capital
-        room = self.account.notional(self.prices) < 1.25 * self.mult * max(eq, 0)
+        # 03.12 (пульс 10:00: проход цен 116–400 с, замер: 85% времени — здесь): капитал и объём всего счёта
+        # пересчитывались на КАЖДЫЙ вызов бота — у арены сотни рукавов × монеты × боты на каждую свечу. Внутри
+        # прохода ботов по одной свече цены не меняются, поэтому считаем один раз и заново — только после сделки.
+        memo = getattr(self, "_room_memo", None)
+        rev = getattr(self.account, "rev", None)
+        if memo is not None and rev is not None and memo[0] == rev:
+            room = memo[1]
+        else:
+            eq = self.account.equity(self.prices) if self.prices else self.cfg.paper_capital
+            room = self.account.notional(self.prices) < 1.25 * self.mult * max(eq, 0)
+            if memo is not None:
+                self._room_memo = (rev, room)
         ok = (not self.paused and not self.stale and room
               and (bot is None or bot not in self.bot_paused)
               and (coin is None or self.blocked.get(coin, 0) <= self.now))
@@ -593,9 +603,13 @@ class Engine:
             self.prices[coin] = bar.close
             self.bar_now[coin] = bar
             self._watch_move(coin, bar)
-            for bot in self.bots:
-                if coin in bot.coins:
-                    self._safe(bot, "on_bar", coin, bar)
+            self._room_memo = (None, None)          # кэш «есть ли место» только на проход ботов по этой свече
+            try:
+                for bot in self.bots:
+                    if coin in bot.coins:
+                        self._safe(bot, "on_bar", coin, bar)
+            finally:
+                self._room_memo = None
             self._loss_cap(coin, bar)
             self._trail(coin, bar)
             if getattr(self, "pilot", None) is not None:

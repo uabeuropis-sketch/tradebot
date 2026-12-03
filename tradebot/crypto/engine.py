@@ -56,6 +56,7 @@ class Engine:
                                     journal=cfg.state_dir / "journal.csv" if persist else None,
                                     clock=lambda: datetime.fromtimestamp(self.now or 0, timezone.utc))
         self.bots = self._make_bots()
+        self._school_init()
         # 01.12 Станислав: «дай мозгу все права». На основном счёте мозг теперь не только пишет справку Центра обучения
         # и риск-офиса (advisor.py), но и действует по ней: урезать вход ×0.5 или отказать. Увеличивать размер и
         # трогать выходы справка не может; лимиты мозга, стопы ботов и дневной стоп остаются последним рубежом.
@@ -518,6 +519,28 @@ class Engine:
                         stop=float(os.getenv("GRID_STOP", "0"))),
                 BreakoutBot(cfg.coins, two_sided=ts), TrendBot(cfg.trend_coins, be_atr=float(os.getenv("TREND_BE_ATR", "0")))]
 
+    def _school_init(self) -> None:
+        """03.12 учебный кошелёк (toolkit.py, решение Станислава): доля SCHOOL_SHARE основного демо-счёта, свои рукава
+        sch_*, мозг включает стратегии кошелька по режиму. Только основной счёт v2; SCHOOL=off — как было."""
+        from . import toolkit
+        if not self.v2 or hasattr(self, "arena_names") or not toolkit.on():
+            return
+        sb = [b for b in toolkit.make_bots(toolkit.coins_default(self.cfg)) if b.name not in self.account.sleeves]
+        if not sb:
+            return
+        from .paper import Sleeve
+        S = toolkit.share()
+        for s in self.account.sleeves.values():          # новый счёт: доля кошелька сразу; после load() — 0 (см. load)
+            s.capital *= (1 - S)
+        for b in sb:
+            self.account.sleeves[b.name] = Sleeve(self.cfg.paper_capital * S / len(sb))
+            self.target_w[b.name] = S / len(sb)
+        for b in list(self.target_w):
+            if not toolkit.is_school(b):
+                self.target_w[b] *= (1 - S)
+        self.names = {**self.names, **toolkit.names()}
+        self.bots.extend(sb)
+
     # ---------- контекст для ботов ----------
     def _ctx(self, bot: str | None = None, coin: str | None = None) -> Ctx:
         eq = self.account.equity(self.prices) if self.prices else self.cfg.paper_capital
@@ -827,6 +850,13 @@ class Engine:
         for b in self.bots:
             if b.desk is not None:
                 b.desk = self.desk.state
+        try:
+            from . import toolkit                # 03.12 учебный кошелёк: пик и предохранитель −10% кошелька
+            ev = toolkit.tick(self)
+            if ev:
+                self.events.append(ev)
+        except Exception as e:  # noqa: BLE001 — кошелёк не должен мешать ядру
+            print(f"school tick error: {type(e).__name__}: {e}", flush=True)
         self._book_alloc()
         if self.shadows is not None:
             rec = self.shadows.recommend_h() if self.fast_guard_base else None
@@ -862,7 +892,7 @@ class Engine:
             return
         if self.lent:                               # прежний механизм «доля пробоя у сетки» заменён книгой
             self.lent = 0.0
-        w = regime_book.main_weights(key)
+        w = regime_book.main_weights(key, self)
         sl = {b: s for b, s in acc.sleeves.items() if b in w}
         total = sum(s.equity(p) for s in sl.values())
         if total <= 0:
@@ -1283,7 +1313,7 @@ class Engine:
             from . import regime_book
             if (self.v2 and getattr(self, "arena_names", None) is None and regime_book.on()
                     and regime_book.main_key(self)):
-                w = regime_book.main_weights(regime_book.main_key(self))   # 02.12: доли по книге режимов
+                w = regime_book.main_weights(regime_book.main_key(self), self)   # 02.12: доли по книге режимов
             if self.lent and "grid" in w and "breakout" in w:   # боковик: доля пробоя у сетки (_v2_lend)
                 w["grid"], w["breakout"] = w["grid"] + w["breakout"], 0.0
             for b, s in active.items():
@@ -1495,7 +1525,7 @@ class Engine:
                 "strategy": self.strategy, "desk": self.desk.to_dict(), "v2_migrated": self.v2_migrated,
                 "dstop": [self.dstop_day, self.dstop_eq],
                 "fast": [self.fast_n, self.fast_side, self.mkt, self.mkt_why, self.fast_cut], "lent": self.lent,
-                "book_key": getattr(self, "book_key", "")}
+                "book_key": getattr(self, "book_key", ""), "school_st": getattr(self, "school_st", None)}
 
     def save(self):
         d = self.cfg.state_dir
@@ -1518,6 +1548,11 @@ class Engine:
         self.paused, self.bot_paused, self.blocked = d["paused"], d.get("bot_paused", {}), d.get("blocked", {})
         self.brake_level = d["brake_level"]
         self.account.load(d["account"])
+        from . import toolkit
+        for b, sl_ in self.account.sleeves.items():
+            if toolkit.is_school(b) and b not in d["account"]:
+                sl_.capital = 0.0        # кошелёк появился после сохранения: деньги придут книгой режимов из свободных
+        self.school_st = d.get("school_st") or {"peak": 0.0, "until": 0}
         # сделки, которые попали в журнал после этого сохранения, при прогоне тех же минут не пишем второй раз
         self.account.load_replay(datetime.fromtimestamp(max((self.now or 0) - 60, 0), timezone.utc)
                                  .isoformat(timespec="seconds"))

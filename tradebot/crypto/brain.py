@@ -654,8 +654,18 @@ class Brain:
         from . import continuity                 # 01.12 Mercury 2.0: Центр молчит при открытом С1 — входы вдвое
         if continuity.mult(e) < 1:
             caps["автопилот: Центр молчит при инциденте С1"] = usd * continuity.mult(e)
+        if getattr(e, "pilot", None) is not None and os.getenv("GOLDEN_BOOK_GATE", "off").lower() in ("on", "yes", "1"):
+            from .pilot import risk_room
+            k, rwhy = risk_room(e, bot, coin, q, price)
+            if k <= 0:
+                return 0.0, "отклонено", f"нет места для риска: {rwhy}"
+            risk_k = k                       # урезание — в общем списке лимитов ниже, остальные проверки идут как обычно
+        else:
+            risk_k = 1.0
         from . import budget                     # 01.12 бюджет волатильности капсулы и лимит ликвидности (Д-56)
         caps.update(budget.caps(e, bot, coin, sign, price))
+        if risk_k < 1:
+            caps["риск бота до золотых стопов (стоп не ближе 1,5 часового диапазона)"] = usd * risk_k
         name, room = min(caps.items(), key=lambda kv: kv[1])
         if room >= usd:
             return q, "одобрено", (f"в пределах всех лимитов: ${usd:,.0f}, ближе всего к краю «{name}» — "

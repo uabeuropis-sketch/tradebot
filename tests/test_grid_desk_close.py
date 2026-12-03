@@ -12,7 +12,8 @@ def _setup(tmp_path, desk):
     return e, g, coin
 
 
-def test_long_lots_closed_when_market_falls(tmp_path):
+def test_long_lots_closed_when_market_falls(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRID_DESK_CLOSE", "on")   # включается настройкой после «да» Станислава
     e, g, coin = _setup(tmp_path, -1)
     assert e.account.sleeves["grid"].pos(coin).qty > 0
     g.on_hour(coin, e.hist[coin], e._ctx("grid", coin))

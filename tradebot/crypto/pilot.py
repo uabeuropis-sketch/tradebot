@@ -27,6 +27,7 @@ from __future__ import annotations
 import csv
 import json
 import os
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -373,15 +374,26 @@ class Pilot:
     def key(bot, coin) -> str:
         return f"{bot}|{coin}"
 
-    def save(self) -> None:
+    def save(self, force: bool = False) -> None:
+        """03.12: не чаще раза в SAVE_MIN_S секунд (plans.json арены ~6 МБ, план пишется на каждый вход). Остальное — flush()."""
         if not self.persist:
             return
+        from .efficiency import save_min_s
+        t = time.monotonic()
+        if not force and t - getattr(self, "_saved_at", float("-inf")) < save_min_s():
+            self._dirty = True
+            return
+        self._saved_at, self._dirty = t, False
         try:
             tmp = self.dir / "plans.tmp"
             tmp.write_text(json.dumps({"plans": self.plans, "stats": self.stats, "pause": self.pause, "forks": self.forks[-500:]}, ensure_ascii=False))
             tmp.replace(self.dir / "plans.json")
         except OSError as e:
             print(f"plans.json write failed: {e}", flush=True)
+
+    def flush(self) -> None:
+        if getattr(self, "_dirty", False):
+            self.save()
 
     def log(self, now, p, event, price, acted, value="", note=""):
         if not self.persist:

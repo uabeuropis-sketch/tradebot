@@ -1,0 +1,149 @@
+{
+ "t": 1796335437,
+ "etf": {},
+ "liq": {
+  "BTC": {
+   "long": 344400.97578,
+   "short": 287482.46459000005,
+   "n": 100,
+   "full": false
+  },
+  "ETH": {
+   "long": 259019.45975,
+   "short": 336259.98416999995,
+   "n": 100,
+   "full": false
+  },
+  "SOL": {
+   "long": 29262.754,
+   "short": 438592.0974999999,
+   "n": 73,
+   "full": true
+  },
+  "DOGE": {
+   "long": 0.0,
+   "short": 64700.63480000001,
+   "n": 39,
+   "full": true
+  },
+  "XRP": {
+   "long": 9942.2356,
+   "short": 34398.643599999996,
+   "n": 16,
+   "full": true
+  }
+ },
+ "pos": {
+  "BNB": {
+   "long_ratio": 0.7331,
+   "oi_chg_24h": 0.03723
+  },
+  "BTC": {
+   "long_ratio": 0.7771,
+   "oi_chg_24h": 0.08189
+  },
+  "DOGE": {
+   "long_ratio": 0.7849,
+   "oi_chg_24h": -0.08479
+  },
+  "ETH": {
+   "long_ratio": 0.7732,
+   "oi_chg_24h": -0.03513
+  },
+  "INJ": {
+   "long_ratio": 0.6242,
+   "oi_chg_24h": 0.00568
+  },
+  "NEAR": {
+   "long_ratio": 0.669,
+   "oi_chg_24h": -0.09129
+  },
+  "PEPE": {
+   "long_ratio": 0.7768,
+   "oi_chg_24h": -0.00177
+  },
+  "SEI": {
+   "long_ratio": 0.7474,
+   "oi_chg_24h": -0.00995
+  },
+  "SKY": {
+   "long_ratio": 0.588,
+   "oi_chg_24h": -0.08667
+  },
+  "SOL": {
+   "long_ratio": 0.7997,
+   "oi_chg_24h": 0.08025
+  },
+  "ZEC": {
+   "long_ratio": 0.6167,
+   "oi_chg_24h": -0.03356
+  }
+ },
+ "wallets": {
+  "by_coin": {
+   "BTC": {
+    "net_usd": -15844836,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "ETH": {
+    "net_usd": -34289,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   }
+  },
+  "wallets": 7,
+  "learn": 3
+ },
+ "macro": {
+  "dxy": {
+   "value": 105.043,
+   "chg_1d": 0.0,
+   "src": "yahoo"
+  },
+  "us10y": {
+   "value": 5.076,
+   "chg_1d": -0.0,
+   "src": "yahoo"
+  },
+  "spx": {
+   "value": 7405.98,
+   "chg_1d": 0.0,
+   "src": "yahoo"
+  },
+  "ndx": {
+   "value": 24773.02,
+   "chg_1d": 0.0,
+   "src": "yahoo"
+  },
+  "vix": {
+   "value": 18.46,
+   "chg_1d": 0.0,
+   "src": "yahoo"
+  },
+  "gold": {
+   "value": 3759.1,
+   "chg_1d": -0.0,
+   "src": "yahoo"
+  }
+ },
+ "event": {
+  "hours": 15.4,
+  "name": "США: занятость (NFP, ноябрь)"
+ },
+ "sources": {
+  "ok": {
+   "macro": 1796334669,
+   "ctval": 1796334672,
+   "liq": 1796335438,
+   "ratio": 1796334679,
+   "wallets_list": 1796334680,
+   "wallets": 1796334705
+  },
+  "fail": {
+   "etf": "HTTPError: 403 Client Error: Forbidden for url: https://farside.co.uk/eth/"
+  }
+ }
+}

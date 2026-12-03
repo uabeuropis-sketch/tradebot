@@ -626,3 +626,85 @@ time_utc,client_order_id,symbol,side,position_side,qty,note
 2026-12-03T21:39:04,mrc-4920-ZEC-sch.part.step.na,ZECUSDT,BUY,SHORT,0.19,отправлен лимиткой maker 927.84 (закрытие 30% позиции биржи)
 2026-12-03T21:39:04,mrc-4920-ZEC-sch.part.step.na-mkt,ZECUSDT,BUY,SHORT,0.19,лимитка отклонена (Cancelled) — остаток по рынку
 2026-12-03T21:40:04,mrc-4921-NEAR-sch.part.step.na,NEARUSDT,BUY,SHORT,55.4,отправлен лимиткой maker 3.437 (закрытие 22% позиции биржи)
+2026-12-03T22:01:04,mrc-5334-DOGE-sch.in.half.na,DOGEUSDT,SELL,SHORT,11565,отправлен
+2026-12-03T22:01:04,mrc-5335-SOL-sch.in.half.na,SOLUSDT,SELL,SHORT,8.4,отправлен
+2026-12-03T22:02:04,mrc-5336-BNB-sch.in.half.na,BNBUSDT,SELL,SHORT,0.29,отправлен лимиткой maker 524.4
+2026-12-03T22:02:04,mrc-5337-BTC-sch.in.half.na,BTCUSDT,SELL,SHORT,0.002,отправлен лимиткой maker 53924.7
+2026-12-03T22:02:05,mrc-5338-DOGE-sch.in.half.na,DOGEUSDT,SELL,SHORT,2733,отправлен лимиткой maker 0.05698
+2026-12-03T22:02:05,mrc-5339-ETH-sch.in.half.na,ETHUSDT,SELL,SHORT,0.09,отправлен лимиткой maker 1643.93
+2026-12-03T22:02:06,mrc-5340-INJ-sch.in.half.na,INJUSDT,SELL,SHORT,24.6,отправлен лимиткой maker 6.307
+2026-12-03T22:02:06,mrc-5341-NEAR-sch.in.half.na,NEARUSDT,SELL,SHORT,44.5,отправлен лимиткой maker 3.498
+2026-12-03T22:02:06,mrc-5342-PEPE-sch.in.half.na,1000PEPEUSDT,SELL,SHORT,46500,отправлен лимиткой maker 0.003343
+2026-12-03T22:02:07,mrc-5343-SEI-sch.in.half.na,SEIUSDT,SELL,SHORT,4533,отправлен лимиткой maker 0.03433
+2026-12-03T22:02:07,mrc-5344-SKY-sch.in.half.na,SKYUSDT,SELL,SHORT,3180,отправлен лимиткой maker 0.04918
+2026-12-03T22:02:08,mrc-5345-SOL-sch.in.half.na,SOLUSDT,SELL,SHORT,2.2,отправлен лимиткой maker 69.66
+2026-12-03T22:02:08,mrc-5346-ZEC-sch.in.half.na,ZECUSDT,SELL,SHORT,0.16,отправлен лимиткой maker 943
+2026-12-03T22:02:09,mrc-5336-BNB-sch.in.half.na-mkt,BNBUSDT,SELL,SHORT,0.29,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T22:02:09,mrc-5338-DOGE-sch.in.half.na-mkt,DOGEUSDT,SELL,SHORT,2733,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T22:02:10,mrc-5339-ETH-sch.in.half.na-mkt,ETHUSDT,SELL,SHORT,0.09,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T22:02:11,mrc-5343-SEI-sch.in.half.na-mkt,SEIUSDT,SELL,SHORT,4533,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T22:02:12,mrc-5346-ZEC-sch.in.half.na-mkt,ZECUSDT,SELL,SHORT,0.16,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T22:03:11,mrc-5341-NEAR-sch.in.half.na-mkt,NEARUSDT,SELL,SHORT,44.5,лимитка не исполнилась — остаток по рынку
+2026-12-03T22:12:02,mrc-5347-ZEC-sch.add.half.na,ZECUSDT,SELL,SHORT,0.12,отправлен лимиткой maker 950.94
+2026-12-03T22:12:02,mrc-5347-ZEC-sch.add.half.na-mkt,ZECUSDT,SELL,SHORT,0.12,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T22:14:02,mrc-5348-ZEC-sch.add.half.na,ZECUSDT,SELL,SHORT,0.21,отправлен лимиткой maker 956.28
+2026-12-03T22:14:03,mrc-5348-ZEC-sch.add.half.na-mkt,ZECUSDT,SELL,SHORT,0.21,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T22:16:03,mrc-5349-SOL-sch.add.half.na,SOLUSDT,SELL,SHORT,2.8,отправлен лимиткой maker 70.29
+2026-12-03T22:16:03,mrc-5349-SOL-sch.add.half.na-mkt,SOLUSDT,SELL,SHORT,2.8,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T22:28:03,mrc-5350-NEAR-sch.add.half.na,NEARUSDT,SELL,SHORT,55.2,отправлен лимиткой maker 3.515
+2026-12-03T22:30:03,mrc-5351-ZEC-sch.add.half.na,ZECUSDT,SELL,SHORT,0.19,отправлен лимиткой maker 973.46
+2026-12-03T22:30:03,mrc-5352-SOL-grd.out.risk.na,SOLUSDT,BUY,SHORT,1.6,отправлен (закрытие 7% позиции биржи)
+2026-12-03T22:30:04,mrc-5353-DOGE-grd.out.risk.na,DOGEUSDT,BUY,SHORT,896,отправлен (закрытие 3% позиции биржи)
+2026-12-03T22:30:04,mrc-5354-PEPE-grd.out.risk.na,1000PEPEUSDT,BUY,SHORT,17800,отправлен (закрытие 7% позиции биржи)
+2026-12-03T22:30:05,mrc-5355-XRP-grd.out.risk.na,XRPUSDT,BUY,SHORT,69.1,отправлен (закрытие 100% позиции биржи)
+2026-12-03T22:30:05,mrc-5356-ADA-grd.out.risk.na,ADAUSDT,BUY,SHORT,599,отправлен (закрытие 100% позиции биржи)
+2026-12-03T22:30:05,mrc-5357-LINK-grd.out.risk.na,LINKUSDT,BUY,SHORT,30.7,отправлен (закрытие 100% позиции биржи)
+2026-12-03T22:30:06,mrc-5358-AVAX-grd.out.risk.na,AVAXUSDT,BUY,SHORT,59.5,отправлен (закрытие 100% позиции биржи)
+2026-12-03T22:30:06,mrc-5359-SKY-grd.out.risk.na,SKYUSDT,BUY,SHORT,1240,отправлен (закрытие 6% позиции биржи)
+2026-12-03T22:30:07,mrc-5360-ZEC-grd.out.risk.na,ZECUSDT,BUY,SHORT,0.05,отправлен (закрытие 5% позиции биржи)
+2026-12-03T22:30:07,mrc-5361-SEI-grd.out.risk.na,SEIUSDT,BUY,SHORT,1761,отправлен (закрытие 2% позиции биржи)
+2026-12-03T22:30:07,mrc-5362-INJ-grd.out.risk.na,INJUSDT,BUY,SHORT,13.1,отправлен (закрытие 10% позиции биржи)
+2026-12-03T22:30:08,mrc-5363-ICP-grd.out.risk.na,ICPUSDT,BUY,SHORT,31.8,отправлен (закрытие 100% позиции биржи)
+2026-12-03T22:30:08,mrc-5364-FET-grd.out.risk.na,FET,BUY,SHORT,96.8346,пропуск: монеты нет на Bybit
+2026-12-03T22:30:08,mrc-5365-NEAR-grd.out.risk.na,NEARUSDT,BUY,SHORT,17.6,отправлен (закрытие 6% позиции биржи)
+2026-12-03T22:30:08,mrc-5366-OP-grd.out.risk.na,OPUSDT,BUY,SHORT,818.3,отправлен (закрытие 100% позиции биржи)
+2026-12-03T22:30:09,mrc-5367-TIA-grd.out.risk.na,TIAUSDT,BUY,SHORT,194.4,отправлен (закрытие 100% позиции биржи)
+2026-12-03T22:30:09,mrc-5368-ARB-grd.out.risk.na,ARBUSDT,BUY,SHORT,998.3,отправлен (закрытие 100% позиции биржи)
+2026-12-03T22:30:10,mrc-5369-BTC-trd.out.risk.na,BTCUSDT,BUY,SHORT,0.07,отправлен (закрытие 82% позиции биржи)
+2026-12-03T22:30:11,mrc-5370-SOL-cta.out.risk.na,SOLUSDT,BUY,SHORT,1.1,отправлен (закрытие 6% позиции биржи)
+2026-12-03T22:30:11,mrc-5371-DOGE-cta.out.risk.na,DOGEUSDT,BUY,SHORT,1561,отправлен (закрытие 6% позиции биржи)
+2026-12-03T22:30:12,mrc-5372-PEPE-cta.out.risk.na,1000PEPEUSDT,BUY,SHORT,19500,отправлен (закрытие 8% позиции биржи)
+2026-12-03T22:30:12,mrc-5373-ETH-cta.out.risk.na,ETHUSDT,BUY,SHORT,0.05,отправлен (закрытие 9% позиции биржи)
+2026-12-03T22:30:13,mrc-5374-BNB-cta.out.risk.na,BNBUSDT,BUY,SHORT,0.18,отправлен (закрытие 13% позиции биржи)
+2026-12-03T22:30:13,mrc-5375-SEI-cta.out.risk.na,SEIUSDT,BUY,SHORT,2086,отправлен (закрытие 3% позиции биржи)
+2026-12-03T22:30:13,mrc-5376-SOL-sch.out.risk.na,SOLUSDT,BUY,SHORT,8.4,отправлен (закрытие 44% позиции биржи)
+2026-12-03T22:30:14,mrc-5377-DOGE-sch.out.risk.na,DOGEUSDT,BUY,SHORT,11576,отправлен (закрытие 44% позиции биржи)
+2026-12-03T22:30:14,mrc-5378-SOL-sch.out.risk.na,SOLUSDT,BUY,SHORT,8.5,отправлен (закрытие 79% позиции биржи)
+2026-12-03T22:30:14,mrc-5379-DOGE-sch.out.risk.na,DOGEUSDT,BUY,SHORT,10371,отправлен (закрытие 70% позиции биржи)
+2026-12-03T22:30:15,mrc-5380-PEPE-sch.out.risk.na,1000PEPEUSDT,BUY,SHORT,178800,отправлен (закрытие 76% позиции биржи)
+2026-12-03T22:30:15,mrc-5381-ETH-sch.out.risk.na,ETHUSDT,BUY,SHORT,0.39,отправлен (закрытие 75% позиции биржи)
+2026-12-03T22:30:15,mrc-5382-BNB-sch.out.risk.na,BNBUSDT,BUY,SHORT,0.76,отправлен (закрытие 60% позиции биржи)
+2026-12-03T22:30:16,mrc-5383-SKY-sch.out.risk.na,SKYUSDT,BUY,SHORT,16420,отправлен (закрытие 84% позиции биржи)
+2026-12-03T22:30:16,mrc-5384-ZEC-sch.out.risk.na,ZECUSDT,BUY,SHORT,0.68,отправлен (закрытие 74% позиции биржи)
+2026-12-03T22:30:17,mrc-5385-SEI-sch.out.risk.na,SEIUSDT,BUY,SHORT,17285,отправлен (закрытие 24% позиции биржи)
+2026-12-03T22:30:17,mrc-5386-INJ-sch.out.risk.na,INJUSDT,BUY,SHORT,91.4,отправлен (закрытие 76% позиции биржи)
+2026-12-03T22:30:17,mrc-5387-NEAR-sch.out.risk.na,NEARUSDT,BUY,SHORT,229.6,отправлен (закрытие 84% позиции биржи)
+2026-12-03T22:30:18,mrc-5388-BTC-sch.out.risk.na,BTCUSDT,BUY,SHORT,0.011,отправлен (закрытие 71% позиции биржи)
+2026-12-03T22:30:18,mrc-5389-SEI-sch.out.risk.na,SEIUSDT,BUY,SHORT,49142,отправлен (закрытие 92% позиции биржи)
+2026-12-03T22:30:18,mrc-5390-DOGE-sch.out.risk.na,DOGEUSDT,BUY,SHORT,1735,отправлен (закрытие 39% позиции биржи)
+2026-12-03T22:30:19,mrc-5391-PEPE-sch.out.risk.na,1000PEPEUSDT,BUY,SHORT,10300,отправлен (закрытие 18% позиции биржи)
+2026-12-03T22:30:19,mrc-5392-ETH-sch.out.risk.na,ETHUSDT,BUY,SHORT,0.03,отправлен (закрытие 23% позиции биржи)
+2026-12-03T22:30:20,mrc-5393-BNB-sch.out.risk.na,BNBUSDT,BUY,SHORT,0.21,отправлен (закрытие 42% позиции биржи)
+2026-12-03T22:30:20,mrc-5394-INJ-sch.out.risk.na,INJUSDT,BUY,SHORT,4.8,отправлен (закрытие 17% позиции биржи)
+2026-12-03T22:30:20,mrc-5395-BTC-sch.out.risk.na,BTCUSDT,BUY,SHORT,0.001,отправлен (закрытие 35% позиции биржи)
+2026-12-03T22:30:21,mrc-5396-SOL-sch.out.risk.na,SOLUSDT,BUY,SHORT,2.3,отправлен (закрытие 100% позиции биржи)
+2026-12-03T22:30:21,mrc-5397-DOGE-sch.out.risk.na,DOGEUSDT,BUY,SHORT,2734,отправлен (закрытие 100% позиции биржи)
+2026-12-03T22:30:21,mrc-5398-PEPE-sch.out.risk.na,1000PEPEUSDT,BUY,SHORT,46700,отправлен (закрытие 100% позиции биржи)
+2026-12-03T22:30:22,mrc-5399-ETH-sch.out.risk.na,ETHUSDT,BUY,SHORT,0.11,отправлен (закрытие 100% позиции биржи)
+2026-12-03T22:30:22,mrc-5400-BNB-sch.out.risk.na,BNBUSDT,BUY,SHORT,0.3,отправлен (закрытие 100% позиции биржи)
+2026-12-03T22:30:22,mrc-5401-SKY-sch.out.risk.na,SKYUSDT,BUY,SHORT,3190,отправлен (закрытие 100% позиции биржи)
+2026-12-03T22:30:23,mrc-5402-ZEC-sch.out.risk.na,ZECUSDT,BUY,SHORT,0.24,отправлен (закрытие 100% позиции биржи)
+2026-12-03T22:30:23,mrc-5403-SEI-sch.out.risk.na,SEIUSDT,BUY,SHORT,4540,отправлен (закрытие 100% позиции биржи)
+2026-12-03T22:30:24,mrc-5404-INJ-sch.out.risk.na,INJUSDT,BUY,SHORT,24.2,отправлен (закрытие 100% позиции биржи)
+2026-12-03T22:30:24,mrc-5405-NEAR-sch.out.risk.na,NEARUSDT,BUY,SHORT,44.8,отправлен (закрытие 100% позиции биржи)
+2026-12-03T22:30:24,mrc-5406-BTC-sch.out.risk.na,BTCUSDT,BUY,SHORT,0.004,отправлен (закрытие 100% позиции биржи)

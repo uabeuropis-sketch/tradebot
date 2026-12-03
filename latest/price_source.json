@@ -1,12 +1,133 @@
 {
- "primary": 20,
- "backup": 92,
+ "primary": 40,
+ "backup": 70,
  "no_symbol": [
   "FET"
  ],
  "errors": 0,
  "last_error": "",
  "source": "bybit",
- "compare": {},
- "t": 1796334509
+ "compare": {
+  "ADA": {
+   "n": 1,
+   "avg_bp": 7.75,
+   "max_bp": 7.75,
+   "miss": 0
+  },
+  "ARB": {
+   "n": 1,
+   "avg_bp": 1.66,
+   "max_bp": 1.66,
+   "miss": 0
+  },
+  "AVAX": {
+   "n": 1,
+   "avg_bp": 4.77,
+   "max_bp": 4.77,
+   "miss": 0
+  },
+  "BTC": {
+   "n": 1,
+   "avg_bp": 11.33,
+   "max_bp": 11.33,
+   "miss": 0
+  },
+  "DOGE": {
+   "n": 1,
+   "avg_bp": 15.85,
+   "max_bp": 15.85,
+   "miss": 0
+  },
+  "ETH": {
+   "n": 1,
+   "avg_bp": 13.45,
+   "max_bp": 13.45,
+   "miss": 0
+  },
+  "ICP": {
+   "n": 1,
+   "avg_bp": 5.31,
+   "max_bp": 5.31,
+   "miss": 0
+  },
+  "BNB": {
+   "n": 1,
+   "avg_bp": 9.19,
+   "max_bp": 9.19,
+   "miss": 0
+  },
+  "INJ": {
+   "n": 1,
+   "avg_bp": 11.12,
+   "max_bp": 11.12,
+   "miss": 0
+  },
+  "NEAR": {
+   "n": 1,
+   "avg_bp": 9.25,
+   "max_bp": 9.25,
+   "miss": 0
+  },
+  "OP": {
+   "n": 1,
+   "avg_bp": 0.0,
+   "max_bp": 0.0,
+   "miss": 0
+  },
+  "PEPE": {
+   "n": 0,
+   "avg_bp": null,
+   "max_bp": 0.0,
+   "miss": 1
+  },
+  "SEI": {
+   "n": 1,
+   "avg_bp": 2.92,
+   "max_bp": 2.92,
+   "miss": 0
+  },
+  "LINK": {
+   "n": 1,
+   "avg_bp": 2.31,
+   "max_bp": 2.31,
+   "miss": 0
+  },
+  "SKY": {
+   "n": 1,
+   "avg_bp": 4.1,
+   "max_bp": 4.1,
+   "miss": 0
+  },
+  "SOL": {
+   "n": 1,
+   "avg_bp": 11.54,
+   "max_bp": 11.54,
+   "miss": 0
+  },
+  "SUI": {
+   "n": 1,
+   "avg_bp": 9.14,
+   "max_bp": 9.14,
+   "miss": 0
+  },
+  "TIA": {
+   "n": 1,
+   "avg_bp": 0.0,
+   "max_bp": 0.0,
+   "miss": 0
+  },
+  "XRP": {
+   "n": 1,
+   "avg_bp": 11.54,
+   "max_bp": 11.54,
+   "miss": 0
+  },
+  "ZEC": {
+   "n": 1,
+   "avg_bp": 0.0,
+   "max_bp": 0.0,
+   "miss": 0
+  }
+ },
+ "t": 1796338115
 }

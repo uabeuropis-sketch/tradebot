@@ -1,6 +1,6 @@
 # Сервер: версия и настройки
 
-- Стоит версия: 0d10e497ef12; отклонённых версий: 21
+- Стоит версия: 7a9dc764979a; отклонённых версий: 21
 - Службы и таймеры из репозитория ставятся сами: да
 - Команда замены ключей tradebot-key: есть
 
@@ -30,6 +30,7 @@
   CODEX_EXP_SINCE_MAIN = ladder=2026-12-02T00:00
   CODEX_OFF = П-2
   CODEX_REVENGE_MIN = 1
+  CODEX_T3_BLOCK = 5
   CORE_CTA_SHARE = 0.10
   CORE_CTA_SHARE_DOWN = 0.15
   CORE_SIDE_RISK = 0.03

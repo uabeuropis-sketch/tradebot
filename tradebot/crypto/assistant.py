@@ -366,6 +366,8 @@ def ask(question: str, context: str, who: str = "") -> str:
             messages=[{"role": "user", "content":
                        f"Данные бота сейчас:\n{context}\n\nВопрос{(' от ' + who) if who else ''}: {question}"}],
         )
+        from tradebot import llm_ledger
+        llm_ledger.note("ответы людям", llm_ledger.OTHER, MODEL, msg.usage)
         if msg.stop_reason == "refusal":
             return "🤖 На этот вопрос не могу ответить."
         text = "".join(b.text for b in msg.content if b.type == "text").strip()

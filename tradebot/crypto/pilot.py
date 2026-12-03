@@ -45,6 +45,9 @@ GOLD_PAUSE_H = float(os.getenv("GOLDEN_PAUSE_H", "24"))           # после �
 # шумом, монета уходила на сутки в паузу, депозит простаивал. Теперь стоп не ближе GOLDEN_MIN_ATR часовых диапазонов,
 # а общий риск бота держит не теснота стопов, а лимит GOLDEN_BOOK_RISK на новые входы (меньше позиций).
 GOLD_MIN_ATR = float(os.getenv("GOLDEN_MIN_ATR", "1.5"))
+# 03.12 («да» Станислава 09:57 UTC с таблицей истории): у мелкой позиции сетки бюджет/размер давал стоп на −52…−100%
+# от входа (у PEPE — ниже нуля), то есть стопа по сути не было. Золотой стоп не дальше GOLDEN_MAX_DIST от входа.
+GOLD_MAX_DIST = float(os.getenv("GOLDEN_MAX_DIST", "0.15"))
 GOLD_SLOTS = int(os.getenv("GOLDEN_SLOTS", "1"))   # минимум мест для деления риска бота (1 = по числу позиций; 6 на истории хуже)
 
 
@@ -219,6 +222,8 @@ def golden_stop(eng, bot: str, qty: float, avg: float, budget: float | None = No
     if not b:
         return None
     d = max(b / abs(qty), gold_floor(eng, coin))
+    if GOLD_MAX_DIST > 0:
+        d = min(d, avg * GOLD_MAX_DIST)
     return avg - (1 if qty > 0 else -1) * d
 
 

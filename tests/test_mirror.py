@@ -193,3 +193,55 @@ def test_mirror_set_fans_out():
     s.submit({}, "7")
     s.set_stops({1: 2})
     assert a.got == b.got == ["7", {1: 2}] and s.text() == "x\nx"
+
+
+# ---------- 03.12: демо Bybit ----------
+class _BybHttp:
+    def __init__(self, positions=()):
+        self.positions, self.calls = list(positions), []
+
+    def request(self, method, url, data=None, timeout=None, headers=None):
+        import json as _j
+        self.calls.append((method, url, _j.loads(data) if data else None, headers))
+        if "/v5/position/list" in url:
+            return _Resp(200, {"retCode": 0, "result": {"list": self.positions}})
+        return _Resp(200, {"retCode": 0, "result": {}})
+
+
+def _byb(h, tmp_path):
+    from tradebot.crypto.bybit_mirror import BybitDemoMirror
+    m = BybitDemoMirror(tmp_path, "k", "s", session=h)
+    m.base = "x"
+    m.rules["SOLUSDT"] = {"step": 0.1, "min_qty": 0.1, "min_usd": 5, "tick": 0.01}
+    m.rules["SHIB1000USDT"] = {"step": 10, "min_qty": 10, "min_usd": 5, "tick": 0.000001}
+    return m
+
+
+def test_bybit_hedge_orders_demo_only_and_symbols(tmp_path):
+    h = _BybHttp()
+    m = _byb(h, tmp_path)
+    m.handle({"coin": "SOL", "bot": "grid", "price": 70, "qty": 1.0, "before_qty": 0, "after_qty": 1.0}, "1")
+    m.handle({"coin": "SOL", "bot": "grid", "price": 70, "qty": -2.0, "before_qty": 1.0, "after_qty": -1.0}, "2")
+    m.handle({"coin": "SHIB", "bot": "grid", "price": 0.00001, "qty": 1e6, "before_qty": 0, "after_qty": 1e6}, "3")
+    m.handle({"coin": "SKYX", "bot": "grid", "price": 1, "qty": 10, "before_qty": 0, "after_qty": 10}, "4")
+    posts = [c for c in h.calls if c[0] == "POST"]
+    assert all(c[1] == "https://api-demo.bybit.com/v5/order/create" for c in posts)
+    b = [c[2] for c in posts]
+    assert b[0]["side"] == "Buy" and b[0]["positionIdx"] == 1 and b[0]["reduceOnly"] is False and b[0]["qty"] == "1.0"
+    assert b[1]["side"] == "Sell" and b[1]["positionIdx"] == 1 and b[1]["reduceOnly"] is True     # закрыть лонг
+    assert b[2]["side"] == "Sell" and b[2]["positionIdx"] == 2 and b[2]["reduceOnly"] is False    # открыть шорт
+    assert b[3]["symbol"] == "SHIB1000USDT" and b[3]["qty"] == "1000"                             # 1e6 монет / 1000
+    assert m.stat["no_coin"] == 1 and "монеты нет на Bybit" in (tmp_path / "mirror_bybit_orders.csv").read_text()
+    assert all("X-BAPI-SIGN" in c[3] for c in h.calls)
+
+
+def test_bybit_position_stop_set_kept_and_flagged(tmp_path):
+    h = _BybHttp([{"symbol": "SOLUSDT", "side": "Buy", "size": "1", "stopLoss": ""},
+                  {"symbol": "SOLUSDT", "side": "Sell", "size": "2", "stopLoss": "80.10"},
+                  {"symbol": "ETHUSDT", "side": "Buy", "size": "1", "stopLoss": ""}])
+    m = _byb(h, tmp_path)
+    m.sync_stops({("SOL", "LONG"): 60.567, ("SOL", "SHORT"): 80.0})
+    posts = [c[2] for c in h.calls if c[0] == "POST"]
+    assert posts == [{"category": "linear", "symbol": "SOLUSDT", "tpslMode": "Full", "positionIdx": 1,
+                      "stopLoss": "60.56", "slTriggerBy": "MarkPrice"}]          # шорт 80.10 ≈ 80 — оставили
+    assert m.stat["stops"] == 2 and m.stat["positions"] == 3 and m.stat["unprotected"] == ["ETHUSDT LONG"]

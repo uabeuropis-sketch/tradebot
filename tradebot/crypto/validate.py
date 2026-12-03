@@ -40,12 +40,26 @@ RULE_SINCE = "2026-12-01"      # день, когда ввели правило 
 
 REGISTRY = Path(__file__).resolve().parents[2] / "config" / "experiments.csv"
 FIELDS = ["date", "id", "kind", "what", "why", "variants_tried", "windows", "expected", "decision", "check_on",
-          "result"]
+          "result", "twin"]
+# Выкладка как у фондов (разбор фондов 03.12, «да» Станислава): с честного старта каждое правило основного
+#  1) сначала не меньше TWIN_MIN_H часов работает двойником на арене — колонка twin: «<имя двойника> <дата начала>»;
+#  2) записывает ожидаемый эффект (expected) и дату сверки (check_on) ДО вливания;
+#  3) вливается после недельного комитета (вс 19:00 Минск = 16:00 UTC) — в воскресенье или понедельник UTC.
+# Исключение — только явное «да» Станислава в decision («…Станислав…») и причина в twin («без двойника: …»).
+ROLLOUT_SINCE = "2026-12-04"
+TWIN_MIN_H = 24
 KINDS = ("правило", "защита", "исправление", "арена")   # «правило» — меняет торговлю основного счёта
 
 
 def _ts(s: str) -> float:
     return datetime.fromisoformat(s).replace(tzinfo=timezone.utc).timestamp()
+
+
+def _ts_safe(s: str) -> float:
+    try:
+        return _ts(s)
+    except (TypeError, ValueError):
+        return 0.0
 
 
 def weights(windows: dict, now: float, half_life_d: float = HALF_LIFE_D) -> dict:
@@ -169,9 +183,38 @@ def check(now: float, path: Path = REGISTRY) -> dict:
         # известная причина: 01.12 за 9 ч влито 6 изменений правил — до того, как появилось правило «одно за 72 ч».
         # Тревога честная и уйдёт сама 04.12, когда пройдут 72 ч после последнего из них.
         bad.insert(0, "известная причина: пачка изменений 01.12 влита до правила «одно за 72 ч», уйдёт сама 04.12")
+    bad += rollout_issues(rows)
     n_rule = len(rules)
     det = f"в реестре {len(rows)} записей, изменений правил {n_rule}"
     return {"name": name, "ok": not bad, "n": len(rows), "detail": det + ("; " + "; ".join(bad[:4]) if bad else "")}
+
+
+def rollout_issues(rows: list[dict]) -> list[str]:
+    """Нарушения выкладки как у фондов (см. ROLLOUT_SINCE): правило без двойника, без ожидания, вне комитета."""
+    out = []
+    since = _ts_safe(ROLLOUT_SINCE)
+    for r in rows:
+        if r.get("kind") != "правило" or not (r.get("decision") or "").startswith("влито"):
+            continue
+        t = _ts_safe(r.get("date") or "")
+        if t < since:
+            continue
+        rid = r.get("id") or "?"
+        yes = "Станислав" in (r.get("decision") or "")
+        if not (r.get("expected") or "").strip() or not (r.get("check_on") or "").strip():
+            out.append(f"{rid}: нет ожидаемого эффекта или даты сверки — записывать до вливания")
+        twin = (r.get("twin") or "").strip()
+        if twin.startswith("без двойника"):
+            if not yes:
+                out.append(f"{rid}: без двойника на арене можно только по «да» Станислава")
+        else:
+            parts = twin.split()
+            t_twin = _ts_safe(parts[-1]) if len(parts) >= 2 else 0
+            if not t_twin or t - t_twin < TWIN_MIN_H * 3600:
+                out.append(f"{rid}: двойник на арене меньше {TWIN_MIN_H} ч до вливания (twin: «{twin or 'нет'}»)")
+        if datetime.fromtimestamp(t, timezone.utc).weekday() not in (6, 0) and not yes:
+            out.append(f"{rid}: правило основного влито вне недельного комитета (вс/пн)")
+    return out
 
 
 def trials(path: Path = REGISTRY) -> int:

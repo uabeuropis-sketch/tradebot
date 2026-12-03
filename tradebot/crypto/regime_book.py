@@ -133,6 +133,9 @@ def main_weights(key: str, e=None) -> dict:
         c = C if key in ("up", "down") else 0.0
         out = {b: v * (1 - c) for b, v in out.items()}
         out["cta"] = c
+    if e is not None and getattr(e, "arena_names", None) is None:
+        from . import booktilt               # Б-2: доли по свежей результативности (BOOK_PERF=on только по карточке)
+        out = booktilt.apply(out)
     if e is not None and getattr(e, "arena_names", None) is None and reflow_on():
         br = getattr(e, "brain", None)
         try:

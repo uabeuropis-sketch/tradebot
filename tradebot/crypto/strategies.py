@@ -191,9 +191,9 @@ class GridBot(Bot):
         elif self.desk is not None:
             # v2: сторона по режиму рынка; в боковике — по медленному режиму своей монеты (портфель почти нейтрален)
             self.st[coin]["want"] = self.desk or self._range_side(hist, coin)
-            # 03.12 («да» Станислава, карточка 12:05 UTC): лоты против режима рынка закрываем, как у пробоя. Лонги
+            # 03.12 (карточка Станиславу 12:05 UTC): лоты против режима рынка закрываем, как у пробоя. Лонги
             # сетки BNB/PEPE/SUI сутки висели −8…−9% в падении и правилом «без встречных» не пускали тренд в шорт.
-            if self.desk and os.getenv("GRID_DESK_CLOSE", "on").lower() not in ("off", "no", "0"):
+            if self.desk and ctx is not None and os.getenv("GRID_DESK_CLOSE", "on").lower() not in ("off", "no", "0"):
                 q = ctx.account.sleeves[self.name].pos(coin).qty
                 if q and (q > 0) != (self.desk > 0):
                     ctx.account.close(self.name, coin, hist[-1].close,

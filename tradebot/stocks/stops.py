@@ -173,7 +173,16 @@ class BrokerStops:
                 if key in self.reg:
                     continue
                 cid = f"{PREFIX}-{w['bot'][:12]}-{uuid.uuid4().hex[:10]}"
-                o = eng.api.stop_order(w["sym"], w["qty"], w["stop"], w["tif"], cid)
+                try:
+                    o = eng.api.stop_order(w["sym"], w["qty"], w["stop"], w["tif"], cid)
+                except Exception as e:  # noqa: BLE001 — отказ по одной бумаге не должен оставлять без стопа остальные
+                    if "stop price must be" in str(e):          # цена у брокера уже за стопом: закроет стоп сервера
+                        eng.note(f"стоп-ордера: {w['sym']} ({w['bot']}) цена у Alpaca уже за стопом "
+                                 f"${w['stop']:,.2f} — через минуту поставлю аварийный стоп ниже цены")
+                    else:
+                        eng.note(f"стоп-ордера Alpaca: сбой {type(e).__name__} по {w['sym']} ({w['bot']}): "
+                                 f"{str(e)[:120]} — повторю через минуту")
+                    continue
                 if o.get("status") in ("rejected", "canceled", "expired"):
                     eng.events.append(f"⚠️ Акции: Alpaca отклонила стоп-ордер {w['sym']} ${w['stop']:,.2f} "
                                       f"({w['bot']}) — позицию держит стоп сервера, повторю через минуту")

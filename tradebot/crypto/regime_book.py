@@ -329,6 +329,13 @@ def plan_text(e, short: bool = False) -> str:
         lines.append("  ⛔ выключены: " + ", ".join(f"{n} ({b['why']})" for n, b in off[:12])
                      + (f" и ещё {len(off) - 12}" if len(off) > 12 else ""))
     lines.append("Бот без плана не входит: его сигнал — предложение, решает мозг. Выходы и стопы работают всегда.")
+    try:
+        from .. import kb                        # 03.12: ситуация по базе трейдера — полка, с которой мозг начинает
+        pl_ = kb.plan_line(e)
+        if pl_:
+            lines.append(pl_)
+    except Exception:  # noqa: BLE001
+        pass
     return "\n".join(lines)
 
 

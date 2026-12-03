@@ -403,8 +403,17 @@ def notes_loop(panel, state_dir) -> None:
                         seen.write_text("\n".join(x for x in seen.read_text().split() if x != name) + "\n")
                         continue
                     from tradebot.crypto.oversight import apply_actions
-                    res = apply_actions(panel.eng.oversight, {"основной": panel.eng, "арена": getattr(panel.eng, "arena", None)},
-                                        text, time.time())
+                    ar_ = getattr(panel.eng, "arena", None)
+                    res = []
+                    if getattr(ar_, "external", False):          # арена отдельной службой: её команды — ей рамкой
+                        from tradebot.crypto import arenaproc
+                        a_text, text_main = arenaproc.split(text)
+                        if arenaproc.forward(ar_.cfg.state_dir, a_text, "act"):
+                            res.append("➡️ команды для арены переданы службе арены")
+                        ar_ = None
+                    else:
+                        text_main = text
+                    res += apply_actions(panel.eng.oversight, {"основной": panel.eng, "арена": ar_}, text_main, time.time())
                     from tradebot.crypto import alertq     # «!ack Т-12 что делаем» — ответ Центра на тревогу
                     res += alertq.apply_acks(state_dir, text, time.time())
                     body = "\n".join(ln for ln in text.splitlines() if not ln.strip().startswith("!"))
@@ -651,7 +660,16 @@ def departments_hour(eng, arena, panel, cfg, today, heads_hour: int, depts: bool
                 for e_, bk in ((eng, "основной"), (arena, "арена")):
                     if e_ is None:
                         continue
-                    if capture is None:
+                    if getattr(e_, "external", False):   # арена отдельной службой: директивы — ей рамкой
+                        lines: list = []
+                        with brainproc.capture_directives(e_, bk, lines):
+                            culled += [f"{bk}: {x}" for x in expectancy.cull(e_, bk, time.time())]
+                        if capture is None:
+                            from tradebot.crypto import arenaproc
+                            arenaproc.forward(e_.cfg.state_dir, "\n".join(lines), "cull")
+                        else:
+                            capture += lines
+                    elif capture is None:
                         with e_.lock:
                             culled += [f"{bk}: {x}" for x in expectancy.cull(e_, bk, time.time())]
                     else:
@@ -696,7 +714,13 @@ def main() -> None:
                  "она перезаписывает состояние. Останови первую или используй systemctl restart tradebot-crypto.")
     eng = Engine(cfg)
     # Арена агрессивных ботов: свои счета $10 000 на каждого, тот же мозг, те же цены. ARENA=off выключает.
-    arena = ArenaEngine(cfg) if os.getenv("ARENA", "on").lower() not in ("off", "no", "0") else None
+    from tradebot.crypto import arenaproc
+    arena_on = os.getenv("ARENA", "on").lower() not in ("off", "no", "0")
+    # 03.12 разбор фондов: ARENA_PROC=on — арену ведёт своя служба (scripts/run_arena.py), здесь только её копия
+    # для чтения (ArenaView). Если служба арены уже держит её замок, вторую арену здесь не поднимаем никогда.
+    alock = None if (not arena_on or arenaproc.enabled()) else acquire(arenaproc.arena_dir(cfg.state_dir))
+    arena_ext = arena_on and alock is None
+    arena = ArenaEngine(cfg) if arena_on and not arena_ext else None
     eng.arena = arena
     if arena:
         arena.main = eng                           # для сравнения адаптивного портфеля с основным (1.12)
@@ -708,6 +732,11 @@ def main() -> None:
     hour = now - now % 3600
     resumed = eng.load()
     a_resumed = arena.load() if arena else False
+    aview = None
+    if arena_ext:
+        aview = arenaproc.ArenaView(cfg, eng)
+        eng.arena = aview.arena
+        print("🏟 арена работает отдельной службой (tradebot-arena); здесь — её копия для отчётов", flush=True)
     from tradebot.crypto import sentinel          # сторожу сразу видно, что процесс жив (загрузка истории — ~1 мин)
     for e in (eng, arena):
         if e is not None:
@@ -794,7 +823,7 @@ def main() -> None:
     eng.riskoffice = riskoffice.RiskOffice(cfg.state_dir)
     # надзор Центра (01.12): раз в 5 минут сводка oversight.json, вызовы Центру и права мозга (docs/OVERSIGHT_RU.md)
     eng.oversight = oversight.Oversight(cfg.state_dir)
-    eng.oversight.restore([(eng, "основной"), (arena, "арена")], time.time())
+    eng.oversight.restore([(eng, "основной"), (arena or eng.arena, "арена")], time.time())
     eng.oversight.last = time.time() - oversight.EVERY_S + 120   # первая сводка через 2 минуты после запуска
     # мозг-заместитель (01.12, docs/DEPUTY_RU.md): быстрый цикл обучения на арене раз в час — урок → испытание → откат
     from tradebot.crypto.deputy import FastLoop
@@ -820,9 +849,13 @@ def main() -> None:
     diary_at = (int(_dh), int(_dm))                                # дневник трейдера: каждый день 21:30 Минск
     _lh, _lm = (os.getenv("LESSON_TIME_UTC", "15:00") + ":0").split(":")[:2]
     lesson_at = (int(_lh), int(_lm))                               # воскресенье 18:00 Минск
-    if arena and getattr(eng, "pilot", None) is not None and getattr(arena, "pilot", None) is not None:
-        eng.pilot.peer = arena.pilot                    # тени арены решают, какие правила ведения мозг включит на основном
-        eng.pilot.peer_eng = arena                      # книга эффективности арены — опыт ведения, пока своего мало
+    def _link_arena(ar_):
+        if ar_ is not None and getattr(eng, "pilot", None) is not None and getattr(ar_, "pilot", None) is not None:
+            eng.pilot.peer = ar_.pilot                  # тени арены решают, какие правила ведения мозг включит на основном
+            eng.pilot.peer_eng = ar_                    # книга эффективности арены — опыт ведения, пока своего мало
+        if ar_ is not None and getattr(ar_, "external", False):
+            eng.mem_peers = [ar_]                       # память похожих сделок арены (копия; своя память — в службе арены)
+    _link_arena(arena or eng.arena)
     from tradebot.crypto.think import Thinker          # мозг думает через Claude над сложными случаями (до $4/сутки)
     eng.thinker = Thinker(cfg.state_dir)
     if arena:
@@ -833,6 +866,7 @@ def main() -> None:
     eng.lags = _dq(maxlen=2000)                         # задержка «свеча закрылась → мозг увидел и решил»                                   # надзор: что было на прошлом проходе (сделки, беды дозора)
     if arena:                                           # память похожих сделок пополняется сразу у обоих мозгов
         eng.mem_peers, arena.mem_peers = [arena], [eng]
+    adir = arenaproc.arena_dir(cfg.state_dir)
     try:                                                # 03.12: сторож шлёт SIGUSR1 зависшему процессу —
         import faulthandler                             # в журнал службы уходят стеки всех потоков
         import signal as _signal
@@ -847,6 +881,12 @@ def main() -> None:
     while True:
         if stop_sig:
             stop_now(eng, arena, stop_sig)
+        if aview is not None:                    # копия арены от её службы: свежая раз в ARENA_VIEW_S, фоном
+            aview.tick()
+            if aview.arena is not None and aview.arena is not eng.arena:
+                eng.arena = aview.arena
+                _link_arena(eng.arena)
+        ra = arena if arena is not None else eng.arena   # арена для отчётов и надзора (живая или копия)
         t0 = time.time()
         today = time.gmtime(t0)
         dele = brainproc.delegated(cfg.state_dir, time.time())   # 03.12: отделы ведёт мозг-процесс
@@ -946,6 +986,8 @@ def main() -> None:
                 eng.events.append(f"⚠️ 5 ошибок подряд при получении цен ({type(e).__name__}). Продолжаю пытаться.")
         marks = [("цены", time.time())]
         try:                                     # 03.12: рамки от мозг-процесса — применяет только торговля
+            if aview is not None:                # рамки для арены — службе арены (их применяет она)
+                brainproc.forward_arena(cfg.state_dir, adir)
             for m in brainproc.drain(cfg.state_dir, {"основной": eng, "арена": arena}, time.time()):
                 print(f"рамка мозга: {m[:300]}", flush=True)
             reloader.tick(eng, arena)
@@ -975,6 +1017,8 @@ def main() -> None:
             with arena.lock:
                 eng.events += arena.events
                 arena.events = []
+        elif aview is not None:
+            eng.events += arenaproc.pull_events(adir)   # события службы арены — тем же путём, что раньше
         with eng.lock:
             ev, eng.events = eng.events, []
             due, eng.review_due = eng.review_due, False
@@ -982,7 +1026,7 @@ def main() -> None:
             brainproc.mark_review(cfg.state_dir, time.time())
         elif due or (not dele and brainproc.take_review(cfg.state_dir) is not None):
             # второе условие: отметку «пора разбор» оставили мозг-процессу, а он замолчал раньше, чем её взял
-            threading.Thread(target=daily_review, args=(eng, panel, arena), daemon=True).start()
+            threading.Thread(target=daily_review, args=(eng, panel, ra), daemon=True).start()
         held += ev                               # всё за минуту одним сообщением, чтобы не засыпать чат;
         if held and (time.time() - sent_at >= 60 or any(x.startswith(("🛑", "🆘")) for x in ev)):
             panel.alert("\n\n".join(held))       # стоп мозга и беда — сразу; тревоги — Центру, сделки — в группу
@@ -990,10 +1034,10 @@ def main() -> None:
         send_charts(panel, [eng] + ([arena] if arena else []))
         marks.append(("тревоги и графики", time.time()))
         try:                                   # дежурный по данным и сбоям: раз в час, тревога только при смене
-            msg = eng.watchdog.tick([eng, arena])
+            msg = eng.watchdog.tick([eng, ra])
             if msg:
                 panel.alert(msg, whole=True)
-            msg = eng.riskoffice.tick([(eng, "основной"), (arena, "арена")], time.time())   # риск-офис: весь портфель
+            msg = eng.riskoffice.tick([(eng, "основной"), (ra, "арена")], time.time())   # риск-офис: весь портфель
             if msg:
                 panel.alert(msg, whole=True)
         except Exception as e:  # noqa: BLE001
@@ -1005,7 +1049,7 @@ def main() -> None:
         # отдельным потоком: цикл цен каждую минуту, второй запуск не стартует, пока не закончился первый;
         # каждый шаг дольше SLOW_STEP_S пишет в журнал своё имя и время — следующий тормоз виден сразу.
         def _slow_tasks(today=today, dele=dele):
-            departments_hour(eng, arena, panel, cfg, today, heads_hour, depts=not dele)
+            departments_hour(eng, ra, panel, cfg, today, heads_hour, depts=not dele)
 
         def _slow_run():
             try:
@@ -1042,7 +1086,7 @@ def main() -> None:
             pulse = (getattr(eng, "fills_n", 0) + getattr(arena, "fills_n", 0),
                      tuple(sorted(oversight._key(t) for _, _, t in look)))
             hot, ran_at = pulse != last_pulse, eng.oversight.last
-            msg = eng.oversight.tick([(eng, "основной"), (arena, "арена")], time.time(),
+            msg = eng.oversight.tick([(eng, "основной"), (ra, "арена")], time.time(),
                                      every=oversight.REACT_S if hot else oversight.EVERY_S,
                                      extra=oversight.extra_from(eng.watchdog, eng.riskoffice) + look
                                      + (sum(brainproc.read_calls(cfg.state_dir).values(), []) if dele else
@@ -1050,7 +1094,7 @@ def main() -> None:
                                      + [c[:3] for c in getattr(eng, "inquest_calls", [])]
                                      + alertq.extra(cfg.state_dir, time.time()) + ap_calls
                                      + oversight.deploy_lag(time.time())
-                                     + center_pack.danger(eng, "основной") + center_pack.danger(arena, "арена"))
+                                     + center_pack.danger(eng, "основной") + center_pack.danger(ra, "арена"))
             if eng.oversight.last != ran_at:            # событие учтено, только когда надзор правда прошёл
                 last_pulse = pulse
             if msg:
@@ -1060,7 +1104,7 @@ def main() -> None:
             print(f"oversight error: {type(e).__name__}: {e}", flush=True)
         marks.append(("надзор", time.time()))
         try:                                   # мозг сам «стучится» к Центру: пакет сделок раз в 30 мин (center_pack.py)
-            center_pack.write(eng, arena, time.time())
+            center_pack.write(eng, ra, time.time())
         except Exception as e:  # noqa: BLE001
             print(f"center pack error: {type(e).__name__}: {e}", flush=True)
         try:

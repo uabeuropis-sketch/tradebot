@@ -215,7 +215,8 @@ def run_once(state_dir: Path, mkt, send, now: float | None = None, restart=resta
     msgs = []
     main = check(Path(state_dir), mkt, now)
     results = [("основной", main)]
-    if main["stale"]:
+    from . import arenaproc
+    if main["stale"] or arenaproc.enabled():     # 03.12: арена отдельной службой может встать сама по себе
         results.append(("арена", check(Path(state_dir) / "arena", mkt, now)))
     for label, r in results:
         for x in r["fills"]:

@@ -496,6 +496,17 @@ class MirrorSet:
             if hasattr(m, "set_ref_equity"):
                 m.set_ref_equity(eq)
 
+    def close_all(self, why: str = "kill") -> dict:
+        """Выключатель: закрыть всё на каждом счёте биржи, который это умеет. {имя счёта: заявок или текст ошибки}."""
+        out = {}
+        for m in self.mirrors:
+            if hasattr(m, "close_all"):
+                try:
+                    out[getattr(m, "name", type(m).__name__)] = m.close_all(why)
+                except Exception as e:  # noqa: BLE001
+                    out[getattr(m, "name", type(m).__name__)] = f"ошибка: {type(e).__name__}: {e}"[:200]
+        return out
+
     def text(self) -> str:
         return "\n".join(m.text() for m in self.mirrors)
 

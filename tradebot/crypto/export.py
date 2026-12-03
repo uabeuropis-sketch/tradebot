@@ -378,8 +378,12 @@ def push(repo: Path, remote: str, key: Path | None, branch: str = "reports") -> 
     _git(repo, "remote", "set-url", "origin", remote)
     for rel in guard_sizes(repo):
         print(f"export: {rel} больше предела GitHub — урезан или убран", flush=True)
+    stuck = _ahead(repo, branch, env)
+    if stuck:   # 03.12: прошлые выгрузки не ушли (в них мог остаться файл >100 МБ) — не шлём их историю заново,
+        _git(repo, "reset", "-q", "--soft", f"origin/{branch}")   # а сворачиваем в один коммит: быстро и без старых блобов
+        print(f"export: {stuck} неотправленных коммитов свёрнуто в один", flush=True)
     _git(repo, "add", "-A")
-    if _git(repo, "diff", "--cached", "--quiet").returncode == 0 and _ahead(repo, branch, env) == 0:
+    if _git(repo, "diff", "--cached", "--quiet").returncode == 0:
         return "нет изменений"
     _git(repo, "commit", "-q", "-m", f"отчёт {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC")
     r = _git(repo, "push", "-q", "origin", f"HEAD:{branch}", env=env)

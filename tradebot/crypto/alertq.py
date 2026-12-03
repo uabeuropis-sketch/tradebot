@@ -65,6 +65,8 @@ def anomaly(text: str) -> str:
         if re.search(FORECAST, line):                    # прогноз риск-офиса («худшие 5% путей»), не факт убытка
             continue
         m = re.search(r"за (?:день|сутки) ([−-]\d+(?:[.,]\d+)?)\s?%", line)
+        if m and re.search(r"(?:\b[A-Z]{2,10}|рын\w*|монет\w*|цен\w*)\s*$", line[:m.start()].rstrip()):
+            continue                                     # 03.12: «BTC за сутки −6%» — ход рынка, а не убыток счёта
         if m and float(m.group(1).replace("−", "-").replace(",", ".")) <= -3.5:
             return f"убыток за день {m.group(1)}% глубже дневного стопа −3%: стоп должен был сработать раньше"
     return ""

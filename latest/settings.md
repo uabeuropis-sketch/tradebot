@@ -1,6 +1,6 @@
 # Сервер: версия и настройки
 
-- Стоит версия: 7bc443bf7eea; отклонённых версий: 19
+- Стоит версия: 5309fea38b09; отклонённых версий: 19
 - Службы и таймеры из репозитория ставятся сами: да
 - Команда замены ключей tradebot-key: есть
 
@@ -18,15 +18,22 @@
   COUNCIL = on
   COUNCIL_AI = on
   CRITIC = off
+  CRYPTO_COINS = SOL,DOGE,PEPE,ETH,BNB,SKY,ZEC,SEI,INJ,NEAR
+  CRYPTO_GRID_COINS = SOL,DOGE,PEPE,ETH,BNB,XRP,ADA,LINK,AVAX,SUI,SKY,ZEC,SEI,INJ,ICP,FET,NEAR,OP,TIA,ARB
   CRYPTO_NO_CONFLICT = on
   GOLDEN_RISK = 0.01
   GOLDEN_RISK_GRID = 0.01
+  GRID_START_LOTS = 5
   GROUP_FEED = on
+  LAB = timer
+  MAIN_GUARD_BE_TREND = 2
   MAIN_HALF_DD = on
   MAIN_STRATEGY = v2
   OVERSIGHT_SILENCE_H = 4
+  PROFIT_LOCK_MAIN = on
   TELEGRAM_GROUP_CHAT_ID = -5316192564
   TELEGRAM_PARTNER_CHAT_IDS = 293180331
+  UTIL_MIN = 0.9
 
 Только на сервере (.env):
   ALPACA_API_KEY = задан, скрыт

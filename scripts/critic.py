@@ -15,6 +15,19 @@ Claude-сессия; критик — отдельный вызов модели
 токенов на входе и ≈ 2–3 тыс. на выходе ≈ $0,15–0,25. Разница больше CRITIC_MAX_CHARS не режется молча —
 критик получает её начало и явную пометку «показано X из Y», а в вердикте это замечание.
 
+Чтобы каждый доллар давал глубокую проверку (Станислав 03.12: «не сливать бюджет, смотреть глубоко»):
+  • отсев кодом без ИИ: меньше CRITIC_TRIVIAL_LINES (15) строк кода — «техправка»; законы, видные в тексте
+    разницы (CAP > 0,5, живые деньги, выключение защиты, ключ в коде), — кодом всегда, бесплатно;
+  • полный контекст: разница, описание PR с таблицей history-gate, законы, настройки, реестр экспериментов,
+    открытые PR других веток, живые цифры сервера (reports/latest: summary, regime_accuracy, checkup, efficiency);
+  • второе мнение GPT только на крупные правки (≥ 150 строк кода или файлы риска, книги, настроек); расхождение
+    вердиктов — флаг ⚠. Пробная неделя GPT до 10.12 (решение Станислава), потом итог «оставить или убрать»;
+  • бюджет проверяющего слоя $2/сутки отдельно от $4 мозга: разбор «прогноз → факт» на сервере $0,5 (fcheck.py),
+    правки в GitHub CRITIC_PR_DAY_USD $1,5 — по скрытым меткам в комментариях; не хватает — сначала отпадает GPT,
+    потом Claude (пропуск с пометкой);
+  • польза: метка critic-value в каждом комментарии; scripts/critic_value.py считает за неделю «реальных проблем
+    на $» — замечание, после которого автор доработал PR.
+
     python scripts/critic.py --base origin/main --head HEAD [--pr 123] [--body-file pr.md] [--dry-run]
 """
 from __future__ import annotations
@@ -31,6 +44,16 @@ PATHS = ["tradebot/crypto", "tradebot/desk", "config/settings.env", "scripts/run
 MODEL = os.getenv("CRITIC_MODEL", "claude-opus-5-5")
 MAX_CHARS = int(os.getenv("CRITIC_MAX_CHARS", "120000"))
 PRICE_IN, PRICE_OUT = 4 / 1e6, 20 / 1e6
+GPT_MODELS = [m for m in os.getenv("CRITIC_GPT_MODEL", "gpt-5,gpt-4o").split(",") if m]
+GPT_PRICE = {"gpt-5": (1.25 / 1e6, 10 / 1e6), "gpt-4o": (2.5 / 1e6, 10 / 1e6)}
+DAY_USD = float(os.getenv("CRITIC_PR_DAY_USD", "1.5"))
+TRIVIAL_LINES = int(os.getenv("CRITIC_TRIVIAL_LINES", "15"))
+BIG_LINES = int(os.getenv("CRITIC_BIG_LINES", "150"))
+RISK_FILES = ("config/settings.env", "tradebot/crypto/regime_book.py", "tradebot/crypto/brain.py",
+              "tradebot/crypto/crane.py", "tradebot/crypto/pilot.py", "tradebot/crypto/riskoffice.py",
+              "tradebot/risk.py", "tradebot/crypto/engine.py", "tradebot/crypto/budget.py", "tradebot/crypto/codex.py")
+LIVE_FILES = ["latest/summary.md", "latest/regime_accuracy.json", "latest/checkup.json", "latest/efficiency.json",
+              "latest/book_perf.json", "latest/settings.md"]
 LAWS_DOCS = ["docs/CODEX_RU.md", "docs/STRATEGY_PROCESS_RU.md"]
 CONTEXT_FILES = ["config/settings.env", "config/experiments.csv"]   # что сейчас торгует и какие правки уже идут
 
@@ -116,11 +139,122 @@ def open_prs(pr: str) -> str:
         return f"(список не получен: {e})"
 
 
-def build(d: str, body: str, laws: str, ctx: str = "", prs: str = "") -> str:
+def code_lines(d: str) -> tuple[int, list[str]]:
+    """Сколько изменённых строк КОДА (без пустых строк и комментариев) и какие файлы правки."""
+    n, files = 0, []
+    for ln in d.splitlines():
+        if ln.startswith("+++ b/"):
+            files.append(ln[6:])
+            continue
+        if not ln.startswith(("+", "-")) or ln.startswith(("+++", "---")):
+            continue
+        t = ln[1:].strip()
+        if not t or t.startswith("#"):
+            continue
+        n += 1
+    return n, files
+
+
+def hard_checks(d: str) -> list[str]:
+    """Законы, которые видно прямо в тексте разницы, — кодом, без ИИ и бесплатно."""
+    import re
+    out = []
+    for ln in d.splitlines():
+        if not ln.startswith("+") or ln.startswith("+++"):
+            continue
+        ln = ln[1:]
+        m = re.search(r"\bCAP\s*=\s*([0-9.]+)", ln)
+        if m and float(m.group(1)) > 0.5:
+            out.append(f"потолок стратегии CAP={m.group(1)} > 0,5 (закон #282)")
+        if re.search(r"ALPACA_PAPER\s*=\s*false|LIVE_TRADING_CONFIRMED\s*=\s*yes|CRYPTO_MODE\s*=\s*live", ln):
+            out.append(f"включение живых денег: «{ln.strip()[:80]}»")
+        if re.search(r"(GOLDEN|STOP|BRAKE|CRANE)[A-Z_]*\s*=\s*(off|0)\s*$", ln.strip()):
+            out.append(f"выключение защиты: «{ln.strip()[:80]}»")
+        if re.search(r"(sk-ant-[A-Za-z0-9]|sk-[A-Za-z0-9]{30,}|AKIA[0-9A-Z]{12,})", ln):
+            out.append("похоже на ключ в коде")
+    return out
+
+
+def live_metrics() -> str:
+    """Живые цифры сервера из ветки reports (что модель делает прямо сейчас)."""
+    try:
+        git("fetch", "-q", "origin", "reports")
+    except Exception:  # noqa: BLE001
+        return "(ветка reports недоступна)"
+    parts = []
+    for f in LIVE_FILES:
+        try:
+            parts.append(f"--- {f} ---\n{git('show', f'origin/reports:{f}')[:6000]}")
+        except Exception:  # noqa: BLE001
+            continue
+    return "\n".join(parts) or "(нет файлов)"
+
+
+def spent_today(repo: str) -> float:
+    """$ критика за сутки UTC — по скрытым меткам в комментариях PR (у CI нет своей памяти между запусками)."""
+    import re
+    if not repo:
+        return 0.0
+    day = datetime.now(timezone.utc).strftime("%Y-%m-%dT00:00:00Z")
+    tot, page = 0.0, 1
+    try:
+        while page <= 5:
+            out = subprocess.run(["gh", "api", f"repos/{repo}/issues/comments?since={day}&per_page=100&page={page}",
+                                  "--jq", ".[].body"], capture_output=True, text=True, timeout=60).stdout
+            tot += sum(float(x) for x in re.findall(r'critic-value \{"usd": ([0-9.]+)', out))
+            if out.count("\n") < 100:
+                break
+            page += 1
+    except Exception:  # noqa: BLE001
+        pass
+    return tot
+
+
+def call_gpt(user: str) -> tuple[dict | None, float, str]:
+    """Второе мнение другой модели (OpenAI) — тот же JSON. Нет ключа/модели — (None, 0, причина)."""
+    key = os.getenv("OPENAI_API_KEY")
+    if not key:
+        return None, 0.0, "нет ключа OpenAI"
+    import requests
+    for m in GPT_MODELS:
+        try:
+            r = requests.post("https://api.openai.com/v1/chat/completions", timeout=600,
+                              headers={"Authorization": f"Bearer {key}"},
+                              json={"model": m, "messages": [{"role": "system", "content": SYSTEM},
+                                                             {"role": "user", "content": user}],
+                                    "response_format": {"type": "json_schema", "json_schema": {
+                                        "name": "verdict", "strict": True, "schema": SCHEMA}}})
+            if r.status_code in (400, 404):
+                continue
+            r.raise_for_status()
+            j = r.json()
+            u = j.get("usage") or {}
+            pi, po = GPT_PRICE.get(m, (5 / 1e6, 15 / 1e6))
+            return (json.loads(j["choices"][0]["message"]["content"]),
+                    u.get("prompt_tokens", 0) * pi + u.get("completion_tokens", 0) * po, m)
+        except Exception as e:  # noqa: BLE001
+            return None, 0.0, f"{m}: {type(e).__name__}"
+    return None, 0.0, "модель GPT недоступна"
+
+
+def value_mark(usd: float, verdicts: dict, issues: list, kind: str, gpt: list | None = None,
+               gpt_usd: float = 0.0) -> str:
+    def sev(xs):
+        d: dict = {}
+        for x in xs:
+            d[x["severity"]] = d.get(x["severity"], 0) + 1
+        return d
+    return "<!-- critic-value " + json.dumps({"usd": round(usd, 4), "kind": kind, "verdicts": verdicts,
+                                              "issues": sev(issues), "gpt_issues": sev(gpt or []),
+                                              "gpt_usd": round(gpt_usd, 4)}, ensure_ascii=False) + " -->"
+
+
+def build(d: str, body: str, laws: str, ctx: str = "", prs: str = "", live: str = "") -> str:
     shown = d[:MAX_CHARS]
     note = "" if len(d) <= MAX_CHARS else f"\n[показано {len(shown)} из {len(d)} символов разницы — проверь это]\n"
     return (f"<законы>\n{laws}\n</законы>\n\n<что_торгует_сейчас>\n{ctx or '(нет)'}\n</что_торгует_сейчас>\n\n"
             f"<открытые_PR_других_веток>\n{prs or '(нет данных)'}\n</открытые_PR_других_веток>\n\n"
+            f"<живые_цифры_сервера>\n{live or '(нет)'}\n</живые_цифры_сервера>\n\n"
             f"<описание_автора>\n{body or '(описания нет)'}\n</описание_автора>\n\n"
             f"<разница_кода>{note}\n{shown}\n</разница_кода>")
 
@@ -174,18 +308,58 @@ def main() -> int:
         laws = cm[cm.index("## Жёсткие правила"):cm.index("## Структура")] + "\n\n" + laws
     ctx = "\n\n".join(f"{p}:\n" + "\n".join(Path(p).read_text(encoding="utf-8").splitlines()[-60:])
                        for p in CONTEXT_FILES if Path(p).exists())
-    user = build(d, body, laws, ctx, open_prs(a.pr))
-    if a.dry_run:
-        print(f"запрос: {len(user)} символов ≈ {len(user) // 3} токенов, ≈ ${len(user) / 3 * PRICE_IN + 3000 * PRICE_OUT:.2f}")
-        return 0
-    r, cost = call(user)
-    md = render(r, a.pr, cost)
+    repo = os.getenv("GITHUB_REPOSITORY", "")
+    n_code, files = code_lines(d)
+    hard = hard_checks(d)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    (out / f"{day}-pr{a.pr or 'local'}.md").write_text(md, encoding="utf-8")
+    dest = out / f"{day}-pr{a.pr or 'local'}.md"
+    head_md = ("### 🔴 Проверка кодом (без ИИ)\n" + "\n".join(f"- {h}" for h in hard) + "\n\n") if hard else ""
+    if n_code < TRIVIAL_LINES and not hard:
+        md = (f"## ⚪ ИИ-критик: техправка ({n_code} строк кода), проверка кодом пройдена, ИИ не звали\n\n"
+              + value_mark(0.0, {}, [], "техправка"))
+        dest.write_text(md, encoding="utf-8")
+        print(md)
+        return 0
+    user = build(d, body, laws, ctx, open_prs(a.pr), live_metrics())
+    big = n_code >= BIG_LINES or any(f in RISK_FILES for f in files)
+    left = DAY_USD - spent_today(repo)
+    est = len(user) / 2.5 * PRICE_IN + 4000 * PRICE_OUT
+    if a.dry_run:
+        print(f"кода {n_code} строк, крупная: {big}, запрос {len(user)} символов ≈ ${est:.2f}, осталось ${left:.2f}")
+        return 0
+    if left < est:
+        md = (head_md + f"## ⚪ ИИ-критик пропущен: бюджет суток ${DAY_USD:g} исчерпан (осталось ${left:.2f}). "
+              "Нужна ручная проверка или повтор завтра.\n\n" + value_mark(0.0, {}, [], "бюджет"))
+        dest.write_text(md, encoding="utf-8")
+        print(md)
+        return 1 if hard else 0
+    r, cost = call(user)
+    verdicts = {"claude": r["verdict"]}
+    issues = list(r["issues"])
+    gpt_issues, gpt_usd = [], 0.0
+    md = head_md + render(r, a.pr, cost)
+    if big and left - cost >= est * 0.7:
+        g, gc, gm = call_gpt(user)
+        cost += gc
+        gpt_usd = gc
+        if g:
+            verdicts["gpt"] = g["verdict"]
+            gpt_issues = list(g["issues"])
+            if g["verdict"] != r["verdict"]:
+                md += (f"\n\n### ⚠ Расхождение: Claude — {r['verdict']}, GPT ({gm}) — {g['verdict']}. "
+                       "Решает Центр или Станислав.")
+            md += ("\n\n<details><summary>Второе мнение GPT</summary>\n\n"
+                   + render(g, a.pr, gc).replace(f"Модель {MODEL}", f"Модель {gm}") + "\n</details>")
+        else:
+            md += f"\n\n_Второе мнение GPT не получено: {gm}._"
+    elif big:
+        md += "\n\n_Правка крупная, но на второе мнение GPT не хватило бюджета суток._"
+    md += "\n\n" + value_mark(cost, verdicts, issues, "крупная" if big else "обычная", gpt_issues, gpt_usd)
+    dest.write_text(md, encoding="utf-8")
     print(md)
-    return 1 if r["verdict"] == "ОТКЛОНИТЬ" else 0
+    return 1 if ("ОТКЛОНИТЬ" in verdicts.values() or hard) else 0
 
 
 if __name__ == "__main__":

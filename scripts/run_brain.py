@@ -176,6 +176,13 @@ class Brain:
             out += [f"!retire арена {n} совет: копия хуже базы, снята" for n in sorted(after - before)]
         except Exception:  # noqa: BLE001
             pass
+        try:   # 03.12 Д-1: независимый разбор «прогноз → факт» после вечернего разбора (бюджет — fcheck.DAY_USD)
+            from tradebot.crypto import fcheck
+            ln = fcheck.run(self.cfg.state_dir, time.time())
+            if ln:
+                print(ln, flush=True)
+        except Exception as e:  # noqa: BLE001
+            print(f"fcheck error: {type(e).__name__}: {e}", flush=True)
         if "growth_calls" in vars(eng):
             brainproc.write_calls(self.cfg.state_dir, growth_calls=list(eng.growth_calls or []))
         return out

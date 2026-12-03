@@ -78,3 +78,5 @@ def test_new_arena_copies():
     t = arena.ARENA_BOTS["trend_vpf"](["BTC", "ETH"])
     bo = arena.ARENA_BOTS["breakout_risk"](["BTC", "ETH"])
     assert t.vp_fast and t.vol_parity == 2.0 and bo.risk_stop == 0.01
+    c = arena.ARENA_BOTS["trend_vpc"](["BTC", "ETH"])
+    assert c.vp_fast and c.corr_units == 2.0

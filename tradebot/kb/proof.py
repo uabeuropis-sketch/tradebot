@@ -304,7 +304,21 @@ SPECS = [
 SPECS = [s for s in SPECS if s.note != "заглушка"]
 
 
-def run_all(hist: dict, specs=None) -> list[dict]:
+def shelf_verdict(trades: list, t_mid: int, times: set) -> dict:
+    """Стратегия внутри полки (03.12, «работает только в своей ситуации» — и есть модель): только сделки, вход которых
+    пришёлся на час, когда распознаватель видел эту полку. «проверено в полке» = ≥30 сделок, PF ≥1,15, плюс в среднем
+    и плюс в обеих половинах истории (в каждой ≥10 сделок)."""
+    sub = [x for x in trades if int(x[0]) // 3600 * 3600 in times]
+    s = stats(sub)
+    a = stats([x for x in sub if x[0] < t_mid])
+    b = stats([x for x in sub if x[0] >= t_mid])
+    ok = s["n"] >= 30 and s["pf"] >= 1.15 and s["exp"] > 0 and a["n"] >= 10 and b["n"] >= 10 \
+        and a["exp"] > 0 and b["exp"] > 0
+    v = "проверено в полке" if ok else "мало сделок" if s["n"] < 30 else "не подтверждено в полке"
+    return {"verdict": v, "all": s, "h1": a, "h2": b}
+
+
+def run_all(hist: dict, specs=None, keep: dict | None = None) -> list[dict]:
     data = {c: prep(b) for c, b in hist.items() if len(b) > 400}
     btc_d = data["BTC"]
     t_index = {t: i for i, t in enumerate(btc_d["t"])}
@@ -314,6 +328,8 @@ def run_all(hist: dict, specs=None) -> list[dict]:
     for sp in specs or SPECS:
         r = simulate(sp, data, btc_d, t_index)
         v, info = verdict(r.trades, t_mid)
+        if keep is not None:
+            keep[sp.id] = (r.trades, t_mid)
         out.append({"id": sp.id, "name": sp.name, "verdict": v, **info})
     return out
 

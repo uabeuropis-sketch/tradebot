@@ -29,7 +29,9 @@ RN = {"up": "рост", "down": "падение", "range": "боковик", "sh
 SIT = {"up": "рост", "down": "падение", "range": "боковик", "shock": "падение"}
 
 # Учебная стратегия каталога → её точная модель в проверке на истории (kb/proof.py). Нет пары — гипотеза.
-PROOF_OF = {"rally_short": "rally_short", "capit_bounce": "capit_bounce", "trend_down": "trend_down"}
+PROOF_OF = {"capit_bounce": "capit_bounce", "trend_down": "trend_down"}
+# Проверена только упрощённая родственница (без фильтров бота) — сама стратегия остаётся гипотезой, но мозг видит итог
+SIMILAR = {"rally_short": "rally_short", "retest_short": "range_break_retest"}
 
 # Множитель доли по статусу проверки на истории
 P_PROVEN, P_SIT, P_SIT_OTHER, P_WEAK, P_FEW, P_HYP, P_FAILED = 1.0, 0.8, 0.15, 0.4, 0.3, 0.3, 0.15
@@ -42,9 +44,13 @@ def proof(strategy: str) -> dict:
     except ImportError:                  # таблица ещё не сгенерирована
         PS = {}
     r = PS.get(PROOF_OF.get(strategy, strategy))
-    if not r:
-        return {"verdict": "гипотеза", "sits": [], "line": "на истории не проверялась"}
-    return r
+    if r:
+        return r
+    sim = PS.get(SIMILAR.get(strategy, ""))
+    if sim:
+        return {"verdict": "гипотеза", "sits": [], "line": f"сама не проверялась; упрощённая версия без фильтров "
+                f"бота «{sim['name']}»: {sim['verdict']} ({sim['line']})"}
+    return {"verdict": "гипотеза", "sits": [], "line": "на истории не проверялась"}
 
 
 def shelf_proof(sid: str) -> str:

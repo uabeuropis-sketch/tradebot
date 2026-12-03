@@ -55,6 +55,25 @@ def download(folder: Path, start=(2020, 1), end=None) -> None:
         print(c, len(rows), flush=True)
 
 
+def shelf_markdown(rows: list, keep: dict, times: dict) -> str:
+    """Каждая стратегия внутри полок, которые база за неё советует (связь задана заранее, не подбор по итогу)."""
+    import tradebot.kb as kb
+    L = ["", "# Стратегии внутри своих полок (вход только в часы, когда полка действовала)", "",
+         "| стратегия | полка | сделок | PF | в среднем | 1-я половина | 2-я половина | вердикт |", "|---|---|---|---|---|---|---|---|"]
+    for r in rows:
+        trades, t_mid = keep[r["id"]]
+        r["shelves"] = {}
+        for sh in kb.STRAT_SHELVES.get(r["id"], []):
+            if sh not in times:
+                continue
+            v = proof.shelf_verdict(trades, t_mid, times[sh])
+            r["shelves"][sh] = v
+            s, h1, h2 = v["all"], v["h1"], v["h2"]
+            L.append(f"| `{r['id']}` | `{sh}` | {s['n']} | {s['pf']} | {s['exp']:+.3f}% | {h1['exp']:+.2f}% ({h1['n']}) | "
+                     f"{h2['exp']:+.2f}% ({h2['n']}) | {v['verdict']} |")
+    return "\n".join(L) + "\n"
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--binance")
@@ -70,11 +89,16 @@ def main() -> None:
     hist = verify.load(folder, max_coins=40)
     b = hist["BTC"]
     period = time.strftime("%m.%Y", time.gmtime(b[250].t)) + "–" + time.strftime("%m.%Y", time.gmtime(b[-1].t))
-    rows = proof.run_all(hist)
+    keep: dict = {}
+    rows = proof.run_all(hist, keep=keep)
     md = proof.markdown(rows, period).replace("30 монет", f"{len(hist)} монет")
     if a.fee != 0.0012:
         md = md.replace("издержки 0,12% за круг", f"издержки {a.fee:.2%} за круг".replace(".", ","))
-    vr = [] if a.no_shelves else verify.evaluate(verify.run(folder))
+    res = verify.run(folder)
+    btc = res["hist"]["BTC"]
+    times = {sh: {btc[i].t // 3600 * 3600 for i in ix} for sh, ix in res["active"].items()}
+    md += shelf_markdown(rows, keep, times)
+    vr = [] if a.no_shelves else verify.evaluate(res)
     if vr:
         md += "\n" + verify.markdown(vr, period)
     Path(a.out + ".md").write_text(md)

@@ -86,6 +86,9 @@ class Spec:
     hold: int = 48                # максимум часов
     note: str = ""
     coins: str = "all"            # all / btc / alts
+    stop_px: object = None        # f(d, i, side) -> цена стопа (как у бота); None — stop × ATR
+    take_px: object = None        # f(d, i, side, px, stop) -> цена цели
+    be_r: float = 0.0             # безубыток после be_r рисков
 
 
 @dataclass
@@ -104,6 +107,7 @@ def prep(bars):
          "s5": sma(c, 5), "s20": sma(c, 20), "sd20": stdev(c, 20), "r2": rsi(c, 2), "r14": rsi(c, 14),
          "hi20": hi(h, 20), "lo20": lo(l_, 20), "hi72": hi(h, 72), "lo72": lo(l_, 72), "hi10": hi(h, 10),
          "lo10": lo(l_, 10), "hi168": hi(h, 168), "lo168": lo(l_, 168)}
+    d["a14"] = atr(h, l_, c, 14)
     rng = [h[i] - l_[i] for i in range(len(c))]
     d["rng"] = rng
     d["nr7"] = [i >= 7 and rng[i] == min(rng[i - 6:i + 1]) for i in range(len(c))]
@@ -137,11 +141,22 @@ def simulate(spec: Spec, data: dict, btc_d, t_index, warm: int = 250) -> Result:
                 continue
             i0 = i + 1
             px = d["o"][i0]
-            risk = spec.stop * d["atr"][i]
-            stop = px - side * risk
-            take = px + side * spec.take * risk if spec.take else None
-            out_px, j = None, i0
+            if spec.stop_px:
+                stop = spec.stop_px(d, i, side)
+                risk = (px - stop) * side
+                take = spec.take_px(d, i, side, px, stop) if spec.take_px else None
+                if risk <= 0 or take is not None and (take - px) * side <= 0:   # цена уже за стопом или целью
+                    i += 1
+                    continue
+            else:
+                risk = spec.stop * d["atr"][i]
+                stop = px - side * risk
+                take = px + side * spec.take * risk if spec.take else None
+            out_px, j, be = None, i0, False
             while j < min(n, i0 + spec.hold):
+                if spec.be_r and not be and j > i0 and side * ((d["h"][j - 1] if side > 0 else d["l"][j - 1]) - px) \
+                        >= spec.be_r * risk:
+                    stop, be = px, True              # безубыток со следующей свечи после касания 1R
                 if side > 0 and d["l"][j] <= stop or side < 0 and d["h"][j] >= stop:
                     out_px = stop if (side > 0 and d["o"][j] > stop or side < 0 and d["o"][j] < stop) else d["o"][j]
                     break
@@ -156,7 +171,8 @@ def simulate(spec: Spec, data: dict, btc_d, t_index, warm: int = 250) -> Result:
                 j = min(n - 1, i0 + spec.hold - 1)
                 out_px = c[j]
             pct = side * (out_px / px - 1) - FEE
-            res.trades.append((d["t"][i0], side, pct * px / risk, pct, situation(btc_d, t_index, d["t"][i])))
+            res.trades.append((d["t"][i0], side, pct * px / risk if risk else 0.0, pct,
+                               situation(btc_d, t_index, d["t"][i])))
             i = j + 1
     return res
 
@@ -301,6 +317,52 @@ SPECS = [
              -1 if d["c"][i] / d["c"][i - 8] - 1 > 0.015 else 1 if d["c"][i] / d["c"][i - 8] - 1 < -0.015 else 0))(
              (d["t"][i] % 86400) // 3600), lambda d, j, s, i0: j - i0 >= 8, stop=2.0, hold=8),
 ]
+
+
+# ------------------------------------------------------------------ боты учебного кошелька в точных правилах (bear.py)
+def _rally50(d, i):
+    if i < 230 or not d["bdown"][i]:
+        return 0
+    c, e50, e200 = d["c"][i], d["e50"][i], d["e200"][i]
+    if not (e50 < e200 and c < e200 and e200 < d["e200"][i - 24]):
+        return 0
+    return -1 if d["h"][i] >= e50 * 0.998 and c < e50 and c < d["o"][i] else 0
+
+
+def _retest(d, i):
+    if i < 70:
+        return 0
+    for k in range(i - 12, i):                 # пробой поддержки 48 ч закрытием за последние 12 ч, потом ретест снизу
+        sup = min(d["l"][k - 51:k - 3])
+        if d["c"][k] < sup * 0.997:
+            if d["h"][i] >= sup * 0.998 and d["c"][i] < sup and all(d["h"][m] < sup * 0.998 for m in range(k + 1, i)):
+                d["_lvl"] = sup
+                return -1
+            return 0
+    return 0
+
+
+def _capit(d, i):
+    if i < 70:
+        return 0
+    a = d["a14"][i - 6] or d["a14"][i]
+    top = max(d["h"][i - 6:i + 1])
+    return 1 if a and top - d["c"][i] >= 3 * a and d["r2"][i] < 5 else 0
+
+
+SPECS += [
+    Spec("bot_rally_short50", "Бот: шорт отскока к EMA 50 (фильтр BTC, EMA 200 снижается, стоп за максимумом 24 ч, "
+         "безубыток после 1R)", _rally50, None, hold=72, be_r=1.0,
+         stop_px=lambda d, i, s: max(max(d["h"][i - 23:i + 1]) + 0.6 * d["a14"][i], d["c"][i] * 1.004),
+         take_px=lambda d, i, s, px, st: d["c"][i] - 2.0 * (st - d["c"][i])),
+    Spec("bot_retest_short", "Бот: шорт пробоя поддержки 48 ч с ретестом снизу (стоп уровень + ATR, цель 2,5R)",
+         _retest, None, hold=48, stop_px=lambda d, i, s: d["_lvl"] + d["a14"][i],
+         take_px=lambda d, i, s, px, st: d["c"][i] - 2.5 * (st - d["c"][i])),
+    Spec("bot_capit_bounce", "Бот: лонг после капитуляции (−3 ATR за 6 ч, RSI(2) < 5, цель EMA 20, 8 ч)", _capit, None,
+         hold=8, stop_px=lambda d, i, s: min(d["l"][i - 2:i + 1]) - 0.3 * d["a14"][i],
+         take_px=lambda d, i, s, px, st: max(d["e20"][i], d["c"][i] + (d["c"][i] - st))),
+]
+BOT_OF = {"bot_rally_short50": "rally_short", "bot_retest_short": "retest_short", "bot_capit_bounce": "capit_bounce"}
 SPECS = [s for s in SPECS if s.note != "заглушка"]
 
 
@@ -322,6 +384,10 @@ def run_all(hist: dict, specs=None, keep: dict | None = None) -> list[dict]:
     data = {c: prep(b) for c, b in hist.items() if len(b) > 400}
     btc_d = data["BTC"]
     t_index = {t: i for i, t in enumerate(btc_d["t"])}
+    bc, be72 = btc_d["c"], btc_d["e72"]
+    bdown = {t: i >= 25 and bc[i] < be72[i] and bc[i] < bc[i - 24] for i, t in enumerate(btc_d["t"])}
+    for d in data.values():                  # фильтр BTC у ботов кошелька: BTC ниже EMA 72 ч и ниже, чем сутки назад
+        d["bdown"] = [bdown.get(t, False) for t in d["t"]]
     ts = btc_d["t"]
     t_mid = ts[250] + (ts[-1] - ts[250]) // 2
     out = []

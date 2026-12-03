@@ -29,7 +29,8 @@ RN = {"up": "рост", "down": "падение", "range": "боковик", "sh
 SIT = {"up": "рост", "down": "падение", "range": "боковик", "shock": "падение"}
 
 # Учебная стратегия каталога → её точная модель в проверке на истории (kb/proof.py). Нет пары — гипотеза.
-PROOF_OF = {"capit_bounce": "capit_bounce", "trend_down": "trend_down"}
+PROOF_OF = {"rally_short": "bot_rally_short50", "capit_bounce": "bot_capit_bounce", "retest_short": "bot_retest_short",
+            "trend_down": "trend_down"}
 # Проверена только упрощённая родственница (без фильтров бота) — сама стратегия остаётся гипотезой, но мозг видит итог
 SIMILAR = {"rally_short": "rally_short", "retest_short": "range_break_retest"}
 
@@ -43,7 +44,7 @@ def proof(strategy: str) -> dict:
         from .proven import STRATEGIES as PS
     except ImportError:                  # таблица ещё не сгенерирована
         PS = {}
-    r = None if strategy in SIMILAR else PS.get(PROOF_OF.get(strategy, strategy))
+    r = PS.get(PROOF_OF[strategy]) if strategy in PROOF_OF else None if strategy in SIMILAR else PS.get(strategy)
     if r:
         return r
     sim = PS.get(SIMILAR.get(strategy, ""))

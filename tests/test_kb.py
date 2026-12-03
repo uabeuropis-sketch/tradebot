@@ -199,3 +199,13 @@ def test_decide_trusts_strategy_inside_its_shelf():
     pr = {"verdict": "не подтверждено", "sits": [], "line": "", "in_shelf": {"capitulation": "в полке capitulation: 80"}}
     assert decide.p_factor(pr, "down", ["capitulation"])[0] == decide.P_SIT
     assert decide.p_factor(pr, "down", ["down_strong"])[0] == decide.P_FAILED
+
+
+def test_proof_exact_bot_specs_run():
+    """Боты кошелька в точных правилах (стоп за структурой, безубыток) прогоняются и связаны с базой."""
+    from tradebot.kb import proof, decide
+    hist = {"BTC": _bars(-0.0005, n=900), "ETH": _bars(-0.0006, n=900, seed=2)}
+    rows = proof.run_all(hist, [s for s in proof.SPECS if s.id.startswith("bot_")])
+    assert {r["id"] for r in rows} == set(proof.BOT_OF)
+    assert all(r["all"]["n"] >= 0 and r["verdict"] for r in rows)
+    assert decide.PROOF_OF["rally_short"] == "bot_rally_short50"

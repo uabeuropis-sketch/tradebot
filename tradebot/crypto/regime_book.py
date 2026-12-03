@@ -32,25 +32,27 @@ FAMILY_BY_CLASS = {
     "TrendBot": "trend", "BreakoutBot": "breakout", "FastBreakoutBot": "breakout", "SqueezeBot": "breakout",
     "PyramidBot": "breakout", "RotationBot": "momentum",
     "PairsBot": "neutral", "RelValBot": "neutral", "CarryBot": "neutral", "BasisBot": "neutral", "HedgeBot": "neutral",
-    "ScalpBot": "scalp", "CoinFlipBot": "control", "EnsembleBot": "control",
+    "ScalpBot": "scalp", "CoinFlipBot": "control", "EnsembleBot": "control", "BearBot": "bear",
 }
 FAMILY_NAMES = {"grid": "сетка", "meanrev": "возврат к среднему (лесенка, DCA, выкуп пролива)", "trend": "тренд",
                 "breakout": "пробой", "momentum": "импульс/ротация", "neutral": "рыночно-нейтральные (пары, керри, базис)",
-                "scalp": "скальпинг", "control": "контроль"}
+                "scalp": "скальпинг", "bear": "медвежьи (шорт отскока и ретеста, сила/слабость, отскок капитуляции)",
+                "control": "контроль"}
 REGIME_NAMES = {"up": "рост", "down": "падение", "range": "боковик", "shock": "шок"}
 
 # режим → семьи, которым можно входить (профессиональная раскладка, см. docstring)
 BOOK: dict[str, set] = {
     "up": {"trend", "breakout", "momentum", "grid", "meanrev", "neutral", "scalp"},
-    "down": {"trend", "breakout", "grid", "meanrev", "neutral", "scalp"},
-    "range": {"grid", "meanrev", "neutral", "scalp"},
-    "shock": {"trend", "breakout", "neutral"},
+    "down": {"trend", "breakout", "grid", "meanrev", "neutral", "scalp", "bear"},
+    "range": {"grid", "meanrev", "neutral", "scalp", "bear"},
+    "shock": {"trend", "breakout", "neutral", "bear"},
 }
 WHY_OFF = {
     ("range", "trend"): "в боковике тренд ловит пилу: на арене все трендовые копии в минусе",
     ("range", "breakout"): "в боковике пробои ложные: цена возвращается в диапазон",
     ("range", "momentum"): "в боковике нет устойчивой силы для ротации",
     ("down", "momentum"): "ротация только в лонг — в падении не работает",
+    ("up", "bear"): "медвежьи боты в растущем рынке молчат: шортить рост — против рынка",
     ("shock", "grid"): "в шоке сетка ловит падающий нож",
     ("shock", "meanrev"): "в шоке не усредняемся и не ловим нож",
     ("shock", "scalp"): "в шоке спреды широкие и проскальзывание съедает скальпинг",

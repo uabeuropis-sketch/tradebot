@@ -86,6 +86,9 @@ def test_shadow_mode_trades_by_rest_and_compares(monkeypatch):
     assert got == rest                                              # торговля по REST
     s = w.stats(T0 + 63)
     assert s["cmp"] == {"ok": 1, "missing": 1} and s["match"] == 0.5 and s["mode"] == "shadow"
+    w.compare("SOL", [Bar(T0, 100, 103, 100, 102)], T0 + 64)       # REST видит хай выше — расхождение по h
+    s = w.stats(T0 + 64)
+    assert s["fields"] == {"h": 1} and s["age_diff_med"] == 4.0 and s["last_diffs"][0][0] == "SOL"
 
 
 def test_off_in_tests_and_by_flag(monkeypatch):

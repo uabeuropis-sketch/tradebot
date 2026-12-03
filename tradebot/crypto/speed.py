@@ -34,6 +34,10 @@ def note(folder, t0: float, marks: list) -> dict:
         w = ws_prices.stats()
         if w:
             out["ws"] = w
+        from . import ws_bybit                              # 03.12: поток Bybit (будущий основной источник), тень
+        wb = ws_bybit.stats()
+        if wb:
+            out["ws_bybit"] = wb
     except Exception:  # noqa: BLE001
         pass
     tmp = p.with_suffix(".tmp")

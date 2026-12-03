@@ -308,18 +308,26 @@ def closed_minutes_many(coins: list[str], last: dict, workers: int | None = None
 
 def _with_ws(coins: list[str], last: dict, workers: int, now: int, deadline: float | None,
              ws=None, rest=None, clock=None) -> dict:
-    """03.12: WebSocket — основной путь, REST — запасной (ws_prices.py). shadow: всё по REST + сверка с потоком."""
-    from . import ws_prices
+    """03.12: WebSocket — основной путь, REST — запасной. Поток того же источника, что и цены: Bybit — ws_bybit.py
+    (kline.1, закрытые минуты), Coinbase — ws_prices.py (свечи из сделок). shadow: всё по REST + сверка с потоком."""
+    from . import ws_bybit, ws_prices
     clock = clock or time.time
     if ws is None:
-        ws = ws_prices.get(coins) if source() == "coinbase" else None   # поток Coinbase — только при ценах Coinbase
+        mod = ws_prices if source() == "coinbase" else ws_bybit
+        try:
+            ws = mod.get(coins)
+        except Exception as e:  # noqa: BLE001 — поток не поднялся: цены по REST, как раньше
+            print(f"ws {mod.__name__}: {type(e).__name__}: {e}", flush=True)
+            ws = None
+    else:
+        mod = ws_bybit if isinstance(ws, ws_bybit.BybitWsBars) else ws_prices
     rest = rest or (lambda c: _thread_market().closed_minutes(c, last[c], now))
     if ws is None:
         return closed_minutes_many(coins, last, workers, fetch=rest, now=now, deadline=deadline)
     t = clock()
-    if ws_prices.mode() == "on":
-        if 0 <= t - (int(t) - int(t) % 60) < ws_prices.GRACE:   # только что закрылась минута — ждём поздние сделки
-            time.sleep(ws_prices.GRACE - (t - (int(t) - int(t) % 60)))
+    if mod.mode() == "on":
+        if 0 <= t - (int(t) - int(t) % 60) < mod.GRACE:        # только что закрылась минута — ждём закрытие/поздние сделки
+            time.sleep(mod.GRACE - (t - (int(t) - int(t) % 60)))
             t = clock()
         out, need = {}, []
         for c in coins:
@@ -337,5 +345,8 @@ def _with_ws(coins: list[str], last: dict, workers: int, now: int, deadline: flo
     t = clock()
     for c, bars in got.items():
         if isinstance(bars, list) and bars:
-            ws.compare(c, bars, t)
+            try:
+                ws.compare(c, bars, t)
+            except Exception as e:  # noqa: BLE001 — сверка торговлю не трогает
+                print(f"ws compare {c}: {type(e).__name__}: {e}", flush=True)
     return got

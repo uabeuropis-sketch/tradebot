@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import os
 import time
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -12,19 +13,39 @@ from datetime import datetime, timedelta, timezone
 from ..config import Settings
 
 
+def account_choice() -> str:
+    """03.12 (Станислав: «торгуй на новом счёте на 100 000»): какой бумажный счёт Alpaca у ботов акций.
+    main — ключи ALPACA_API_KEY/ALPACA_SECRET_KEY (старый счёт ~$10 000); new100k — ключи нового счёта $100 000,
+    которые 02.12 легли в .env как ALPACA_CRYPTO_API_KEY/ALPACA_CRYPTO_SECRET (tradebot-key alpaca_crypto).
+    Сам выбор не секрет — STOCKS_ALPACA_ACCOUNT в config/settings.env; ключи остаются только в .env."""
+    v = os.getenv("STOCKS_ALPACA_ACCOUNT", "main").strip().lower()
+    return "new100k" if v in ("new100k", "crypto", "100k") else "main"
+
+
+def which() -> str:
+    return "ALPACA_CRYPTO_API_KEY, ALPACA_CRYPTO_SECRET" if account_choice() == "new100k" else "ALPACA_API_KEY, ALPACA_SECRET_KEY"
+
+
+def keys(settings: Settings) -> tuple[str, str]:
+    if account_choice() == "new100k":
+        return os.getenv("ALPACA_CRYPTO_API_KEY", ""), os.getenv("ALPACA_CRYPTO_SECRET", "")
+    return settings.alpaca_key, settings.alpaca_secret
+
+
 class AlpacaPaperAPI:
     def __init__(self, settings: Settings):
         if not settings.paper:
             # Разрешение 29.11.2026 касается только бумаги. Живой счёт этим кодом не открывается вообще.
             raise RuntimeError("Боты на акциях работают только с бумажным счётом Alpaca (ALPACA_PAPER=true).")
-        if not (settings.alpaca_key and settings.alpaca_secret):
-            raise RuntimeError("Нет ключей Alpaca в .env (ALPACA_API_KEY, ALPACA_SECRET_KEY).")
+        key, sec = keys(settings)
+        if not (key and sec):
+            raise RuntimeError(f"Нет ключей Alpaca в .env ({which()}).")
         from alpaca.data.historical import StockHistoricalDataClient
         from alpaca.trading.client import TradingClient
 
-        self.trading = TradingClient(settings.alpaca_key, settings.alpaca_secret, paper=True)
-        self.data = StockHistoricalDataClient(settings.alpaca_key, settings.alpaca_secret)
-        self._keys = (settings.alpaca_key, settings.alpaca_secret)
+        self.trading = TradingClient(key, sec, paper=True)
+        self.data = StockHistoricalDataClient(key, sec)
+        self._keys = (key, sec)
         self._opt = None
 
     # --- счёт и биржа ---
@@ -36,7 +57,7 @@ class AlpacaPaperAPI:
     def account(self) -> dict:
         a = self.trading.get_account()
         f = lambda x: float(x) if x not in (None, "") else 0.0  # noqa: E731
-        return {"equity": f(a.equity), "last_equity": f(a.last_equity), "buying_power": f(a.buying_power),
+        return {"id": str(getattr(a, "id", "") or ""), "equity": f(a.equity), "last_equity": f(a.last_equity), "buying_power": f(a.buying_power),
                 "daytrading_buying_power": f(a.daytrading_buying_power), "regt_buying_power": f(a.regt_buying_power),
                 "pdt": bool(a.pattern_day_trader), "daytrades": int(a.daytrade_count or 0),
                 "shorting": bool(a.shorting_enabled), "multiplier": f(a.multiplier)}

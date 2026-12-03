@@ -40,12 +40,14 @@ def _core(sleeves: dict) -> dict:
 
 
 def snapshot(sleeves: dict, prices: dict, t: float) -> dict:
+    # 03.12 одна мерка на всю систему (honest.py, конвейер А-5): закрыто − комиссии − фандинг + переоценка открытых
+    from . import honest
     pnl, eq, n = {}, {}, {}
     for b, s in _core(sleeves).items():
-        e = s.equity(prices)
-        pnl[b] = round(e - s.capital, 4)
-        eq[b] = round(e, 4)
-        n[b] = int(s.wins + s.losses)
+        r = honest.row(s, prices)
+        pnl[b] = r["total"]
+        eq[b] = round(s.equity(prices), 4)
+        n[b] = r["n"]
     return {"t": float(t), "pnl": pnl, "eq": eq, "n": n}
 
 

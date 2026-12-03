@@ -1,0 +1,75 @@
+"""03.12 А-8: боты арены для стратегий базы без своего бота (kbbots.py)."""
+import math
+import random
+from types import SimpleNamespace
+
+import pytest
+
+from tradebot.crypto import regime_book
+from tradebot.crypto.arena import ARENA_BOTS, ARENA_NAMES, ArenaEngine
+from tradebot.crypto.config import CryptoConfig
+from tradebot.crypto.kbbots import KB_BOTS, adx, agg
+from tradebot.crypto.market import Bar
+from tradebot.kb import live
+from tradebot.kb.strategies import STRATEGIES
+
+T0 = 1_700_000_000 - 1_700_000_000 % 86400
+
+
+@pytest.fixture(autouse=True)
+def _no_extra_coins(monkeypatch):
+    monkeypatch.setenv("ARENA_EXTRA_COINS", "")
+
+
+def walk(n, seed, drift=0.0):
+    rnd, p, out = random.Random(seed), 100.0, []
+    for i in range(n):
+        q = p * math.exp(drift + rnd.gauss(0, 0.01))
+        out.append(Bar(T0 + i * 3600, p, max(p, q) * (1 + abs(rnd.gauss(0, 0.003))),
+                       min(p, q) * (1 - abs(rnd.gauss(0, 0.003))), q))
+        p = q
+    return out
+
+
+def test_twenty_bots_registered_as_kb_strategies():
+    ids = {s["id"]: s for s in STRATEGIES}
+    assert len(KB_BOTS) == 20
+    for n, cls in KB_BOTS.items():
+        assert n in ARENA_BOTS and n in ARENA_NAMES and n in ids, n
+        assert live.strategy_of(n) == n
+        b = cls(["BTC"])
+        assert regime_book.family(b) == cls.fam and b.no_standby and b.risk <= 0.01
+        assert regime_book.FAMILY_BY_CLASS[cls.__name__] == cls.fam      # конвейер арены читает семью по классу
+
+
+def test_agg_and_adx():
+    h = walk(400, 1)
+    a4 = agg(h, 4)
+    assert len(a4) == 100 and a4[-1].close == h[-1].close and a4[0].open == h[0].open
+    x, pdi, mdi = adx(walk(300, 2, drift=0.004))
+    assert x > 20 and pdi > mdi
+
+
+@pytest.mark.parametrize("name", sorted(KB_BOTS))
+def test_each_bot_enters_with_stop_on_right_side(tmp_path, name):
+    coins = ["BTC", "ETH", "SOL", "XRP", "DOGE", "ADA", "LINK", "AVAX", "DOT", "LTC", "BNB"]
+    e = ArenaEngine(CryptoConfig(coins=coins, trend_coins=["BTC"], state_dir=tmp_path), persist=False, bots=[name])
+    e.account.gate = None                       # техосмотр механики без мозга
+    b = e.bots[0]
+    H = {c: walk(1700, i, drift=(0.0006 if i % 3 == 0 else -0.0006 if i % 3 == 1 else 0.0)) for i, c in enumerate(coins)}
+    ent = 0
+    for i in range(1000, 1699):
+        px = {c: H[c][i].close for c in coins}
+        cx = SimpleNamespace(account=e.account, prices=px, mult=1, can_open=True, now=H["BTC"][i].t + 3600)
+        for c in coins:
+            b.on_hour(c, H[c][i - 999:i + 1], cx)
+        cx.now += 3600
+        for c in coins:
+            q0 = e.account.sleeves[name].pos(c).qty
+            b.on_bar(c, H[c][i + 1], cx)
+            q1 = e.account.sleeves[name].pos(c).qty
+            if not q0 and q1:
+                ent += 1
+                s = b.st[c]
+                assert (s["stop"] - s["entry"]) * (1 if q1 > 0 else -1) < 0, (name, c, s)
+    assert ent > 0, name

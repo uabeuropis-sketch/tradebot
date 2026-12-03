@@ -36,7 +36,12 @@ FEATURE_COLS = [
     "atr_pct", "vol_pct", "rvol_ann", "er", "hurst", "var_ratio", "regime",
     "candles", "pattern", "divergence", "support", "resistance", "beta_btc", "corr_btc",
     "funding_1h", "funding_ann", "oi_usd", "premium", "vol_24h_usd", "spread_bps", "book_imb",
-    "dvol_btc", "fng", "fwd_ret_1h", "fwd_ret_4h", "fwd_ret_24h",
+    "dvol_btc", "fng",
+    # 03.12 «данные как у фондов» (altdata.py, план В-3…В-6): потоки ETF, макро, ликвидации, перекос, кошельки
+    "etf_flow_btc", "etf_sum5_btc", "etf_flow_eth", "etf_sum5_eth", "dxy", "dxy_chg", "us10y", "us10y_chg",
+    "spx", "spx_chg", "ndx", "ndx_chg", "vix", "vix_chg", "gold", "gold_chg", "event_h", "liq_long", "liq_short",
+    "long_ratio", "oi_chg_24h", "wallets_net_usd", "wallets_bias",
+    "fwd_ret_1h", "fwd_ret_4h", "fwd_ret_24h",
 ]
 
 
@@ -119,6 +124,9 @@ def features(coin: str, bars: list, btc_bars: list | None = None, d: dict | None
     row.update(spread_bps=bk.get("spread_bps", ""), book_imb=bk.get("imbalance", ""))
     row["dvol_btc"] = ((d.get("dvol") or {}).get("BTC") or {}).get("dvol", "")
     row["fng"] = (d.get("fng") or {}).get("value", "")
+    if d.get("alt"):
+        from .altdata import feature_cols
+        _try(row, coin, "etf_flow_btc", lambda: row.update(feature_cols(d["alt"], coin)) or row.get("etf_flow_btc", ""))
     return row
 
 
@@ -261,10 +269,30 @@ def add_forward_returns(path: Path) -> int:
     return changed
 
 
+def _migrate_header(path: Path) -> None:
+    """03.12: новые колонки (altdata) — заголовок старого файла переписываем один раз, иначе строки съедут."""
+    try:
+        with path.open(newline="") as fh:
+            head = next(csv.reader(fh), [])
+    except OSError:
+        return
+    if head == FEATURE_COLS:
+        return
+    with path.open(newline="") as fh:
+        rows = list(csv.DictReader(fh))
+    tmp = path.with_suffix(".tmp")
+    with tmp.open("w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=FEATURE_COLS, extrasaction="ignore")
+        w.writeheader()
+        w.writerows(rows)
+    tmp.replace(path)
+
+
 def log_features(state_dir: Path, rows: list[dict]) -> int:
     path = Path(state_dir) / FEATURES_FILE
     have = set()
     if path.exists():
+        _migrate_header(path)
         with path.open(newline="") as fh:
             have = {(r["time_utc"], r["coin"]) for r in csv.DictReader(fh)}
     new = [r for r in rows if r.get("time_utc") and (r["time_utc"], r["coin"]) not in have]
@@ -284,10 +312,13 @@ def log_features(state_dir: Path, rows: list[dict]) -> int:
 class Insight:
     """Держит последний снимок для /market и раз в час пишет базу признаков. Сеть — вне замка движка."""
 
-    def __init__(self, eng, fetch=None):
+    def __init__(self, eng, fetch=None, alt=None):
         from . import derivs
         self.eng = eng
         self.fetch = fetch or (lambda coins: derivs.snapshot(coins))
+        if alt is None and fetch is None:      # подменённый fetch (тесты) — без сети и к альтернативным данным
+            from .altdata import snapshot as alt
+        self.alt = alt
         self.rows: list[dict] = []
         self.d: dict = {}
         self.last_hour = 0
@@ -304,6 +335,12 @@ class Insight:
         except Exception as e:  # noqa: BLE001 — аналитика не должна мешать торговле
             print(f"insight fetch: {type(e).__name__}: {e}", flush=True)
             self.d = {}
+        try:                                   # 03.12 (В-3…В-6): потоки ETF, ликвидации, кошельки, макро
+            if self.alt is not None:
+                sd = self.eng.cfg.state_dir if getattr(self.eng, "persist", True) else None
+                self.d["alt"] = self.alt(sd, list(getattr(self.eng.cfg, "coins", []) or coins))
+        except Exception as e:  # noqa: BLE001 — аналитика не должна мешать торговле
+            print(f"insight altdata: {type(e).__name__}: {e}", flush=True)
         btc = hist.get("BTC")
         rows = []
         for c in coins:

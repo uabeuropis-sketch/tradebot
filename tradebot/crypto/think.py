@@ -379,7 +379,9 @@ class Thinker:
         from .. import kb                         # 03.12: база трейдера — оглавление полок и текущая ситуация
         from ..kb import decide as _kbd           # 03.12: и решение часа по базе (5 шагов)
         from ..kb import priority as _kbp         # 03.12: иерархия доверия — что брать первым (Станислав)
-        kbt = (_kbp.brief() + "\n\nБАЗА ТРЕЙДЕРА: сначала полка ситуации, потом своя голова (подходит ли, насколько похоже).\n"
+        from ..kb import live as _kbl             # 03.12 А-7: живой статус стратегий базы по режимам (арена + основной)
+        kbt = (_kbp.brief() + "\n" + _kbl.brief(self.dir, (kb.LAST.get("decision") or {}).get("key"))
+               + "\n\nБАЗА ТРЕЙДЕРА: сначала полка ситуации, потом своя голова (подходит ли, насколько похоже).\n"
                + kb.toc() + ("\n" + kb.LAST["text"] if kb.LAST.get("text") else "")
                + ("\n" + _kbd.text(kb.LAST["decision"]) if kb.LAST.get("decision") else ""))
         return SYSTEM.format(book=codex.brief() + "\n\n" + textbook.brief() + "\n\n" + dossier.brief(20000) + "\n\n" + kbt + "\n\n" + playbook.context_text() + "\n\n" + actions.context_text(),

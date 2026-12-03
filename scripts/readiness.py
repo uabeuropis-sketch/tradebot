@@ -177,7 +177,7 @@ def c_library(d, pts):
     if not lib:
         return NA
     missing = [f["file"] for sh in lib.get("shelves", {}).values() for f in sh
-               if not f.get("exists") or f.get("issues")]
+               if (not f.get("exists") and not f.get("optional")) or f.get("issues")]
     got = pts if not missing else (pts // 2 if len(missing) <= 2 else 0)
     return (got, "файлов с проблемой: " + (", ".join(missing[:4]) if missing else "0"))
 
@@ -283,11 +283,25 @@ def c_max_share(d, pts):
 
 
 def c_allocator(d, pts):
-    return (pts // 2, "доли по книге режимов есть; по свежей результативности на основном — нет (распределитель только на арене)")
+    bp = d.get("book_perf.json")
+    if not bp:
+        return (pts // 2, "доли по книге режимов есть; по свежей результативности на основном — нет (book_perf.json нет на сервере)")
+    sh = bp.get("shadow") or {}
+    fact = (f"Б-2 режим {bp.get('mode')}: двойник {sh.get('hours', 0)} ч, сделок {sh.get('trades', 0)}, "
+            f"как есть {sh.get('base', 0):+.2%}, с наклоном {sh.get('tilt', 0):+.2%}")
+    return (pts if bp.get("mode") == "on" else pts // 2, fact)
 
 
 def c_overflow(d, pts):
-    return (0, "перелив долей простаивающих стратегий — делает ветка надзора, на сервере ещё нет")
+    st = d.get("settings.md") or ""
+    if re.search(r"BOOK_REFLOW\s*=\s*(off|no|0)\b", st):
+        return (0, "перелив выключен в настройках (BOOK_REFLOW=off)")
+    if not d.get("book_perf.json"):              # book_perf.json появился с #295, перелив (#288) старше — значит стоит
+        return NA
+    u = utilization(d)
+    if u is None:
+        return (pts // 2, "перелив стоит на сервере (#288), загрузка не подтверждена")
+    return (pts if u >= 50 else pts // 2, f"перелив стоит на сервере (#288), загрузка {u}%")
 
 
 def c_version(d, pts):
@@ -527,7 +541,7 @@ def score(d: dict) -> dict:
 def read_dir(path: Path) -> dict:
     names = ["checkup.json", "oversight.json", "speed.json", "promises.json", "mirror_bybit.json",
              "scoreboard.json", "heads.json", "price_source.json", "library.json", "think.json",
-             "scenarios.json", "regime_accuracy.json", "honest.json", "summary.md", "settings.md", "stocks/state.json"]
+             "scenarios.json", "regime_accuracy.json", "honest.json", "book_perf.json", "summary.md", "settings.md", "stocks/state.json"]
     return {n: _load(path, n) for n in names}
 
 

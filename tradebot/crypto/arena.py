@@ -473,7 +473,9 @@ class RelValBot(RiskBot):
         q = ctx.account.sleeves[self.name].pos(coin).qty
         w = self.want.get(coin, 0)
         if q:
-            if w * (1 if q > 0 else -1) <= 0:
+            # 03.12 А-3: после перезапуска рейтинг ещё не пересчитан (self.day == -1) — ноги не закрываем как
+            # «вышедшие из краёв» (03.12 00:54 relval закрыл ATOM и VVV через 53 мин после входа), ведём по стопу
+            if self.day != -1 and w * (1 if q > 0 else -1) <= 0:
                 ctx.account.close(self.name, coin, bar.close, f"{ARENA_NAMES[self.name]}: монета вышла из краёв рейтинга")
                 self._flat(coin)
                 return
@@ -969,6 +971,9 @@ ARENA_BOTS["basis"] = BasisBot      # fast_tf объявлен ниже, выз�
 # 03.12 боты падающего рынка (bear.py): своя семья «bear» в книге режимов, свой счёт, стоп у каждой позиции
 from .bear import BEAR_BOTS  # noqa: E402  (bear.py берёт RiskBot отсюда, поэтому импорт после классов)
 ARENA_BOTS.update(BEAR_BOTS)
+# 03.12 А-8: 20 ботов стратегий базы трейдера без своего бота (kbbots.py) — живой статус по режимам в kb/live.py
+from .kbbots import KB_BOTS  # noqa: E402
+ARENA_BOTS.update(KB_BOTS)
 
 # ---------- тени (v1.14) ----------
 # Улучшение бота сначала работает «тенью» на арене рядом со старой версией, а не вместо неё:
@@ -1114,6 +1119,16 @@ SHADOWS: dict[str, tuple[str, str, dict]] = {
     # здесь спокойные монеты получают больше. Контроль — orig_trend / orig_breakout; на основной — только карточкой.
     "trend_vp": ("trend", "тренд, паритет риска по волатильности (как CTA)", {"vol_parity": 2.0}),
     "breakout_vp": ("breakout", "пробой, паритет риска по волатильности (как CTA)", {"vol_parity": 2.0}),
+    # 03.12 сверка с фондами: AHL/Winton берут бо́льшую из короткой и длинной волатильности; «черепахи» размеряют
+    # пробой по расстоянию до стопа (риск 1% рукава на сделку). Отдельные копии — текущий двойник trend_vp не трогаем.
+    "trend_vpf": ("trend", "тренд, паритет риска, волатильность = бо́льшая из 3 и 14 дней (как AHL)",
+                  {"vol_parity": 2.0, "vp_fast": True}),
+    # «середина» (Станислав 03.12: «пессимист дело говорит»): в крипте монеты падают вместе, поэтому паритет — только
+    # вместе с лимитом на связанные монеты (группа в одну сторону ≤ 2 обычных позиций по риску)
+    "trend_vpc": ("trend", "тренд, паритет риска (3/14 дней) + лимит на связанные монеты",
+                  {"vol_parity": 2.0, "vp_fast": True, "corr_units": 2.0}),
+    "breakout_risk": ("breakout", "пробой, размер по расстоянию до стопа, риск 1% рукава (как «черепахи»)",
+                      {"risk_stop": 0.01}),
     # 1.12 подтягивающийся стоп 3 часовых диапазона от лучшей цены (после +1 диапазона в плюс)
     "ladder_trail3": ("ladder", "лесенка с подтягивающимся стопом", {"trail_atr": 3.0}),
     "breakout_trail3": ("breakout", "пробой с подтягивающимся стопом", {"trail_atr": 3.0}),
@@ -1593,6 +1608,8 @@ class ArenaEngine(Engine):
     # ---------- дежурство (01.12) ----------
     def _standby_ok(self, b) -> bool:
         n = b.name
+        if getattr(b, "no_standby", False):    # 03.12 А-8: боты стратегий базы меряют свою стратегию, без дежурства
+            return False
         if n == "coin" or n.startswith("orig_") or isinstance(b, (PairsBot, HedgeBot, CoinFlipBot)) \
                 or getattr(ARENA_BOTS.get(n), "base", None) in ("pairs", "hedge", "coin"):
             return False

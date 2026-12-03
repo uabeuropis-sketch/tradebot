@@ -27,7 +27,7 @@ STRONG_ATR = float(os.getenv("CODEX_STRONG_ATR", "3"))       # «сильный 
 REVENGE_MIN = float(os.getenv("CODEX_REVENGE_MIN", "60"))    # пауза после убытка по той же монете и стороне
 BOT_DAY_LOSS = float(os.getenv("CODEX_BOT_DAY_LOSS", "0.02"))  # Р-9: бот −2% за сутки — новые входы до завтра
 
-MARKET_NEUTRAL = ("pairs", "hedge")      # рыночно-нейтральные книги: направление рынка им не закон
+MARKET_NEUTRAL = ("pairs", "hedge", "relval", "carry", "basis")      # рыночно-нейтральные книги: направление рынка им не закон
 CONTROL = ("coin",)                      # «монетка» — случайный контроль для сравнения, законы направления не к ней
 TREND_FAMILY = ("trend", "pyramid")      # следуют за трендом: входят только по тренду монеты
 MEAN_REV = ("grid", "ladder", "dca")      # возврат к среднему: против слабого тренда можно, против сильного — нет

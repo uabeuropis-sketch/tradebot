@@ -123,6 +123,8 @@ class Bot:
     # одинаковый риск. Средний размер по корзине бота не меняется (множитель = медиана волатильности / своя), рамки
     # [1/vol_parity, vol_parity]. 0 — выкл (основной как был); включено только у копий арены *_vp и двойника VP.
     vol_parity: float = 0.0
+    vp_fast: bool = False                  # 03.12 как у AHL/Winton: волатильность = бо́льшая из 3 и 14 дней (взрыв тихой монеты)
+    risk_stop: float = 0.0                 # 03.12 как у «черепах»: размер = доля рукава под риском / расстояние до стопа (0 — выкл)
     trail_atr: float = 0.0                 # подтягивающийся стоп: N часовых диапазонов от лучшей цены (0 — выкл)
     no_add_against: bool = False           # 1.12 надзор мозга: не добирать позицию, когда ширина рынка против неё
     guard_be: float = 0.0                  # 1.12 надзор: после хода в плюс на N диапазонов стоп не ниже входа + комиссии (0 — выкл)
@@ -140,8 +142,13 @@ class Bot:
         r = [math.log(b / a) for a, b in zip(cl, cl[1:])]
         if len(r) < 48:
             return
-        m = sum(r) / len(r)
-        self.st.setdefault(coin, {})["vp_vol"] = math.sqrt(sum((x - m) ** 2 for x in r) / len(r) * 24)
+        def _sd(xs):
+            m = sum(xs) / len(xs)
+            return math.sqrt(sum((x - m) ** 2 for x in xs) / len(xs) * 24)
+        v = _sd(r)
+        if self.vp_fast and len(r) >= 72:
+            v = max(v, _sd(r[-72:]))
+        self.st.setdefault(coin, {})["vp_vol"] = v
 
     def _vp(self, coin: str) -> tuple[float, str]:
         """Множитель размера по паритету риска и пояснение для причины сделки (1.0 и "" — выключено/нет данных)."""
@@ -155,6 +162,16 @@ class Bot:
         hi = max(float(self.vol_parity), 1.0)
         k = min(max(med / v, 1 / hi), hi)
         return k, f"; размер ×{k:.2f} по волатильности (дневная {v:.1%} против медианы {med:.1%}, паритет риска как у CTA)"
+
+    def _risk_usd(self, ctx, px: float, stop: float | None, usd: float) -> tuple[float, str]:
+        """Размер по расстоянию до стопа: риск сделки = risk_stop × капитал рукава; не больше двойного обычного."""
+        if not self.risk_stop or not stop or px <= 0 or abs(px - stop) <= 0:
+            return usd, ""
+        eq = max(ctx.account.sleeves[self.name].equity(ctx.prices), 0.0)
+        dist = abs(px - stop) / px
+        r = min(self.risk_stop * eq / dist * ctx.mult, 2 * usd)
+        return r, (f"; размер по стопу: риск {self.risk_stop:.1%} рукава при стопе {dist:.1%} от цены "
+                   f"(×{r / usd:.2f} к обычному, как у «черепах»)") if usd > 0 else ""
 
     def _fast_regime(self, hist, coin=None) -> int:
         """Режим монеты по быстрой средней; если вся корзина с BTC во главе повернула — режим рынка главнее."""
@@ -438,7 +455,8 @@ class BreakoutBot(Bot):
         elif q == 0 and ctx.can_open and reg >= 0 and bar.high > s["hh"]:
             px = max(s["hh"], bar.open)
             k, vp = self._vp(coin)
-            usd = self.alloc(ctx) * ctx.mult * k
+            usd, rs = self._risk_usd(ctx, px, s.get("ll"), self.alloc(ctx) * ctx.mult * k)
+            vp += rs
             if usd > 1:
                 acc.fill(self.name, coin, usd / px, px, False,
                          f"пробой: цена {px:.6g} выше максимума 5 дней {s['hh']:.6g}{vp}",
@@ -447,7 +465,8 @@ class BreakoutBot(Bot):
         elif q == 0 and ctx.can_open and reg < 0 and bar.low < s.get("ll5", 0.0):
             px = min(s["ll5"], bar.open)
             k, vp = self._vp(coin)
-            usd = self.alloc(ctx) * ctx.mult * k
+            usd, rs = self._risk_usd(ctx, px, s.get("hh2"), self.alloc(ctx) * ctx.mult * k)
+            vp += rs
             if usd > 1:
                 acc.fill(self.name, coin, -usd / px, px, False,
                          f"пробой вниз: цена {px:.6g} ниже минимума 5 дней {s['ll5']:.6g}, шорт{vp}",

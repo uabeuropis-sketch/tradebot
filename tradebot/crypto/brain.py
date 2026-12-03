@@ -28,7 +28,7 @@ NET_CAP = float(os.getenv("BRAIN_NET_CAP", "1.00"))     # перекос все�
 # полной стоимости входа и выхода (комиссии + проскальзывание; выход считаем по рынку, с запасом).
 FEE_EDGE_MULT = 3.0
 # 01.12 решение Станислава: входы против направления BTC не пускаем никому (MARKET_SIDE_GUARD=off выключает)
-MARKET_NEUTRAL = ("pairs", "hedge")
+MARKET_NEUTRAL = ("pairs", "hedge", "relval", "carry", "basis")   # 03.12 А-3: relval/carry/basis — тоже нейтральные книги
 MARKET_SIDE_MIN_BETA = float(os.getenv("MARKET_SIDE_MIN_BETA", "0.3"))
 ADD_AGAINST_ATR = float(os.getenv("ADD_AGAINST_ATR", "2"))   # добор против хода ≥2 ATR за сутки не пускаем (арена 29.11–01.12: такие доборы −$17 на позицию, до 2 ATR +$5)
 
@@ -37,7 +37,33 @@ def _on_env(key: str, default: str = "on") -> bool:
     return os.getenv(key, default).lower() not in ("off", "no", "0", "false")
 
 
-STARVE_H, STARVE_MIN, STARVE_SHARE = 6, 20, 0.8     # 01.12 чекап: тревога «капитал простаивает»
+T3_BLOCK_FAMILY = ("trend", "breakout", "pyramid", "fastbo")
+
+
+def t3_block_why(e, bot: str, coin: str, q: float) -> str:
+    """03.12 разбор минуса ядра (А-6): тренд и пробой открыли 5 шортов в 12:00 UTC после обвала BTC −11%, когда монеты
+    уже прошли 6–7,5 часовых диапазона за сутки в сторону входа, а база трейдера с 10:00 видела «капитуляцию»
+    («новых шортов на дне нет»). Т-3 только резал размер вдвое — отскок +5…7% забрал −$99 за 3 часа.
+    CODEX_T3_BLOCK=N: следующий за трендом вход после хода ≥ N диапазонов за сутки в его сторону — отказ, не половина
+    (как «не догонять» у черепах и CTA с входом на откате). 0 — выключено (по умолчанию). Выходы не трогает."""
+    try:
+        lim = float(os.getenv("CODEX_T3_BLOCK", "0") or 0)
+    except ValueError:
+        return ""
+    if lim <= 0 or not q:
+        return ""
+    fam = (getattr(e, "desk_base", {}).get(bot) or getattr(e, "bot_base", {}).get(bot, bot)).split("·")[0]
+    if fam.split("_")[0] not in T3_BLOCK_FAMILY:
+        return ""
+    from . import codex
+    run = codex.run_atr(list((getattr(e, "hist", None) or {}).get(coin) or []))
+    if run is None or run * (1 if q > 0 else -1) < lim:
+        return ""
+    return (f"Т-3 жёсткий: {coin} уже прошла {abs(run):.1f} диапазона за сутки в сторону входа "
+            f"(порог {lim:g}) — не догоняем, ждём отката")
+
+
+STARVE_H, STARVE_MIN, STARVE_SHARE = 6, 20, 0.8    # 01.12 чекап: тревога «капитал простаивает»
 REFUSE_LOG_S = int(os.getenv("BRAIN_REFUSE_LOG_S", "1800"))   # 02.12: одинаковый отказ в decisions.csv не чаще раза в 30 мин
 
 class Brain:
@@ -306,13 +332,25 @@ class Brain:
                     deputy.log_debate(e.cfg.state_dir, did, bot, coin, sign, vs, verdict)
             except Exception as ex:  # noqa: BLE001 — спор не мешает торговле
                 print(f"debate error: {type(ex).__name__}: {ex}", flush=True)
+            av = []
+            try:                                   # 03.12 (В-5): справка альтернативных данных — уровень «гипотеза»,
+                from . import altdata              # в подсчёт голосов не входит, правоту считает журнал доверия
+                sd = e.cfg.state_dir
+                if not (sd / altdata.FILE).exists() and (sd.parent / altdata.FILE).exists():
+                    sd = sd.parent                 # арена читает снимок основного
+                alt = altdata.cached_load(sd)
+                if alt:
+                    av = altdata.advisory_votes(alt, coin, sign)
+                    full += ". справка данных как у фондов (гипотеза, в счёт не идёт): " + altdata.advisory_text(av)
+            except Exception as ex:  # noqa: BLE001 — справка не мешает торговле
+                print(f"altdata advisory error: {type(ex).__name__}: {ex}", flush=True)
             self.last_decision[(bot, coin)] = {"id": did, "full": full, "short": short,
                                                "decide": (getattr(self, "_decision", None) or {}).get("text")}
             self._decision = None
             if getattr(self, "_cut_notes", None):
                 full += ". " + "; ".join(self._cut_notes)
                 self.last_decision[(bot, coin)]["full"] = full
-            adv.note(did, verdict, learn, risk, vs, cuts=list(getattr(self, "_cuts", None) or []))
+            adv.note(did, verdict, learn, risk, vs, cuts=list(getattr(self, "_cuts", None) or []), advisory=av)
             adv.record(bot, coin, q, price, approved, verdict, why, learn, applied, risk, did, full)
         except Exception as ex:  # noqa: BLE001 — справка не должна мешать торговле
             print(f"advisor error: {type(ex).__name__}: {ex}", flush=True)
@@ -515,12 +553,18 @@ class Brain:
         from . import toolkit
         sch_free = toolkit.against(bot)   # 03.12 учебный кошелёк: нейтральные и «против рынка» — по своему паспорту
         mkt = getattr(e, "mkt", 0) if (getattr(e, "adapt", False) or getattr(e, "v2", False)) else 0
-        if mkt and (q > 0) != (mkt > 0) and not sch_free:
+        neutral = bot.split("_")[0] in MARKET_NEUTRAL
+        if mkt and (q > 0) != (mkt > 0) and not sch_free and not neutral:
+            # 03.12 А-3: нога рыночно-нейтральной книги (пары, relval) — не ставка против рынка: без неё книга
+            # остаётся с одними шортами в падении и становится направленной (pairs 02.12: лонги отсечены, 3 шорта)
             # 01.12 решение Станислава: рынок повернул — против рынка не входим
             return 0.0, "отклонено", f"против рынка: {e.mkt_why}"
         cc = self.corr_cap(bot, coin, q, price)
         if cc:
             return 0.0, "отклонено", cc
+        t3b = t3_block_why(e, bot, coin, q)
+        if t3b:
+            return 0.0, "отклонено", t3b
         vs = self.vol_spike() if not hasattr(e, "arena_names") else 0.0
         if vs >= float(os.getenv("VOL_SPIKE_X", "3")):
             return q * 0.5, "урезано", (f"всплеск волатильности: час BTC в {vs:.1f} раза шире среднего за сутки — "
@@ -547,7 +591,7 @@ class Brain:
             return 0.0, "отклонено", f"против рынка: {bwhy}, а заявка — {'лонг' if q > 0 else 'шорт'}"
         desk = getattr(e, "desk", None)
         gate = float(os.getenv("BREADTH_GATE", "0.7"))
-        if getattr(e, "v2", False) and desk is not None and desk.state == 0 and 0.5 < gate < 1 and not sch_free:
+        if getattr(e, "v2", False) and desk is not None and desk.state == 0 and 0.5 < gate < 1 and not sch_free and not neutral:
             # 01.12 вечер, Станислав: «чтобы я больше не видел сделок против рынка». В боковике отдел режима не даёт
             # стороны, и нейтральная сетка шортила слабые монеты, когда почти все монеты росли (BNB 20:33, ширина 100%).
             # Как фильтр ширины рынка у О'Нила/Минервини и фильтр тренда CTA: когда ≥70% монет выше средней за 10 дней,

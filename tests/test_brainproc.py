@@ -188,3 +188,19 @@ def test_brain_unit_passes_installer():
     ns: dict = {}
     exec(compile(src, "apply-units", "exec"), ns)
     assert ns["validate"]("tradebot-brain.service", (ROOT / "deploy" / "tradebot-brain.service").read_text()) == []
+
+
+def test_brain_reads_sentinel_incidents(tmp_path):
+    """03.12: авария с диагнозом от сторожа попадает в книгу опыта и летопись мозга, один раз."""
+    import importlib
+    sys.path.insert(0, str(ROOT / "scripts"))
+    run_brain = importlib.import_module("run_brain")
+    b = run_brain.Brain.__new__(run_brain.Brain)
+    b.cfg = cfg(tmp_path)
+    now = time.time()
+    sentinel.record_incident(tmp_path, now - 5, "catchup", 600, "🩺 Сторож: диагноз — catchup")
+    b.incidents(now)
+    b.incidents(now + 30)
+    j = (tmp_path / "playbook_journal.csv").read_text()
+    assert j.count("сторож: catchup") == 1
+    assert "catchup" in (tmp_path / "chronicle.csv").read_text()

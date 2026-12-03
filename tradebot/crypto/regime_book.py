@@ -32,25 +32,27 @@ FAMILY_BY_CLASS = {
     "TrendBot": "trend", "BreakoutBot": "breakout", "FastBreakoutBot": "breakout", "SqueezeBot": "breakout",
     "PyramidBot": "breakout", "RotationBot": "momentum",
     "PairsBot": "neutral", "RelValBot": "neutral", "CarryBot": "neutral", "BasisBot": "neutral", "HedgeBot": "neutral",
-    "ScalpBot": "scalp", "CoinFlipBot": "control", "EnsembleBot": "control",
+    "ScalpBot": "scalp", "CoinFlipBot": "control", "EnsembleBot": "control", "BearBot": "bear",
 }
 FAMILY_NAMES = {"grid": "сетка", "meanrev": "возврат к среднему (лесенка, DCA, выкуп пролива)", "trend": "тренд",
                 "breakout": "пробой", "momentum": "импульс/ротация", "neutral": "рыночно-нейтральные (пары, керри, базис)",
-                "scalp": "скальпинг", "control": "контроль"}
+                "scalp": "скальпинг", "bear": "медвежьи (шорт отскока и ретеста, сила/слабость, отскок капитуляции)",
+                "control": "контроль"}
 REGIME_NAMES = {"up": "рост", "down": "падение", "range": "боковик", "shock": "шок"}
 
 # режим → семьи, которым можно входить (профессиональная раскладка, см. docstring)
 BOOK: dict[str, set] = {
     "up": {"trend", "breakout", "momentum", "grid", "meanrev", "neutral", "scalp"},
-    "down": {"trend", "breakout", "grid", "meanrev", "neutral", "scalp"},
-    "range": {"grid", "meanrev", "neutral", "scalp"},
-    "shock": {"trend", "breakout", "neutral"},
+    "down": {"trend", "breakout", "grid", "meanrev", "neutral", "scalp", "bear"},
+    "range": {"grid", "meanrev", "neutral", "scalp", "bear"},
+    "shock": {"trend", "breakout", "neutral", "bear"},
 }
 WHY_OFF = {
     ("range", "trend"): "в боковике тренд ловит пилу: на арене все трендовые копии в минусе",
     ("range", "breakout"): "в боковике пробои ложные: цена возвращается в диапазон",
     ("range", "momentum"): "в боковике нет устойчивой силы для ротации",
     ("down", "momentum"): "ротация только в лонг — в падении не работает",
+    ("up", "bear"): "медвежьи боты в растущем рынке молчат: шортить рост — против рынка",
     ("shock", "grid"): "в шоке сетка ловит падающий нож",
     ("shock", "meanrev"): "в шоке не усредняемся и не ловим нож",
     ("shock", "scalp"): "в шоке спреды широкие и проскальзывание съедает скальпинг",
@@ -104,14 +106,26 @@ def main_key(e) -> str:
     return {1: "up", -1: "down"}.get(d.state, "range")
 
 
-def main_weights(key: str) -> dict:
+def main_weights(key: str, e=None) -> dict:
     w = dict(MAIN_W.get(key) or MAIN_W["up"])
     for b in w:
         v = os.getenv(f"BOOK_W_{key.upper()}_{b.upper()}")
         if v is not None:
             w[b] = float(v)
     tot = sum(w.values()) or 1.0
-    return {b: v / tot for b, v in w.items()}
+    out = {b: v / tot for b, v in w.items()}
+    if e is not None:
+        # 03.12 учебный кошелёк (toolkit.py): мозг выбрал стратегии под рынок — им доля SCHOOL_SHARE, ядру остальное.
+        # Ни одна не подходит — вся доля у ядра (депозит не стоит). Рукава кошелька вне выбора — 0 (доводят позиции).
+        from . import toolkit
+        names = [b.name for b in getattr(e, "bots", []) if toolkit.is_school(b.name)]
+        if names:
+            sw = toolkit.weights(e) if not toolkit.guard(e) else {}
+            S = sum(sw.values())
+            out = {b: v * (1 - S) for b, v in out.items()}
+            for n in names:
+                out[n] = sw.get(n, 0.0)
+    return out
 
 
 PLAN_MIN = int(os.getenv("BRAIN_PLAN_MIN", "10"))
@@ -155,7 +169,19 @@ def make_plan(e) -> dict:
         return plan
     side_by = {"up": {1}, "down": {-1}, "range": {1, -1}}
     views = {}
+    from . import toolkit
+    school_key = toolkit.regime(e)
     for b in getattr(e, "bots", []):
+        if toolkit.is_school(b.name):
+            # 03.12 учебный кошелёк: мозг включает стратегию по каталогу (toolkit.CATALOG), стороны — по её паспорту
+            sp = toolkit.spec(b.name) or {}
+            ok = school_key in sp.get("regimes", set()) and not toolkit.guard(e)
+            plan["bots"][b.name] = {"on": ok, "sides": toolkit.sides(b.name, school_key) if ok else [],
+                                    "coins": list(getattr(b, "coins", [])) if ok else [], "fam": "school",
+                                    "why": (f"учебный кошелёк: {sp.get('name', b.name)} — для режима «{REGIME_NAMES.get(school_key, school_key)}»"
+                                            + (" (ПРОТИВ РЫНКА, малый размер)" if sp.get("against") else ""))
+                                    if ok else (toolkit.guard(e) or f"учебный кошелёк: {sp.get('name', b.name)} не для режима «{REGIME_NAMES.get(school_key, school_key)}»")}
+            continue
         fam = family(b)
         if not fam or is_control(b.name, fam):
             continue
@@ -221,6 +247,9 @@ def refuse(e, bot_name: str, coin: str | None = None, q: float = 0.0) -> str:
     key = regime(e)
     if not key:
         return ""
+    from . import toolkit
+    if toolkit.is_school(bot_name):
+        return toolkit.refuse(e, bot_name, q) if q else ""     # 03.12 учебный кошелёк: свой паспорт, свои режимы
     bobj = next((b for b in getattr(e, "bots", []) if b.name == bot_name), None)
     fam = family(bobj) if bobj is not None else ""
     if not fam or is_control(bot_name, fam):
@@ -256,7 +285,7 @@ def spread(e) -> dict:
         return out
     for b in getattr(e, "bots", []):
         fam = family(b)
-        if not fam or is_control(b.name, fam):
+        if not fam or is_control(b.name, fam) or b.name.startswith("sch_"):
             continue
         s = acc.sleeves.get(b.name)
         n = s.notional(p) if s is not None else 0.0
@@ -300,6 +329,13 @@ def plan_text(e, short: bool = False) -> str:
         lines.append("  ⛔ выключены: " + ", ".join(f"{n} ({b['why']})" for n, b in off[:12])
                      + (f" и ещё {len(off) - 12}" if len(off) > 12 else ""))
     lines.append("Бот без плана не входит: его сигнал — предложение, решает мозг. Выходы и стопы работают всегда.")
+    try:
+        from .. import kb                        # 03.12: ситуация по базе трейдера — полка, с которой мозг начинает
+        pl_ = kb.plan_line(e)
+        if pl_:
+            lines.append(pl_)
+    except Exception:  # noqa: BLE001
+        pass
     return "\n".join(lines)
 
 

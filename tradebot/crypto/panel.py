@@ -55,8 +55,10 @@ HELP = """Команды крипто-ботов:
 /desks — отделы: их точность, база знаний, карта «режим рынка → боты», отказы мозга
 /platform — многостратегийная платформа: режим рынка, включённые капсулы и их доли
 /book — книга режимов: какие стратегии входят в этом режиме, доли основного, разброс
+/toolkit — инструментарий мозга и учебный кошелёк: какие стратегии под этот рынок (/toolkit full — весь каталог)
+/kb — база трейдера: какая сейчас ситуация на рынке, оглавление полок, поиск (/kb слова); /shelf id — полка, стратегия или игрок
 /coins — база монет арены: какими торговать, как каждая себя ведёт
-/heads — сводка начальников отделов, /checkup — чекап согласованности, /promises — договорённости и доказательства, /alerts — очередь тревог Центра и автопилот, /scout — отдел разведки, /roster — кто на каких правилах, /board — табло основного по стратегиям
+/heads — сводка начальников отделов, /checkup — чекап согласованности, /promises — договорённости и доказательства, /alerts — очередь тревог Центра и автопилот, /scout — отдел разведки, /roster — кто на каких правилах, /board — табло основного по стратегиям, /passport — паспорта стратегий и снятие
 /deputy — мозг-заместитель: карта решений, быстрый цикл обучения, спор отделов, поток ошибок
 /case 123 — дело сделки или решения мозга со всех полок библиотеки
 /inquest — разбор причин убыточных сделок: отдел, обрыв, что надо было сделать; табель ответственности
@@ -90,8 +92,10 @@ PARTNER_HELP = """Ты партнёр: всё видишь и можешь сп�
 /desks — отделы: их точность, база знаний, карта «режим рынка → боты», отказы мозга
 /platform — многостратегийная платформа: режим рынка, включённые капсулы и их доли
 /book — книга режимов: какие стратегии входят в этом режиме, доли основного, разброс
+/toolkit — инструментарий мозга и учебный кошелёк: какие стратегии под этот рынок (/toolkit full — весь каталог)
+/kb — база трейдера: какая сейчас ситуация на рынке, оглавление полок, поиск (/kb слова); /shelf id — полка, стратегия или игрок
 /coins — база монет арены: какими торговать, как каждая себя ведёт
-/heads — сводка начальников отделов, /checkup — чекап согласованности, /promises — договорённости и доказательства, /alerts — очередь тревог Центра и автопилот, /scout — отдел разведки, /roster — кто на каких правилах, /board — табло основного по стратегиям
+/heads — сводка начальников отделов, /checkup — чекап согласованности, /promises — договорённости и доказательства, /alerts — очередь тревог Центра и автопилот, /scout — отдел разведки, /roster — кто на каких правилах, /board — табло основного по стратегиям, /passport — паспорта стратегий и снятие
 /deputy — мозг-заместитель: карта решений, быстрый цикл обучения, спор отделов, поток ошибок
 /case 123 — дело сделки или решения мозга со всех полок библиотеки
 /inquest — разбор причин убыточных сделок: отдел, обрыв, что надо было сделать; табель ответственности
@@ -125,8 +129,10 @@ VIEW_HELP = """У тебя доступ только на просмотр. Ко
 /desks — отделы: их точность, база знаний, карта «режим рынка → боты», отказы мозга
 /platform — многостратегийная платформа: режим рынка, включённые капсулы и их доли
 /book — книга режимов: какие стратегии входят в этом режиме, доли основного, разброс
+/toolkit — инструментарий мозга и учебный кошелёк: какие стратегии под этот рынок (/toolkit full — весь каталог)
+/kb — база трейдера: какая сейчас ситуация на рынке, оглавление полок, поиск (/kb слова); /shelf id — полка, стратегия или игрок
 /coins — база монет арены: какими торговать, как каждая себя ведёт
-/heads — сводка начальников отделов, /checkup — чекап согласованности, /promises — договорённости и доказательства, /alerts — очередь тревог Центра и автопилот, /scout — отдел разведки, /roster — кто на каких правилах, /board — табло основного по стратегиям
+/heads — сводка начальников отделов, /checkup — чекап согласованности, /promises — договорённости и доказательства, /alerts — очередь тревог Центра и автопилот, /scout — отдел разведки, /roster — кто на каких правилах, /board — табло основного по стратегиям, /passport — паспорта стратегий и снятие
 /deputy — мозг-заместитель: карта решений, быстрый цикл обучения, спор отделов, поток ошибок
 /case 123 — дело сделки или решения мозга со всех полок библиотеки
 /inquest — разбор причин убыточных сделок: отдел, обрыв, что надо было сделать; табель ответственности
@@ -134,7 +140,7 @@ VIEW_HELP = """У тебя доступ только на просмотр. Ко
 /model — как строится модель: что сделано сегодня в каждом отделе и оценка Центра
 Дневные и недельные отчёты и тревоги будут приходить сами."""
 
-VIEW_CMDS = {"/start", "/help", "/status", "/positions", "/trades", "/trade", "/report", "/week", "/brain", "/arena", "/stocks", "/health", "/risk", "/center", "/desks", "/coins", "/exam", "/model", "/intro", "/market", "/ta", "/heads", "/checkup", "/case", "/promises", "/alerts", "/roster", "/board", "/deputy", "/inquest", "/platform", "/scout", "/book", "/export", "/diary", "/find", "/tags"}
+VIEW_CMDS = {"/start", "/help", "/status", "/positions", "/trades", "/trade", "/report", "/week", "/brain", "/arena", "/stocks", "/health", "/risk", "/center", "/desks", "/coins", "/exam", "/model", "/intro", "/market", "/ta", "/heads", "/checkup", "/case", "/promises", "/alerts", "/roster", "/board", "/passport", "/deputy", "/inquest", "/platform", "/scout", "/book", "/toolkit", "/kb", "/shelf", "/export", "/diary", "/find", "/tags"}
 
 HOT_S = 3600            # 02.12: после вопроса к Claude час забираем ответы из журнала каждые 20 с, а не раз в 5 минут
 RELEASE = "v1.14"   # при смене версии бот один раз присылает команде вводное письмо
@@ -437,6 +443,15 @@ def handle(eng: Engine, text: str, state: dict, viewer: bool = False) -> str:
                 t += (f"\nАрена: не в своём режиме {s['bots_off']} из {s['bots']} ботов с позициями, "
                       f"${s['usd_off']:,.0f} из ${s['usd']:,.0f} — только выходят.")
         return t
+    if cmd in ("/kb", "/shelf"):
+        from .. import kb               # 03.12 база трейдера: полки ситуаций, стратегии, игроки
+        arg = text.strip().split(maxsplit=1)[1] if len(text.strip().split(maxsplit=1)) > 1 else ""
+        return kb.kb_command(arg, eng) if cmd == "/kb" else kb.shelf_command(arg)
+    if cmd == "/toolkit":
+        from . import toolkit
+        if len(parts) > 1 and parts[1].lower() in ("full", "все", "всё"):
+            return toolkit.catalog_text(full=True)
+        return toolkit.text(eng)
     if cmd == "/platform":
         ar = getattr(eng, "arena", None)
         pf = getattr(ar, "pods", None) if ar is not None else None
@@ -471,6 +486,9 @@ def handle(eng: Engine, text: str, state: dict, viewer: bool = False) -> str:
     if cmd == "/promises":
         from . import promises
         return promises.text(promises.run(eng.cfg.state_dir, eng, getattr(eng, "arena", None), eng.now or None))
+    if cmd == "/passport":
+        from . import passport
+        return passport.text(passport.run(eng.cfg.state_dir, list(eng.account.sleeves), now=eng.now or None))
     if cmd == "/board":
         from . import scoreboard
         return scoreboard.text(scoreboard.build(eng.cfg.state_dir, eng, now=eng.now or None))
@@ -650,6 +668,8 @@ class CryptoPanel:
     def send(self, text: str) -> None:
         """Отчёты и тревоги: в общую группу (или владельцу и партнёрам лично) и зрителям.
         01.12: каждая тревога получает номер Т-N и отдел в очереди Центра (alertq.py) — ни одна не остаётся без ответа."""
+        if getattr(self.eng, "persist", False) and dup_blocked(self.eng.cfg.state_dir, text):
+            return                               # 03.12: одно и то же сообщение не чаще DUP_MAX раз в час (звоночек Центру)
         if getattr(self.eng, "persist", False):
             try:
                 from . import alertq
@@ -1617,3 +1637,45 @@ def coins_text(eng) -> str:
     with src.lock:
         hist = {c: list(b) for c, b in src.hist.items()}
     return coinbook.text(coinbook.write(src.cfg.state_dir, hist))
+
+
+DUP_MAX = int(os.getenv("TG_DUP_MAX", "3"))     # одинаковых сообщений в группу за час, дальше — гасим
+
+
+def _dup_key(text: str) -> str:
+    import hashlib
+    import re as _re
+    return hashlib.sha1(_re.sub(r"[\d.,:+\-−$%]+", "#", str(text)).strip().encode()).hexdigest()[:16]
+
+
+def dup_blocked(state_dir, text: str, now: float | None = None) -> bool:
+    """03.12 (Станислав нашёл в группе): «Арена: монеты без свечей…» каждые 1,5 мин — служба падала по памяти и при
+    каждом запуске слала одно и то же. Одинаковое (с точностью до чисел) сообщение — не чаще DUP_MAX раз в час, даже
+    через перезапуски (файл tg_dupes.json). На первом погашенном — звоночек Центру в очередь тревог (не в группу)."""
+    import json
+    import time as _t
+    from pathlib import Path
+    try:
+        now = now or _t.time()
+        path = Path(state_dir) / "tg_dupes.json"
+        try:
+            mem = json.loads(path.read_text())
+        except (OSError, ValueError):
+            mem = {}
+        mem = {k: [t for t in v if now - t < 3600] for k, v in mem.items() if isinstance(v, list)}
+        mem = {k: v for k, v in mem.items() if v}
+        k = _dup_key(text)
+        seen = mem.setdefault(k, [])
+        seen.append(now)
+        path.write_text(json.dumps(mem))
+        if len(seen) <= DUP_MAX:
+            return False
+        if len(seen) == DUP_MAX + 1:
+            from . import alertq
+            alertq.capture(state_dir, f"🔁 сбой: одно и то же сообщение в группу {len(seen)} раз за час — повторы гашу, "
+                                      f"Центр, найди причину: «{str(text)[:160]}»", now)
+            print(f"telegram: повтор гашу ({len(seen)} за час): {str(text)[:120]}", flush=True)
+        return True
+    except Exception as e:  # noqa: BLE001 — защита от спама не должна мешать отправке
+        print(f"dup guard error: {type(e).__name__}: {e}", flush=True)
+        return False

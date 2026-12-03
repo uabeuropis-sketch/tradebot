@@ -145,7 +145,8 @@ class Brain:
             sign = 1 if q > 0 else -1
             fam = (getattr(e, "desk_base", {}).get(bot) or getattr(e, "bot_base", {}).get(bot, bot)).split("·")[0]
             run = codex.run_atr(bars)
-            if run is not None and run * sign >= codex.STRONG_ATR:
+            t3_skip = {x.strip() for x in os.getenv("CODEX_T3_SKIP", "").split(",") if x.strip()}   # Р-18 (03.12): двойник
+            if run is not None and run * sign >= codex.STRONG_ATR and fam not in t3_skip:
                 cap = f"Т-3 не догонять: {coin} уже прошла {abs(run):.1f} диапазона за сутки в сторону входа"
                 laws.append(("закон Т-3", -1, cap + " — размер вдвое"))
             cs = codex.side_of(bars)
@@ -184,8 +185,11 @@ class Brain:
                 return 0.0, "отклонено", "мозг не смог обосновать вход: " + ", ".join(miss), d
             if d["mult"] < 1 and self._cut_allowed("решение мозга", d["mult"]):
                 approved *= d["mult"]
+                prev = why if verdict == "урезано" else ""   # 03.12: прежнее урезание (Р-17, всплеск, календарь) не затираем
                 verdict = "отклонено" if not approved else "урезано"
                 why = f"решение мозга: «{d['choice']}» — " + d["text"].split("выбрал «", 1)[-1].split("\n")[0].split(": ", 1)[-1]
+                if prev:
+                    why += f"; ранее: {prev}"
         return approved, verdict, why, d
 
     def _cut_allowed(self, src: str, mult: float) -> bool:
@@ -443,6 +447,7 @@ class Brain:
             self._anomaly(bot, "заявка на открытие, хотя бот на паузе")
             return 0.0, "отклонено", "бот на паузе"
         cd = getattr(e, "cooldown", None) or {}
+        _relax_pauses(e, bot, coin)
         if cd.get(bot, 0) > (e.now or 0):
             # право мозга (oversight.py, 01.12): пауза новых входов после серии убытков; не аномалия, бот исправен
             return 0.0, "отклонено", "пауза после серии убытков"
@@ -480,8 +485,10 @@ class Brain:
             # 02.12 книга режимов (Станислав: «стратегия должна соответствовать состоянию рынка»): стратегия, которая
             # в этом режиме по устройству теряет (тренд в боковике, сетка в шоке), новых входов и доборов не делает.
             return 0.0, "отклонено", rb
+        from . import toolkit
+        sch_free = toolkit.against(bot)   # 03.12 учебный кошелёк: нейтральные и «против рынка» — по своему паспорту
         mkt = getattr(e, "mkt", 0) if (getattr(e, "adapt", False) or getattr(e, "v2", False)) else 0
-        if mkt and (q > 0) != (mkt > 0):
+        if mkt and (q > 0) != (mkt > 0) and not sch_free:
             # 01.12 решение Станислава: рынок повернул — против рынка не входим
             return 0.0, "отклонено", f"против рынка: {e.mkt_why}"
         cc = self.corr_cap(bot, coin, q, price)
@@ -506,14 +513,14 @@ class Brain:
         bside, bwhy = self._btc_side(coin)
         if bside and (q > 0) != (bside > 0) and self._range_exempt(bot):
             bside = 0           # 02.12 копии *_range: возврат к среднему в боковике работает от обоих краёв (см. ниже)
-        if bside and (q > 0) != (bside > 0) and bot.split("_")[0] not in MARKET_NEUTRAL:
+        if bside and (q > 0) != (bside > 0) and bot.split("_")[0] not in MARKET_NEUTRAL and not sch_free:
             # 01.12 решение Станислава («чтобы я больше не видел сделок против рынка»): после −$2 066 тренд-шортов
             # на растущем рынке вход и добор против направления BTC не пускаем никому, а не только при ширине 60%.
             # Исключения: рыночно-нейтральные книги (пары, страховка) и монеты, почти не зависящие от BTC.
             return 0.0, "отклонено", f"против рынка: {bwhy}, а заявка — {'лонг' if q > 0 else 'шорт'}"
         desk = getattr(e, "desk", None)
         gate = float(os.getenv("BREADTH_GATE", "0.7"))
-        if getattr(e, "v2", False) and desk is not None and desk.state == 0 and 0.5 < gate < 1:
+        if getattr(e, "v2", False) and desk is not None and desk.state == 0 and 0.5 < gate < 1 and not sch_free:
             # 01.12 вечер, Станислав: «чтобы я больше не видел сделок против рынка». В боковике отдел режима не даёт
             # стороны, и нейтральная сетка шортила слабые монеты, когда почти все монеты росли (BNB 20:33, ширина 100%).
             # Как фильтр ширины рынка у О'Нила/Минервини и фильтр тренда CTA: когда ≥70% монет выше средней за 10 дней,
@@ -566,6 +573,13 @@ class Brain:
             if side and side * q < 0:
                 return 0.0, "отклонено", (f"сторона «{'лонг' if q > 0 else 'шорт'}» выключена мозгом: {ban[2]}; "
                                           f"рынок против неё ({why})")
+        if e.cfg.no_conflict and not toolkit.is_school(bot):
+            # 03.12 учебный кошелёк уступает ядру: встречная позиция кошелька по этой монете закрывается, ядро входит
+            # (Д-66: лонг и шорт по одной монете не держим; прогон на истории: без уступки тренд ядра терял 90% итога)
+            for b_, sl_ in list(acc.sleeves.items()):
+                qq = sl_.pos(coin).qty
+                if toolkit.is_school(b_) and qq and (qq > 0) != (q > 0) and coin in (e.prices or {}):
+                    acc.close(b_, coin, e.prices[coin], f"ядро ({bot}) входит в {coin}: учебный кошелёк уступает монету")
         if e.cfg.no_conflict and not mkt:          # разворот по рынку «конфликт» не блокирует (Р-8, 01.12)
             others = sum(sl.pos(coin).qty for b, sl in acc.sleeves.items() if b != bot)
             if others * (1 if q > 0 else -1) < 0:
@@ -585,13 +599,24 @@ class Brain:
         if e.day_start_equity and eq / e.day_start_equity - 1 <= -L["day_loss"]:
             return 0.0, "отклонено", f"дневной лимит убытка −{L['day_loss']:.0%} исчерпан"
         sign = 1 if q > 0 else -1
-        if getattr(e, "loss_cap_sleeve", False):
+        sleeve_mode = getattr(e, "loss_cap_sleeve", False) or toolkit.is_school(bot)
+        if sleeve_mode:
+            # 03.12 учебный кошелёк: лимиты размера, позиций и монеты — от своего рукава, как на арене; место ядра
+            # (общий лимит позиций, перекос портфеля) кошелёк не занимает. Риск держат стоп сделки, золотой стоп,
+            # стоп-кран, предохранитель кошелька −10% и дневной стоп счёта.
             # 01.12 (сквозная проверка): на арене у каждого бота свой счёт $10 000, а лимиты считались от всей арены
             # (~$750 000) — «размер одной сделки» и остальные лимиты не держали никого. Теперь — от счёта бота.
             own = acc.sleeves[bot]
             books = [own]
             L = self.limits(max(own.equity(prices), 0.0))
             gross_now = own.notional(prices)
+            w_ = toolkit.base(bot, acc, prices)
+            if w_:
+                # 03.12 (загрузка 0,36%): рукав кошелька — $133–266, «размер одной сделки» резал шорт до $107, а лот
+                # сетки был $10. Лимиты учебного рукава — от всего кошелька и по всем его рукавам вместе.
+                books = [s_ for b_, s_ in acc.sleeves.items() if toolkit.is_school(b_)]
+                L = self.limits(w_)
+                gross_now = sum(s_.notional(prices) for s_ in books)
         else:
             books = list(acc.sleeves.values())
             gross_now = acc.notional(prices)
@@ -599,9 +624,12 @@ class Brain:
                 "общий лимит позиций": L["gross"] - gross_now}
         coin_gross = sum(abs(s.pos(coin).qty) for s in books) * price
         caps["лимит на одну монету"] = L["coin"] - coin_gross
-        if not getattr(e, "loss_cap_sleeve", False):
-            # перекос — понятие портфеля; на арене однобокие копии (grid_long / grid_short) так задуманы
-            net = sum(s.pos(c).qty * prices.get(c, 0) for s in books for c in list(s.positions))
+        if not sleeve_mode:
+            # перекос — понятие портфеля; на арене однобокие копии (grid_long / grid_short) так задуманы.
+            # 03.12: шорты учебного кошелька не съедают место ядра (паспорт кошелька, toolkit.py п.3) — у кошелька
+            # свои лимиты от своей доли; без этого в падении шорты кошелька упирали тренд ядра в «перекос».
+            net = sum(s.pos(c).qty * prices.get(c, 0) for b_, s in acc.sleeves.items() if not toolkit.is_school(b_)
+                      for c in list(s.positions))
             caps["перекос в одну сторону"] = L["net"] - sign * net
         bobj = next((b for b in getattr(e, "bots", []) if b.name == bot), None)
         if bobj is not None and getattr(bobj, "scen_risk", False):
@@ -651,11 +679,26 @@ class Brain:
         cr = getattr(e, "crane", None)
         if cr is not None and cr.mult(bot) < 1:   # 01.12 стоп-кран риск-офиса: капсула ниже −5% от пика — вдвое
             caps["стоп-кран риск-офиса: капсула ниже −5% от пика"] = usd * cr.mult(bot)
+        sp_ = toolkit.spec(bot) if toolkit.is_school(bot) else None
+        if sp_ and sp_.get("against"):
+            # 03.12 учебный кошелёк: стратегия против рынка (лонг после капитуляции) — только малым размером и с пометкой
+            caps["ПРОТИВ РЫНКА (учебный кошелёк): размер ×" + os.getenv("SCHOOL_AGAINST_SIZE", "0.5")] = \
+                usd * float(os.getenv("SCHOOL_AGAINST_SIZE", "0.5"))
         from . import continuity                 # 01.12 Mercury 2.0: Центр молчит при открытом С1 — входы вдвое
         if continuity.mult(e) < 1:
             caps["автопилот: Центр молчит при инциденте С1"] = usd * continuity.mult(e)
+        if getattr(e, "pilot", None) is not None and os.getenv("GOLDEN_BOOK_GATE", "off").lower() in ("on", "yes", "1"):
+            from .pilot import risk_room
+            k, rwhy = risk_room(e, bot, coin, q, price)
+            if k <= 0:
+                return 0.0, "отклонено", f"нет места для риска: {rwhy}"
+            risk_k = k                       # урезание — в общем списке лимитов ниже, остальные проверки идут как обычно
+        else:
+            risk_k = 1.0
         from . import budget                     # 01.12 бюджет волатильности капсулы и лимит ликвидности (Д-56)
         caps.update(budget.caps(e, bot, coin, sign, price))
+        if risk_k < 1:
+            caps["риск бота до золотых стопов (стоп не ближе 1,5 часового диапазона)"] = usd * risk_k
         name, room = min(caps.items(), key=lambda kv: kv[1])
         if room >= usd:
             return q, "одобрено", (f"в пределах всех лимитов: ${usd:,.0f}, ближе всего к краю «{name}» — "
@@ -800,3 +843,27 @@ class Brain:
             out.append(f"{t[5:16]} {bot} {coin} {'покупка' if side == 'buy' else 'продажа'} ${float(ask):,.0f} → "
                        f"{verdict} (${float(ok):,.0f}): {why}. Бот: {basis}")
         return "\n".join(out)
+
+
+def _relax_pauses(e, bot: str, coin: str) -> None:
+    """03.12 Станислав: «никаких суток, никаких часов мы не ждём». Паузы, поставленные по старым длинам (золотой стоп
+    24 ч, серия убытков 4 ч), укорачиваются до текущих настроек (GOLDEN_PAUSE_H, OVERSIGHT_COOLDOWN_H) без ожидания."""
+    now = float(e.now or 0)
+    try:
+        from .pilot import GOLD_PAUSE_H
+        pl = getattr(e, "pilot", None)
+        k = f"{bot}|{coin}"
+        cap = now + GOLD_PAUSE_H * 3600
+        if pl is not None and pl.pause.get(k, 0) > cap + 60:
+            old = pl.pause[k]
+            pl.pause[k] = cap
+            b = next((x for x in getattr(e, "bots", []) if x.name == bot), None)
+            st = getattr(b, "st", None)
+            if isinstance(st, dict) and isinstance(st.get(coin), dict) and abs(st[coin].get("cool_until", 0) - old) < 1:
+                st[coin]["cool_until"] = cap          # та же пауза золотого стопа в состоянии бота
+        from .oversight import COOLDOWN_H
+        cd = getattr(e, "cooldown", None)
+        if cd and cd.get(bot, 0) > now + COOLDOWN_H * 3600 + 60:
+            cd[bot] = now + COOLDOWN_H * 3600
+    except Exception as ex:  # noqa: BLE001 — укорачивание пауз не должно мешать решению
+        print(f"relax pauses error: {type(ex).__name__}: {ex}", flush=True)

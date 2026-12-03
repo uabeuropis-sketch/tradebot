@@ -16,7 +16,7 @@ from tradebot.crypto.config import CryptoConfig  # noqa: E402
 from tradebot.crypto.arena import ArenaEngine  # noqa: E402
 from tradebot.crypto.engine import HIST_HOURS, Engine  # noqa: E402
 from tradebot.crypto.lock import acquire, holder  # noqa: E402
-from tradebot.crypto.market import CoinbaseMarket, PriceLate, closed_minutes_many  # noqa: E402
+from tradebot.crypto.market import PriceLate, closed_minutes_many, make_market  # noqa: E402
 from tradebot.crypto.panel import CryptoPanel  # noqa: E402
 from tradebot.crypto import center_pack, oversight, riskoffice, watchdog  # noqa: E402
 from tradebot.crypto import speed  # noqa: E402
@@ -49,6 +49,11 @@ def daily_review(eng, panel, arena=None) -> None:
         panel.digest(scoreboard.text(scoreboard.build(eng.cfg.state_dir, eng, now=eng.now)), "табло")
     except Exception as e:  # noqa: BLE001
         print(f"scoreboard error: {type(e).__name__}: {e}", flush=True)
+    try:                                          # паспорта стратегий и правило снятия (разбор фондов 03.12)
+        from tradebot.crypto import passport
+        panel.digest(passport.text(passport.run(eng.cfg.state_dir, list(eng.account.sleeves), now=eng.now)), "паспорта")
+    except Exception as e:  # noqa: BLE001
+        print(f"passport error: {type(e).__name__}: {e}", flush=True)
     try:                                          # ревизия ВСЕХ сделок за сутки независимым пересчётом (аудит 01.12)
         from tradebot.crypto import audit
         panel.digest(audit.text(audit.run(eng.cfg.state_dir, eng.now)), "ревизия сделок")
@@ -724,7 +729,7 @@ def main() -> None:
     eng.arena = arena
     if arena:
         arena.main = eng                           # для сравнения адаптивного портфеля с основным (1.12)
-    mkt = CoinbaseMarket()
+    mkt = make_market()                            # 03.12: Bybit основной, Coinbase — тихий запасной
     from tradebot.crypto import mirror as _mirror     # 02.12: зеркало сделок на демо Binance (TradersDiaries)
     eng.mirror = _mirror.from_env(cfg.state_dir)
     panel = CryptoPanel(eng)
@@ -741,6 +746,17 @@ def main() -> None:
     for e in (eng, arena):
         if e is not None:
             sentinel.write_snapshot(e)
+
+    def _progress_loop():                          # 03.12: ход догона для сторожа (не путать догон с зависанием)
+        while True:
+            sentinel.write_progress(cfg.state_dir, (eng, arena))
+            try:                                   # 03.12: источник цен (Bybit/запасной Coinbase) для надзора
+                from tradebot.crypto import market as _market
+                _market.write_stats(cfg.state_dir)
+            except Exception:  # noqa: BLE001
+                pass
+            time.sleep(20)
+    threading.Thread(target=_progress_loop, daemon=True).start()
     feed = sorted(set(eng.all_coins) | set(arena.all_coins if arena else []))   # у арены монет больше
     dead = []
     for c in feed:                                 # история для индикаторов: последние ~54 дня часовых свечей
@@ -813,8 +829,8 @@ def main() -> None:
         panel.send(start_msg)
     from tradebot.crypto.panel import RELEASE
     panel.release_intro(RELEASE)
-    if panel_note:
-        panel.send(panel_note)
+    if panel_note:                                 # 03.12: служебная строка — только в журнал службы, не в Telegram
+        print(panel_note, flush=True)              # (при петле перезапусков она уходила в группу каждые 1–2 мин)
     eng.stocks = start_stocks(eng, cfg)
     eng.watchdog = watchdog.Watchdog(cfg.state_dir,
                                      {"признаки рынка": 3 * 3600, "цикл цен": 10 * 60}
@@ -862,6 +878,7 @@ def main() -> None:
         arena.thinker = eng.thinker   # 02.12: крупные и спорные входы арены — в ту же пачку (урок, позиций не трогает)
     last_pulse = None
     held, sent_at = [], 0.0                             # сообщения Telegram копятся до минуты (кроме срочных)
+    idle_st: dict = {}                                  # 03.12 тревога о простое (idle.py): с какого момента простой
     from collections import deque as _dq
     eng.lags = _dq(maxlen=2000)                         # задержка «свеча закрылась → мозг увидел и решил»                                   # надзор: что было на прошлом проходе (сделки, беды дозора)
     if arena:                                           # память похожих сделок пополняется сразу у обоих мозгов
@@ -1042,7 +1059,23 @@ def main() -> None:
                 panel.alert(msg, whole=True)
         except Exception as e:  # noqa: BLE001
             print(f"watchdog error: {type(e).__name__}: {e}", flush=True)
+        try:                                   # 03.12 Станислав: о простое — людям через минуты, не через час (idle.py)
+            from tradebot.crypto import idle
+            with eng.lock:
+                msg = idle.tick(eng, time.time(), idle_st)
+            if msg:
+                panel.send_to_team(msg)
+                panel.alert(msg, whole=True)
+        except Exception as e:  # noqa: BLE001
+            print(f"idle alert error: {type(e).__name__}: {e}", flush=True)
         marks.append(("дежурный и риск-офис", time.time()))
+        try:                                   # 03.12: ротация журналов раз в час (файлы арены +1–2 МБ/ч, OOM 03.12)
+            from tradebot.crypto import logrotate
+            for m in logrotate.tick(cfg.state_dir, eng.lock, arena.lock if arena else None):
+                print(f"ротация журналов: {m}", flush=True)
+        except Exception as e:  # noqa: BLE001
+            print(f"logrotate error: {type(e).__name__}: {e}", flush=True)
+        marks.append(("ротация журналов", time.time()))
         # 03.12: часовые задачи (чекап, сводка начальников, отсев по ожиданию, разбор причин с проверкой на истории,
         # быстрый цикл обучения) шли прямо в цикле цен. На 20+ монетах и 1 vCPU они тянулись минутами: 02.12 в 22:00 и
         # 23:20 UTC цикл стоял 3–4 мин, сторож писал «боты не отвечают», стопы держал стоп-дублёр. Теперь они идут

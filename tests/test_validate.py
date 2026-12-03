@@ -43,7 +43,8 @@ def test_catastrophe_in_any_window_and_live_judge():
     assert v.verdict(good, base, WIN, NOW, live={"diff": -0.01, "trades": 5})["ok"]       # мало сделок — молчит
 
 
-def test_registry_flags_flood_and_overdue(tmp_path):
+def test_registry_flags_flood_and_overdue(tmp_path, monkeypatch):
+    monkeypatch.setattr(v, "ROLLOUT_SINCE", "2099-01-01")   # здесь проверяем «одно за 72 ч»; выкладку — test_rollout
     reg = tmp_path / "e.csv"
     assert not v.check(NOW, reg)["ok"]                                          # пустой реестр — тревога
     v.record({"date": "2027-01-15T00:00", "id": "X", "kind": "правило", "decision": "влито"}, reg)

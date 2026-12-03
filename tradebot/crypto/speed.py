@@ -29,6 +29,17 @@ def note(folder, t0: float, marks: list) -> dict:
     out = {"t": round(t0), "price_s": round(price, 1), "loop_s": round(loop, 1),
            "price_med_1h": ps[len(ps) // 2], "price_max_1h": ps[-1],
            "loop_max_1h": max(r[2] for r in rows), "n_1h": len(rows), "rows": rows}
+    try:                                                    # 03.12: WebSocket цен — режим, связь, сверка с REST
+        from . import ws_prices
+        w = ws_prices.stats()
+        if w:
+            out["ws"] = w
+        from . import ws_bybit                              # 03.12: поток Bybit (будущий основной источник), тень
+        wb = ws_bybit.stats()
+        if wb:
+            out["ws_bybit"] = wb
+    except Exception:  # noqa: BLE001
+        pass
     tmp = p.with_suffix(".tmp")
     tmp.write_text(json.dumps(out))
     tmp.replace(p)

@@ -87,6 +87,11 @@ class Bot:
         self.st: dict = {c: {} for c in self.coins}
 
     def alloc(self, ctx: Ctx) -> float:
+        if getattr(self, "school", False):    # 03.12 учебный кошелёк: место на монету — от кошелька, а не от рукава
+            from . import toolkit
+            w = toolkit.base(self.name, ctx.account, ctx.prices)
+            if w:
+                return w / toolkit.slots()
         eq = ctx.account.sleeves[self.name].equity(ctx.prices)
         return max(eq, 0.0) / len(self.coins)
 
@@ -191,6 +196,18 @@ class GridBot(Bot):
         elif self.desk is not None:
             # v2: сторона по режиму рынка; в боковике — по медленному режиму своей монеты (портфель почти нейтрален)
             self.st[coin]["want"] = self.desk or self._range_side(hist, coin)
+            # 03.12 (карточка Станиславу 12:05 UTC): лоты против режима рынка закрываем, как у пробоя. Лонги
+            # сетки BNB/PEPE/SUI сутки висели −8…−9% в падении и правилом «без встречных» не пускали тренд в шорт.
+            # По умолчанию выключено: включается GRID_DESK_CLOSE=on в config/settings.env только по «да» Станислава.
+            if self.desk and ctx is not None and os.getenv("GRID_DESK_CLOSE", "off").lower() in ("on", "yes", "1"):
+                q = ctx.account.sleeves[self.name].pos(coin).qty
+                if q and (q > 0) != (self.desk > 0):
+                    ctx.account.close(self.name, coin, hist[-1].close,
+                                      f"сетка: режим рынка — {'рост' if self.desk > 0 else 'падение'}, "
+                                      f"закрываю лоты против режима")
+                    if not ctx.account.sleeves[self.name].pos(coin).qty:
+                        self.st[coin]["lots"] = []
+                        self.st[coin].pop("nb", None)
         elif self.reg_fast:
             reg = self._fast_regime(hist, coin)
             s = self.st[coin]
@@ -375,6 +392,10 @@ class BreakoutBot(Bot):
         acc = ctx.account
         q = acc.sleeves[self.name].pos(coin).qty
         reg = s.get("reg", 1)
+        if self.desk is not None:
+            # 03.12: режим берём живым от отдела, а не из последнего закрытия часа монеты — иначе после смены режима
+            # пробой ждал до часа следующей свечи (10:00 режим «падение», а пробой до 11:00 считал боковик)
+            reg = self.desk or None
         if reg is None:                        # v2, боковик: только выходы
             reg = 1 if q > 0 else (-1 if q < 0 else 0)
             if not q:

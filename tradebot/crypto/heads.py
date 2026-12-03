@@ -52,11 +52,15 @@ def _since(now: float, h: int = 24) -> str:
 def _brain(sd: Path, now: float, eng) -> list[str]:
     out = []
     for name, d in (("осн.", sd), ("арена", sd / "arena")):
-        rows = [r for r in _rows(d / "decisions.csv") if (r.get("time_utc") or "") >= _since(now)]
-        if rows:
-            c = {}
-            for r in rows:
-                c[r.get("verdict", "")] = c.get(r.get("verdict", ""), 0) + 1
+        c, since = {}, _since(now)
+        try:                          # 03.12: построчно — decisions.csv арены 40+ МБ, список словарей не держим
+            with (d / "decisions.csv").open(newline="", errors="replace") as fh:
+                for r in csv.DictReader(fh):
+                    if (r.get("time_utc") or "") >= since:
+                        c[r.get("verdict", "")] = c.get(r.get("verdict", ""), 0) + 1
+        except OSError:
+            pass
+        if c:
             out.append(f"{name}: " + ", ".join(f"{k} {v}" for k, v in sorted(c.items(), key=lambda x: -x[1])[:4]))
     return out or ["заявок за сутки не было"]
 

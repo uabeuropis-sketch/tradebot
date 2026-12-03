@@ -45,6 +45,7 @@ def test_book_learns_trail_and_hint(tmp_path):
     assert "отдали прибыль" in b.hint("trend")
     assert (tmp_path / "efficiency.csv").exists()
     assert "trend" in b.text()
+    b.save(force=True)                                # 03.12: запись отложенная (не чаще раза в 20 с) — дописываем
     b2 = ef.Book(tmp_path)                            # переживает перезапуск
     assert len(b2.last) == 12 and len(b2.pending) == 12
 
@@ -79,3 +80,20 @@ def test_thinker_budget_priority(tmp_path):
     assert not t.ask("сделка: обоснование", "k1", "c", 0.0)       # разбор ждёт
     t.st.update(spent=3.0)
     assert t.ask("убыточная сделка", "k2", "c", 0.0)              # срочное — пока есть деньги
+
+
+def test_book_save_is_throttled(tmp_path, monkeypatch):
+    """03.12 12:09 UTC: арена закрыла ~2000 сделок за проход, книга писала 4 МБ на каждую — цикл стоял 16 минут."""
+    monkeypatch.setenv("STATE_SAVE_MIN_S", "3600")
+    b = ef.Book(tmp_path)
+    writes = []
+    real = type(tmp_path).replace
+    monkeypatch.setattr(type(tmp_path), "replace", lambda self, t: (writes.append(1), real(self, t))[1])
+    for i in range(50):
+        b.add(rec(ex=100.2, mfe=0.04, tid=str(i)), 1000.0 + i)
+    assert len(writes) == 1                           # первая запись сразу, остальные отложены
+    b.flush()
+    assert len(writes) == 1                           # интервал не прошёл — flush тоже ждёт
+    monkeypatch.setenv("STATE_SAVE_MIN_S", "0")
+    b.flush()
+    assert len(writes) == 2 and len(ef.Book(tmp_path).pending) == 50

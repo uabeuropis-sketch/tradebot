@@ -204,7 +204,10 @@ class _BybHttp:
         import json as _j
         self.calls.append((method, url, _j.loads(data) if data else None, headers))
         if "/v5/position/list" in url:
-            return _Resp(200, {"retCode": 0, "result": {"list": self.positions}})
+            import re as _re
+            m = _re.search(r"symbol=([A-Z0-9]+)", url)
+            lst = [p for p in self.positions if not m or p["symbol"] == m.group(1)]
+            return _Resp(200, {"retCode": 0, "result": {"list": lst}})
         return _Resp(200, {"retCode": 0, "result": {}})
 
 
@@ -218,7 +221,7 @@ def _byb(h, tmp_path):
 
 
 def test_bybit_hedge_orders_demo_only_and_symbols(tmp_path):
-    h = _BybHttp()
+    h = _BybHttp([{"symbol": "SOLUSDT", "side": "Buy", "size": "1.0"}])
     m = _byb(h, tmp_path)
     m.handle({"coin": "SOL", "bot": "grid", "price": 70, "qty": 1.0, "before_qty": 0, "after_qty": 1.0}, "1")
     m.handle({"coin": "SOL", "bot": "grid", "price": 70, "qty": -2.0, "before_qty": 1.0, "after_qty": -1.0}, "2")
@@ -229,6 +232,7 @@ def test_bybit_hedge_orders_demo_only_and_symbols(tmp_path):
     b = [c[2] for c in posts]
     assert b[0]["side"] == "Buy" and b[0]["positionIdx"] == 1 and b[0]["reduceOnly"] is False and b[0]["qty"] == "1.0"
     assert b[1]["side"] == "Sell" and b[1]["positionIdx"] == 1 and b[1]["reduceOnly"] is True     # закрыть лонг
+    assert b[1]["qty"] == "1.0"
     assert b[2]["side"] == "Sell" and b[2]["positionIdx"] == 2 and b[2]["reduceOnly"] is False    # открыть шорт
     assert b[3]["symbol"] == "SHIB1000USDT" and b[3]["qty"] == "1000"                             # 1e6 монет / 1000
     assert m.stat["no_coin"] == 1 and "монеты нет на Bybit" in (tmp_path / "mirror_bybit_orders.csv").read_text()
@@ -245,3 +249,363 @@ def test_bybit_position_stop_set_kept_and_flagged(tmp_path):
     assert posts == [{"category": "linear", "symbol": "SOLUSDT", "tpslMode": "Full", "positionIdx": 1,
                       "stopLoss": "60.56", "slTriggerBy": "MarkPrice"}]          # шорт 80.10 ≈ 80 — оставили
     assert m.stat["stops"] == 2 and m.stat["positions"] == 3 and m.stat["unprotected"] == ["ETHUSDT LONG"]
+
+
+class _BybScaleHttp(_BybHttp):
+    def __init__(self, positions=(), equity="50000"):
+        super().__init__(positions)
+        self.equity = equity
+
+    def request(self, method, url, data=None, timeout=None, headers=None):
+        if "/v5/account/wallet-balance" in url:
+            self.calls.append((method, url, None, headers))
+            return _Resp(200, {"retCode": 0, "result": {"list": [{"totalEquity": "160904",      # с BTC/ETH демо
+                                                                   "coin": [{"coin": "USDT", "equity": self.equity}]}]}})
+        return super().request(method, url, data, timeout, headers)
+
+
+def test_bybit_auto_scale_entries_and_fraction_closes(tmp_path):
+    from tradebot.crypto.bybit_mirror import BybitDemoMirror
+    h = _BybScaleHttp([{"symbol": "SOLUSDT", "side": "Buy", "size": "5.0"}])
+    m = BybitDemoMirror(tmp_path, "k", "s", session=h, auto=True)
+    m.base = "x"
+    m.rules["SOLUSDT"] = {"step": 0.1, "min_qty": 0.1, "min_usd": 5, "tick": 0.01}
+    assert m.current_scale() == 1.0                       # капитал основного ещё неизвестен — 1:1
+    m.set_ref_equity(10000)
+    m.handle({"coin": "SOL", "bot": "grid", "price": 70, "qty": 1.0, "before_qty": 0, "after_qty": 1.0}, "1")
+    m.handle({"coin": "SOL", "bot": "grid", "price": 70, "qty": -0.5, "before_qty": 1.0, "after_qty": 0.5}, "2")
+    m.handle({"coin": "SOL", "bot": "grid", "price": 70, "qty": -0.5, "before_qty": 0.5, "after_qty": 0}, "3")
+    b = [c[2] for c in h.calls if c[0] == "POST"]
+    assert b[0]["qty"] == "5.0" and m.stat["scale"] == 5.0              # 50k / 10k = ×5
+    assert b[1]["qty"] == "2.5" and b[1]["reduceOnly"] is True          # закрыл половину — половина позиции биржи
+    assert b[2]["qty"] == "5.0" and b[2]["reduceOnly"] is True          # закрыл целиком — вся позиция биржи
+    assert "масштаб ×5" in m.text()
+    m.set_ref_equity(1)                                                 # пределы 0,1–20
+    assert m.current_scale() == 20.0
+
+
+def test_bybit_close_without_exchange_position_skipped(tmp_path):
+    h = _BybHttp()
+    m = _byb(h, tmp_path)
+    m.handle({"coin": "SOL", "bot": "grid", "price": 70, "qty": -1.0, "before_qty": 1.0, "after_qty": 0}, "1")
+    assert not [c for c in h.calls if c[0] == "POST"] and m.stat["skipped"] == 1
+
+
+def test_bybit_scale_env(tmp_path, monkeypatch):
+    from tradebot.crypto import bybit_mirror as bm
+    monkeypatch.setenv("BYBIT_DEMO_API_KEY", "k")
+    monkeypatch.setenv("BYBIT_DEMO_SECRET", "s")
+    monkeypatch.delenv("BYBIT_SCALE", raising=False)
+    assert bm.from_env(tmp_path).auto is True
+    monkeypatch.setenv("BYBIT_SCALE", "2")
+    m = bm.from_env(tmp_path)
+    assert m.auto is False and m.current_scale() == 2.0
+
+
+# ---------- 03.12: масштаб на всех счетах, доля закрытия от позиции всех ботов ----------
+def test_side_total_before_two_bots_share_coin():
+    from types import SimpleNamespace as NS
+    acc = NS(sleeves={"grid": NS(positions={"SOL": NS(qty=0.0)}),            # grid только что закрыл свой лонг 1.0
+                      "trend": NS(positions={"SOL": NS(qty=3.0)}),           # лонг trend остаётся
+                      "brk": NS(positions={"SOL": NS(qty=-2.0)})})           # шорт другой стороны не считаем
+    f = {"coin": "SOL", "qty": -1.0, "before_qty": 1.0, "after_qty": 0.0}
+    assert mirror.side_total_before(acc, f) == 4.0
+    assert mirror.close_fraction(1.0, dict(f, side_total_before=4.0)) == 0.25   # на бирже закрыть четверть, не всё
+    assert mirror.close_fraction(1.0, f) == 1.0                                 # без суммы — по позиции бота
+    assert mirror.side_total_before(acc, {"coin": "SOL", "qty": 1.0, "before_qty": 1.0}) == 0.0   # добор — не закрытие
+
+
+def test_binance_auto_scale_and_fraction_close(tmp_path):
+    class H(_BinHttp):
+        def request(self, method, url, headers=None, timeout=None):
+            if "/fapi/v2/account" in url:
+                self.calls.append((method, url))
+                return _Resp(200, {"totalMarginBalance": "20000"})
+            return super().request(method, url, headers, timeout)
+    h = H([{"symbol": "SOLUSDT", "positionSide": "LONG", "positionAmt": "4"}], [])
+    m = mirror.Mirror(tmp_path, "k", "s", "https://demo-fapi.binance.com", session=h, auto=True)
+    m.base = m.bases[0]
+    m.rules["SOLUSDT"] = {"step": 0.01, "min_qty": 0.01, "min_usd": 5, "tick": 0.01}
+    m.set_ref_equity(10000)
+    m.q.put(({"coin": "SOL", "bot": "grid", "price": 70, "qty": 1.0, "before_qty": 0, "after_qty": 1.0}, "1"))
+    m.q.put(({"coin": "SOL", "bot": "grid", "price": 70, "qty": -1.0, "before_qty": 1.0, "after_qty": 0,
+              "side_total_before": 2.0}, "2"))
+    import threading
+    m.thread = threading.Thread(target=m._run, daemon=True)
+    m.thread.start()
+    import time as _t
+    for _ in range(100):
+        if m.q.empty() and m.stat["sent"] >= 2:
+            break
+        _t.sleep(0.02)
+    post = [u for meth, u in h.calls if meth == "POST" and "/fapi/v1/order" in u]
+    assert "quantity=2.00" in post[0] and "positionSide=LONG" in post[0]        # 20k / 10k = ×2
+    assert "quantity=2.00" in post[1] and "side=SELL" in post[1]               # половина суммы ботов → половина 4
+    assert "масштаб ×2" in m.text()
+
+
+def test_alpaca_auto_scale_sell_fraction_and_no_leverage_cap(tmp_path):
+    from tradebot.crypto.alpaca_mirror import AlpacaCryptoMirror
+
+    class H(_AlpHttp):
+        def request(self, method, url, params=None, json=None, headers=None, timeout=None):
+            if url.endswith("/v2/account"):
+                self.calls.append((method, url, None))
+                return _Resp(200, {"equity": "100000", "cash": "100000", "non_marginable_buying_power": "500"})
+            return super().request(method, url, params, json, headers, timeout)
+    h = H(positions=[{"symbol": "SOLUSD", "qty": "8", "qty_available": "8"}])
+    m = AlpacaCryptoMirror(tmp_path, "k", "s", session=h, auto=True)
+    m.base = "x"
+    m.rules["SOL/USD"] = {"step": 0.001, "min_qty": 0.001, "tick": 0.01}
+    m.set_ref_equity(10000)
+    m.handle({"coin": "SOL", "bot": "grid", "price": 70, "qty": 1.0, "before_qty": 0, "after_qty": 1.0}, "1")
+    m.handle({"coin": "SOL", "bot": "grid", "price": 70, "qty": -1.0, "before_qty": 2.0, "after_qty": 1.0}, "2")
+    post = [c[2] for c in h.calls if c[0] == "POST"]
+    assert m.stat["scale"] == 10.0                                    # $100k / $10k
+    assert post[0]["side"] == "buy" and post[0]["qty"] == "7.000"    # хотели 10 SOL = $700, денег $500 → 500·0,98/70
+    assert m.stat["capped"] == 1 and "нет плеча" in (tmp_path / "mirror_alpaca_crypto_orders.csv").read_text()
+    assert post[1]["side"] == "sell" and post[1]["qty"] == "4.000"   # закрыл половину — половина из 8 на счёте
+
+
+def test_equity_visible_in_state(tmp_path):
+    import json as _j
+    h = _BybScaleHttp(equity="50000")
+    from tradebot.crypto.bybit_mirror import BybitDemoMirror
+    m = BybitDemoMirror(tmp_path, "k", "s", session=h, auto=True)
+    m.set_ref_equity(9630.5)
+    m._refresh_equity(force=True)
+    m._save()
+    st = _j.loads((tmp_path / "mirror_bybit.json").read_text())
+    assert st["equity"] == 50000 and st["equity_main"] == 9630.5
+
+
+def test_alpaca_crypto_mirror_switch(monkeypatch, tmp_path):
+    from tradebot.crypto import alpaca_mirror as am
+    monkeypatch.setenv("ALPACA_CRYPTO_API_KEY", "CRYPTOKEY")
+    monkeypatch.setenv("ALPACA_CRYPTO_SECRET", "s")
+    monkeypatch.setenv("ALPACA_CRYPTO_MIRROR", "off")
+    assert am.from_env(tmp_path) is None
+    monkeypatch.setenv("ALPACA_CRYPTO_MIRROR", "on")
+    assert am.from_env(tmp_path) is not None
+
+
+def test_side_targets_sum_bots():
+    t = mirror.side_targets([{"coin": "NEAR", "qty": 2.0}, {"coin": "NEAR", "qty": 1.0}, {"coin": "NEAR", "qty": -4.0},
+                             {"coin": "SKY", "qty": 0}], {"NEAR": 3.1})
+    assert t == {("NEAR", "LONG"): (3.0, 3.1), ("NEAR", "SHORT"): (4.0, 3.1)}
+
+
+def test_bybit_reconcile_catch_up_trim_and_orphan(tmp_path):
+    from tradebot.crypto.bybit_mirror import BybitDemoMirror
+    pos = [{"symbol": "SOLUSDT", "side": "Buy", "size": "15", "markPrice": "70"},      # втрое больше нужного
+           {"symbol": "ETHUSDT", "side": "Buy", "size": "1", "markPrice": "3000"}]     # у основного ETH нет
+    h = _BybScaleHttp(pos, equity="50000")
+    m = BybitDemoMirror(tmp_path, "k", "s", session=h, auto=True)
+    m.base = "x"
+    for sym, step in (("SOLUSDT", 0.1), ("ETHUSDT", 0.01), ("NEARUSDT", 0.1)):
+        m.rules[sym] = {"step": step, "min_qty": step, "min_usd": 5, "tick": 0.001}
+    m.set_ref_equity(10000)
+    m.set_targets({("SOL", "LONG"): (1.0, 70.0), ("NEAR", "LONG"): (100.0, 3.1)})
+    assert m.reconcile(pos) == 0 and not [c for c in h.calls if c[0] == "POST"]     # первая сверка — только отметка
+    assert m.reconcile(pos) == 3
+    b = {c[2]["symbol"]: c[2] for c in h.calls if c[0] == "POST"}
+    assert b["NEARUSDT"]["side"] == "Buy" and b["NEARUSDT"]["qty"] == "500.0" and b["NEARUSDT"]["reduceOnly"] is False
+    assert b["SOLUSDT"]["side"] == "Sell" and b["SOLUSDT"]["reduceOnly"] is True and b["SOLUSDT"]["qty"] == "10.0"
+    assert b["ETHUSDT"]["side"] == "Sell" and b["ETHUSDT"]["reduceOnly"] is True and b["ETHUSDT"]["qty"] == "1.00"
+    assert m.stat["synced"] == 3 and "сверка позиций: 3" in m.text()
+    n = len(h.calls)
+    m.reconcile(pos)
+    m.reconcile(pos)
+    assert not [c for c in h.calls[n:] if c[0] == "POST"]          # 3 минуты после своей заявки — не трогаем
+
+
+def test_bybit_reconcile_waits_after_mirrored_fill(tmp_path):
+    h = _BybHttp([{"symbol": "SOLUSDT", "side": "Buy", "size": "1.0"}])
+    m = _byb(h, tmp_path)
+    m.set_ref_equity(10000)
+    m.handle({"coin": "SOL", "bot": "grid", "price": 70, "qty": 1.0, "before_qty": 0, "after_qty": 1.0}, "1")
+    m.set_targets({("SOL", "LONG"): (5.0, 70.0)})
+    n = len(h.calls)
+    m.reconcile([])
+    m.reconcile([])
+    assert not [c for c in h.calls[n:] if c[0] == "POST"]
+
+
+def test_bybit_reconcile_closes_everything_when_main_is_flat(tmp_path):
+    """03.12: основной без позиций (после /kill) — пустая цель тоже цель, остатки на бирже закрываются."""
+    h = _BybHttp([{"symbol": "SOLUSDT", "side": "Buy", "size": "1.0", "markPrice": "70"}])
+    m = _byb(h, tmp_path)
+    m.set_ref_equity(10000)
+    m.sync_stops({})
+    assert not [c for c in h.calls if c[0] == "POST" and "order/create" in c[1]]   # цель ещё не известна — не трогаем
+    m.set_targets({})
+    m.sync_stops({})
+    m.sync_stops({})
+    posts = [c[2] for c in h.calls if c[0] == "POST" and c[2].get("reduceOnly")]
+    assert posts and posts[0]["symbol"] == "SOLUSDT" and posts[0]["side"] == "Sell"
+
+
+def test_close_all_closes_every_position_and_mirrorset(tmp_path):
+    from tradebot.crypto.mirror import MirrorSet
+    h = _BybHttp([{"symbol": "SOLUSDT", "side": "Buy", "size": "1.0"},
+                  {"symbol": "SHIB1000USDT", "side": "Sell", "size": "100"},
+                  {"symbol": "SOLUSDT", "side": "Sell", "size": "0"}])
+    m = _byb(h, tmp_path)
+    res = MirrorSet([m, object()]).close_all()
+    assert res == {"bybit": 2}
+    posts = {(c[2]["symbol"], c[2]["side"]): c[2] for c in h.calls if c[0] == "POST"}
+    assert posts[("SOLUSDT", "Sell")]["reduceOnly"] is True and posts[("SOLUSDT", "Sell")]["positionIdx"] == 1
+    assert posts[("SHIB1000USDT", "Buy")]["qty"] == "100" and posts[("SHIB1000USDT", "Buy")]["positionIdx"] == 2
+    assert m.targets == {}
+
+
+class _BybBookHttp(_BybHttp):
+    """Стакан и статус лимиток: status — что биржа ответит на /v5/order/realtime."""
+    def __init__(self, positions=(), status="New", done="0"):
+        super().__init__(positions)
+        self.status, self.done = status, done
+
+    def request(self, method, url, data=None, timeout=None, headers=None):
+        if "/v5/market/orderbook" in url:
+            import json as _j
+            self.calls.append((method, url, None, headers))
+            return _Resp(200, {"retCode": 0, "result": {"b": [["69.95", "10"]], "a": [["70.05", "10"]]}})
+        if "/v5/order/realtime" in url:
+            self.calls.append((method, url, None, headers))
+            return _Resp(200, {"retCode": 0, "result": {"list": [{"orderStatus": self.status, "cumExecQty": self.done}]}})
+        return super().request(method, url, data, timeout, headers)
+
+
+def test_bybit_maker_fill_goes_postonly_limit_at_best_price(tmp_path):
+    """03.12: сетка/тейк лесенки (maker в модели) — лимитка PostOnly по бид/аск, стоп и обычный выход — рынок."""
+    h = _BybBookHttp([{"symbol": "SOLUSDT", "side": "Buy", "size": "1.0"}])
+    m = _byb(h, tmp_path)
+    m.handle({"coin": "SOL", "bot": "grid", "price": 70, "qty": 1.0, "before_qty": 0, "after_qty": 1.0, "maker": True}, "1")
+    m.handle({"coin": "SOL", "bot": "grid", "price": 71, "qty": -1.0, "before_qty": 1.0, "after_qty": 0.0,
+              "side_total_before": 1.0, "maker": True}, "2")
+    m.handle({"coin": "SOL", "bot": "trend", "price": 69, "qty": -1.0, "before_qty": 1.0, "after_qty": 0.0,
+              "side_total_before": 1.0, "maker": False}, "3")
+    posts = [c[2] for c in h.calls if c[0] == "POST"]
+    assert posts[0]["orderType"] == "Limit" and posts[0]["timeInForce"] == "PostOnly" and posts[0]["price"] == "69.95"
+    assert posts[0]["side"] == "Buy" and posts[0]["reduceOnly"] is False
+    assert posts[1]["orderType"] == "Limit" and posts[1]["price"] == "70.05" and posts[1]["reduceOnly"] is True
+    assert posts[2]["orderType"] == "Market"
+    assert len(m.pending) == 2 and m.stat["maker_sent"] == 2 and "лимитками maker: 2" in m.text()
+
+
+def test_bybit_maker_falls_back_to_market(tmp_path):
+    h = _BybBookHttp(status="New", done="0.4")
+    m = _byb(h, tmp_path)
+    m.handle({"coin": "SOL", "bot": "grid", "price": 70, "qty": 1.0, "before_qty": 0, "after_qty": 1.0, "maker": True}, "1")
+    (cid, o), = m.pending.items()
+    assert m.check_pending(now=o["t"] + 10) == 0 and m.pending               # ещё ждём
+    assert m.check_pending(now=o["t"] + 61) == 1 and not m.pending           # не исполнилась за минуту
+    posts = [c[2] for c in h.calls if c[0] == "POST"]
+    assert posts[-2] == {"category": "linear", "symbol": "SOLUSDT", "orderLinkId": cid}       # снята
+    assert posts[-1]["orderType"] == "Market" and posts[-1]["qty"] == "0.6"                   # остаток
+    h2 = _BybBookHttp(status="Cancelled", done="0")                          # PostOnly пересёк цену — сразу рынок
+    m2 = _byb(h2, tmp_path)
+    m2.handle({"coin": "SOL", "bot": "grid", "price": 70, "qty": 1.0, "before_qty": 0, "after_qty": 1.0, "maker": True}, "1")
+    assert m2.check_pending() == 1
+    assert [c[2] for c in h2.calls if c[0] == "POST"][-1]["orderType"] == "Market"
+    h3 = _BybBookHttp(status="Filled", done="1.0")
+    m3 = _byb(h3, tmp_path)
+    m3.handle({"coin": "SOL", "bot": "grid", "price": 70, "qty": 1.0, "before_qty": 0, "after_qty": 1.0, "maker": True}, "1")
+    assert m3.check_pending() == 0 and not m3.pending
+
+
+class _Byb34040Http(_BybHttp):
+    """Биржа отвечает 34040 «not modified» на первую попытку стопа по символу (03.12, PEPE)."""
+    def __init__(self, positions=(), fail_first=1, sl_orders=()):
+        super().__init__(positions)
+        self.fail, self.sl_orders = {}, list(sl_orders)
+        self.fail_first = fail_first
+
+    def request(self, method, url, data=None, timeout=None, headers=None):
+        import json as _j
+        if "/v5/order/realtime" in url:
+            self.calls.append((method, url, None, headers))
+            return _Resp(200, {"retCode": 0, "result": {"list": self.sl_orders}})
+        if "trading-stop" in url:
+            b = _j.loads(data)
+            self.calls.append((method, url, b, headers))
+            n = self.fail.get(b["symbol"], 0)
+            self.fail[b["symbol"]] = n + 1
+            if n < self.fail_first:
+                return _Resp(200, {"retCode": 34040, "retMsg": "not modified"})
+            return _Resp(200, {"retCode": 0, "result": {}})
+        return super().request(method, url, data, timeout, headers)
+
+
+def test_bybit_stop_not_modified_retries_one_tick_farther(tmp_path):
+    """03.12 08:41: 1000PEPEUSDT LONG без стопа — биржа ответила 34040, позиция осталась голой. Теперь повтор."""
+    h = _Byb34040Http([{"symbol": "SOLUSDT", "side": "Buy", "size": "1", "stopLoss": "", "markPrice": "70"}])
+    m = _byb(h, tmp_path)
+    m.sync_stops({("SOL", "LONG"): 60.56})
+    stops = [c[2] for c in h.calls if c[0] == "POST" and "trading-stop" in c[1]]
+    assert [s["stopLoss"] for s in stops] == ["60.56", "60.55"] and stops[1]["tpslMode"] == "Full"
+    assert m.stat["stops"] == 1 and m.stat["unprotected"] == []
+
+
+def test_bybit_stop_not_modified_twice_falls_back_to_partial(tmp_path):
+    h = _Byb34040Http([{"symbol": "SOLUSDT", "side": "Buy", "size": "1.5", "stopLoss": "", "markPrice": "70"}],
+                      fail_first=2)
+    m = _byb(h, tmp_path)
+    m.sync_stops({("SOL", "LONG"): 60.56})
+    stops = [c[2] for c in h.calls if c[0] == "POST" and "trading-stop" in c[1]]
+    assert stops[-1]["tpslMode"] == "Partial" and stops[-1]["slSize"] == "1.5" and stops[-1]["slOrderType"] == "Market"
+    assert m.stat["unprotected"] == []
+
+
+def test_bybit_partial_stop_order_counts_as_protected(tmp_path):
+    h = _Byb34040Http([{"symbol": "SOLUSDT", "side": "Buy", "size": "1", "stopLoss": "", "markPrice": "70"}],
+                      sl_orders=[{"symbol": "SOLUSDT", "positionIdx": 1, "stopOrderType": "PartialStopLoss",
+                                  "reduceOnly": True}])
+    m = _byb(h, tmp_path)
+    m.sync_stops({("SOL", "LONG"): 60.56})
+    assert not [c for c in h.calls if c[0] == "POST"]                   # повторно не ставим, дублей нет
+    assert m.stat["stops"] == 1 and m.stat["unprotected"] == []
+
+
+def test_bybit_grid_position_without_bot_stop_gets_fallback_stop(tmp_path):
+    """03.12 08:55: BNB и SUI лонги сетки (у сетки стопа нет) стояли на бирже без стопа — золотое правило."""
+    h = _Byb34040Http([{"symbol": "SOLUSDT", "side": "Buy", "size": "1", "stopLoss": "", "markPrice": "70"},
+                       {"symbol": "SOLUSDT", "side": "Sell", "size": "1", "stopLoss": "", "markPrice": "70"}],
+                      fail_first=0)
+    m = _byb(h, tmp_path)
+    m.sync_stops({})
+    stops = {c[2]["positionIdx"]: c[2]["stopLoss"] for c in h.calls if c[0] == "POST" and "trading-stop" in c[1]}
+    assert stops == {1: "59.50", 2: "80.50"}                            # 15% от цены маркировки (как EXCH_STOP_MAX)
+    assert m.stat["stops"] == 2 and m.stat["unprotected"] == []
+
+
+def test_derivs_backoff_after_failure(monkeypatch):
+    """03.12: после 429 источник не дёргается снова 5 мин (раньше — каждый проход, цены тормозили)."""
+    import requests
+
+    from tradebot.crypto import derivs
+    calls = []
+
+    def bad():
+        calls.append(1)
+        raise requests.HTTPError("429")
+    derivs._cache.pop("t:x", None)
+    derivs._failed.pop("t:x", None)
+    assert derivs._cached("t:x", bad, ttl=60) is None
+    assert derivs._cached("t:x", bad, ttl=60) is None
+    assert len(calls) == 1
+
+
+def test_farthest_stops_capped_for_exchange():
+    """03.12: золотой стоп мелкой позиции сетки ушёл ниже нуля (PEPE) и на −52% (BNB) — Bybit такой стоп не ставит.
+    У биржи стоп не дальше EXCH_STOP_MAX от входа, и у позиции без стопа он тоже есть."""
+    pos = [{"coin": "PEPE", "qty": 1e6, "avg": 3.3e-06, "stop": -1.5e-06},
+           {"coin": "BNB", "qty": 0.03, "avg": 540.0, "stop": 262.0},
+           {"coin": "ADA", "qty": 10, "avg": 1.0, "stop": None},
+           {"coin": "ETH", "qty": -0.1, "avg": 2000.0, "stop": 2100.0}]
+    out = mirror.farthest_stops(pos)
+    cap = 1 - mirror.EXCH_STOP_MAX
+    assert abs(out[("PEPE", "LONG")] - 3.3e-06 * cap) < 1e-15
+    assert abs(out[("BNB", "LONG")] - 540.0 * cap) < 1e-9
+    assert abs(out[("ADA", "LONG")] - cap) < 1e-12
+    assert out[("ETH", "SHORT")] == 2100.0                     # близкий стоп бота не трогаем

@@ -27,6 +27,8 @@ HL_ALIASES = {"PEPE": "kPEPE", "SHIB": "kSHIB", "BONK": "kBONK", "FLOKI": "kFLOK
 CACHE_SEC = 240
 
 _cache: dict[str, tuple[float, object]] = {}
+_failed: dict[str, float] = {}
+FAIL_BACKOFF_S = 300
 
 
 def _cached(key: str, fn, ttl: float = CACHE_SEC):
@@ -34,9 +36,12 @@ def _cached(key: str, fn, ttl: float = CACHE_SEC):
     hit = _cache.get(key)
     if hit and now - hit[0] < ttl:
         return hit[1]
+    if now - _failed.get(key, 0.0) < FAIL_BACKOFF_S:   # 03.12: после отказа (429 Coinbase) не долбить источник —
+        return hit[1] if hit else None                   # те же запросы делят лимит с ценами, цикл тормозил до 109 с
     try:
         val = fn()
     except (requests.RequestException, ValueError, KeyError, IndexError, TypeError) as e:
+        _failed[key] = now
         print(f"derivs {key}: {type(e).__name__}: {e}", flush=True)
         val = hit[1] if hit else None            # старое значение лучше пустого
     if val is not None:

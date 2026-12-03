@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import bisect
 import csv
+import re
 import json
 import time
 from datetime import datetime, timezone
@@ -183,31 +184,80 @@ def turn_at(idx: dict, t: int) -> tuple[int, float]:
 _TAIL: dict = {}
 
 
+TAIL_FIRST_BYTES = 4 << 20     # 03.12: при первом чтении — только последние 4 МБ файла
+TAIL_KEEP = 5000               # строк в памяти на файл
+_REC_START = re.compile(rb"^\d{4}-\d\d-\d\dT")     # строка-запись начинается со времени (в полях бывают переводы строк)
+
+
+def read_tail(p: Path, pos: int | None, header: list | None, first_bytes: int | None = None):
+    """Записи CSV после байта pos (None — только хвост first_bytes файла), без чтения файла целиком.
+    Поля с переводами строк (обоснования мозга) разбираются верно; недописанная запись остаётся на следующий раз.
+    Возвращает (header, записи-списки, новый pos)."""
+    with p.open("rb") as fh:
+        first = fh.readline()
+        if header is None:
+            header = next(csv.reader([first.decode("utf-8", "replace")]), [])
+        if pos is None:
+            size = fh.seek(0, 2)
+            first_bytes = TAIL_FIRST_BYTES if first_bytes is None else first_bytes
+            off = max(len(first), size - first_bytes)
+            fh.seek(off)
+            if off > len(first):
+                fh.readline()                                   # обрывок строки до границы
+                while True:                                     # до начала записи (не середина многострочного поля)
+                    at = fh.tell()
+                    ln = fh.readline()
+                    if not ln or _REC_START.match(ln):
+                        fh.seek(at)
+                        break
+        else:
+            fh.seek(pos)
+        pos = fh.tell()
+        got = [pos]
+
+        def lines():
+            for raw in fh:
+                if not raw.endswith(b"\n"):
+                    return                                      # недописанная строка
+                got[0] += len(raw)
+                yield raw.decode("utf-8", "replace")
+        rows, done = [], pos
+        rd = csv.reader(lines())
+        while True:
+            try:
+                r = next(rd)
+            except StopIteration:
+                break
+            except csv.Error:
+                break
+            done = got[0]
+            rows.append(r)
+    return header, rows, done
+
+
 def _tail_rows(p: Path, keep_s: int = 10 * 86400) -> list[dict]:
-    """Дочитывает CSV с прошлого места (dossiers.csv арены растёт на тысячи строк в день)."""
+    """Дочитывает CSV с прошлого места (dossiers.csv арены растёт на тысячи строк в день).
+    03.12 ошибка: первый вызов читал файл ЦЕЛИКОМ и держал каждую строку словарём. dossiers.csv арены на сервере
+    100+ МБ → больше 1 ГБ памяти на первом же закрытии сделки после запуска; служба падала по памяти (OOM)
+    каждые ~90 с с 06:54 UTC. Теперь: заголовок + хвост TAIL_FIRST_BYTES, в памяти не больше TAIL_KEEP строк."""
+    from collections import deque
     try:
         size = p.stat().st_size
     except OSError:
         return []
     st = _TAIL.get(p)
-    if st is None or size < st["pos"]:
-        st = _TAIL[p] = {"pos": 0, "header": None, "rows": []}
-    if size > st["pos"]:
-        with p.open(newline="", errors="replace") as fh:
-            fh.seek(st["pos"])
-            chunk = fh.read()
-            st["pos"] = fh.tell()
-        lines = chunk.splitlines()
-        if st["header"] is None and lines:
-            st["header"] = next(csv.reader([lines[0]]))
-            lines = lines[1:]
-        for r in csv.reader(lines):
-            if len(r) == len(st["header"]):
-                st["rows"].append(dict(zip(st["header"], r)))
-        cut = _iso(int(time.time()) - keep_s)
-        if len(st["rows"]) > 5000:
-            st["rows"] = [r for r in st["rows"] if r.get("time_utc", "") >= cut] or st["rows"][-5000:]
-    return st["rows"]
+    if st is None or (st["pos"] is not None and size < st["pos"]):
+        st = _TAIL[p] = {"pos": None, "header": None, "rows": deque(maxlen=TAIL_KEEP)}
+    if st["pos"] is None or size > st["pos"]:
+        try:
+            st["header"], rows, st["pos"] = read_tail(p, st["pos"], st["header"])
+        except OSError:
+            rows = []
+        h = st["header"]
+        for r in rows:
+            if len(r) == len(h) and r != h:
+                st["rows"].append(dict(zip(h, r)))
+    return list(st["rows"])                         # память ограничена TAIL_KEEP строками (keep_s — для совместимости)
 
 
 def knowledge(dirs: list[Path], t0: int, t1: int, coin: str, against: int) -> dict:
@@ -643,7 +693,11 @@ def backfill(state_dir: Path, hist: dict | None, equity: float | None, book: str
             idx = [r for r in csv.DictReader(fh) if (r.get("close_utc") or "") >= since]
     except OSError:
         return 0
-    done = {r.get("id") for r in load(d)}
+    try:                                     # 03.12: только номера, построчно (inquest.csv арены — десятки МБ)
+        with (d / "inquest.csv").open(newline="", errors="replace") as fh:
+            done = {r.get("id") for r in csv.DictReader(fh)}
+    except OSError:
+        done = set()
     dirs = [Path(state_dir)] + ([Path(state_dir).parent] if book == "арена" else [])
     n = 0
     for r in idx:

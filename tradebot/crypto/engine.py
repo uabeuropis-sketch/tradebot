@@ -56,6 +56,7 @@ class Engine:
                                     journal=cfg.state_dir / "journal.csv" if persist else None,
                                     clock=lambda: datetime.fromtimestamp(self.now or 0, timezone.utc))
         self.bots = self._make_bots()
+        self._school_init()
         # 01.12 Станислав: «дай мозгу все права». На основном счёте мозг теперь не только пишет справку Центра обучения
         # и риск-офиса (advisor.py), но и действует по ней: урезать вход ×0.5 или отказать. Увеличивать размер и
         # трогать выходы справка не может; лимиты мозга, стопы ботов и дневной стоп остаются последним рубежом.
@@ -228,7 +229,12 @@ class Engine:
                 otag = order_tag(f["bot"], kind, brain_full if opening else "", f.get("reason", ""))
             except Exception:  # noqa: BLE001
                 otag = ""
-            mr.submit(f, tid, otag)
+            try:                                 # 03.12: доля закрытия — от позиции всех ботов (на бирже она одна)
+                from .mirror import side_total_before
+                f_m = dict(f, side_total_before=side_total_before(self.account, f))
+            except Exception:  # noqa: BLE001
+                f_m = f
+            mr.submit(f_m, tid, otag)
         if kind == "закрыта":                    # 01.12: серия убытков бота считается сразу, мозг перекрывает входы на 5-м
             lr = self.__dict__.setdefault("loss_run", {})
             lr[f["bot"]] = lr.get(f["bot"], 0) + 1 if f["pnl"] - f["fee"] < 0 else 0
@@ -513,10 +519,42 @@ class Engine:
                         stop=float(os.getenv("GRID_STOP", "0"))),
                 BreakoutBot(cfg.coins, two_sided=ts), TrendBot(cfg.trend_coins, be_atr=float(os.getenv("TREND_BE_ATR", "0")))]
 
+    def _school_init(self) -> None:
+        """03.12 учебный кошелёк (toolkit.py, решение Станислава): доля SCHOOL_SHARE основного демо-счёта, свои рукава
+        sch_*, мозг включает стратегии кошелька по режиму. Только основной счёт v2; SCHOOL=off — как было."""
+        from . import toolkit
+        if not self.v2 or hasattr(self, "arena_names") or not toolkit.on():
+            return
+        sb = [b for b in toolkit.make_bots(toolkit.coins_default(self.cfg)) if b.name not in self.account.sleeves]
+        if not sb:
+            return
+        from .paper import Sleeve
+        S = toolkit.share()
+        for s in self.account.sleeves.values():          # новый счёт: доля кошелька сразу; после load() — 0 (см. load)
+            s.capital *= (1 - S)
+        for b in sb:
+            self.account.sleeves[b.name] = Sleeve(self.cfg.paper_capital * S / len(sb))
+            self.target_w[b.name] = S / len(sb)
+        for b in list(self.target_w):
+            if not toolkit.is_school(b):
+                self.target_w[b] *= (1 - S)
+        self.names = {**self.names, **toolkit.names()}
+        self.bots.extend(sb)
+
     # ---------- контекст для ботов ----------
     def _ctx(self, bot: str | None = None, coin: str | None = None) -> Ctx:
-        eq = self.account.equity(self.prices) if self.prices else self.cfg.paper_capital
-        room = self.account.notional(self.prices) < 1.25 * self.mult * max(eq, 0)
+        # 03.12 (пульс 10:00: проход цен 116–400 с, замер: 85% времени — здесь): капитал и объём всего счёта
+        # пересчитывались на КАЖДЫЙ вызов бота — у арены сотни рукавов × монеты × боты на каждую свечу. Внутри
+        # прохода ботов по одной свече цены не меняются, поэтому считаем один раз и заново — только после сделки.
+        memo = getattr(self, "_room_memo", None)
+        rev = getattr(self.account, "rev", None)
+        if memo is not None and rev is not None and memo[0] == rev:
+            room = memo[1]
+        else:
+            eq = self.account.equity(self.prices) if self.prices else self.cfg.paper_capital
+            room = self.account.notional(self.prices) < 1.25 * self.mult * max(eq, 0)
+            if memo is not None:
+                self._room_memo = (rev, room)
         ok = (not self.paused and not self.stale and room
               and (bot is None or bot not in self.bot_paused)
               and (coin is None or self.blocked.get(coin, 0) <= self.now))
@@ -565,9 +603,13 @@ class Engine:
             self.prices[coin] = bar.close
             self.bar_now[coin] = bar
             self._watch_move(coin, bar)
-            for bot in self.bots:
-                if coin in bot.coins:
-                    self._safe(bot, "on_bar", coin, bar)
+            self._room_memo = (None, None)          # кэш «есть ли место» только на проход ботов по этой свече
+            try:
+                for bot in self.bots:
+                    if coin in bot.coins:
+                        self._safe(bot, "on_bar", coin, bar)
+            finally:
+                self._room_memo = None
             self._loss_cap(coin, bar)
             self._trail(coin, bar)
             if getattr(self, "pilot", None) is not None:
@@ -592,6 +634,12 @@ class Engine:
             self.cur[coin] = hb
             if self.now % 3600 == 0:              # час закрылся
                 self._close_hour(coin, hb)
+            for keeper in (getattr(self, "pilot", None), getattr(self, "effbook", None)):
+                if keeper is not None:            # 03.12: отложенная запись больших файлов (не на каждую сделку)
+                    try:
+                        keeper.flush()
+                    except Exception as e:  # noqa: BLE001
+                        print(f"state flush error: {type(e).__name__}: {e}", flush=True)
 
     # 1.12.2026 «цена ошибки должна быть малой» (Станислав): предохранитель позиции. Если убыток одной позиции бота
     # дошёл до loss_cap счёта, позиция закрывается на этом уровне, что бы ни думал сам бот. По умолчанию выключен
@@ -793,13 +841,48 @@ class Engine:
         src = getattr(main, "desk", None) if main is not None and getattr(main, "v2", False) else None
         if src is None or src.t is None:
             fresh = self.desk.t is None
-            self.desk.update(self.hist, self.all_coins)
+            self.desk.update(self._closed_hist(), self.all_coins)
             if fresh and self.desk.t is not None:
                 d = self.desk
                 d.state = 1 if d.score >= d.up_th else (-1 if d.score <= -d.up_th else 0)
             src = self.desk
         for b in mine:
             b.desk = src.state
+
+    def _closed_hist(self) -> dict:
+        """03.12 (errors.csv): только закрытые часы. При запуске догрузка истории берёт незакрытый час; отдел режима
+        засчитывал его, а закрытая свеча того же часа приходила с тем же временем и уже не пересчитывалась —
+        терялся час подтверждения. Незакрытую последнюю свечу отдел теперь не видит."""
+        now = self.now or 0
+        if not now:
+            return self.hist
+        return {c: (h[:-1] if h and h[-1].t + 3600 > now else h) for c, h in self.hist.items()}
+
+    def _desk_due(self) -> bool:
+        """Есть закрытый час BTC новее последнего учтённого отделом режима."""
+        h = self.hist.get("BTC") or []
+        now = self.now or 0
+        if not h:
+            return False
+        last = h[-1].t if h[-1].t + 3600 <= now or not now else (h[-2].t if len(h) > 1 else None)
+        return last is not None and last > self.desk.t
+
+    def _desk_catchup(self) -> bool:
+        """03.12: отдел режима догоняет пропущенные закрытые часы (перезапуск службы, простой процесса) — каждый час
+        засчитывается по своей свече, подтверждение не теряется и не ждёт часами после старта. Не больше 48 часов."""
+        import bisect
+        H = self._closed_hist()
+        btc = H.get("BTC") or []
+        d = self.desk
+        changed = False
+        if d.t is not None and btc:
+            missed = [b.t for b in btc if b.t > d.t][-48:]
+            if len(missed) > 1:
+                ts = {c: [x.t for x in h] for c, h in H.items()}
+                for t in missed[:-1]:
+                    sub = {c: h[:bisect.bisect_right(ts[c], t)] for c, h in H.items()}
+                    changed = d.update(sub, self.all_coins) or changed
+        return d.update(H, self.all_coins) or changed
 
     def _v2_hour(self) -> None:
         """Раз в час: отдел режима рынка пересчитывает режим, боты получают его; при первом запуске v2 —
@@ -810,7 +893,7 @@ class Engine:
         if not self.v2_migrated:
             self._v2_migrate()
         fresh = self.desk.t is None
-        changed = self.desk.update(self.hist, self.all_coins)
+        changed = self._desk_catchup()
         if fresh and self.desk.t is not None:
             # первый расчёт: не ждём суток подтверждения, берём режим по текущему счёту голосов
             d = self.desk
@@ -822,6 +905,19 @@ class Engine:
         for b in self.bots:
             if b.desk is not None:
                 b.desk = self.desk.state
+        try:
+            from . import toolkit                # 03.12 учебный кошелёк: пик и предохранитель −10% кошелька
+            ev = toolkit.tick(self)
+            if ev:
+                self.events.append(ev)
+        except Exception as e:  # noqa: BLE001 — кошелёк не должен мешать ядру
+            print(f"school tick error: {type(e).__name__}: {e}", flush=True)
+        if not hasattr(self, "arena_names"):
+            try:
+                from .. import kb                # 03.12 база трейдера: какая ситуация на рынке (раз в час, только знание)
+                kb.note_main(self)
+            except Exception as e:  # noqa: BLE001 — база знаний не должна мешать торговле
+                print(f"kb error: {type(e).__name__}: {e}", flush=True)
         self._book_alloc()
         if self.shadows is not None:
             rec = self.shadows.recommend_h() if self.fast_guard_base else None
@@ -857,7 +953,7 @@ class Engine:
             return
         if self.lent:                               # прежний механизм «доля пробоя у сетки» заменён книгой
             self.lent = 0.0
-        w = regime_book.main_weights(key)
+        w = regime_book.main_weights(key, self)
         sl = {b: s for b, s in acc.sleeves.items() if b in w}
         total = sum(s.equity(p) for s in sl.values())
         if total <= 0:
@@ -1059,14 +1155,20 @@ class Engine:
             # только запоминал час — отдел режима пропускал 2 часа подряд. Теперь при запуске, если режим старше 2 ч,
             # часовые дела идут сразу.
             desk_t = getattr(getattr(self, "desk", None), "t", None)
-            stale = bool(getattr(self, "v2", False)) and desk_t is not None and (self.now or 0) - desk_t > 2 * 3600
+            stale = bool(getattr(self, "v2", False)) and desk_t is not None and (self.now or 0) - desk_t >= 2 * 3600
             return int(self.now or 0) % 3600 == 0 or stale
         return hr != last
 
     def end_of_slice(self, hours: float) -> None:
         with self.lock:
             self._hour_now = self.hour_tick()
-            if self._hour_now:
+            run_v2 = self._hour_now
+            if getattr(self, "v2", False) and self.desk.t is not None:
+                # 03.12: отдел режима идёт по закрытой свече BTC, а не по первому проходу часа. Минутные свечи монет
+                # приходят в разных проходах: час уже начался, а BTC свой час ещё не закрыл — отдел видел старую
+                # свечу, и час подтверждения терялся до следующего часа. Теперь — в первом проходе с новой свечой BTC.
+                run_v2 = self._desk_due() or (self._hour_now and (self.now or 0) - self.desk.t >= 3 * 3600)
+            if run_v2:
                 try:
                     self._v2_hour()
                 except Exception as e:  # noqa: BLE001
@@ -1278,7 +1380,7 @@ class Engine:
             from . import regime_book
             if (self.v2 and getattr(self, "arena_names", None) is None and regime_book.on()
                     and regime_book.main_key(self)):
-                w = regime_book.main_weights(regime_book.main_key(self))   # 02.12: доли по книге режимов
+                w = regime_book.main_weights(regime_book.main_key(self), self)   # 02.12: доли по книге режимов
             if self.lent and "grid" in w and "breakout" in w:   # боковик: доля пробоя у сетки (_v2_lend)
                 w["grid"], w["breakout"] = w["grid"] + w["breakout"], 0.0
             for b, s in active.items():
@@ -1326,11 +1428,36 @@ class Engine:
             return f"Плечо портфеля теперь {x:g}x (новые сделки)."
 
     def kill(self) -> str:
+        """Выключатель (разбор фондов 03.12: один, простой, проверенный учением d_kill_switch).
+        Сначала пауза (новые входы не идут ни на миг), потом закрытие ботами, потом добивание ЛЮБЫХ оставшихся
+        позиций счёта (капсулы, позиции вне монет бота), потом закрытие остатков на счетах бирж (зеркала)."""
         with self.lock:
+            self.paused = "kill из Telegram"
             for bot in self.bots:
                 bot.close_all(self._ctx(), "KILL из Telegram")
-            self.paused = "kill из Telegram"
-            return "🛑 Все позиции закрыты, боты на паузе. /resume чтобы продолжить."
+            left = []
+            for b, s in self.account.sleeves.items():
+                for c, x in list(s.positions.items()):
+                    if not x.qty:
+                        continue
+                    px = (self.prices or {}).get(c)
+                    if px:
+                        self.account.close(b, c, px, "KILL из Telegram: добивание")
+                    if s.pos(c).qty:
+                        left.append(f"{b} {c}")
+            mirrors = ""
+            m = getattr(self, "mirror", None)
+            if m is not None and hasattr(m, "close_all"):
+                try:
+                    mirrors = f" Биржи: {m.close_all('kill')}."
+                except Exception as e:  # noqa: BLE001 — сбой зеркала не отменяет выключатель основного
+                    mirrors = f" Биржи: ошибка закрытия {type(e).__name__}: {e}."
+            if self.persist:
+                self.save()
+            if left:
+                return ("🛑 Боты на паузе, но НЕ закрыто (нет цены): " + ", ".join(left[:8]) + "." + mirrors
+                        + " Повтори /kill, когда цены пойдут.")
+            return "🛑 Все позиции закрыты, боты на паузе." + mirrors + " /resume чтобы продолжить."
 
     # ---------- отчёты ----------
     def _digest(self, text: str, kind: str) -> None:
@@ -1465,7 +1592,7 @@ class Engine:
                 "strategy": self.strategy, "desk": self.desk.to_dict(), "v2_migrated": self.v2_migrated,
                 "dstop": [self.dstop_day, self.dstop_eq],
                 "fast": [self.fast_n, self.fast_side, self.mkt, self.mkt_why, self.fast_cut], "lent": self.lent,
-                "book_key": getattr(self, "book_key", "")}
+                "book_key": getattr(self, "book_key", ""), "school_st": getattr(self, "school_st", None)}
 
     def save(self):
         d = self.cfg.state_dir
@@ -1488,6 +1615,11 @@ class Engine:
         self.paused, self.bot_paused, self.blocked = d["paused"], d.get("bot_paused", {}), d.get("blocked", {})
         self.brake_level = d["brake_level"]
         self.account.load(d["account"])
+        from . import toolkit
+        for b, sl_ in self.account.sleeves.items():
+            if toolkit.is_school(b) and b not in d["account"]:
+                sl_.capital = 0.0        # кошелёк появился после сохранения: деньги придут книгой режимов из свободных
+        self.school_st = d.get("school_st") or {"peak": 0.0, "until": 0}
         # сделки, которые попали в журнал после этого сохранения, при прогоне тех же минут не пишем второй раз
         self.account.load_replay(datetime.fromtimestamp(max((self.now or 0) - 60, 0), timezone.utc)
                                  .isoformat(timespec="seconds"))

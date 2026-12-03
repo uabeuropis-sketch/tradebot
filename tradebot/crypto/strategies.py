@@ -87,6 +87,11 @@ class Bot:
         self.st: dict = {c: {} for c in self.coins}
 
     def alloc(self, ctx: Ctx) -> float:
+        if getattr(self, "school", False):    # 03.12 учебный кошелёк: место на монету — от кошелька, а не от рукава
+            from . import toolkit
+            w = toolkit.base(self.name, ctx.account, ctx.prices)
+            if w:
+                return w / toolkit.slots()
         eq = ctx.account.sleeves[self.name].equity(ctx.prices)
         return max(eq, 0.0) / len(self.coins)
 
@@ -191,6 +196,18 @@ class GridBot(Bot):
         elif self.desk is not None:
             # v2: сторона по режиму рынка; в боковике — по медленному режиму своей монеты (портфель почти нейтрален)
             self.st[coin]["want"] = self.desk or self._range_side(hist, coin)
+            # 03.12 (карточка Станиславу 12:05 UTC): лоты против режима рынка закрываем, как у пробоя. Лонги
+            # сетки BNB/PEPE/SUI сутки висели −8…−9% в падении и правилом «без встречных» не пускали тренд в шорт.
+            # По умолчанию выключено: включается GRID_DESK_CLOSE=on в config/settings.env только по «да» Станислава.
+            if self.desk and ctx is not None and os.getenv("GRID_DESK_CLOSE", "off").lower() in ("on", "yes", "1"):
+                q = ctx.account.sleeves[self.name].pos(coin).qty
+                if q and (q > 0) != (self.desk > 0):
+                    ctx.account.close(self.name, coin, hist[-1].close,
+                                      f"сетка: режим рынка — {'рост' if self.desk > 0 else 'падение'}, "
+                                      f"закрываю лоты против режима")
+                    if not ctx.account.sleeves[self.name].pos(coin).qty:
+                        self.st[coin]["lots"] = []
+                        self.st[coin].pop("nb", None)
         elif self.reg_fast:
             reg = self._fast_regime(hist, coin)
             s = self.st[coin]
@@ -375,6 +392,10 @@ class BreakoutBot(Bot):
         acc = ctx.account
         q = acc.sleeves[self.name].pos(coin).qty
         reg = s.get("reg", 1)
+        if self.desk is not None:
+            # 03.12: режим берём живым от отдела, а не из последнего закрытия часа монеты — иначе после смены режима
+            # пробой ждал до часа следующей свечи (10:00 режим «падение», а пробой до 11:00 считал боковик)
+            reg = self.desk or None
         if reg is None:                        # v2, боковик: только выходы
             reg = 1 if q > 0 else (-1 if q < 0 else 0)
             if not q:
@@ -420,6 +441,8 @@ class LadderBot(Bot):
 
     def on_hour(self, coin, hist, ctx):
         s = self.st[coin]
+        if getattr(self, "confirm_hour", False) and hist:   # 03.12 вызов №270: сторона последней закрытой часовой свечи
+            s["hdir"] = (hist[-1].close > hist[-1].open) - (hist[-1].close < hist[-1].open)
         if self.add_brake and len(hist) > 15 and s.get("d"):
             atr = sum(b.high - b.low for b in hist[-14:]) / 14
             move = hist[-1].close - hist[-5].close
@@ -494,6 +517,24 @@ class LadderBot(Bot):
             s.pop("k", None)
             d = s.get("dir", 1 if s.get("regime") else 0)
             if not (d and ctx.can_open and ctx.now >= s.get("cool_until", 0) and self._day_ok(ctx)):
+                s.pop("lim", None)
+                return
+            if os.getenv("LADDER_ALIGN", "on").lower() not in ("off", "no", "0"):
+                # 03.12: мозг запрещает встречные позиции разных ботов по монете (PR #170) — лесенка слала заявку против
+                # сетки, получала «конфликт» (37 отказов за час), и её доля капитала стояла. Теперь до заявки: другие боты
+                # держат монету в другую сторону — в боковике (рыночно-нейтральная лесенка) идём их стороной, иначе ждём.
+                others = sum(x.pos(coin).qty for b, x in acc.sleeves.items() if b != self.name)
+                if others * d < 0:
+                    if getattr(self, "range_neutral", False) and self.desk == 0:
+                        d = 1 if others > 0 else -1
+                        if not str(s.get("why", "")).startswith("сторона сетки"):
+                            s["why"] = f"сторона сетки по монете (встречные позиции запрещены), {s.get('why') or 'боковик'}"
+                    else:
+                        s.pop("lim", None)
+                        return
+            if getattr(self, "confirm_hour", False) and s.get("hdir", 0) != d:
+                # 03.12 (вызов №270: 19 входов лесенки арены за 7 дней «цена сразу пошла против», −$58.67):
+                # тень ждёт подтверждения — последний закрытый час в сторону сделки. Только копия арены ladder_confirm.
                 s.pop("lim", None)
                 return
             n0 = self.base * self.alloc(ctx) * ctx.mult

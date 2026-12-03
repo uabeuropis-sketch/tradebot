@@ -16,9 +16,10 @@ from tradebot.crypto.config import CryptoConfig  # noqa: E402
 from tradebot.crypto.arena import ArenaEngine  # noqa: E402
 from tradebot.crypto.engine import HIST_HOURS, Engine  # noqa: E402
 from tradebot.crypto.lock import acquire, holder  # noqa: E402
-from tradebot.crypto.market import CoinbaseMarket  # noqa: E402
+from tradebot.crypto.market import PriceLate, closed_minutes_many, make_market  # noqa: E402
 from tradebot.crypto.panel import CryptoPanel  # noqa: E402
 from tradebot.crypto import center_pack, oversight, riskoffice, watchdog  # noqa: E402
+from tradebot.crypto import speed  # noqa: E402
 from tradebot.crypto.review import ai_review, digest  # noqa: E402
 from tradebot.crypto import feed as gfeed  # noqa: E402  (лента группы; «feed» в main — список монет)
 from datetime import datetime, timezone  # noqa: E402
@@ -43,6 +44,16 @@ def daily_review(eng, panel, arena=None) -> None:
         panel.digest(promises.text(promises.run(eng.cfg.state_dir, eng, arena, eng.now)), "договорённости")
     except Exception as e:  # noqa: BLE001
         print(f"promises error: {type(e).__name__}: {e}", flush=True)
+    try:                                          # табло основного по стратегиям (разбор фондов 03.12)
+        from tradebot.crypto import scoreboard
+        panel.digest(scoreboard.text(scoreboard.build(eng.cfg.state_dir, eng, now=eng.now)), "табло")
+    except Exception as e:  # noqa: BLE001
+        print(f"scoreboard error: {type(e).__name__}: {e}", flush=True)
+    try:                                          # паспорта стратегий и правило снятия (разбор фондов 03.12)
+        from tradebot.crypto import passport
+        panel.digest(passport.text(passport.run(eng.cfg.state_dir, list(eng.account.sleeves), now=eng.now)), "паспорта")
+    except Exception as e:  # noqa: BLE001
+        print(f"passport error: {type(e).__name__}: {e}", flush=True)
     try:                                          # ревизия ВСЕХ сделок за сутки независимым пересчётом (аудит 01.12)
         from tradebot.crypto import audit
         panel.digest(audit.text(audit.run(eng.cfg.state_dir, eng.now)), "ревизия сделок")
@@ -67,10 +78,47 @@ def daily_review(eng, panel, arena=None) -> None:
                     panel.digest(t, "разбор причин" + lab)
     except Exception as e:  # noqa: BLE001
         print(f"inquest day error: {type(e).__name__}: {e}", flush=True)
+    if learn_night():
+        # 03.12 Станислав: «мощность — торговле, остальное автоматически». Ученик, совет, центр обучения, отделы
+        # (ИИ и процессор) идут ночной пачкой после закрытия США (LEARN_HOUR_UTC, 1:00 UTC), а не в торговые часы.
+        try:
+            (Path(eng.cfg.state_dir) / LEARN_MARK).write_text(json.dumps({"t": time.time()}))
+        except OSError:
+            pass
+        return
     try:
         learning(eng, panel, arena)
     except Exception as e:  # noqa: BLE001 — обучение не должно мешать торговле
         print(f"learning error: {type(e).__name__}: {e}", flush=True)
+
+
+LEARN_MARK = "learning_due.json"
+
+
+def learn_night() -> bool:
+    return os.getenv("LEARN_NIGHT", "on").lower() not in ("off", "no", "0")
+
+
+def learning_night_tick(eng, panel, arena=None, now: float | None = None) -> bool:
+    """Ночная пачка обучения: вечерний разбор оставил отметку — в час LEARN_HOUR_UTC (или позже, до 6:00 UTC)
+    ученик, совет, центр обучения и перекличка отделов отрабатывают один раз. True — пачка запущена."""
+    now = now or time.time()
+    mark = Path(eng.cfg.state_dir) / LEARN_MARK
+    if not mark.exists():
+        return False
+    h = time.gmtime(now).tm_hour
+    start = int(os.getenv("LEARN_HOUR_UTC", "1"))
+    if not (start <= h < 6):
+        return False
+    try:
+        mark.unlink()
+    except OSError:
+        return False
+    try:
+        learning(eng, panel, arena)
+    except Exception as e:  # noqa: BLE001
+        print(f"learning error: {type(e).__name__}: {e}", flush=True)
+    return True
 
 
 def stop_now(eng, arena, stop_sig: dict) -> None:
@@ -618,6 +666,11 @@ def departments_hour(eng, arena, panel, cfg, today, heads_hour: int, depts: bool
                     panel.alert("🧮 Отсев по ожиданию (раз в час):\n" + "\n".join(culled), whole=True)
         except Exception as e:  # noqa: BLE001
             print(f"expectancy error: {type(e).__name__}: {e}", flush=True)
+    if depts:
+        try:                                   # 03.12: ночная пачка обучения (ученик, совет, центр обучения, отделы)
+            learning_night_tick(eng, panel, arena)
+        except Exception as e:  # noqa: BLE001
+            print(f"learning night error: {type(e).__name__}: {e}", flush=True)
     if inquest:
         try:                                   # разбор причин: повторы → проверка на истории → Центр (01.12)
             inquest_tick(eng, panel, arena)
@@ -652,7 +705,7 @@ def main() -> None:
     eng.arena = arena
     if arena:
         arena.main = eng                           # для сравнения адаптивного портфеля с основным (1.12)
-    mkt = CoinbaseMarket()
+    mkt = make_market()                            # 03.12: Bybit основной, Coinbase — тихий запасной
     from tradebot.crypto import mirror as _mirror     # 02.12: зеркало сделок на демо Binance (TradersDiaries)
     eng.mirror = _mirror.from_env(cfg.state_dir)
     panel = CryptoPanel(eng)
@@ -664,6 +717,17 @@ def main() -> None:
     for e in (eng, arena):
         if e is not None:
             sentinel.write_snapshot(e)
+
+    def _progress_loop():                          # 03.12: ход догона для сторожа (не путать догон с зависанием)
+        while True:
+            sentinel.write_progress(cfg.state_dir, (eng, arena))
+            try:                                   # 03.12: источник цен (Bybit/запасной Coinbase) для надзора
+                from tradebot.crypto import market as _market
+                _market.write_stats(cfg.state_dir)
+            except Exception:  # noqa: BLE001
+                pass
+            time.sleep(20)
+    threading.Thread(target=_progress_loop, daemon=True).start()
     feed = sorted(set(eng.all_coins) | set(arena.all_coins if arena else []))   # у арены монет больше
     dead = []
     for c in feed:                                 # история для индикаторов: последние ~54 дня часовых свечей
@@ -736,8 +800,8 @@ def main() -> None:
         panel.send(start_msg)
     from tradebot.crypto.panel import RELEASE
     panel.release_intro(RELEASE)
-    if panel_note:
-        panel.send(panel_note)
+    if panel_note:                                 # 03.12: служебная строка — только в журнал службы, не в Telegram
+        print(panel_note, flush=True)              # (при петле перезапусков она уходила в группу каждые 1–2 мин)
     eng.stocks = start_stocks(eng, cfg)
     eng.watchdog = watchdog.Watchdog(cfg.state_dir,
                                      {"признаки рынка": 3 * 3600, "цикл цен": 10 * 60}
@@ -846,12 +910,15 @@ def main() -> None:
                     print(f"diary build error: {type(e).__name__}: {e}", flush=True)
         try:
             fresh, pass_lag = 0, 0.0
+            got = closed_minutes_many(list(feed), last)     # 03.12: параллельно, порядок обработки прежний
             for c in feed:
-                try:
-                    new_bars = mkt.closed_minutes(c, last[c])
-                except Exception:  # noqa: BLE001 — сбой одной монеты арены не останавливает остальные
+                new_bars = got.get(c, [])
+                if isinstance(new_bars, PriceLate):     # 03.12: не успела за срок прохода — догонит в следующем
+                    watchdog.note_error("цены: монета не успела")
+                    continue
+                if isinstance(new_bars, Exception):     # сбой одной монеты арены не останавливает остальные
                     if c in eng.all_coins:
-                        raise
+                        raise new_bars
                     watchdog.note_error("цены арены")
                     continue
                 for bar in new_bars:
@@ -908,10 +975,16 @@ def main() -> None:
                     sentinel.write_snapshot(e)
         if getattr(eng, "mirror", None) is not None:   # 03.12: стоп-ордера у биржи — сверка раз в минуту (mirror.py)
             try:
-                from tradebot.crypto.mirror import farthest_stops
+                from tradebot.crypto.mirror import farthest_stops, side_targets
                 with eng.lock:
                     snap = sentinel.snapshot(eng)
+                    ref_eq = eng.account.equity(eng.prices)
+                    prices = dict(eng.prices)
+                if hasattr(eng.mirror, "set_targets"):   # 03.12: сверка позиций биржи с основным (догон старых)
+                    eng.mirror.set_targets(side_targets(snap["positions"], prices))
                 eng.mirror.set_stops(farthest_stops(snap["positions"]))
+                if hasattr(eng.mirror, "set_ref_equity"):   # 03.12: масштаб демо Bybit к капиталу основного
+                    eng.mirror.set_ref_equity(ref_eq)
             except Exception as ex:  # noqa: BLE001 — счёт биржи не мешает циклу
                 print(f"mirror stops: {ex}", flush=True)
         if arena:
@@ -942,6 +1015,13 @@ def main() -> None:
         except Exception as e:  # noqa: BLE001
             print(f"watchdog error: {type(e).__name__}: {e}", flush=True)
         marks.append(("дежурный и риск-офис", time.time()))
+        try:                                   # 03.12: ротация журналов раз в час (файлы арены +1–2 МБ/ч, OOM 03.12)
+            from tradebot.crypto import logrotate
+            for m in logrotate.tick(cfg.state_dir, eng.lock, arena.lock if arena else None):
+                print(f"ротация журналов: {m}", flush=True)
+        except Exception as e:  # noqa: BLE001
+            print(f"logrotate error: {type(e).__name__}: {e}", flush=True)
+        marks.append(("ротация журналов", time.time()))
         # 03.12: часовые задачи (чекап, сводка начальников, отсев по ожиданию, разбор причин с проверкой на истории,
         # быстрый цикл обучения) шли прямо в цикле цен. На 20+ монетах и 1 vCPU они тянулись минутами: 02.12 в 22:00 и
         # 23:20 UTC цикл стоял 3–4 мин, сторож писал «боты не отвечают», стопы держал стоп-дублёр. Теперь они идут
@@ -1011,6 +1091,10 @@ def main() -> None:
         except Exception as e:  # noqa: BLE001
             print(f"panel tick error: {type(e).__name__}: {e}", flush=True)
         marks.append(("пакет и пульт", time.time()))
+        try:                                   # 03.12 Станислав: «цены с задержкой 1,5 мин» — меряем каждый цикл (Д-74)
+            speed.note(cfg.state_dir, t0, marks)
+        except Exception as e:  # noqa: BLE001
+            print(f"speed error: {type(e).__name__}: {e}", flush=True)
         if marks[-1][1] - t0 > float(os.getenv("SLOW_LOOP_S", "60")):   # 03.12: где именно цикл стоял
             prev, parts = t0, []
             for name, t in marks:

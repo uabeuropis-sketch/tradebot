@@ -74,12 +74,14 @@ class PaperAccount:
         self.replay_loose: dict = {}
         self.replaying = False
         self.levels_fn = None     # (bot, coin) -> {"stop": цена, "target": цена} для картинки сделки, если бот их знает
+        self.rev = 0              # 03.12: счётчик изменений счёта (сделки, фандинг) — по нему движок кэширует капитал
 
     # ---- исполнение ----
     def fill(self, bot: str, coin: str, qty: float, price: float, maker: bool, reason: str,
              edge: float | None = None) -> float:
         """qty > 0 купить, < 0 продать. Маркет-заявки получают проскальзывание. Возвращает цену исполнения.
         Если подключён мозг, он может урезать или отклонить открывающую часть заявки (см. last_filled)."""
+        self.rev += 1
         if qty and self.gate is not None:
             pre = self.sleeves[bot].pos(coin).qty
             self.cur_edge = edge      # ожидаемое движение сделки (доля), мозг сравнивает его с комиссиями
@@ -152,7 +154,8 @@ class PaperAccount:
                     except Exception:  # noqa: BLE001
                         lv = {}
                 self.on_fill(dict(**lv, bot=bot, coin=coin, qty=qty, price=price, fee=fee, pnl=pnl, reason=reason,
-                                  before_qty=before_qty, before_avg=before_avg, after_qty=p.qty, after_avg=p.avg))
+                                  before_qty=before_qty, before_avg=before_avg, after_qty=p.qty, after_avg=p.avg,
+                                  maker=bool(maker)))
             except Exception as e:  # noqa: BLE001 — отчёт не должен ломать сделку
                 print(f"on_fill failed: {type(e).__name__}: {e}", flush=True)
         return price
@@ -164,6 +167,7 @@ class PaperAccount:
 
     def charge_funding(self, prices: dict, annual: float, hours: float) -> None:
         rate = annual / (365 * 24) * hours
+        self.rev += 1
         for s in self.sleeves.values():
             for c, p in s.positions.items():
                 if p.qty and c in prices:

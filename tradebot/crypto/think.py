@@ -376,7 +376,12 @@ class Thinker:
         from . import codex                       # 01.12: мозг думает в рамках свода законов (азбука — не спорим)
         from . import textbook                    # 01.12: и учебник трейдера — ремесло, а не только запреты
         from ..desk import dossier                # 01.12: и досье своих стратегий — как профи в том, чем торгуем
-        return SYSTEM.format(book=codex.brief() + "\n\n" + textbook.brief() + "\n\n" + dossier.brief(20000) + "\n\n" + playbook.context_text() + "\n\n" + actions.context_text(),
+        from .. import kb                         # 03.12: база трейдера — оглавление полок и текущая ситуация
+        from ..kb import decide as _kbd           # 03.12: и решение часа по базе (5 шагов)
+        kbt = ("БАЗА ТРЕЙДЕРА: сначала полка ситуации, потом своя голова (подходит ли, насколько похоже).\n"
+               + kb.toc() + ("\n" + kb.LAST["text"] if kb.LAST.get("text") else "")
+               + ("\n" + _kbd.text(kb.LAST["decision"]) if kb.LAST.get("decision") else ""))
+        return SYSTEM.format(book=codex.brief() + "\n\n" + textbook.brief() + "\n\n" + dossier.brief(20000) + "\n\n" + kbt + "\n\n" + playbook.context_text() + "\n\n" + actions.context_text(),
                              features=list(FastLoop.VOCAB),
                              vocab=json.dumps(FastLoop.VOCAB, ensure_ascii=False))
 
@@ -388,6 +393,8 @@ class Thinker:
             output_config={"effort": "medium"},
             system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral", "ttl": "1h"}}],
             messages=[{"role": "user", "content": user}])
+        from tradebot import llm_ledger
+        llm_ledger.note("мозг", llm_ledger.TRADING, MODEL, getattr(msg, "usage", None))
         u = msg.usage
         cost = ((u.input_tokens or 0) * PRICE_IN + (u.output_tokens or 0) * PRICE_OUT
                 + (getattr(u, "cache_creation_input_tokens", 0) or 0) * PRICE_CW

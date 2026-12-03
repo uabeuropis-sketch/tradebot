@@ -11,7 +11,11 @@ TradersDiaries видит их по ключу «только чтение», а
   Главный учёт — наш журнал; цены на демо отличаются, итог там примерный.
 * Режим хеджа (длинные и короткие позиции отдельно), рыночные ордера, объём округляется к шагу биржи; остаток меньше
   шага или меньше минимальной суммы копится и уходит со следующей сделкой.
-* MIRROR=off выключает, MIRROR_SCALE — множитель объёма (по умолчанию 1).
+* MIRROR=off выключает. Масштаб (03.12, решение Станислава «вариант 1»): каждый счёт торгует на ВЕСЬ свой депозит —
+  объём входа = объём основного × (капитал счёта биржи / капитал основного), пересчёт раз в 10 мин, пределы 0,1–20;
+  закрытие — та же ДОЛЯ позиции биржи, что закрыл основной (закрыл целиком — вся позиция биржи), поэтому смена
+  масштаба между входом и выходом хвостов не оставляет. <БИРЖА>_SCALE или MIRROR_SCALE = auto (по умолчанию) или число.
+  Сравнение счетов с основным — в процентах.
 
 03.12 (Станислав: «крипта должна быть на бирже», выбор — демо Binance Сергея + свой счёт на разрешённой в США площадке):
 * Стоп-ордер у биржи на каждую позицию: STOP_MARKET с closePosition через Algo-сервис Binance (/fapi/v1/algoOrder;
@@ -83,27 +87,136 @@ def _decimals(step: float) -> int:
 STOP_MOVE = 0.002          # стоп переставляем, если уровень ушёл больше чем на 0,2%
 
 
+EXCH_STOP_MAX = float(os.getenv("EXCH_STOP_MAX", "0.15"))   # стоп у биржи не дальше 15% от входа (ниже — ликвидация)
+
+
 def farthest_stops(positions: list[dict]) -> dict[tuple[str, str], float]:
     """Снимок сторожа (bot, coin, qty, stop) → {(монета, LONG/SHORT): самый дальний стоп}. Стоп биржи закрывает всю
     сторону счёта, поэтому он не должен сработать раньше стопа любого бота: для лонга — самый низкий, для шорта — высокий."""
     out: dict[tuple[str, str], float] = {}
     for p in positions:
         q, st = float(p.get("qty") or 0), p.get("stop")
-        if not q or not st:
+        if not q:
+            continue
+        avg = float(p.get("avg") or 0)
+        if avg > 0:     # 03.12: золотой стоп мелкой позиции сетки уходил на −50…−100% (у PEPE ниже нуля) — биржа такой
+            cap = avg * (1 - EXCH_STOP_MAX) if q > 0 else avg * (1 + EXCH_STOP_MAX)   # не ставит, позиция голая
+            st = cap if not st else (max(float(st), cap) if q > 0 else min(float(st), cap))
+        if not st:
             continue
         k = (str(p["coin"]).upper(), "LONG" if q > 0 else "SHORT")
         out[k] = min(out.get(k, st), st) if q > 0 else max(out.get(k, st), st)
     return out
 
 
-class Mirror:
+def side_targets(positions: list[dict], prices: dict) -> dict[tuple[str, str], tuple[float, float]]:
+    """Снимок сторожа → {(монета, LONG/SHORT): (позиция всех ботов в монетах, цена)} — что должно стоять на бирже."""
+    out: dict[tuple[str, str], tuple[float, float]] = {}
+    for p in positions:
+        q = float(p.get("qty") or 0)
+        if not q:
+            continue
+        c = str(p["coin"]).upper()
+        k = (c, "LONG" if q > 0 else "SHORT")
+        px = float(prices.get(p["coin"]) or prices.get(c) or p.get("avg") or 0)
+        out[k] = (out.get(k, (0.0, px))[0] + abs(q), px)
+    return out
+
+
+SCALE_MIN, SCALE_MAX, EQUITY_EVERY_S = 0.1, 20.0, 600
+
+
+def side_total_before(account, f: dict) -> float:
+    """Позиция ВСЕГО основного счёта по монете и стороне закрываемой позиции до этой сделки (все боты вместе).
+
+    На бирже позиция по монете одна на сторону (сумма ботов), а before_qty — позиция одного бота. Поэтому долю
+    закрытия считаем от суммы: бот A закрыл свой лонг целиком, а лонг бота B по той же монете на бирже остаётся."""
+    b, q = float(f.get("before_qty") or 0), float(f.get("qty") or 0)
+    if not b or (b > 0) == (q > 0):
+        return 0.0
+    sign = 1 if b > 0 else -1
+    after = 0.0
+    for sl in getattr(account, "sleeves", {}).values():
+        p = getattr(sl, "positions", {}).get(f["coin"])
+        if p is not None and p.qty * sign > 0:
+            after += abs(p.qty)
+    return after + min(abs(q), abs(b))
+
+
+def close_fraction(qty: float, f: dict) -> float:
+    """Какую долю позиции биржи закрыть этой ногой (1.0 — целиком): от суммы всех ботов, если она известна."""
+    before = abs(float(f.get("side_total_before") or f.get("before_qty") or 0))
+    return 1.0 if before <= 0 else min(1.0, abs(qty) / before)
+
+
+def scale_from_env(prefix: str) -> tuple[float, bool]:
+    """(множитель, auto): <PREFIX>_SCALE, затем MIRROR_SCALE; по умолчанию auto — весь депозит счёта в работе."""
+    raw = (os.getenv(f"{prefix}_SCALE") or os.getenv("MIRROR_SCALE") or "auto").strip().lower()
+    if raw == "auto":
+        return 1.0, True
+    try:
+        return max(0.0, float(raw)), False
+    except ValueError:
+        return 1.0, True
+
+
+class AutoScale:
+    """Масштаб счёта биржи под его баланс (03.12). Наследник даёт _exchange_equity() — капитал счёта в $."""
+    auto = False
+    scale = 1.0
+    ref_eq = 0.0          # капитал основного счёта (из цикла раз в минуту)
+    ex_eq = 0.0           # капитал счёта биржи (раз в 10 мин)
+    ex_eq_t = 0.0
+
+    def _exchange_equity(self) -> float:
+        raise NotImplementedError
+
+    def set_ref_equity(self, eq: float) -> None:
+        if eq and eq > 0:
+            self.ref_eq = float(eq)
+            self.stat["equity_main"] = round(self.ref_eq, 2)
+
+    def _refresh_equity(self, force: bool = False) -> None:
+        if not self.auto or (not force and time.time() - self.ex_eq_t < EQUITY_EVERY_S):
+            return
+        v = float(self._exchange_equity() or 0)
+        if v > 0:
+            self.ex_eq = v
+            self.stat["equity"] = round(v, 2)          # капитал счёта биржи — виден в mirror_<имя>.json
+        self.ex_eq_t = time.time()
+
+    def current_scale(self) -> float:
+        if self.auto and self.ref_eq > 0 and self.ex_eq > 0:
+            return min(SCALE_MAX, max(SCALE_MIN, self.ex_eq / self.ref_eq))
+        return self.scale
+
+    def entry_scale(self) -> float:
+        """Множитель для входа: свежий баланс биржи (не чаще раза в 10 мин), нет связи — прошлый масштаб."""
+        try:
+            self._refresh_equity()
+        except Exception:  # noqa: BLE001
+            pass
+        k = self.current_scale()
+        self.stat["scale"] = round(k, 3)
+        return k
+
+    def scale_text(self, who: str) -> str:
+        if not self.stat.get("scale"):
+            return ""
+        if self.auto and self.ex_eq and self.ref_eq:
+            return f", масштаб ×{self.stat['scale']:g} ({who} ${self.ex_eq:,.0f} / основной ${self.ref_eq:,.0f})"
+        return f", масштаб ×{self.stat['scale']:g}"
+
+
+class Mirror(AutoScale):
     name = "binance"
     title = "демо Binance"
 
     def __init__(self, state_dir: Path, key: str, secret: str, base: str | None = None, scale: float = 1.0,
-                 session=None, name: str = "binance"):
+                 session=None, name: str = "binance", auto: bool = False):
         import requests
         self.name = name
+        self.auto = auto
         self.sd = Path(state_dir)
         self.key, self.secret, self.scale = key, secret, scale
         self.bases = [base] if base else list(DEMO_URLS)
@@ -185,6 +298,34 @@ class Mirror:
         self.stat["sent"] += 1
         self.stat["last_order"] = f"{time.strftime('%m-%d %H:%M', time.gmtime())} {side} {pos_side} {n:g} {symbol} ({cid})"
 
+    def _exchange_equity(self) -> float:
+        return float(self._signed("GET", "/fapi/v2/account", {}).get("totalMarginBalance") or 0)
+
+    def _pos_size(self, symbol: str, pos_side: str) -> float:
+        for p in self._signed("GET", "/fapi/v2/positionRisk", {"symbol": symbol}) or []:
+            if p.get("positionSide") == pos_side and abs(float(p.get("positionAmt") or 0)) > 0:
+                return abs(float(p["positionAmt"]))
+        return 0.0
+
+    def _close(self, symbol: str, side: str, pos_side: str, frac: float, cid: str) -> None:
+        """Закрыть ту же долю позиции биржи, что закрыл основной счёт."""
+        rule = self.rules.get(symbol)
+        size = self._pos_size(symbol, pos_side) if rule else 0.0
+        if size <= 0:
+            self.stat["skipped"] += 1
+            return
+        step = rule["step"]
+        n = size if frac >= 0.999 else int(size * frac / step + 1e-6) * step
+        if n <= 0:
+            self.stat["skipped"] += 1
+            return
+        self.rest.pop((symbol, side, pos_side), None)
+        self._signed("POST", "/fapi/v1/order", {"symbol": symbol, "side": side, "positionSide": pos_side,
+                                                "type": "MARKET", "quantity": f"{n:.{_decimals(step)}f}",
+                                                "newClientOrderId": cid})
+        self.stat["sent"] += 1
+        self.stat["last_order"] = f"{time.strftime('%m-%d %H:%M', time.gmtime())} {side} {pos_side} {n:g} {symbol} ({cid})"
+
     # ---------- поток ----------
     def submit(self, f: dict, tid: str, tag: str = "") -> None:
         """Из _on_fill основного счёта: в очередь, без ожидания биржи. tag — метка сделки для номера ордера."""
@@ -203,6 +344,10 @@ class Mirror:
                 break
             self._save()
             time.sleep(600)
+        try:                                     # баланс счёта сразу после связи — в mirror_<имя>.json
+            self._refresh_equity(force=True)
+        except Exception:  # noqa: BLE001
+            pass
         self._save()
         while True:
             f, tid = self.q.get()
@@ -217,7 +362,10 @@ class Mirror:
                 sym, mult = symbol_of(f["coin"])
                 for i, (side, pos_side, qty) in enumerate(legs(f)):
                     cid = client_id(f.get("bot", ""), tid, f["coin"], f.get("_tag", ""), i)
-                    self._order(sym, side, pos_side, qty * self.scale / mult, float(f["price"]) * mult, cid)
+                    if (side == "SELL") == (pos_side == "LONG"):     # закрытие: доля позиции основного
+                        self._close(sym, side, pos_side, close_fraction(qty, f), cid)
+                    else:
+                        self._order(sym, side, pos_side, qty * self.entry_scale() / mult, float(f["price"]) * mult, cid)
                     self._log(tid, cid, sym, side, pos_side)
             except Exception as e:  # noqa: BLE001 — зеркало никогда не мешает торговле
                 self.stat["errors"] += 1
@@ -323,7 +471,7 @@ class Mirror:
 
     def text(self) -> str:
         s = self.stat
-        return (f"🪞 Зеркало на демо Binance: {'связь есть' if self.base else 'нет связи'} ({s['base'] or '—'}), "
+        return (f"🪞 Зеркало на демо Binance{self.scale_text('демо')}: {'связь есть' if self.base else 'нет связи'} ({s['base'] or '—'}), "
                 f"ордеров {s['sent']}, пропущено мелких {s['skipped']}, ошибок {s['errors']}"
                 + f"\n   🛡 стоп-ордеров у биржи {s.get('stops', 0)} из {s.get('positions', 0)} позиций"
                 + (f", БЕЗ СТОПА: {', '.join(s['unprotected'])}" if s.get("unprotected") else "")
@@ -345,6 +493,29 @@ class MirrorSet:
         for m in self.mirrors:
             m.set_stops(want)
 
+    def set_targets(self, t: dict) -> None:
+        """Позиции основного по монете и стороне — счета, которые умеют догонять (Bybit), сверяются с ними раз в минуту."""
+        for m in self.mirrors:
+            if hasattr(m, "set_targets"):
+                m.set_targets(t)
+
+    def set_ref_equity(self, eq: float) -> None:
+        """Капитал основного счёта — для масштаба счетов, которые торгуют на весь свой депозит (03.12)."""
+        for m in self.mirrors:
+            if hasattr(m, "set_ref_equity"):
+                m.set_ref_equity(eq)
+
+    def close_all(self, why: str = "kill") -> dict:
+        """Выключатель: закрыть всё на каждом счёте биржи, который это умеет. {имя счёта: заявок или текст ошибки}."""
+        out = {}
+        for m in self.mirrors:
+            if hasattr(m, "close_all"):
+                try:
+                    out[getattr(m, "name", type(m).__name__)] = m.close_all(why)
+                except Exception as e:  # noqa: BLE001
+                    out[getattr(m, "name", type(m).__name__)] = f"ошибка: {type(e).__name__}: {e}"[:200]
+        return out
+
     def text(self) -> str:
         return "\n".join(m.text() for m in self.mirrors)
 
@@ -357,11 +528,8 @@ def _binance_from_env(state_dir: Path) -> Mirror | None:
     if base and not any(base.rstrip("/") == u for u in DEMO_URLS):
         print("mirror: BINANCE_DEMO_URL не демо-адрес Binance — зеркало выключено", flush=True)
         return None
-    try:
-        scale = float(os.getenv("MIRROR_SCALE", "1"))
-    except ValueError:
-        scale = 1.0
-    return Mirror(state_dir, key, sec, base, scale)
+    scale, auto = scale_from_env("BINANCE")
+    return Mirror(state_dir, key, sec, base, scale, auto=auto)
 
 
 def from_env(state_dir: Path) -> MirrorSet | None:

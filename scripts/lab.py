@@ -34,6 +34,14 @@ _lab_dir = CryptoConfig().state_dir / "arena" / "lab"
 _lab_dir.mkdir(parents=True, exist_ok=True)
 _out = (_lab_dir / "last_run.md.tmp").open("w")
 sys.stdout = _Tee(sys.__stdout__, _out)
+try:                                  # Р-12 (02.12): пробой утра на акциях с подтверждением, только отчёт (lab/orb_study.md); первым — не ждёт долгих шагов крипты
+    import tradebot.config  # noqa: E402,F401 — подтягивает .env (ключи Alpaca)
+    from tradebot.stocks import orb_study  # noqa: E402
+    if os.getenv("ORB_STUDY", "on").lower() not in ("off", "no", "0") and os.getenv("ALPACA_API_KEY"):
+        print(orb_study.nightly(CryptoConfig().state_dir / "arena")[:1500])
+        print()
+except Exception as e:  # noqa: BLE001 — исследование не должно ломать ночной прогон
+    print(f"📈 Р-12 пробой утра: прогон не удался ({type(e).__name__}: {e})")
 folder = sys.argv[1] if len(sys.argv) > 1 else str(Path(os.getenv("REPORTS_DIR", Path.home() / "tradebot-reports"))
                                                     / "market" / "1h")
 if not (Path(folder) / "BTC.csv").exists():
@@ -69,14 +77,19 @@ try:                                  # 01.12 лестница стратеги�
     print(md.split("\n## ")[0][:1500])
 except Exception as e:  # noqa: BLE001 — отчёт не должен ломать ночной прогон
     print(f"🪜 Лестница стратегий: расчёт не удался ({type(e).__name__}: {e})")
-try:                                  # 02.12 Р-10: пробой утра на акциях с подтверждением, только отчёт (lab/orb_study.md)
-    import tradebot.config  # noqa: E402,F401 — подтягивает .env (ключи Alpaca)
-    from tradebot.stocks import orb_study  # noqa: E402
-    if os.getenv("ORB_STUDY", "on").lower() not in ("off", "no", "0") and os.getenv("ALPACA_API_KEY"):
+try:                                  # 03.12 этап 2: полки × итоги живых сделок (мозг учится применять базу)
+    from tradebot.kb import learn  # noqa: E402
+    print()
+    print(learn.nightly(CryptoConfig().state_dir))
+except Exception as e:  # noqa: BLE001
+    print(f"📖 Полки × итоги: расчёт не удался ({type(e).__name__}: {e})")
+if os.getenv("KB_WALLETS", "on").lower() not in ("off", "no", "0"):
+    try:                              # 03.12 база трейдера: живой раздел кошельков Hyperliquid (жизнь и просадка)
+        from tradebot.kb import wallets  # noqa: E402
         print()
-        print(orb_study.nightly(CryptoConfig().state_dir / "arena")[:1500])
-except Exception as e:  # noqa: BLE001 — исследование не должно ломать ночной прогон
-    print(f"📈 Р-10 пробой утра: прогон не удался ({type(e).__name__}: {e})")
+        print(wallets.nightly(CryptoConfig().state_dir))
+    except Exception as e:  # noqa: BLE001 — раздел знаний не должен ломать ночной прогон
+        print(f"👛 Кошельки Hyperliquid: сбор не удался ({type(e).__name__}: {e})")
 sys.stdout.flush()
 _out.close()
 (_lab_dir / "last_run.md.tmp").replace(_lab_dir / "last_run.md")

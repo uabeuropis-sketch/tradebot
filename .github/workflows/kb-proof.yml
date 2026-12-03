@@ -1,0 +1,31 @@
+# 03.12: проверка стратегий и полок базы трейдера на длинной истории (Binance 1h с 2020: бычьи 2021 и 2024, обвал 2022).
+name: kb-proof
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "tradebot/kb/**"
+      - "scripts/kb_proof.py"
+      - ".github/workflows/kb-proof.yml"
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q -r requirements.txt
+      - name: история Binance и прогон
+        run: python scripts/kb_proof.py --binance ../binance1h --out kb_proof
+      - name: мейкер Bybit 0,02% за сторону (0,04% за круг) — у нас с #230 лимитные заявки
+        run: python scripts/kb_proof.py --data ../binance1h --out kb_proof_maker --fee 0.0004 --no-shelves
+      - name: мейкер с запасом 0,04% за сторону (0,08% за круг)
+        run: python scripts/kb_proof.py --data ../binance1h --out kb_proof_maker8 --fee 0.0008 --no-shelves
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kb-proof
+          path: kb_proof.*

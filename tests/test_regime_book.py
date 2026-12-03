@@ -128,3 +128,43 @@ def test_main_ladder_range_neutral(tmp_path, monkeypatch):
     lb.on_hour("DN", dn, ctx)
     lb.on_hour("UP", up, ctx)
     assert lb.st["UP"]["dir"] == 1 and lb.st["DN"]["dir"] == -1
+
+
+def test_ladder_follows_grid_side_instead_of_conflict(tmp_path, monkeypatch):
+    """03.12: лесенка не шлёт встречную заявку против сетки (отказ «конфликт», капитал стоит) — идёт её стороной."""
+    from tradebot.crypto.market import Bar
+    e = _main(tmp_path, monkeypatch)
+    e.desk.state = 0
+    e._book_alloc()
+    lb = next(b for b in e.bots if b.name == "ladder")
+    c = e.all_coins[0]
+    px = e.prices[c]
+    e.account.fill("grid", c, -100 / px, px, True, "сетка шорт (тест)")
+    assert e.account.sleeves["grid"].pos(c).qty < 0
+    lb.st[c] = {"dir": 1, "regime": True}
+    ctx = e._ctx()
+    sent = []
+    real = e.account.fill
+    monkeypatch.setattr(e.account, "fill", lambda bot, coin, q, *a, **k: sent.append((bot, coin, q)) or real(bot, coin, q, *a, **k))
+    t = int(e.now)
+    lb.on_bar(c, Bar(t, px, px, px, px), ctx)               # первая минута — ставит лимитку
+    lb.on_bar(c, Bar(t + 60, px, px * 1.001, px * 0.999, px), ctx)
+    lb.on_bar(c, Bar(t + 120, px, px * 1.001, px * 0.999, px), ctx)
+    mine = [x for x in sent if x[0] == "ladder"]
+    assert mine and all(q < 0 for _, _, q in mine), "лесенка должна пойти стороной сетки (шорт), а не встречно"
+    assert lb.st[c]["why"].count("сторона сетки") == 1
+
+
+def test_breakout_follows_desk_without_hour_lag(tmp_path, monkeypatch):
+    """03.12: режим сменился — пробой шортит пробой минимума сразу, не ждёт закрытия часа монеты."""
+    from tradebot.crypto.market import Bar
+    e = _main(tmp_path, monkeypatch)
+    bo = next(b for b in e.bots if b.name == "breakout")
+    c = bo.coins[0]
+    s = bo.st[c]
+    s.update(hh=1e9, ll=0.0, ll5=e.prices[c] * 0.99, hh2=1e9, reg=None)   # час закрылся ещё в боковике
+    e.desk.state = bo.desk = -1                                         # отдел уже сказал «падение»
+    e.account.sleeves["breakout"].capital = 3000.0
+    px = e.prices[c]
+    bo.on_bar(c, Bar(int(e.now), px, px, px * 0.98, px * 0.985), e._ctx("breakout", c))
+    assert e.account.sleeves["breakout"].pos(c).qty < 0

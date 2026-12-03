@@ -357,7 +357,7 @@ class Pilot:
             return False
         if hasattr(eng, "arena_names"):
             return bool(p["act"])
-        return _on("PROFIT_LOCK_MAIN", "on") or bool(p["act"])
+        return _on("PROFIT_LOCK_MAIN", "off") or bool(p["act"])
 
     def lock_give(self, eng, bot: str, coin: str) -> float | None:
         try:                                   # порог отдачи от мозга: директива «lock=0.25» на бота/монету

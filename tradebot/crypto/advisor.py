@@ -406,11 +406,10 @@ class Advisor:
                 del self.decisions[k]
 
     def _from_file(self, did: str) -> dict | None:
-        for r in reversed(load(self.eng.cfg.state_dir)):
-            if r.get("decision_id") == did:
-                return {"verdict": r.get("verdict"), "learn": r.get("learn_verdict"),
-                        "against": r.get("situation_against") == "да", "worst5_usd": _f(r.get("scen_worst5_usd"))}
-        return None
+        """03.12: раньше на КАЖДОЕ закрытие без решения в памяти читался весь dossiers.csv (на арене 100+ МБ).
+        Обвал BTC 05:10 UTC закрыл сотни позиций арены за минуту — цикл цен стоял 769 с, стоп-дублёр закрывал
+        позиции основного за ботов, новых входов не было. Теперь — индекс по номеру решения, дочитывается хвост."""
+        return dossier_index(self.eng.cfg.state_dir).get(did)
 
     def learn_from(self, rec: dict) -> str:
         """Сделка закрыта: мозг сверяет своё решение и слова отделов с итогом и обновляет доверие к ним."""
@@ -532,6 +531,56 @@ class Advisor:
             print(f"dossiers.csv write failed: {ex}", flush=True)
         self.last = {"time": t, "bot": bot, "coin": coin, "side": side, "verdict": verdict, "why": why,
                      "learn": learn, "risk": risk, "applied": applied}
+
+
+INDEX_KEEP = int(os.getenv("DOSSIER_INDEX_KEEP", "50000"))   # сколько последних решений держать в индексе
+INDEX_FIRST_BYTES = 16 << 20                                  # при первом чтении — только последние 16 МБ файла
+_INDEX: dict[str, list] = {}                                   # путь → [смещение, {номер решения: справка}]
+
+
+def dossier_index(state_dir: Path) -> dict:
+    """Номер решения → что говорили отчёты; файл дочитывается с прошлого места, без повторного чтения целиком."""
+    from collections import OrderedDict
+    p = Path(state_dir) / "dossiers.csv"
+    ent = _INDEX.setdefault(str(p), [None, OrderedDict()])
+    try:
+        size = p.stat().st_size
+    except OSError:
+        return ent[1]
+    off, idx = ent
+    if off is not None and size < off:                         # файл обрезали/пересоздали — заново
+        off, idx = None, OrderedDict()
+    if off == size:
+        return idx
+    try:
+        with p.open("rb") as fh:
+            head = next(csv.reader([fh.readline().decode("utf-8", "replace")]), DOSSIER_HEAD)
+            if off is None:
+                off = max(0, size - INDEX_FIRST_BYTES)
+                fh.seek(off)
+                if off:
+                    fh.readline()                               # обрывок строки до границы
+                    off = fh.tell()
+            else:
+                fh.seek(off)
+            data = fh.read(size - off)
+    except OSError:
+        return idx
+    end = data.rfind(b"\n") + 1                                 # недописанную строку дочитаем в следующий раз
+    col = {k: i for i, k in enumerate(head)}
+    if not all(k in col for k in ("decision_id", "verdict", "learn_verdict", "situation_against", "scen_worst5_usd")):
+        return idx
+    import io
+    for r in csv.reader(io.StringIO(data[:end].decode("utf-8", "replace"))):
+        if len(r) <= col["decision_id"] or r[0] == "time_utc" or not r[col["decision_id"]]:
+            continue
+        idx[r[col["decision_id"]]] = {"verdict": r[col["verdict"]], "learn": r[col["learn_verdict"]],
+                                      "against": r[col["situation_against"]] == "да",
+                                      "worst5_usd": _f(r[col["scen_worst5_usd"]])}
+    while len(idx) > INDEX_KEEP:
+        idx.popitem(last=False)
+    ent[0], ent[1] = off + end, idx
+    return idx
 
 
 def load(state_dir: Path) -> list[dict]:

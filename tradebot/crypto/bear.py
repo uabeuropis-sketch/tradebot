@@ -269,6 +269,54 @@ class CapitulationBounceBot(BearBot):
                                                f"RSI(2) {rsi2(cl):.0f} — быстрый отскок, тесный стоп, {self.hold_h:g} ч")
 
 
+class CtaTrendBot(BearBot):
+    """03.12 «берём у лучших» (Станислав): трендследование фондов управляемых фьючерсов (CTA — AQR, Man AHL; Moskowitz,
+    Ooi, Pedersen 2012 «Time series momentum») по всем монетам. Сигнал — ансамбль знаков доходности за 7, 20 и 50 дней
+    (история бота 58 дней; у фондов 1–12 мес, у крипто-CTA быстрее). Размер — по волатильности: риск сделки фиксирован,
+    стоп за 3 дневными диапазонами, значит позиция обратно пропорциональна волатильности монеты (vol targeting).
+    Шорт, когда не меньше двух из трёх горизонтов вниз; выход — сигнал развернулся (ансамбль ≥ 0) или скользящий стоп
+    (3 дневных диапазона за лучшей ценой). Пометка «гипотеза» до живой статистики (бэктест — только техосмотр)."""
+    name = "cta_trend"
+    hold_h = 24 * 30.0
+    max_side_open = 6
+
+    def __init__(self, coins, looks=(168, 480, 1200), stop_d=3.0, risk=0.005, side=-1):
+        super().__init__(coins)
+        self.looks, self.stop_d, self.risk, self.side = looks, stop_d, risk, side
+
+    def _signal(self, hist):
+        c = hist[-1].close
+        return sum((1 if c > hist[-1 - n].close else -1) for n in self.looks) / len(self.looks)
+
+    def on_hour(self, coin, hist, ctx):
+        if len(hist) <= max(self.looks) + 1:
+            return
+        sig = self._signal(hist)
+        a = atr4(hist) * 6                              # дневной диапазон ≈ 6 четырёхчасовых
+        s = self.st[coin]
+        b = hist[-1]
+        q = ctx.account.sleeves[self.name].pos(coin).qty
+        if q and "entry" in s:
+            d = 1 if q > 0 else -1
+            if sig * d <= 0:                            # тренд развернулся — выходим, как CTA при смене знака
+                ctx.account.close(self.name, coin, b.close, f"{ARENA_NAMES[self.name]}: тренд развернулся "
+                                                           f"(ансамбль {sig:+.2f})")
+                self._flat(coin)
+                return
+            if a:
+                trail = b.close - d * self.stop_d * a   # скользящий стоп: назад не отпускается
+                if (trail > s["stop"]) if d > 0 else (trail < s["stop"]):
+                    s["stop"] = trail
+            return
+        if not a or sig * self.side < 2 / 3 - 1e-9:
+            return
+        d = self.side
+        stop = b.close - d * self.stop_d * a
+        take = b.close * (1 + d * 0.9)                  # цели нет: тренд держим до разворота (формально далеко)
+        s["sig"] = (d, stop, take, f"тренд CTA: {'шорт' if d < 0 else 'лонг'}, ансамбль 7/20/50 дн {sig:+.2f}, "
+                                   f"стоп {self.stop_d:g} дневных диапазона (размер по волатильности)")
+
+
 def _named(b, name):
     b.name = name
     return b
@@ -278,8 +326,9 @@ BEAR_BOTS = {"rally_short": RallyShortBot,
              "rally_short50": lambda coins: _named(RallyShortBot(coins, fast=50, slow=200, swing_h=24, risk=0.005,
                                                                  hold_h=72.0, btc_filter=True, slope_h=24, be_r=1.0,
                                                                  min_stop=0.004), "rally_short50"), "retest_short": RetestShortBot, "strong_weak": StrongWeakBot,
-             "alts_btc": AltsBtcBot, "capit_bounce": CapitulationBounceBot}
+             "alts_btc": AltsBtcBot, "capit_bounce": CapitulationBounceBot, "cta_trend": CtaTrendBot}
 ARENA_NAMES.update({"rally_short": "Медведь: шорт отскока к EMA20",
                     "rally_short50": "Медведь: шорт отскока к EMA50 при падающем BTC", "retest_short": "Медведь: шорт ретеста поддержки",
                     "strong_weak": "Медведь: сила против слабости", "alts_btc": "Медведь: альты против BTC",
-                    "capit_bounce": "Медведь: отскок после капитуляции"})
+                    "capit_bounce": "Медведь: отскок после капитуляции",
+                    "cta_trend": "Тренд CTA по всем монетам (шорт)"})

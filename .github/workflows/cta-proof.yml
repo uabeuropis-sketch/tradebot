@@ -1,0 +1,21 @@
+# 03.12: «берём у лучших» — стратегии CTA и нейтральных фондов на истории Binance 2020–2026 (дневки + фандинг).
+name: cta-proof
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "scripts/cta_proof.py"
+      - ".github/workflows/cta-proof.yml"
+permissions:
+  contents: read
+jobs:
+  cta:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q pandas numpy
+      - run: python scripts/cta_proof.py --download ../cta

@@ -44,6 +44,10 @@ def proof(strategy: str) -> dict:
         from .proven import STRATEGIES as PS
     except ImportError:                  # таблица ещё не сгенерирована
         PS = {}
+    from .priority import BEST            # 03.12 уровень 3: стратегии лучших с техосмотром в своей ситуации
+    if strategy in BEST:
+        b = BEST[strategy]
+        return {"verdict": "гипотеза лучших", "sits": [], "regimes": set(b["regimes"]), "line": b["line"]}
     r = PS.get(PROOF_OF[strategy]) if strategy in PROOF_OF else None if strategy in SIMILAR else PS.get(strategy)
     if r:
         return r
@@ -69,6 +73,10 @@ def p_factor(pr: dict, key: str, shelves: list[str] | None = None) -> tuple[floa
         return P_SIT, "проверено внутри действующей полки: " + "; ".join(pr["in_shelf"][sh] for sh in inside)
     if v == "проверено":
         return P_PROVEN, "проверено на истории"
+    if v == "гипотеза лучших":
+        if key in pr.get("regimes", ()):
+            return P_SIT, "как у лучших фондов, техосмотр истории в этой ситуации: " + pr["line"]
+        return P_SIT_OTHER, "как у лучших, но проверена для другой ситуации — учебный минимум"
     if v.startswith("работает в ситуации"):
         if SIT.get(key) in pr.get("sits", []):
             return P_SIT, f"проверено в ситуации «{SIT[key]}»"
@@ -217,7 +225,12 @@ def text(d: dict) -> str:
              f"  Ситуация: {d['regime']}; полки {', '.join(d['shelves']) or '—'}; уверенность {d['conf']:.0%} "
              f"(доверие к прогнозу режима {d['trust']:.0%})"]
     for n, c in sorted(d["cands"].items(), key=lambda x: -x[1]["share"]):
-        lines.append(f"  ✓ {n} — {c['share']:.0%}: {c['why']}")
+        try:
+            from .priority import tag
+            lv = tag(n) + " "
+        except Exception:  # noqa: BLE001
+            lv = ""
+        lines.append(f"  ✓ {lv}{n} — {c['share']:.0%}: {c['why']}")
     for n, why in d["off"].items():
         lines.append(f"  ✗ {n}: {why}")
     lines.append(f"  Прогноз: {d['forecast']}. Опровергнет: {d['refute'] or '—'}"

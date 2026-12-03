@@ -209,3 +209,17 @@ def test_proof_exact_bot_specs_run():
     assert {r["id"] for r in rows} == set(proof.BOT_OF)
     assert all(r["all"]["n"] >= 0 and r["verdict"] for r in rows)
     assert decide.PROOF_OF["rally_short"] == "bot_rally_short50"
+
+
+def test_priority_levels_order_and_brief():
+    """03.12 иерархия доверия: ядро — проверенное, CTA — гипотеза лучших, опровергнутые шорты ниже; справка ≤ 2 КБ."""
+    from tradebot.kb import decide, priority
+    assert priority.level("grid")[0] == 2
+    assert priority.level("sch_cta_trend")[0] == 3
+    assert priority.level("rally_short")[0] >= 4
+    f_down, _ = decide.p_factor(decide.proof("cta_trend"), "down")
+    f_up, _ = decide.p_factor(decide.proof("cta_trend"), "up")
+    assert f_down > f_up
+    b = priority.brief()
+    assert len(b.encode()) <= 2000 and b.index("1 ЗАКОН") < b.index("2 ПРОВЕРЕНО") < b.index("3 ГИПОТЕЗА ЛУЧШИХ")
+    assert "cta_trend" in b

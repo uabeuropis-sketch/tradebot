@@ -256,7 +256,8 @@ class _BybScaleHttp(_BybHttp):
     def request(self, method, url, data=None, timeout=None, headers=None):
         if "/v5/account/wallet-balance" in url:
             self.calls.append((method, url, None, headers))
-            return _Resp(200, {"retCode": 0, "result": {"list": [{"totalEquity": self.equity}]}})
+            return _Resp(200, {"retCode": 0, "result": {"list": [{"totalEquity": "160904",      # с BTC/ETH демо
+                                                                   "coin": [{"coin": "USDT", "equity": self.equity}]}]}})
         return super().request(method, url, data, timeout, headers)
 
 
@@ -373,3 +374,13 @@ def test_equity_visible_in_state(tmp_path):
     m._save()
     st = _j.loads((tmp_path / "mirror_bybit.json").read_text())
     assert st["equity"] == 50000 and st["equity_main"] == 9630.5
+
+
+def test_alpaca_crypto_mirror_switch(monkeypatch, tmp_path):
+    from tradebot.crypto import alpaca_mirror as am
+    monkeypatch.setenv("ALPACA_CRYPTO_API_KEY", "CRYPTOKEY")
+    monkeypatch.setenv("ALPACA_CRYPTO_SECRET", "s")
+    monkeypatch.setenv("ALPACA_CRYPTO_MIRROR", "off")
+    assert am.from_env(tmp_path) is None
+    monkeypatch.setenv("ALPACA_CRYPTO_MIRROR", "on")
+    assert am.from_env(tmp_path) is not None

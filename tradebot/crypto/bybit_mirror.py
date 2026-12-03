@@ -121,10 +121,16 @@ class BybitDemoMirror(AutoScale):
 
     # ---------- масштаб ----------
     def _exchange_equity(self) -> float:
-        for acc in self._req("GET", "/v5/account/wallet-balance", {"accountType": "UNIFIED"}).get("list", []):
-            v = float(acc.get("totalEquity") or 0)
-            if v > 0:
-                return v
+        """Капитал в USDT (03.12): totalEquity единого счёта демо включает выданные Bybit BTC/ETH/USDC
+        (на демо Станислава $160 904 при 50 000 USDT) — масштаб вышел ×16,7 вместо ×5,2. Торгуем USDT-контрактами,
+        поэтому считаем только USDT: equity монеты (с нереализованным результатом позиций)."""
+        res = self._req("GET", "/v5/account/wallet-balance", {"accountType": "UNIFIED", "coin": "USDT"})
+        for acc in res.get("list", []):
+            for c in acc.get("coin") or []:
+                if c.get("coin") == "USDT":
+                    v = float(c.get("equity") or c.get("walletBalance") or 0)
+                    if v > 0:
+                        return v
         return 0.0
 
     def _pos_size(self, sym: str, pos_side: str) -> float:

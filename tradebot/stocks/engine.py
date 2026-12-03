@@ -480,6 +480,7 @@ class StockEngine:
         self.clock: dict = {}
         self.day = ""
         self.day_start = 0.0
+        self.account_id = ""                 # id счёта Alpaca, на котором ведутся позиции (03.12)
         self.paused = ""
         self.summary_day = ""
         self.ctx: dict[str, dict] = {}     # контекст дня по бумаге: вчерашнее закрытие, тренд, ATR дня в %
@@ -515,6 +516,18 @@ class StockEngine:
         eq = self.acct["equity"]
         flat = all(not s.pos for s in self.sleeves.values())
         cap = sum(s.capital + s.realized for s in self.sleeves.values())
+        acc = self.acct.get("id") or ""
+        if acc and self.account_id and acc != self.account_id:
+            # 03.12: боты переехали на другой счёт Alpaca (STOCKS_ALPACA_ACCOUNT) — позиции и стоп-ордера старого
+            # счёта к новому не относятся: лист чистый (старые позиции остаются на старом счёте со своими стопами)
+            self.events.append(f"ℹ️ Акции: другой счёт Alpaca (${eq:,.0f}) — позиции и стоп-ордера прежнего счёта "
+                               "здесь не ведём, делю новый счёт заново.")
+            self.sleeves, self.stops.reg, self.day_start = {}, {}, 0.0
+            self.review.plans = {}
+            self.review._persist()
+            flat, cap = True, 0.0
+        if acc:
+            self.account_id = acc
         if self.sleeves and not flat and eq > 0 and abs(cap / eq - 1) > 0.10:
             try:
                 broker_flat = not self.api.positions()
@@ -525,10 +538,12 @@ class StockEngine:
                                    "позиции ботов списаны, делю счёт заново. Результаты считаются с чистого листа.")
                 self.review.plans = {}
                 self.review._persist()
+                self.stops.reg = {}             # 03.12: стоп-ордера прежнего счёта на новом не ищем
                 flat = True
         if self.sleeves and flat and eq > 0 and abs(cap / eq - 1) > 0.10:
             self.events.append(f"ℹ️ Акции: счёт Alpaca теперь ${eq:,.0f} (у ботов было ${cap:,.0f}), позиций нет, делю заново.")
             self.sleeves = {}
+            self.day_start = 0.0                 # дневной лимит — от нового счёта, а не от старого
         names = {b.name for b in self.bots}
         gone = [k for k, v in self.sleeves.items() if k not in names and not v.pos]
         for k in gone:                       # бот снят (например, пробой утра 04.12): пустой счёт бота убираем
@@ -547,6 +562,7 @@ class StockEngine:
 
     def to_dict(self) -> dict:
         return {"sleeves": {k: s.to_dict() for k, s in self.sleeves.items()}, "day": self.day,
+                "account_id": self.account_id,
                 "day_start": self.day_start, "paused": self.paused, "summary_day": self.summary_day,
                 "bot_day": {b.name: b.day for b in self.bots},
                 "orb": {b.name: {"ranges": b.ranges, "done": sorted(b.done)} for b in self.bots if isinstance(b, ORBBot)},
@@ -568,6 +584,7 @@ class StockEngine:
         d = json.loads(self.path.read_text())
         self.sleeves = {k: Sleeve.from_dict(v) for k, v in d.get("sleeves", {}).items()}
         self.day, self.day_start = d.get("day", ""), d.get("day_start", 0.0)
+        self.account_id = d.get("account_id", "")
         self.paused, self.summary_day = d.get("paused", ""), d.get("summary_day", "")
         self.stops.reg = dict(d.get("broker_stops", {}))
         for b in self.bots:

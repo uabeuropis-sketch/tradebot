@@ -362,6 +362,23 @@ class BybitDemoMirror(AutoScale):
         self._save()
         return n
 
+    def cancel_all(self) -> int:
+        """Обнуление (04.12): снять все заявки на демо — обычные и условные (отдельные стоп-заявки). Сколько снято."""
+        if self.base is None:
+            return 0
+        n = 0
+        for flt in (None, "StopOrder", "tpslOrder"):
+            p = {"category": "linear", "settleCoin": "USDT"}
+            if flt:
+                p["orderFilter"] = flt
+            try:
+                res = self._req("POST", "/v5/order/cancel-all", p)
+                n += len((res or {}).get("list", []) or [])
+            except RuntimeError as e:
+                self.stat["last_error"] = f"{time.strftime('%m-%d %H:%M', time.gmtime())} reset cancel {flt}: {e}"[:300]
+        self._save()
+        return n
+
     def _sl_orders(self) -> set:
         """Стоп-заявки, которые биржа держит отдельно от поля stopLoss позиции (частичный режим TP/SL)."""
         out = set()

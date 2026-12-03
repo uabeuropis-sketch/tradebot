@@ -1,0 +1,49 @@
+"""Б-3 (03.12): паритет риска как у CTA — размер обратно пропорционален дневной волатильности монеты."""
+import math
+
+from tradebot.crypto.market import Bar
+from tradebot.crypto.strategies import BreakoutBot, TrendBot
+
+
+def _hist(vol: float, n: int = 400, t0: int = 0):
+    out, px = [], 100.0
+    for i in range(n):
+        px *= math.exp(vol if i % 2 else -vol)          # пила с заданным часовым ходом
+        out.append(Bar(t0 + i * 3600, px, px * 1.001, px * 0.999, px))
+    return out
+
+
+def test_calm_coin_bigger_wild_coin_smaller():
+    b = TrendBot(["A", "B", "C"])
+    b.vol_parity = 2.0
+    for c, v in (("A", 0.002), ("B", 0.004), ("C", 0.008)):
+        b._vp_update(c, _hist(v))
+    ka, why = b._vp("A")
+    kb, _ = b._vp("B")
+    kc, _ = b._vp("C")
+    assert ka > 1.0 > kc and abs(kb - 1.0) < 0.05
+    assert ka <= 2.0 and kc >= 0.5
+    assert "паритет риска" in why
+
+
+def test_off_by_default_main_unchanged():
+    b = BreakoutBot(["A", "B"])
+    b._vp_update("A", _hist(0.002))
+    b._vp_update("B", _hist(0.008))
+    assert b._vp("A") == (1.0, "") and "vp_vol" not in b.st["A"]
+
+
+def test_bounds():
+    b = BreakoutBot(["A", "B", "C"])
+    b.vol_parity = 2.0
+    for c, v in (("A", 0.0001), ("B", 0.004), ("C", 0.5)):
+        b._vp_update(c, _hist(v))
+    assert b._vp("A")[0] == 2.0 and b._vp("C")[0] == 0.5
+
+
+def test_arena_copies_and_twin_registered():
+    from tradebot.crypto import arena, twins
+    for n in ("trend_vp", "breakout_vp"):
+        bot = arena.ARENA_BOTS[n](["BTC", "ETH"])
+        assert bot.vol_parity == 2.0 and bot.name == n
+    assert twins.VARIANTS["VP"][1]["only"] == ["trend", "breakout"]

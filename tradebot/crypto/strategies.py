@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import math
 import os
 from dataclasses import dataclass
 
@@ -117,6 +118,11 @@ class Bot:
     scen_risk: bool = False                # слушает сценарный риск-офис (scenarios.py): размер и действия, только арена
     situ_react: bool = False               # применяет реакцию из книги ситуаций (situations.py), только арена
     vol_size: float = 0.0                  # размер от волатильности: дневное колебание позиции ≤ доли счёта (0 — выкл)
+    # 03.12 Б-3 (план «до фондов»): паритет риска как у CTA (Man AHL, Winton, «черепахи»). Размер позиции обратно
+    # пропорционален дневной волатильности монеты: спокойная монета — крупнее, бешеная — мельче, каждая позиция несёт
+    # одинаковый риск. Средний размер по корзине бота не меняется (множитель = медиана волатильности / своя), рамки
+    # [1/vol_parity, vol_parity]. 0 — выкл (основной как был); включено только у копий арены *_vp и двойника VP.
+    vol_parity: float = 0.0
     trail_atr: float = 0.0                 # подтягивающийся стоп: N часовых диапазонов от лучшей цены (0 — выкл)
     no_add_against: bool = False           # 1.12 надзор мозга: не добирать позицию, когда ширина рынка против неё
     guard_be: float = 0.0                  # 1.12 надзор: после хода в плюс на N диапазонов стоп не ниже входа + комиссии (0 — выкл)
@@ -125,6 +131,30 @@ class Bot:
     beta_cap: float = 0.0                  # 01.12 лимит зависимости от BTC: |Σ позиция × бета| ≤ beta_cap × счёт (0 — выкл)
     learn_gate: bool = False               # мозг слушает отчёт Центра обучения о похожих сделках (advisor.py), только арена
     risk_gate: bool = False                # мозг урезает вход против движения рынка по книге ситуаций (advisor.py), только арена
+
+    def _vp_update(self, coin: str, hist) -> None:
+        """Дневная волатильность монеты по часовым закрытиям за 14 дней (доля цены) — для паритета риска."""
+        if not self.vol_parity or len(hist) < 49:
+            return
+        cl = [b.close for b in hist[-337:] if b.close > 0]
+        r = [math.log(b / a) for a, b in zip(cl, cl[1:])]
+        if len(r) < 48:
+            return
+        m = sum(r) / len(r)
+        self.st.setdefault(coin, {})["vp_vol"] = math.sqrt(sum((x - m) ** 2 for x in r) / len(r) * 24)
+
+    def _vp(self, coin: str) -> tuple[float, str]:
+        """Множитель размера по паритету риска и пояснение для причины сделки (1.0 и "" — выключено/нет данных)."""
+        if not self.vol_parity:
+            return 1.0, ""
+        v = self.st.get(coin, {}).get("vp_vol")
+        vs = sorted(x["vp_vol"] for c, x in self.st.items() if c in self.coins and x.get("vp_vol"))
+        if not v or len(vs) < 2:
+            return 1.0, ""
+        med = vs[len(vs) // 2] if len(vs) % 2 else (vs[len(vs) // 2 - 1] + vs[len(vs) // 2]) / 2
+        hi = max(float(self.vol_parity), 1.0)
+        k = min(max(med / v, 1 / hi), hi)
+        return k, f"; размер ×{k:.2f} по волатильности (дневная {v:.1%} против медианы {med:.1%}, паритет риска как у CTA)"
 
     def _fast_regime(self, hist, coin=None) -> int:
         """Режим монеты по быстрой средней; если вся корзина с BTC во главе повернула — режим рынка главнее."""
@@ -362,6 +392,7 @@ class BreakoutBot(Bot):
 
     def on_hour(self, coin, hist, ctx):
         s = self.st[coin]
+        self._vp_update(coin, hist)
         if len(hist) >= self.n_in:
             s["hh"] = max(b.high for b in hist[-self.n_in:])
             s["ll"] = min(b.low for b in hist[-self.n_out:])
@@ -406,18 +437,20 @@ class BreakoutBot(Bot):
             acc.close(self.name, coin, max(s["hh2"], bar.open), "breakout exit: 2-day high")
         elif q == 0 and ctx.can_open and reg >= 0 and bar.high > s["hh"]:
             px = max(s["hh"], bar.open)
-            usd = self.alloc(ctx) * ctx.mult
+            k, vp = self._vp(coin)
+            usd = self.alloc(ctx) * ctx.mult * k
             if usd > 1:
                 acc.fill(self.name, coin, usd / px, px, False,
-                         f"пробой: цена {px:.6g} выше максимума 5 дней {s['hh']:.6g}",
+                         f"пробой: цена {px:.6g} выше максимума 5 дней {s['hh']:.6g}{vp}",
                          edge=max(s["hh"] - s["ll"], 0.0) / px)
                 s["hh"] = float("inf")  # не входим повторно до пересчёта на закрытии часа
         elif q == 0 and ctx.can_open and reg < 0 and bar.low < s.get("ll5", 0.0):
             px = min(s["ll5"], bar.open)
-            usd = self.alloc(ctx) * ctx.mult
+            k, vp = self._vp(coin)
+            usd = self.alloc(ctx) * ctx.mult * k
             if usd > 1:
                 acc.fill(self.name, coin, -usd / px, px, False,
-                         f"пробой вниз: цена {px:.6g} ниже минимума 5 дней {s['ll5']:.6g}, шорт",
+                         f"пробой вниз: цена {px:.6g} ниже минимума 5 дней {s['ll5']:.6g}, шорт{vp}",
                          edge=max(s["hh2"] - s["ll5"], 0.0) / px)
                 s["ll5"] = 0.0
 
@@ -610,6 +643,7 @@ class TrendBot(Bot):
         return e
 
     def on_hour(self, coin, hist, ctx):
+        self._vp_update(coin, hist)
         if len(hist) >= 73:                       # Mercury 2.0: ширина рынка за 3 дня по всем монетам бота
             self.__dict__.setdefault("_r3", {})[coin] = hist[-1].close / hist[-73].close - 1
         if (hist[-1].t + 3600) % 14400:
@@ -670,10 +704,11 @@ class TrendBot(Bot):
         acc = ctx.account
         if True:
             if ctx.can_open:
-                usd = self.alloc(ctx) * ctx.mult
+                k, vp = self._vp(coin)
+                usd = self.alloc(ctx) * ctx.mult * k
                 if usd > 1:
                     why = (f"тренд: EMA{self.fast} {'выше' if sig > 0 else 'ниже'} EMA{self.slow} на 4ч, "
-                           f"{'лонг' if sig > 0 else 'шорт'}, стоп {self.stop_atr:g} ATR = {self.stop_atr * atr:.6g}")
+                           f"{'лонг' if sig > 0 else 'шорт'}, стоп {self.stop_atr:g} ATR = {self.stop_atr * atr:.6g}{vp}")
                     if retry:
                         why += "; повтор входа: в момент сигнала вход не состоялся"
                     edge = self.stop_atr * atr / px

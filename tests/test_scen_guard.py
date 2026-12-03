@@ -54,3 +54,19 @@ def test_brain_decision_keeps_earlier_cut(tmp_path, monkeypatch):
                                         None, None, None, True)
     assert verdict == "урезано" and abs(q - 0.25) < 1e-9
     assert why.startswith("решение мозга") and "ранее: риск-офис (Р-17)" in why
+def test_t3_skip_env(tmp_path, monkeypatch):
+    """Р-18 (03.12): CODEX_T3_SKIP снимает закон Т-3 только у названных семей (двойник T3), по умолчанию закон на месте."""
+    from tradebot.crypto import codex, decide as dc
+    from tradebot.crypto import twins
+    assert twins.VARIANTS["T3"][1]["env"]["CODEX_T3_SKIP"] == "trend,breakout"
+    e = _eng(tmp_path, monkeypatch)
+    seen = []
+    monkeypatch.setattr(dc, "decide", lambda ctx: seen.append(ctx["cap_half"]) or {"mult": 1.0, "choice": dc.FULL, "text": "x"})
+    monkeypatch.setattr(dc, "quality", lambda text: [])
+    monkeypatch.setattr(codex, "run_atr", lambda bars: 9.0)
+    c = next(x for x in e.prices if x != "BTC")
+    e.brain._decide("trend", c, 1.0, e.prices[c], 1.0, "одобрено", "", None, None, None, True)
+    monkeypatch.setenv("CODEX_T3_SKIP", "trend,breakout")
+    e.brain._decide("trend", c, 1.0, e.prices[c], 1.0, "одобрено", "", None, None, None, True)
+    e.brain._decide("grid", c, 1.0, e.prices[c], 1.0, "одобрено", "", None, None, None, True)
+    assert seen[0].startswith("Т-3") and seen[1] == "" and seen[2].startswith("Т-3")

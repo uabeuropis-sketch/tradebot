@@ -24,19 +24,18 @@ import importlib.util, json, os, sys
 from pathlib import Path
 sys.path.insert(0, ".")
 data, w = sys.argv[1], sys.argv[2]
+conf = {}
 try:
     from tradebot import repo_settings
     for _, k, v in repo_settings.parse(Path("config/settings.env").read_text(encoding="utf-8")):
         if v is not None and not repo_settings.is_secret(k):
-            os.environ[k] = v
+            os.environ[k] = conf[k] = v
 except Exception as e:
     print("settings:", e, file=sys.stderr)
 spec = importlib.util.spec_from_file_location("cs", "scripts/compare_strategies.py")
 cs = importlib.util.module_from_spec(spec); spec.loader.exec_module(cs)
-cs.VARIANTS["v2"] = ("v2", {"MAIN_STRATEGY": "v2"})
-for k in ("CRYPTO_GRID_COINS", "CRYPTO_COINS"):       # монеты из настроек — тоже торговая правка, их не сбрасываем
-    if k in os.environ:
-        cs.VARIANTS["v2"][1][k] = os.environ[k]
+# все настройки сервера — в вариант: _job сбрасывает свои ключи (монеты, флаги сетки) и иначе прогнал бы без них
+cs.VARIANTS["v2"] = ("v2", dict(conf, MAIN_STRATEGY="v2"))
 from tradebot.crypto.twins import _load
 end = max(_load(Path(data), "BTC")) + 3600
 s, e = cs.windows(end)[w]

@@ -668,6 +668,8 @@ class CryptoPanel:
     def send(self, text: str) -> None:
         """Отчёты и тревоги: в общую группу (или владельцу и партнёрам лично) и зрителям.
         01.12: каждая тревога получает номер Т-N и отдел в очереди Центра (alertq.py) — ни одна не остаётся без ответа."""
+        if getattr(self.eng, "persist", False) and dup_blocked(self.eng.cfg.state_dir, text):
+            return                               # 03.12: одно и то же сообщение не чаще DUP_MAX раз в час (звоночек Центру)
         if getattr(self.eng, "persist", False):
             try:
                 from . import alertq
@@ -1635,3 +1637,45 @@ def coins_text(eng) -> str:
     with src.lock:
         hist = {c: list(b) for c, b in src.hist.items()}
     return coinbook.text(coinbook.write(src.cfg.state_dir, hist))
+
+
+DUP_MAX = int(os.getenv("TG_DUP_MAX", "3"))     # одинаковых сообщений в группу за час, дальше — гасим
+
+
+def _dup_key(text: str) -> str:
+    import hashlib
+    import re as _re
+    return hashlib.sha1(_re.sub(r"[\d.,:+\-−$%]+", "#", str(text)).strip().encode()).hexdigest()[:16]
+
+
+def dup_blocked(state_dir, text: str, now: float | None = None) -> bool:
+    """03.12 (Станислав нашёл в группе): «Арена: монеты без свечей…» каждые 1,5 мин — служба падала по памяти и при
+    каждом запуске слала одно и то же. Одинаковое (с точностью до чисел) сообщение — не чаще DUP_MAX раз в час, даже
+    через перезапуски (файл tg_dupes.json). На первом погашенном — звоночек Центру в очередь тревог (не в группу)."""
+    import json
+    import time as _t
+    from pathlib import Path
+    try:
+        now = now or _t.time()
+        path = Path(state_dir) / "tg_dupes.json"
+        try:
+            mem = json.loads(path.read_text())
+        except (OSError, ValueError):
+            mem = {}
+        mem = {k: [t for t in v if now - t < 3600] for k, v in mem.items() if isinstance(v, list)}
+        mem = {k: v for k, v in mem.items() if v}
+        k = _dup_key(text)
+        seen = mem.setdefault(k, [])
+        seen.append(now)
+        path.write_text(json.dumps(mem))
+        if len(seen) <= DUP_MAX:
+            return False
+        if len(seen) == DUP_MAX + 1:
+            from . import alertq
+            alertq.capture(state_dir, f"🔁 сбой: одно и то же сообщение в группу {len(seen)} раз за час — повторы гашу, "
+                                      f"Центр, найди причину: «{str(text)[:160]}»", now)
+            print(f"telegram: повтор гашу ({len(seen)} за час): {str(text)[:120]}", flush=True)
+        return True
+    except Exception as e:  # noqa: BLE001 — защита от спама не должна мешать отправке
+        print(f"dup guard error: {type(e).__name__}: {e}", flush=True)
+        return False

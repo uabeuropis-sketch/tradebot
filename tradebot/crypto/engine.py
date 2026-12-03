@@ -958,6 +958,11 @@ class Engine:
                 regime_score.save(self.cfg.state_dir, float(self.now or 0))
             except Exception as e:  # noqa: BLE001
                 print(f"regime_score error: {type(e).__name__}: {e}", flush=True)
+            try:                                         # Б-2/Д-3: доли по свежей результативности, двойник
+                from . import booktilt
+                booktilt.hour(self)
+            except Exception as e:  # noqa: BLE001
+                print(f"booktilt error: {type(e).__name__}: {e}", flush=True)
         if fresh and self.desk.t is not None:
             # первый расчёт: не ждём суток подтверждения, берём режим по текущему счёту голосов
             d = self.desk

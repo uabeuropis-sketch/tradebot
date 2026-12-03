@@ -270,6 +270,9 @@ class CapitulationBounceBot(BearBot):
                                                f"RSI(2) {rsi2(cl):.0f} — быстрый отскок, тесный стоп, {self.hold_h:g} ч")
 
 
+DAY_FROM_4H = 6 ** 0.5                                 # дневной размах из 4-часового: корень из 6
+
+
 class CtaTrendBot(BearBot):
     """03.12 «берём у лучших» (Станислав): трендследование фондов управляемых фьючерсов (CTA — AQR, Man AHL; Moskowitz,
     Ooi, Pedersen 2012 «Time series momentum») по всем монетам. Сигнал — ансамбль знаков доходности за 7, 20 и 50 дней
@@ -293,7 +296,10 @@ class CtaTrendBot(BearBot):
         if len(hist) <= max(self.looks) + 1:
             return
         sig = self._signal(hist)
-        a = atr4(hist) * 6                              # дневной диапазон ≈ 6 четырёхчасовых
+        # 03.12 (А-4, разбор «почему CTA почти не торгует»): дневной диапазон считался как 6 четырёхчасовых — это
+        # сумма, а не размах: стоп BNB уходил на 46% от цены (сторож всё равно держит ≤15%), а размер по риску 1% —
+        # $12–19 на позицию. Размах растёт как корень из времени (так считают волатильность CTA-фонды): × √6 ≈ 2,45.
+        a = atr4(hist) * DAY_FROM_4H
         s = self.st[coin]
         b = hist[-1]
         q = ctx.account.sleeves[self.name].pos(coin).qty

@@ -210,3 +210,21 @@ def test_cta_trend_in_wallet_shorts_downtrend_with_stop(tmp_path, monkeypatch):
     b.on_hour("X", h, type("C", (), {"account": _Acc()})())
     d, stop, take, why = b.st["X"]["sig"]
     assert d == -1 and stop > h[-1].close and "CTA" in why
+
+
+def test_cta_daily_range_scales_by_sqrt_time():
+    """03.12 А-4: дневной диапазон CTA = 4-часовой × √6, а не × 6 (стоп BNB был 46% от цены, позиции по $12–19)."""
+    from tradebot.crypto import bear
+    from tradebot.crypto.arena import atr4
+    from tradebot.crypto.strategies import Bar
+    b = bear.CtaTrendBot(["X"], side=0)
+    h = [Bar(t=i * 3600, open=200 - i * 0.05, high=200 - i * 0.05 + 0.5, low=200 - i * 0.05 - 0.5,
+             close=200 - i * 0.05) for i in range(1300)]
+    b.st["X"] = {}
+
+    class _Acc:
+        sleeves = {"cta_trend": type("S", (), {"pos": lambda self, c: type("P", (), {"qty": 0})()})()}
+
+    b.on_hour("X", h, type("C", (), {"account": _Acc()})())
+    d, stop, _, _ = b.st["X"]["sig"]
+    assert abs((stop - h[-1].close) - 3 * atr4(h) * 6 ** 0.5) < 1e-9

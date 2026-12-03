@@ -47,3 +47,36 @@ def test_arena_copies_and_twin_registered():
         bot = arena.ARENA_BOTS[n](["BTC", "ETH"])
         assert bot.vol_parity == 2.0 and bot.name == n
     assert twins.VARIANTS["VP"][1]["only"] == ["trend", "breakout"]
+
+
+def test_fast_vol_takes_bigger_window():
+    b = TrendBot(["A", "B"])
+    b.vol_parity, b.vp_fast = 2.0, True
+    h = _hist(0.002, 400) [:-72] + _hist(0.02, 72, t0=328 * 3600)   # тихо 2 недели, взрыв за 3 дня
+    b._vp_update("A", h)
+    slow = TrendBot(["A"])
+    slow.vol_parity = 2.0
+    slow._vp_update("A", h)
+    assert b.st["A"]["vp_vol"] > slow.st["A"]["vp_vol"]
+
+
+def test_breakout_risk_by_stop_distance():
+    from types import SimpleNamespace
+    b = BreakoutBot(["A"])
+    b.risk_stop = 0.01
+    sl = SimpleNamespace(equity=lambda prices: 1000.0)
+    ctx = SimpleNamespace(account=SimpleNamespace(sleeves={"breakout": sl}), prices={}, mult=1.0)
+    usd, why = b._risk_usd(ctx, 100.0, 95.0, 300.0)      # стоп 5% → риск $10 → $200
+    assert abs(usd - 200.0) < 1e-9 and "черепах" in why
+    assert b._risk_usd(ctx, 100.0, 99.5, 300.0)[0] == 600.0   # тесный стоп — не больше двойного обычного
+    b.risk_stop = 0.0
+    assert b._risk_usd(ctx, 100.0, 95.0, 300.0) == (300.0, "")
+
+
+def test_new_arena_copies():
+    from tradebot.crypto import arena
+    t = arena.ARENA_BOTS["trend_vpf"](["BTC", "ETH"])
+    bo = arena.ARENA_BOTS["breakout_risk"](["BTC", "ETH"])
+    assert t.vp_fast and t.vol_parity == 2.0 and bo.risk_stop == 0.01
+    c = arena.ARENA_BOTS["trend_vpc"](["BTC", "ETH"])
+    assert c.vp_fast and c.corr_units == 2.0

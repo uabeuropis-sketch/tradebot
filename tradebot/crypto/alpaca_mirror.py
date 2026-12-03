@@ -288,6 +288,8 @@ class AlpacaCryptoMirror(AutoScale):
 
 
 def from_env(state_dir: Path) -> AlpacaCryptoMirror | None:
+    if os.getenv("ALPACA_CRYPTO_MIRROR", "on").strip().lower() in ("off", "no", "0"):
+        return None                  # 03.12 Станислав: крипту проверяем на Bybit; ключи остаются в .env, включить — on
     key, sec = os.getenv("ALPACA_CRYPTO_API_KEY", ""), os.getenv("ALPACA_CRYPTO_SECRET", "")
     if not key or not sec:
         return None

@@ -266,7 +266,7 @@ def ai_lesson(pack: dict) -> dict | None:
             output_config={"effort": "medium"}, system=LESSON_PROMPT,
             messages=[{"role": "user", "content": json.dumps(pack, ensure_ascii=False)[:60000]}])
         from tradebot import llm_ledger
-        llm_ledger.note("центр обучения", llm_ledger.OTHER, MODEL, msg.usage)
+        llm_ledger.note("центр обучения", llm_ledger.OTHER, MODEL, getattr(msg, "usage", None))
         text = "".join(b.text for b in msg.content if b.type == "text")
         m = re.search(r"\{.*\}", text, re.S)
         d = json.loads(m.group(0)) if m else None

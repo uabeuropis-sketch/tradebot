@@ -202,7 +202,7 @@ def claude(text: str) -> str | None:
             model=MODEL, max_tokens=2000, betas=["server-side-fallback-2026-07-01"], fallbacks="default",
             output_config={"effort": "medium"}, messages=[{"role": "user", "content": text}])
         from tradebot import llm_ledger
-        llm_ledger.note("урок недели", llm_ledger.OTHER, MODEL, msg.usage)
+        llm_ledger.note("урок недели", llm_ledger.OTHER, MODEL, getattr(msg, "usage", None))
         if msg.stop_reason == "refusal":
             return None
         return "".join(b.text for b in msg.content if b.type == "text").strip() or None

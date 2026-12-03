@@ -15,6 +15,11 @@
   (капитал демо Bybit / капитал основного счёта), пересчёт раз в 10 минут, пределы 0,1–20. BYBIT_SCALE=auto (по
   умолчанию) или число. Закрытие — ТА ЖЕ ДОЛЯ позиции на бирже, что закрыл основной (закрыл целиком — закрываем всю
   позицию биржи), поэтому смена масштаба между входом и выходом не оставляет хвостов. Сравнение с основным — в %.
+* Сверка позиций (03.12, Станислав: «почему на Bybit только 2 позиции?»): зеркало повторяло только сделки после
+  подключения, а позиции основного, открытые раньше, на бирже не появлялись. Раз в минуту позиция биржи по каждой
+  монете и стороне сравнивается с позицией всех ботов основного × масштаб: нет или меньше половины — докупаем,
+  больше полутора — урезаем, на бирже есть, а у основного нет — закрываем. Отклонение должно продержаться две сверки
+  подряд, и 3 минуты после нашей сделки по символу не трогаем (не гоняться за своими же заявками). BYBIT_SYNC=off.
 * Ошибки не мешают торговле: отдельный поток, итог — в mirror_bybit.json, каждая заявка — в mirror_bybit_orders.csv.
 """
 from __future__ import annotations
@@ -58,6 +63,10 @@ class BybitDemoMirror(AutoScale):
         self.q: queue.Queue = queue.Queue(maxsize=2000)
         self.rules: dict[str, dict] = {}
         self.rest: dict[tuple, float] = {}
+        self.targets: dict = {}              # (монета, сторона) -> (позиция всех ботов основного, цена)
+        self.drift: dict[tuple, int] = {}    # (символ, сторона) -> сколько сверок подряд позиция не та
+        self.last_fill: dict[str, float] = {}
+        self.sync = os.getenv("BYBIT_SYNC", "on").strip().lower() not in ("off", "no", "0")
         self.stat = {"sent": 0, "errors": 0, "skipped": 0, "no_coin": 0, "last_error": "", "last_order": "",
                      "base": "", "stops": 0, "positions": 0, "stops_placed": 0, "stops_error": "",
                      "unprotected": [], "stops_t": 0}
@@ -121,10 +130,16 @@ class BybitDemoMirror(AutoScale):
 
     # ---------- масштаб ----------
     def _exchange_equity(self) -> float:
-        for acc in self._req("GET", "/v5/account/wallet-balance", {"accountType": "UNIFIED"}).get("list", []):
-            v = float(acc.get("totalEquity") or 0)
-            if v > 0:
-                return v
+        """Капитал в USDT (03.12): totalEquity единого счёта демо включает выданные Bybit BTC/ETH/USDC
+        (на демо Станислава $160 904 при 50 000 USDT) — масштаб вышел ×16,7 вместо ×5,2. Торгуем USDT-контрактами,
+        поэтому считаем только USDT: equity монеты (с нереализованным результатом позиций)."""
+        res = self._req("GET", "/v5/account/wallet-balance", {"accountType": "UNIFIED", "coin": "USDT"})
+        for acc in res.get("list", []):
+            for c in acc.get("coin") or []:
+                if c.get("coin") == "USDT":
+                    v = float(c.get("equity") or c.get("walletBalance") or 0)
+                    if v > 0:
+                        return v
         return 0.0
 
     def _pos_size(self, sym: str, pos_side: str) -> float:
@@ -192,6 +207,7 @@ class BybitDemoMirror(AutoScale):
                 self._log(cid, f["coin"], side, pos_side, qty, "пропуск: монеты нет на Bybit")
                 continue
             sym, mult = r
+            self.last_fill[sym] = time.time()
             if (side == "SELL") == (pos_side == "LONG"):           # закрытие: доля позиции основного
                 self._close(sym, side, pos_side, close_fraction(qty, f), cid)
                 continue
@@ -205,9 +221,61 @@ class BybitDemoMirror(AutoScale):
         except queue.Full:
             pass
 
+    def set_targets(self, t: dict) -> None:
+        self.targets = dict(t)
+
+    def reconcile(self, pos_list: list[dict]) -> int:
+        """Позиции биржи к позициям основного × масштаб (см. шапку). Возвращает число отправленных заявок."""
+        if not self.sync or not self.ref_eq:
+            return 0
+        k = self.entry_scale()
+        want: dict[tuple, tuple[float, float]] = {}
+        for (coin, ps), (q, px) in self.targets.items():
+            r = self.resolve(coin)
+            if r:
+                sym, mult = r
+                want[(sym, ps)] = (q * k / mult, px * mult)
+        have: dict[tuple, tuple[float, float]] = {}
+        for p in pos_list:
+            sz = float(p.get("size") or 0)
+            if sz > 0:
+                have[(p["symbol"], "LONG" if p.get("side") == "Buy" else "SHORT")] = (sz, float(p.get("markPrice") or 0))
+        sent, now = 0, time.time()
+        for key in set(want) | set(have):
+            sym, ps = key
+            t, px = want.get(key, (0.0, 0.0))
+            sz, mark = have.get(key, (0.0, 0.0))
+            off = sz > 0 if t <= 0 else not (0.5 * t <= sz <= 1.5 * t)
+            if not off or now - self.last_fill.get(sym, 0) < 180 or sym not in self.rules:
+                self.drift.pop(key, None)
+                continue
+            self.drift[key] = self.drift.get(key, 0) + 1
+            if self.drift[key] < 2:                              # отклонение держится две сверки подряд
+                continue
+            self.drift.pop(key, None)
+            cid = f"sync-{sym}-{ps[0]}-{int(now)}"[:36]
+            if t > sz:
+                self._order(sym, "BUY" if ps == "LONG" else "SELL", ps, t - sz, px or mark, cid)
+                note = f"догон: на бирже {sz:g}, нужно {t:g}"
+            else:
+                self._close(sym, "SELL" if ps == "LONG" else "BUY", ps, 1.0 if t <= 0 else (sz - t) / sz, cid)
+                note = f"урезано: на бирже {sz:g}, нужно {t:g}"
+            self.last_fill[sym] = now
+            self.stat["synced"] = self.stat.get("synced", 0) + 1
+            self.stat["last_sync"] = f"{time.strftime('%m-%d %H:%M', time.gmtime())} {sym} {ps} {note}"
+            self._log(cid, sym, "SYNC", ps, abs(t - sz), note)
+            sent += 1
+        return sent
+
     def sync_stops(self, want: dict) -> None:
         if self.base is None:
             return
+        if self.targets:
+            try:
+                lst = self._req("GET", "/v5/position/list", {"category": "linear", "settleCoin": "USDT", "limit": 200})
+                self.reconcile(lst.get("list", []))
+            except Exception as e:  # noqa: BLE001 — сверка не мешает стопам
+                self.stat["last_error"] = f"{time.strftime('%m-%d %H:%M', time.gmtime())} сверка: {e}"[:300]
         target = {}
         for (coin, ps), px in want.items():
             r = self.resolve(coin)
@@ -331,11 +399,12 @@ class BybitDemoMirror(AutoScale):
     def text(self) -> str:
         s = self.stat
         sc = self.scale_text("демо")
+        sy = f"\n   🔄 сверка позиций: {s.get('synced', 0)} заявок" + (f", последняя {s['last_sync']}" if s.get("last_sync") else "")
         return (f"🪞 Демо Bybit{sc}: {'связь есть' if self.base else 'нет связи'}, ордеров {s['sent']}, пропущено "
                 f"{s['skipped']} (монет нет на Bybit {s['no_coin']}), ошибок {s['errors']}"
                 f"\n   🛡 стопов у биржи {s.get('stops', 0)} из {s.get('positions', 0)} позиций"
                 + (f", БЕЗ СТОПА: {', '.join(s['unprotected'])}" if s.get("unprotected") else "")
-                + (f"\n   последний: {s['last_order']}" if s["last_order"] else "")
+                + (f"\n   последний: {s['last_order']}" if s["last_order"] else "") + sy
                 + (f"\n   ошибка: {s['last_error']}" if s["last_error"] else ""))
 
 

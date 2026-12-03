@@ -204,7 +204,10 @@ class _BybHttp:
         import json as _j
         self.calls.append((method, url, _j.loads(data) if data else None, headers))
         if "/v5/position/list" in url:
-            return _Resp(200, {"retCode": 0, "result": {"list": self.positions}})
+            import re as _re
+            m = _re.search(r"symbol=([A-Z0-9]+)", url)
+            lst = [p for p in self.positions if not m or p["symbol"] == m.group(1)]
+            return _Resp(200, {"retCode": 0, "result": {"list": lst}})
         return _Resp(200, {"retCode": 0, "result": {}})
 
 
@@ -256,7 +259,8 @@ class _BybScaleHttp(_BybHttp):
     def request(self, method, url, data=None, timeout=None, headers=None):
         if "/v5/account/wallet-balance" in url:
             self.calls.append((method, url, None, headers))
-            return _Resp(200, {"retCode": 0, "result": {"list": [{"totalEquity": self.equity}]}})
+            return _Resp(200, {"retCode": 0, "result": {"list": [{"totalEquity": "160904",      # с BTC/ETH демо
+                                                                   "coin": [{"coin": "USDT", "equity": self.equity}]}]}})
         return super().request(method, url, data, timeout, headers)
 
 
@@ -373,3 +377,55 @@ def test_equity_visible_in_state(tmp_path):
     m._save()
     st = _j.loads((tmp_path / "mirror_bybit.json").read_text())
     assert st["equity"] == 50000 and st["equity_main"] == 9630.5
+
+
+def test_alpaca_crypto_mirror_switch(monkeypatch, tmp_path):
+    from tradebot.crypto import alpaca_mirror as am
+    monkeypatch.setenv("ALPACA_CRYPTO_API_KEY", "CRYPTOKEY")
+    monkeypatch.setenv("ALPACA_CRYPTO_SECRET", "s")
+    monkeypatch.setenv("ALPACA_CRYPTO_MIRROR", "off")
+    assert am.from_env(tmp_path) is None
+    monkeypatch.setenv("ALPACA_CRYPTO_MIRROR", "on")
+    assert am.from_env(tmp_path) is not None
+
+
+def test_side_targets_sum_bots():
+    t = mirror.side_targets([{"coin": "NEAR", "qty": 2.0}, {"coin": "NEAR", "qty": 1.0}, {"coin": "NEAR", "qty": -4.0},
+                             {"coin": "SKY", "qty": 0}], {"NEAR": 3.1})
+    assert t == {("NEAR", "LONG"): (3.0, 3.1), ("NEAR", "SHORT"): (4.0, 3.1)}
+
+
+def test_bybit_reconcile_catch_up_trim_and_orphan(tmp_path):
+    from tradebot.crypto.bybit_mirror import BybitDemoMirror
+    pos = [{"symbol": "SOLUSDT", "side": "Buy", "size": "15", "markPrice": "70"},      # втрое больше нужного
+           {"symbol": "ETHUSDT", "side": "Buy", "size": "1", "markPrice": "3000"}]     # у основного ETH нет
+    h = _BybScaleHttp(pos, equity="50000")
+    m = BybitDemoMirror(tmp_path, "k", "s", session=h, auto=True)
+    m.base = "x"
+    for sym, step in (("SOLUSDT", 0.1), ("ETHUSDT", 0.01), ("NEARUSDT", 0.1)):
+        m.rules[sym] = {"step": step, "min_qty": step, "min_usd": 5, "tick": 0.001}
+    m.set_ref_equity(10000)
+    m.set_targets({("SOL", "LONG"): (1.0, 70.0), ("NEAR", "LONG"): (100.0, 3.1)})
+    assert m.reconcile(pos) == 0 and not [c for c in h.calls if c[0] == "POST"]     # первая сверка — только отметка
+    assert m.reconcile(pos) == 3
+    b = {c[2]["symbol"]: c[2] for c in h.calls if c[0] == "POST"}
+    assert b["NEARUSDT"]["side"] == "Buy" and b["NEARUSDT"]["qty"] == "500.0" and b["NEARUSDT"]["reduceOnly"] is False
+    assert b["SOLUSDT"]["side"] == "Sell" and b["SOLUSDT"]["reduceOnly"] is True and b["SOLUSDT"]["qty"] == "10.0"
+    assert b["ETHUSDT"]["side"] == "Sell" and b["ETHUSDT"]["reduceOnly"] is True and b["ETHUSDT"]["qty"] == "1.00"
+    assert m.stat["synced"] == 3 and "сверка позиций: 3" in m.text()
+    n = len(h.calls)
+    m.reconcile(pos)
+    m.reconcile(pos)
+    assert not [c for c in h.calls[n:] if c[0] == "POST"]          # 3 минуты после своей заявки — не трогаем
+
+
+def test_bybit_reconcile_waits_after_mirrored_fill(tmp_path):
+    h = _BybHttp([{"symbol": "SOLUSDT", "side": "Buy", "size": "1.0"}])
+    m = _byb(h, tmp_path)
+    m.set_ref_equity(10000)
+    m.handle({"coin": "SOL", "bot": "grid", "price": 70, "qty": 1.0, "before_qty": 0, "after_qty": 1.0}, "1")
+    m.set_targets({("SOL", "LONG"): (5.0, 70.0)})
+    n = len(h.calls)
+    m.reconcile([])
+    m.reconcile([])
+    assert not [c for c in h.calls[n:] if c[0] == "POST"]

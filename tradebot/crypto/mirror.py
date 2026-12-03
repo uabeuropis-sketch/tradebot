@@ -100,6 +100,20 @@ def farthest_stops(positions: list[dict]) -> dict[tuple[str, str], float]:
     return out
 
 
+def side_targets(positions: list[dict], prices: dict) -> dict[tuple[str, str], tuple[float, float]]:
+    """Снимок сторожа → {(монета, LONG/SHORT): (позиция всех ботов в монетах, цена)} — что должно стоять на бирже."""
+    out: dict[tuple[str, str], tuple[float, float]] = {}
+    for p in positions:
+        q = float(p.get("qty") or 0)
+        if not q:
+            continue
+        c = str(p["coin"]).upper()
+        k = (c, "LONG" if q > 0 else "SHORT")
+        px = float(prices.get(p["coin"]) or prices.get(c) or p.get("avg") or 0)
+        out[k] = (out.get(k, (0.0, px))[0] + abs(q), px)
+    return out
+
+
 SCALE_MIN, SCALE_MAX, EQUITY_EVERY_S = 0.1, 20.0, 600
 
 
@@ -469,6 +483,12 @@ class MirrorSet:
     def set_stops(self, want: dict) -> None:
         for m in self.mirrors:
             m.set_stops(want)
+
+    def set_targets(self, t: dict) -> None:
+        """Позиции основного по монете и стороне — счета, которые умеют догонять (Bybit), сверяются с ними раз в минуту."""
+        for m in self.mirrors:
+            if hasattr(m, "set_targets"):
+                m.set_targets(t)
 
     def set_ref_equity(self, eq: float) -> None:
         """Капитал основного счёта — для масштаба счетов, которые торгуют на весь свой депозит (03.12)."""

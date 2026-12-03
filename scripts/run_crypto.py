@@ -68,10 +68,47 @@ def daily_review(eng, panel, arena=None) -> None:
                     panel.digest(t, "разбор причин" + lab)
     except Exception as e:  # noqa: BLE001
         print(f"inquest day error: {type(e).__name__}: {e}", flush=True)
+    if learn_night():
+        # 03.12 Станислав: «мощность — торговле, остальное автоматически». Ученик, совет, центр обучения, отделы
+        # (ИИ и процессор) идут ночной пачкой после закрытия США (LEARN_HOUR_UTC, 1:00 UTC), а не в торговые часы.
+        try:
+            (Path(eng.cfg.state_dir) / LEARN_MARK).write_text(json.dumps({"t": time.time()}))
+        except OSError:
+            pass
+        return
     try:
         learning(eng, panel, arena)
     except Exception as e:  # noqa: BLE001 — обучение не должно мешать торговле
         print(f"learning error: {type(e).__name__}: {e}", flush=True)
+
+
+LEARN_MARK = "learning_due.json"
+
+
+def learn_night() -> bool:
+    return os.getenv("LEARN_NIGHT", "on").lower() not in ("off", "no", "0")
+
+
+def learning_night_tick(eng, panel, arena=None, now: float | None = None) -> bool:
+    """Ночная пачка обучения: вечерний разбор оставил отметку — в час LEARN_HOUR_UTC (или позже, до 6:00 UTC)
+    ученик, совет, центр обучения и перекличка отделов отрабатывают один раз. True — пачка запущена."""
+    now = now or time.time()
+    mark = Path(eng.cfg.state_dir) / LEARN_MARK
+    if not mark.exists():
+        return False
+    h = time.gmtime(now).tm_hour
+    start = int(os.getenv("LEARN_HOUR_UTC", "1"))
+    if not (start <= h < 6):
+        return False
+    try:
+        mark.unlink()
+    except OSError:
+        return False
+    try:
+        learning(eng, panel, arena)
+    except Exception as e:  # noqa: BLE001
+        print(f"learning error: {type(e).__name__}: {e}", flush=True)
+    return True
 
 
 def stop_now(eng, arena, stop_sig: dict) -> None:
@@ -619,6 +656,11 @@ def departments_hour(eng, arena, panel, cfg, today, heads_hour: int, depts: bool
                     panel.alert("🧮 Отсев по ожиданию (раз в час):\n" + "\n".join(culled), whole=True)
         except Exception as e:  # noqa: BLE001
             print(f"expectancy error: {type(e).__name__}: {e}", flush=True)
+    if depts:
+        try:                                   # 03.12: ночная пачка обучения (ученик, совет, центр обучения, отделы)
+            learning_night_tick(eng, panel, arena)
+        except Exception as e:  # noqa: BLE001
+            print(f"learning night error: {type(e).__name__}: {e}", flush=True)
     if inquest:
         try:                                   # разбор причин: повторы → проверка на истории → Центр (01.12)
             inquest_tick(eng, panel, arena)
@@ -909,10 +951,13 @@ def main() -> None:
                     sentinel.write_snapshot(e)
         if getattr(eng, "mirror", None) is not None:   # 03.12: стоп-ордера у биржи — сверка раз в минуту (mirror.py)
             try:
-                from tradebot.crypto.mirror import farthest_stops
+                from tradebot.crypto.mirror import farthest_stops, side_targets
                 with eng.lock:
                     snap = sentinel.snapshot(eng)
                     ref_eq = eng.account.equity(eng.prices)
+                    prices = dict(eng.prices)
+                if hasattr(eng.mirror, "set_targets"):   # 03.12: сверка позиций биржи с основным (догон старых)
+                    eng.mirror.set_targets(side_targets(snap["positions"], prices))
                 eng.mirror.set_stops(farthest_stops(snap["positions"]))
                 if hasattr(eng.mirror, "set_ref_equity"):   # 03.12: масштаб демо Bybit к капиталу основного
                     eng.mirror.set_ref_equity(ref_eq)

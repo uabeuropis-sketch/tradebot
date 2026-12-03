@@ -1,0 +1,21 @@
+# 03.12: тесты на каждый PR и на main. Сервер ставит main только с зелёными тестами —
+# красный тест в main блокирует ВСЕ обновления (так стояли #203/#206/#208: test_knowledge после #205).
+name: tests
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q -r requirements.txt
+      - run: python -m pytest -q -x -p no:cacheprovider

@@ -336,3 +336,16 @@ def test_danger_grid_long_in_range_is_not_against_market(tmp_path, monkeypatch):
     assert not any("против BTC" in t for _, _, t in center_pack.danger(e, "основной"))
     e.desk = SimpleNamespace(state=-1)
     assert any("против BTC" in t for _, _, t in center_pack.danger(e, "основной"))
+
+
+def test_idle_call_key_ignores_changing_reasons():
+    """03.12 вызовы №238–247: простой депозита с новым списком отказов звонил Центру каждые 3 минуты."""
+    from tradebot.crypto.oversight import _key
+    a = "дозор: депозит простаивает 50.1 мин: в рынке 70% (норма ≥ 90%). Отказы за час: grid: против рынка ×37"
+    b = ("дозор: депозит простаивает 17.2 мин: в рынке 69% (норма ≥ 90%). Отказы за час: ladder: закон Т-2 ×9; "
+         "ladder: конфликт ×8. Мозг снял свои директивы Ц-30")
+    assert _key(a) == _key(b)
+    c = "чекап: «весь депозит работает (основной)» не выполнено — в рынке 64% капитала уже 2.6 ч. Главные причины отказов за 2 ч: x"
+    d = "чекап: «весь депозит работает (основной)» не выполнено — в рынке 18% капитала уже 1.7 ч. Главные причины отказов за 2 ч: y ×9"
+    assert _key(c) == _key(d)
+    assert _key("основной: PEPE застрял") != _key("основной: DOGE застрял")

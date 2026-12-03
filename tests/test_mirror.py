@@ -256,7 +256,8 @@ class _BybScaleHttp(_BybHttp):
     def request(self, method, url, data=None, timeout=None, headers=None):
         if "/v5/account/wallet-balance" in url:
             self.calls.append((method, url, None, headers))
-            return _Resp(200, {"retCode": 0, "result": {"list": [{"totalEquity": self.equity}]}})
+            return _Resp(200, {"retCode": 0, "result": {"list": [{"totalEquity": "160904",      # с BTC/ETH демо
+                                                                   "coin": [{"coin": "USDT", "equity": self.equity}]}]}})
         return super().request(method, url, data, timeout, headers)
 
 

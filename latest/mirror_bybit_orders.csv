@@ -498,3 +498,7 @@ time_utc,client_order_id,symbol,side,position_side,qty,note
 2026-12-03T18:19:02,mrc-3720-ETH-sch.out.step.na,ETHUSDT,BUY,SHORT,0.24,отправлен лимиткой maker 1578.43 (закрытие 56% позиции биржи)
 2026-12-03T18:19:03,mrc-3720-ETH-sch.out.step.na-mkt,ETHUSDT,BUY,SHORT,0.24,лимитка отклонена (Cancelled) — остаток по рынку
 2026-12-03T18:21:03,mrc-3741-AVAX-grd.part.step.na,AVAXUSDT,BUY,SHORT,8,отправлен лимиткой maker 6.07 (закрытие 14% позиции биржи)
+2026-12-03T18:31:05,mrc-3742-SKY-sch.in.half.na,SKYUSDT,SELL,SHORT,8380,отправлен лимиткой maker 0.04709
+2026-12-03T18:32:09,mrc-3742-SKY-sch.in.half.na-mkt,SKYUSDT,SELL,SHORT,8380,лимитка не исполнилась — остаток по рынку
+2026-12-03T18:44:04,mrc-3743-SOL-sch.in.half.na,SOLUSDT,SELL,SHORT,5.8,отправлен лимиткой maker 67.61
+2026-12-03T18:44:04,mrc-3743-SOL-sch.in.half.na-mkt,SOLUSDT,SELL,SHORT,5.8,лимитка отклонена (Cancelled) — остаток по рынку

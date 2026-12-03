@@ -401,95 +401,6 @@
 
 
 ===== tradebot-sentinel (сторож) =====
-2026-12-03T18:01:33+00:00 mercury-fra python[52717]: сторож: всё в порядке
-2026-12-03T18:01:33+00:00 mercury-fra python[52717]: вызов №420 отправлен в линию связи
-2026-12-03T18:01:33+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T18:01:33+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T18:01:33+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Consumed 1.002s CPU time.
-2026-12-03T18:02:30+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T18:02:30+00:00 mercury-fra python[52746]: сторож: всё в порядке
-2026-12-03T18:02:30+00:00 mercury-fra python[52746]: новых вызовов нет
-2026-12-03T18:02:30+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T18:02:30+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T18:03:30+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T18:03:30+00:00 mercury-fra python[52766]: сторож: всё в порядке
-2026-12-03T18:03:30+00:00 mercury-fra python[52766]: новых вызовов нет
-2026-12-03T18:03:30+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T18:03:30+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T18:04:30+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T18:04:30+00:00 mercury-fra python[53259]: сторож: всё в порядке
-2026-12-03T18:04:30+00:00 mercury-fra python[53259]: новых вызовов нет
-2026-12-03T18:04:30+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T18:04:30+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T18:05:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T18:05:39+00:00 mercury-fra python[53329]: сторож: всё в порядке
-2026-12-03T18:05:39+00:00 mercury-fra python[53329]: вызов №422 отправлен в линию связи
-2026-12-03T18:05:39+00:00 mercury-fra python[53329]: пульс отправлен
-2026-12-03T18:05:39+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T18:05:39+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T18:06:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T18:06:35+00:00 mercury-fra python[53373]: сторож: всё в порядке
-2026-12-03T18:06:35+00:00 mercury-fra python[53373]: новых вызовов нет
-2026-12-03T18:06:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T18:06:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T18:07:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T18:07:35+00:00 mercury-fra python[53390]: сторож: всё в порядке
-2026-12-03T18:07:35+00:00 mercury-fra python[53390]: новых вызовов нет
-2026-12-03T18:07:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T18:07:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T18:08:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T18:08:35+00:00 mercury-fra python[53407]: сторож: всё в порядке
-2026-12-03T18:08:35+00:00 mercury-fra python[53407]: новых вызовов нет
-2026-12-03T18:08:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T18:08:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T18:09:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T18:09:35+00:00 mercury-fra python[53424]: сторож: всё в порядке
-2026-12-03T18:09:35+00:00 mercury-fra python[53424]: новых вызовов нет
-2026-12-03T18:09:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T18:09:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T18:10:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T18:10:36+00:00 mercury-fra python[53459]: сторож: всё в порядке
-2026-12-03T18:10:36+00:00 mercury-fra python[53459]: новых вызовов нет
-2026-12-03T18:10:36+00:00 mercury-fra python[53459]: пульс отправлен
-2026-12-03T18:10:36+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T18:10:36+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T18:11:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T18:11:35+00:00 mercury-fra python[53492]: сторож: всё в порядке
-2026-12-03T18:11:35+00:00 mercury-fra python[53492]: новых вызовов нет
-2026-12-03T18:11:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T18:11:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T18:12:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T18:12:37+00:00 mercury-fra python[53509]: сторож: всё в порядке
-2026-12-03T18:12:37+00:00 mercury-fra python[53509]: вызов №425 отправлен в линию связи
-2026-12-03T18:12:37+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T18:12:37+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T18:13:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T18:13:37+00:00 mercury-fra python[53535]: сторож: всё в порядке
-2026-12-03T18:13:37+00:00 mercury-fra python[53535]: вызов №426 отправлен в линию связи
-2026-12-03T18:13:37+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T18:13:37+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T18:14:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T18:14:34+00:00 mercury-fra python[53732]: сторож: всё в порядке
-2026-12-03T18:14:34+00:00 mercury-fra python[53732]: новых вызовов нет
-2026-12-03T18:14:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T18:14:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T18:15:31+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T18:15:34+00:00 mercury-fra python[53766]: сторож: всё в порядке
-2026-12-03T18:15:34+00:00 mercury-fra python[53766]: новых вызовов нет
-2026-12-03T18:15:34+00:00 mercury-fra python[53766]: пульс отправлен
-2026-12-03T18:15:34+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T18:15:34+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T18:16:30+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T18:16:30+00:00 mercury-fra python[53892]: сторож: всё в порядке
-2026-12-03T18:16:30+00:00 mercury-fra python[53892]: новых вызовов нет
-2026-12-03T18:16:30+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T18:16:30+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T18:17:30+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
-2026-12-03T18:17:30+00:00 mercury-fra python[53917]: сторож: всё в порядке
-2026-12-03T18:17:30+00:00 mercury-fra python[53917]: новых вызовов нет
-2026-12-03T18:17:30+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
-2026-12-03T18:17:30+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
-2026-12-03T18:18:30+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
 2026-12-03T18:18:30+00:00 mercury-fra python[53940]: сторож: всё в порядке
 2026-12-03T18:18:30+00:00 mercury-fra python[53940]: новых вызовов нет
 2026-12-03T18:18:30+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
@@ -551,6 +462,95 @@
 2026-12-03T18:29:35+00:00 mercury-fra python[54720]: новых вызовов нет
 2026-12-03T18:29:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
 2026-12-03T18:29:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T18:30:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T18:30:37+00:00 mercury-fra python[54758]: сторож: всё в порядке
+2026-12-03T18:30:37+00:00 mercury-fra python[54758]: новых вызовов нет
+2026-12-03T18:30:37+00:00 mercury-fra python[54758]: пульс отправлен
+2026-12-03T18:30:37+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T18:30:37+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T18:31:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T18:31:35+00:00 mercury-fra python[54865]: сторож: всё в порядке
+2026-12-03T18:31:35+00:00 mercury-fra python[54865]: новых вызовов нет
+2026-12-03T18:31:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T18:31:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T18:32:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T18:32:35+00:00 mercury-fra python[54884]: сторож: всё в порядке
+2026-12-03T18:32:35+00:00 mercury-fra python[54884]: новых вызовов нет
+2026-12-03T18:32:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T18:32:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T18:33:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T18:33:35+00:00 mercury-fra python[54901]: сторож: всё в порядке
+2026-12-03T18:33:35+00:00 mercury-fra python[54901]: новых вызовов нет
+2026-12-03T18:33:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T18:33:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T18:34:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T18:34:35+00:00 mercury-fra python[54921]: сторож: всё в порядке
+2026-12-03T18:34:35+00:00 mercury-fra python[54921]: новых вызовов нет
+2026-12-03T18:34:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T18:34:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T18:35:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T18:35:37+00:00 mercury-fra python[54955]: сторож: всё в порядке
+2026-12-03T18:35:37+00:00 mercury-fra python[54955]: новых вызовов нет
+2026-12-03T18:35:37+00:00 mercury-fra python[54955]: пульс отправлен
+2026-12-03T18:35:37+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T18:35:37+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T18:36:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T18:36:35+00:00 mercury-fra python[54984]: сторож: всё в порядке
+2026-12-03T18:36:35+00:00 mercury-fra python[54984]: новых вызовов нет
+2026-12-03T18:36:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T18:36:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T18:37:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T18:37:35+00:00 mercury-fra python[55002]: сторож: всё в порядке
+2026-12-03T18:37:35+00:00 mercury-fra python[55002]: новых вызовов нет
+2026-12-03T18:37:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T18:37:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T18:38:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T18:38:35+00:00 mercury-fra python[55019]: сторож: всё в порядке
+2026-12-03T18:38:35+00:00 mercury-fra python[55019]: новых вызовов нет
+2026-12-03T18:38:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T18:38:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T18:39:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T18:39:35+00:00 mercury-fra python[55037]: сторож: всё в порядке
+2026-12-03T18:39:35+00:00 mercury-fra python[55037]: новых вызовов нет
+2026-12-03T18:39:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T18:39:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T18:40:31+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T18:40:34+00:00 mercury-fra python[55063]: сторож: всё в порядке
+2026-12-03T18:40:34+00:00 mercury-fra python[55063]: новых вызовов нет
+2026-12-03T18:40:34+00:00 mercury-fra python[55063]: пульс отправлен
+2026-12-03T18:40:34+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T18:40:34+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T18:41:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T18:41:35+00:00 mercury-fra python[55096]: сторож: всё в порядке
+2026-12-03T18:41:35+00:00 mercury-fra python[55096]: новых вызовов нет
+2026-12-03T18:41:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T18:41:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T18:42:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T18:42:35+00:00 mercury-fra python[55113]: сторож: всё в порядке
+2026-12-03T18:42:35+00:00 mercury-fra python[55113]: новых вызовов нет
+2026-12-03T18:42:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T18:42:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T18:43:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T18:43:35+00:00 mercury-fra python[55130]: сторож: всё в порядке
+2026-12-03T18:43:35+00:00 mercury-fra python[55130]: новых вызовов нет
+2026-12-03T18:43:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T18:43:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T18:44:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T18:44:35+00:00 mercury-fra python[55147]: сторож: всё в порядке
+2026-12-03T18:44:35+00:00 mercury-fra python[55147]: новых вызовов нет
+2026-12-03T18:44:35+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T18:44:35+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T18:45:34+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T18:45:37+00:00 mercury-fra python[55180]: сторож: всё в порядке
+2026-12-03T18:45:37+00:00 mercury-fra python[55180]: новых вызовов нет
+2026-12-03T18:45:37+00:00 mercury-fra python[55180]: пульс отправлен
+2026-12-03T18:45:37+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T18:45:37+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
+2026-12-03T18:46:30+00:00 mercury-fra systemd[1]: Starting tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов)...
+2026-12-03T18:46:30+00:00 mercury-fra python[55241]: сторож: всё в порядке
+2026-12-03T18:46:30+00:00 mercury-fra python[55241]: новых вызовов нет
+2026-12-03T18:46:30+00:00 mercury-fra systemd[1]: tradebot-sentinel.service: Deactivated successfully.
+2026-12-03T18:46:30+00:00 mercury-fra systemd[1]: Finished tradebot-sentinel.service - tradebot: сторож — стоп-дублёр и пульс сервера (раз в минуту, отдельно от ботов).
 
 
 ===== tradebot-brain (мозг-процесс, 03.12) =====

@@ -63,7 +63,7 @@ def shelf_markdown(rows: list, keep: dict, times: dict) -> str:
     for r in rows:
         trades, t_mid = keep[r["id"]]
         r["shelves"] = {}
-        for sh in kb.STRAT_SHELVES.get(r["id"], []):
+        for sh in kb.STRAT_SHELVES.get(proof.BOT_OF.get(r["id"], r["id"]), []):
             if sh not in times:
                 continue
             v = proof.shelf_verdict(trades, t_mid, times[sh])

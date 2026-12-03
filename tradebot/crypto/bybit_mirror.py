@@ -39,6 +39,8 @@ from .mirror import STOP_MOVE, AutoScale, _decimals, client_id, close_fraction, 
 
 DEMO_URL = "https://api-demo.bybit.com"
 RECV = "10000"
+# Золотое правило на бирже (03.12): позиция без стопа ботов (сетка) всё равно получает аварийный стоп у биржи
+FALLBACK_STOP = float(os.environ.get("BYBIT_FALLBACK_STOP_PCT", "15")) / 100
 
 
 def candidates(coin: str) -> list[tuple[str, float]]:
@@ -360,6 +362,45 @@ class BybitDemoMirror(AutoScale):
         self._save()
         return n
 
+    def _sl_orders(self) -> set:
+        """Стоп-заявки, которые биржа держит отдельно от поля stopLoss позиции (частичный режим TP/SL)."""
+        out = set()
+        try:
+            res = self._req("GET", "/v5/order/realtime", {"category": "linear", "settleCoin": "USDT",
+                                                          "orderFilter": "StopOrder", "limit": 50})
+        except RuntimeError:
+            return out
+        for o in res.get("list", []):
+            if str(o.get("stopOrderType", "")) in ("StopLoss", "PartialStopLoss") and o.get("reduceOnly", True):
+                out.add((o.get("symbol"), int(o.get("positionIdx") or 0)))
+        return out
+
+    def _place_stop(self, sym: str, ps: str, idx: int, px: float, tick: float, size: float) -> str:
+        """Стоп позиции у биржи. Ответ 34040 «not modified» (03.12: PEPE, BNB, SUI без стопа) не считаем успехом:
+        сдвигаем уровень на тик дальше и повторяем, а если и так нет — ставим частичный стоп на весь объём."""
+        d = _decimals(tick)
+        base = {"category": "linear", "symbol": sym, "positionIdx": idx, "slTriggerBy": "MarkPrice"}
+        try:
+            self._req("POST", "/v5/position/trading-stop", dict(base, tpslMode="Full", stopLoss=f"{px:.{d}f}"))
+            return ""
+        except RuntimeError as e:
+            if "34040" not in str(e):
+                return str(e)
+        far = px - tick if ps == "LONG" else px + tick
+        try:
+            self._req("POST", "/v5/position/trading-stop", dict(base, tpslMode="Full", stopLoss=f"{far:.{d}f}"))
+            return ""
+        except RuntimeError:
+            pass
+        step = (self.rules.get(sym) or {}).get("step") or 0
+        try:
+            self._req("POST", "/v5/position/trading-stop", dict(
+                base, tpslMode="Partial", stopLoss=f"{px:.{d}f}", slOrderType="Market",
+                slSize=f"{size:.{_decimals(step) if step else 8}f}"))
+            return ""
+        except RuntimeError as e:
+            return f"34040 и повторы не прошли: {e}"
+
     def sync_stops(self, want: dict) -> None:
         if self.base is None:
             return
@@ -386,6 +427,7 @@ class BybitDemoMirror(AutoScale):
                     v = round((math.floor(n + 1e-6) if ps == "LONG" else math.ceil(n - 1e-6)) * tick, _decimals(tick))
                 target[(sym, ps)] = v
         res = self._req("GET", "/v5/position/list", {"category": "linear", "settleCoin": "USDT", "limit": 200})
+        sl_orders = self._sl_orders()
         unprotected, n_ok, n_pos = [], 0, 0
         for p in res.get("list", []):
             if float(p.get("size") or 0) <= 0:
@@ -394,27 +436,34 @@ class BybitDemoMirror(AutoScale):
             sym = p["symbol"]
             ps = "LONG" if p.get("side") == "Buy" else "SHORT"
             have = float(p.get("stopLoss") or 0)
+            idx = 1 if ps == "LONG" else 2
             px = target.get((sym, ps))
+            tick = (self.rules.get(sym) or {}).get("tick") or 1e-8
             if px is None:
-                if have:
+                if have or (sym, idx) in sl_orders:
                     n_ok += 1
-                else:
+                    continue
+                # у ботов стопа нет (сетка) — аварийный стоп у биржи, ни одной позиции без стопа
+                mark = float(p.get("markPrice") or p.get("avgPrice") or 0)
+                if mark <= 0:
                     unprotected.append(f"{sym} {ps}")
-                continue
-            if have and abs(have / px - 1) <= STOP_MOVE:
+                    continue
+                v = mark * (1 - FALLBACK_STOP) if ps == "LONG" else mark * (1 + FALLBACK_STOP)
+                n = v / tick
+                px = round((math.floor(n + 1e-6) if ps == "LONG" else math.ceil(n - 1e-6)) * tick, _decimals(tick))
+            elif have and abs(have / px - 1) <= STOP_MOVE:
                 n_ok += 1
                 continue
-            tick = (self.rules.get(sym) or {}).get("tick") or 1e-8
-            try:
-                self._req("POST", "/v5/position/trading-stop", {
-                    "category": "linear", "symbol": sym, "tpslMode": "Full",
-                    "positionIdx": 1 if ps == "LONG" else 2, "stopLoss": f"{px:.{_decimals(tick)}f}",
-                    "slTriggerBy": "MarkPrice"})
+            elif not have and (sym, idx) in sl_orders:
+                n_ok += 1                                # стоп уже стоит отдельной заявкой (частичный режим)
+                continue
+            err = self._place_stop(sym, ps, idx, px, tick, float(p.get("size") or 0))
+            if err:
+                unprotected.append(f"{sym} {ps}")
+                self.stat["stops_error"] = f"{time.strftime('%m-%d %H:%M', time.gmtime())} {sym} {ps}: {err}"[:300]
+            else:
                 n_ok += 1
                 self.stat["stops_placed"] += 1
-            except RuntimeError as e:
-                unprotected.append(f"{sym} {ps}")
-                self.stat["stops_error"] = f"{time.strftime('%m-%d %H:%M', time.gmtime())} {sym} {ps}: {e}"[:300]
         self.stat.update(stops=n_ok, positions=n_pos, unprotected=unprotected[:10], stops_t=int(time.time()))
 
     def set_balance(self, usd: float) -> str:

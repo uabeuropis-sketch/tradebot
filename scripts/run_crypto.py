@@ -717,6 +717,12 @@ def main() -> None:
     for e in (eng, arena):
         if e is not None:
             sentinel.write_snapshot(e)
+
+    def _progress_loop():                          # 03.12: ход догона для сторожа (не путать догон с зависанием)
+        while True:
+            sentinel.write_progress(cfg.state_dir, (eng, arena))
+            time.sleep(20)
+    threading.Thread(target=_progress_loop, daemon=True).start()
     feed = sorted(set(eng.all_coins) | set(arena.all_coins if arena else []))   # у арены монет больше
     dead = []
     for c in feed:                                 # история для индикаторов: последние ~54 дня часовых свечей
@@ -789,8 +795,8 @@ def main() -> None:
         panel.send(start_msg)
     from tradebot.crypto.panel import RELEASE
     panel.release_intro(RELEASE)
-    if panel_note:
-        panel.send(panel_note)
+    if panel_note:                                 # 03.12: служебная строка — только в журнал службы, не в Telegram
+        print(panel_note, flush=True)              # (при петле перезапусков она уходила в группу каждые 1–2 мин)
     eng.stocks = start_stocks(eng, cfg)
     eng.watchdog = watchdog.Watchdog(cfg.state_dir,
                                      {"признаки рынка": 3 * 3600, "цикл цен": 10 * 60}

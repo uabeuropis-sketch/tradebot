@@ -168,8 +168,12 @@ def test_growth_trend_and_alarm(tmp_path):
     assert isinstance(out, list)
 
 
-def test_arena_limits_count_from_bot_account(tmp_path):
+def test_arena_limits_count_from_bot_account(tmp_path, monkeypatch):
     from tradebot.crypto.arena import ArenaEngine
+    # синтетика случайная по списку монет: закрепляем список (03.12 из арены убраны TRX/XMR/KAS — без этого BTC «падал»)
+    monkeypatch.setenv("ARENA_EXTRA_COINS", "XRP,ADA,AVAX,LINK,LTC,SUI,DOT,BCH,NEAR,APT,UNI,AAVE,ATOM,ARB,OP,FIL,ICP,ETC,"
+                       "HBAR,XLM,INJ,TIA,RENDER,ALGO,CRV,SHIB,SEI,FET,TRX,XMR,QNT,SKY,PAXG,JASMY,COMP,GRT,KAS,STX,DASH,"
+                       "ZEC,POL,XTZ,HYPE,ONDO")
     e = ArenaEngine(CryptoConfig(state_dir=tmp_path), persist=False, bots=["orig_ladder", "ladder_kb"])
     h = _hist(tuple(e.all_coins), hours=300)
     for c in e.all_coins:

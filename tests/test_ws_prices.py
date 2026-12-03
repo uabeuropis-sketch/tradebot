@@ -95,3 +95,16 @@ def test_off_in_tests_and_by_flag(monkeypatch):
     assert ws_prices.get(["SOL"]) is None                           # под pytest поток не стартует
     monkeypatch.setenv("WS_PRICES", "off")
     assert ws_prices.mode() == "off"
+
+
+def test_usdc_trades_ignored_and_ties_ordered_by_trade_id():
+    w = _ws()
+    raw = json.dumps({"channel": "market_trades", "sequence_num": 2, "events": [{"type": "update", "trades": [
+        {"trade_id": "11", "product_id": "SOL-USD", "price": "101", "size": "1", "side": "BUY", "time": iso(T0 + 59)},
+        {"trade_id": "10", "product_id": "SOL-USD", "price": "100", "size": "1", "side": "BUY", "time": iso(T0 + 59)},
+        {"trade_id": "7", "product_id": "SOL-USDC", "price": "120", "size": "1", "side": "BUY", "time": iso(T0 + 30)},
+    ]}]})
+    w.feed(raw, T0 + 60)
+    w.feed(hb(3), T0 + 62)
+    assert w.closed("SOL", T0 - 60, T0 + 63) == [Bar(T0, 100, 101, 100, 101)]   # без USDC; закрытие — сделка №11
+    assert w.stats(T0 + 63)["other"] == {"SOL-USDC": 1}

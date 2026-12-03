@@ -200,3 +200,23 @@ def test_backfill_analyses_trades_closed_before_inquest(tmp_path):
     assert inquest.backfill(tmp_path, None, 10_000, "основной", now) == 0
     assert {r["id"] for r in inquest.load(tmp_path / "tradedb")} == {"b0", "b1", "b2"}
     assert inquest.backfill(tmp_path, None, 10_000, "основной", now + 5 * 86400) == 0     # старше 2 суток — не трогаем
+
+
+def test_tail_rows_reads_only_tail_of_big_file_with_multiline_fields(tmp_path, monkeypatch):
+    """03.12: первый вызов читал dossiers.csv арены целиком (100+ МБ → OOM службы каждые 90 с). Теперь только хвост,
+    многострочные поля (обоснования мозга) разбираются верно, дописанные строки дочитываются."""
+    monkeypatch.setattr(inquest, "TAIL_FIRST_BYTES", 20_000)
+    p = tmp_path / "dossiers.csv"
+    with p.open("w", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(["time_utc", "decision_id", "reasoning"])
+        for i in range(2000):
+            w.writerow([f"2026-12-03T00:{i // 60 % 60:02d}:{i % 60:02d}+00:00", f"D{i}", "строка 1\nстрока 2\n2026 тоже"])
+    inquest._TAIL.clear()
+    rows = inquest._tail_rows(p)
+    assert 0 < len(rows) < 600                                   # только хвост, не 2000
+    assert rows[-1]["decision_id"] == "D1999" and all(r["reasoning"].count("\n") == 2 for r in rows)
+    assert inquest.dossier([tmp_path], "D1999")["decision_id"] == "D1999"
+    with p.open("a", newline="") as fh:
+        csv.writer(fh).writerow(["2026-12-03T01:00:00+00:00", "D2000", "новая\nзапись"])
+    assert inquest._tail_rows(p)[-1]["decision_id"] == "D2000"

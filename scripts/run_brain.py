@@ -99,6 +99,7 @@ class Brain:
         eng, arena = self.engines()
         brainproc.beat(self.cfg.state_dir, time.time(), "просьбы торговли")
         self.requests(now)
+        self.incidents(now)
         out: list[str] = []
         brainproc.beat(self.cfg.state_dir, time.time(), "часовые отделы")
         self.rc.departments_hour(eng, arena, self.panel, self.cfg, time.gmtime(now), self.heads_hour,
@@ -117,6 +118,22 @@ class Brain:
             brainproc.post(self.cfg.state_dir, out, "мозг-процесс")
         brainproc.beat(self.cfg.state_dir, time.time(), "ожидание")
         return out
+
+    def incidents(self, now: float) -> None:
+        """03.12 (Станислав: «а мозг в это время что делает?»): события сторожа с диагнозом (incidents.jsonl) — в книгу
+        опыта и летопись мозга раз в проход (30 с). Мозг — отдельная служба: служба ботов упала, а он видит аварию."""
+        from tradebot.crypto import playbook, sentinel
+        seen = float(getattr(self, "_inc_seen", 0.0) or brainproc._read(Path(self.cfg.state_dir) / "brain_inc.json", {})
+                     .get("t", now - 3600))
+        rows = sentinel.read_incidents(self.cfg.state_dir, seen)
+        for r in rows:
+            playbook.record(self.cfg.state_dir, float(r["t"]), "сбой", f"сторож: {r.get('diag')}",
+                            r.get("action", "")[:200], True, note=f"простой {int(r.get('age', 0)) // 60} мин")
+            playbook.note(self.cfg.state_dir, float(r["t"]), "сторож→мозг", r.get("diag", ""), r.get("text", ""))
+            print(f"мозг: авария от сторожа — {r.get('diag')}: {r.get('text', '')[:160]}", flush=True)
+        if rows:
+            self._inc_seen = max(float(r["t"]) for r in rows)
+            brainproc._write(Path(self.cfg.state_dir) / "brain_inc.json", {"t": self._inc_seen})
 
     def benchmarks(self, eng) -> None:
         """03.12 эталоны (benchmarks.py): сверка с топ-кошельками Hyperliquid раз в 30 мин. Сеть — в своём потоке,

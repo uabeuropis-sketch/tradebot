@@ -1253,7 +1253,20 @@ def d_profit_lock(tmp):
     return "ok", "пик +1,5 диап., откат к +0,8 — зафиксировано в плюс после комиссий"
 
 
+def d_scen_guard(tmp):
+    """Р-17 (03.12): худшие 5% сценариев на сутки хуже −2,5% счёта — новые входы основного вдвое."""
+    from types import SimpleNamespace
+    e = _engine(tmp)
+    e.brain._btc_side = lambda coin: (0, "")
+    e.riskoffice = SimpleNamespace(scen={"основной": {"portfolio": {"n": 5, "worst": -0.03}}})
+    q, verdict, why = e.brain._check_open("grid", "SOL", 0.5, e.prices["SOL"], False, maker=True)
+    ok = verdict == "урезано" and "Р-17" in why and abs(q - 0.25) < 1e-9
+    return ("ok" if ok else "fail"), ("худшие 5% −3% — вход сетки вдвое" if ok else f"предохранитель Р-17 молчит: {verdict} {why}")
+
+
 SIGNALS = [
+    ("риск портфеля на сутки хуже −2,5% счёта (сценарии)", "Мозг (основной) по риск-офису",
+     "новые входы вдвое, пока риск не вернётся выше −2%", d_scen_guard),
     ("бот с ожиданием < 0 за сутки", "Мозг (отсев)", "выключить бота директивой на 24 ч", d_expectancy),
     ("вход по сигналу не состоялся", "Тренд", "повторить вход, пока сигнал жив", d_trend_retry),
     ("позицию урезали снаружи", "Сетка", "сверить лоты, не продавать лишнее", d_grid_lots),

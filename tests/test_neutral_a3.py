@@ -1,0 +1,63 @@
+"""03.12 А-3: рыночно-нейтральные книги на арене (пары, relval, carry)."""
+import time
+from types import SimpleNamespace
+
+from tradebot.crypto import crowd
+from tradebot.crypto.arena import RelValBot
+from tradebot.crypto.config import CryptoConfig
+from tradebot.crypto.engine import Engine
+from tradebot.crypto.market import Bar
+
+
+def _seed(e, up_from=None, hours=200):
+    for c in e.all_coins:
+        bars, px = [], 100.0
+        for i in range(hours):
+            o = px
+            px *= 0.998 if (up_from is None or i < up_from) else 1.01
+            bars.append(Bar(1_700_000_000 + i * 3600, o, max(o, px), min(o, px), px))
+        e.seed_history(c, bars)
+        e.prices[c] = px
+    e.now = 1_700_000_000 + hours * 3600
+
+
+def test_neutral_leg_not_refused_as_against_market(tmp_path):
+    e = Engine(CryptoConfig(state_dir=tmp_path), persist=False)
+    _seed(e, up_from=150)
+    e._main_adapt()
+    assert e.mkt == 1
+    coin = e.bots[0].coins[0]
+    for name in ("relval", "pairs"):
+        _, _, why = e.brain._check_open(name, coin, -5.0, e.prices[coin], False)
+        assert "против рынка" not in (why or "")
+    _, verdict, why = e.brain._check_open(e.bots[0].name, coin, -5.0, e.prices[coin], False)
+    assert verdict == "отклонено" and "против рынка" in why
+
+
+def test_relval_keeps_legs_until_rank_recomputed_after_restart():
+    b = RelValBot(["BTC", "ETH"])
+    closed = []
+    sl = SimpleNamespace(pos=lambda c: SimpleNamespace(qty=-3.0))
+    acc = SimpleNamespace(sleeves={"relval": sl}, close=lambda *a: closed.append(a))
+    ctx = SimpleNamespace(account=acc, now=1_700_000_000, can_open=True)
+    b.st["ETH"] = {"entry": 10.0, "stop": 11.0, "d": -1, "t0": 1_700_000_000}
+    b.time_stop = lambda *a: False
+    b.manage = lambda *a: None
+    b.on_bar("ETH", Bar(1_700_000_000, 10, 10, 10, 10), ctx)
+    assert closed == []                       # рейтинг ещё не пересчитан — ногу не закрываем
+    b.day = 5
+    b.on_bar("ETH", Bar(1_700_000_000, 10, 10, 10, 10), ctx)
+    assert len(closed) == 1                   # рейтинг есть, монета вне краёв — закрываем
+
+
+def test_crowd_warm_restores_funding_history(tmp_path, monkeypatch):
+    monkeypatch.setattr(crowd, "_f_hist", {})
+    monkeypatch.setenv("DERIVS_ARCHIVE", "on")
+    now = time.time()
+    for h in range(60, 0, -1):
+        crowd.archive("funding", [{"coin": "SOL", "funding_ann": 0.2}, {"coin": "ETH", "funding_ann": -0.1}],
+                      now - h * 3600, folder=tmp_path)
+    n = crowd.warm(now, folder=tmp_path)
+    assert n == 120
+    avg, k = crowd.funding_avg("SOL", now, 72)
+    assert k >= 48 and abs(avg - 0.2) < 1e-9

@@ -437,7 +437,7 @@ def test_bybit_reconcile_closes_everything_when_main_is_flat(tmp_path):
     m = _byb(h, tmp_path)
     m.set_ref_equity(10000)
     m.sync_stops({})
-    assert not [c for c in h.calls if c[0] == "POST"]                  # цель ещё не известна — не трогаем
+    assert not [c for c in h.calls if c[0] == "POST" and "order/create" in c[1]]   # цель ещё не известна — не трогаем
     m.set_targets({})
     m.sync_stops({})
     m.sync_stops({})
@@ -512,3 +512,100 @@ def test_bybit_maker_falls_back_to_market(tmp_path):
     m3 = _byb(h3, tmp_path)
     m3.handle({"coin": "SOL", "bot": "grid", "price": 70, "qty": 1.0, "before_qty": 0, "after_qty": 1.0, "maker": True}, "1")
     assert m3.check_pending() == 0 and not m3.pending
+
+
+class _Byb34040Http(_BybHttp):
+    """Биржа отвечает 34040 «not modified» на первую попытку стопа по символу (03.12, PEPE)."""
+    def __init__(self, positions=(), fail_first=1, sl_orders=()):
+        super().__init__(positions)
+        self.fail, self.sl_orders = {}, list(sl_orders)
+        self.fail_first = fail_first
+
+    def request(self, method, url, data=None, timeout=None, headers=None):
+        import json as _j
+        if "/v5/order/realtime" in url:
+            self.calls.append((method, url, None, headers))
+            return _Resp(200, {"retCode": 0, "result": {"list": self.sl_orders}})
+        if "trading-stop" in url:
+            b = _j.loads(data)
+            self.calls.append((method, url, b, headers))
+            n = self.fail.get(b["symbol"], 0)
+            self.fail[b["symbol"]] = n + 1
+            if n < self.fail_first:
+                return _Resp(200, {"retCode": 34040, "retMsg": "not modified"})
+            return _Resp(200, {"retCode": 0, "result": {}})
+        return super().request(method, url, data, timeout, headers)
+
+
+def test_bybit_stop_not_modified_retries_one_tick_farther(tmp_path):
+    """03.12 08:41: 1000PEPEUSDT LONG без стопа — биржа ответила 34040, позиция осталась голой. Теперь повтор."""
+    h = _Byb34040Http([{"symbol": "SOLUSDT", "side": "Buy", "size": "1", "stopLoss": "", "markPrice": "70"}])
+    m = _byb(h, tmp_path)
+    m.sync_stops({("SOL", "LONG"): 60.56})
+    stops = [c[2] for c in h.calls if c[0] == "POST" and "trading-stop" in c[1]]
+    assert [s["stopLoss"] for s in stops] == ["60.56", "60.55"] and stops[1]["tpslMode"] == "Full"
+    assert m.stat["stops"] == 1 and m.stat["unprotected"] == []
+
+
+def test_bybit_stop_not_modified_twice_falls_back_to_partial(tmp_path):
+    h = _Byb34040Http([{"symbol": "SOLUSDT", "side": "Buy", "size": "1.5", "stopLoss": "", "markPrice": "70"}],
+                      fail_first=2)
+    m = _byb(h, tmp_path)
+    m.sync_stops({("SOL", "LONG"): 60.56})
+    stops = [c[2] for c in h.calls if c[0] == "POST" and "trading-stop" in c[1]]
+    assert stops[-1]["tpslMode"] == "Partial" and stops[-1]["slSize"] == "1.5" and stops[-1]["slOrderType"] == "Market"
+    assert m.stat["unprotected"] == []
+
+
+def test_bybit_partial_stop_order_counts_as_protected(tmp_path):
+    h = _Byb34040Http([{"symbol": "SOLUSDT", "side": "Buy", "size": "1", "stopLoss": "", "markPrice": "70"}],
+                      sl_orders=[{"symbol": "SOLUSDT", "positionIdx": 1, "stopOrderType": "PartialStopLoss",
+                                  "reduceOnly": True}])
+    m = _byb(h, tmp_path)
+    m.sync_stops({("SOL", "LONG"): 60.56})
+    assert not [c for c in h.calls if c[0] == "POST"]                   # повторно не ставим, дублей нет
+    assert m.stat["stops"] == 1 and m.stat["unprotected"] == []
+
+
+def test_bybit_grid_position_without_bot_stop_gets_fallback_stop(tmp_path):
+    """03.12 08:55: BNB и SUI лонги сетки (у сетки стопа нет) стояли на бирже без стопа — золотое правило."""
+    h = _Byb34040Http([{"symbol": "SOLUSDT", "side": "Buy", "size": "1", "stopLoss": "", "markPrice": "70"},
+                       {"symbol": "SOLUSDT", "side": "Sell", "size": "1", "stopLoss": "", "markPrice": "70"}],
+                      fail_first=0)
+    m = _byb(h, tmp_path)
+    m.sync_stops({})
+    stops = {c[2]["positionIdx"]: c[2]["stopLoss"] for c in h.calls if c[0] == "POST" and "trading-stop" in c[1]}
+    assert stops == {1: "59.50", 2: "80.50"}                            # 15% от цены маркировки (как EXCH_STOP_MAX)
+    assert m.stat["stops"] == 2 and m.stat["unprotected"] == []
+
+
+def test_derivs_backoff_after_failure(monkeypatch):
+    """03.12: после 429 источник не дёргается снова 5 мин (раньше — каждый проход, цены тормозили)."""
+    import requests
+
+    from tradebot.crypto import derivs
+    calls = []
+
+    def bad():
+        calls.append(1)
+        raise requests.HTTPError("429")
+    derivs._cache.pop("t:x", None)
+    derivs._failed.pop("t:x", None)
+    assert derivs._cached("t:x", bad, ttl=60) is None
+    assert derivs._cached("t:x", bad, ttl=60) is None
+    assert len(calls) == 1
+
+
+def test_farthest_stops_capped_for_exchange():
+    """03.12: золотой стоп мелкой позиции сетки ушёл ниже нуля (PEPE) и на −52% (BNB) — Bybit такой стоп не ставит.
+    У биржи стоп не дальше EXCH_STOP_MAX от входа, и у позиции без стопа он тоже есть."""
+    pos = [{"coin": "PEPE", "qty": 1e6, "avg": 3.3e-06, "stop": -1.5e-06},
+           {"coin": "BNB", "qty": 0.03, "avg": 540.0, "stop": 262.0},
+           {"coin": "ADA", "qty": 10, "avg": 1.0, "stop": None},
+           {"coin": "ETH", "qty": -0.1, "avg": 2000.0, "stop": 2100.0}]
+    out = mirror.farthest_stops(pos)
+    cap = 1 - mirror.EXCH_STOP_MAX
+    assert abs(out[("PEPE", "LONG")] - 3.3e-06 * cap) < 1e-15
+    assert abs(out[("BNB", "LONG")] - 540.0 * cap) < 1e-9
+    assert abs(out[("ADA", "LONG")] - cap) < 1e-12
+    assert out[("ETH", "SHORT")] == 2100.0                     # близкий стоп бота не трогаем

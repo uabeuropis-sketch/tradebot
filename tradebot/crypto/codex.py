@@ -236,6 +236,9 @@ def check(brain, bot: str, coin: str, q: float, price: float) -> tuple[str, str]
                            "новых входов нет, пока минус не уйдёт из окна")
     if fam in MARKET_NEUTRAL or fam in CONTROL:
         return None
+    from . import toolkit
+    if toolkit.against(bot):      # 03.12: учебный кошелёк — «против рынка» и нейтральные по паспорту (toolkit.CATALOG):
+        return None               # Т-2 не пускал «лонг после капитуляции» ни разу (вызов №319), фильтры рынка мозг уже снял
     bars = (getattr(e, "hist", None) or {}).get(coin) or []
     cs = side_of(bars)
     run = run_atr(bars)

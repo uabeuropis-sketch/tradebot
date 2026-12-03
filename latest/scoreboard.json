@@ -1,0 +1,104 @@
+{
+ "t": "2026-12-03T17:30:00+00:00",
+ "from": "2026-11-26T17:30:00+00:00",
+ "note": "сделок эпохи с 04.12 ещё нет — показаны последние 7 дней",
+ "rows": [
+  {
+   "bot": "ladder",
+   "trades": 76,
+   "wins": 63,
+   "avg": -3.01,
+   "sum": -228.88,
+   "dd": -317.61,
+   "open": 0
+  },
+  {
+   "bot": "trend",
+   "trades": 8,
+   "wins": 1,
+   "avg": -21.59,
+   "sum": -172.68,
+   "dd": -175.86,
+   "open": -13.16
+  },
+  {
+   "bot": "breakout",
+   "trades": 4,
+   "wins": 0,
+   "avg": -33.52,
+   "sum": -134.1,
+   "dd": -134.1,
+   "open": 0
+  },
+  {
+   "bot": "grid",
+   "trades": 42,
+   "wins": 23,
+   "avg": -0.57,
+   "sum": -24.06,
+   "dd": -52.87,
+   "open": -6.9
+  },
+  {
+   "bot": "sch_retest_short",
+   "trades": 0,
+   "wins": 0,
+   "avg": null,
+   "sum": 0,
+   "dd": 0.0,
+   "open": 0.88
+  },
+  {
+   "bot": "sch_alts_btc",
+   "trades": 0,
+   "wins": 0,
+   "avg": null,
+   "sum": 0,
+   "dd": 0.0,
+   "open": 0
+  },
+  {
+   "bot": "sch_capit_bounce",
+   "trades": 0,
+   "wins": 0,
+   "avg": null,
+   "sum": 0,
+   "dd": 0.0,
+   "open": 0
+  },
+  {
+   "bot": "sch_strong_weak",
+   "trades": 2,
+   "wins": 2,
+   "avg": 0.1,
+   "sum": 0.2,
+   "dd": 0.0,
+   "open": 0
+  },
+  {
+   "bot": "sch_grid_short",
+   "trades": 19,
+   "wins": 16,
+   "avg": 0.03,
+   "sum": 0.66,
+   "dd": -0.35,
+   "open": 1.19
+  },
+  {
+   "bot": "sch_rally_short",
+   "trades": 1,
+   "wins": 1,
+   "avg": 0.69,
+   "sum": 0.69,
+   "dd": 0.0,
+   "open": 0
+  }
+ ],
+ "closed_total": -558.17,
+ "trades": 152,
+ "dd_total": -580.83,
+ "equity": 9482.69,
+ "capital": 10000.0,
+ "recon_ok": true,
+ "recon": "счёт сходится с журналом исполнений"
+}

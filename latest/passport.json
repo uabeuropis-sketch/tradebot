@@ -1,0 +1,94 @@
+{
+ "sample": 30,
+ "rows": [
+  {
+   "bot": "grid",
+   "status": "боевая",
+   "trades": 0,
+   "avg": null,
+   "verdict": "держать",
+   "why": "набирает выборку: 0 из 30 сделок"
+  },
+  {
+   "bot": "trend",
+   "status": "кандидат на снятие",
+   "trades": 0,
+   "avg": null,
+   "verdict": "держать",
+   "why": "набирает выборку: 0 из 30 сделок"
+  },
+  {
+   "bot": "breakout",
+   "status": "кандидат на снятие",
+   "trades": 0,
+   "avg": null,
+   "verdict": "держать",
+   "why": "набирает выборку: 0 из 30 сделок"
+  },
+  {
+   "bot": "ladder",
+   "status": "боевая",
+   "trades": 0,
+   "avg": null,
+   "verdict": "держать",
+   "why": "набирает выборку: 0 из 30 сделок"
+  },
+  {
+   "bot": "sch_rally_short",
+   "status": "",
+   "trades": 0,
+   "avg": null,
+   "verdict": "без паспорта",
+   "why": "стратегии нет в config/passports.csv"
+  },
+  {
+   "bot": "sch_grid_short",
+   "status": "",
+   "trades": 0,
+   "avg": null,
+   "verdict": "без паспорта",
+   "why": "стратегии нет в config/passports.csv"
+  },
+  {
+   "bot": "sch_strong_weak",
+   "status": "",
+   "trades": 0,
+   "avg": null,
+   "verdict": "без паспорта",
+   "why": "стратегии нет в config/passports.csv"
+  },
+  {
+   "bot": "sch_retest_short",
+   "status": "",
+   "trades": 0,
+   "avg": null,
+   "verdict": "без паспорта",
+   "why": "стратегии нет в config/passports.csv"
+  },
+  {
+   "bot": "sch_alts_btc",
+   "status": "",
+   "trades": 0,
+   "avg": null,
+   "verdict": "без паспорта",
+   "why": "стратегии нет в config/passports.csv"
+  },
+  {
+   "bot": "sch_capit_bounce",
+   "status": "",
+   "trades": 0,
+   "avg": null,
+   "verdict": "без паспорта",
+   "why": "стратегии нет в config/passports.csv"
+  }
+ ],
+ "retire": [],
+ "no_passport": [
+  "sch_rally_short",
+  "sch_grid_short",
+  "sch_strong_weak",
+  "sch_retest_short",
+  "sch_alts_btc",
+  "sch_capit_bounce"
+ ]
+}

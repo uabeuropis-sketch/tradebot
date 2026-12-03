@@ -474,3 +474,9 @@ time_utc,client_order_id,symbol,side,position_side,qty,note
 2026-12-03T14:40:42,mrc-3362-DOGE-grd.add.half.na-mkt,DOGEUSDT,SELL,SHORT,878,лимитка отклонена (Cancelled) — остаток по рынку
 2026-12-03T14:50:13,mrc-3363-LINK-grd.part.step.na,LINKUSDT,BUY,SHORT,4.8,отправлен лимиткой maker 8.523 (закрытие 14% позиции биржи)
 2026-12-03T15:20:19,mrc-3570-SOL-brk.out.gsl.na,SOLUSDT,BUY,SHORT,54.6,отправлен (закрытие 99% позиции биржи)
+2026-12-03T17:01:05,mrc-3571-BTC-sch.in.half.na,BTCUSDT,SELL,SHORT,0.003,отправлен лимиткой maker 54088.1
+2026-12-03T17:01:06,mrc-3572-DOGE-sch.in.half.na,DOGEUSDT,SELL,SHORT,7012,отправлен лимиткой maker 0.05599
+2026-12-03T17:01:07,mrc-3573-ETH-sch.in.half.na,ETHUSDT,SELL,SHORT,0.24,отправлен лимиткой maker 1614.2
+2026-12-03T17:01:12,mrc-3574-SEI-sch.in.half.na,SEIUSDT,SELL,SHORT,11571,отправлен лимиткой maker 0.03401
+2026-12-03T17:01:12,mrc-3575-SEI-sch.in.half.na,SEIUSDT,SELL,SHORT,49050,отправлен
+2026-12-03T17:01:17,mrc-3572-DOGE-sch.in.half.na-mkt,DOGEUSDT,SELL,SHORT,7012,лимитка отклонена (Cancelled) — остаток по рынку

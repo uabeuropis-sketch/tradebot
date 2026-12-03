@@ -148,6 +148,10 @@ def test_alpaca_longs_only_and_sell_capped(tmp_path):
     m = _alp(h, tmp_path)
     m.handle({"coin": "SOL", "bot": "grid", "qty": -2, "before_qty": 0, "after_qty": -2}, "1")     # шорт — мимо
     assert m.stat["shorts_skipped"] == 1 and not [c for c in h.calls if c[0] == "POST"]
+    m.handle({"coin": "SKY", "bot": "grid", "qty": 5, "before_qty": 0, "after_qty": 5}, "3")        # монеты нет
+    assert m.stat["no_coin"] == 1 and not [c for c in h.calls if c[0] == "POST"]
+    log = (tmp_path / "mirror_alpaca_crypto_orders.csv").read_text()
+    assert "пропуск: шорт" in log and "монеты нет на Alpaca" in log
     m.handle({"coin": "SOL", "bot": "grid", "qty": -1, "before_qty": 1, "after_qty": 0}, "2")      # продать 1, есть 0.5
     post = [c for c in h.calls if c[0] == "POST"]
     assert len(post) == 1 and post[0][2]["side"] == "sell" and post[0][2]["qty"] == "0.500"

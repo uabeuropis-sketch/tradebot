@@ -115,7 +115,8 @@ class AlpacaCryptoMirror:
         rule = self.rules.get(sym)
         if rule is None:
             self.stat["skipped"] += 1
-            self.stat["last_error"] = f"{sym} нет на Alpaca"
+            self.stat["no_coin"] = self.stat.get("no_coin", 0) + 1
+            self._log(cid, sym, side, n_qty=qty, note="пропуск: монеты нет на Alpaca")
             return
         step = rule["step"]
         if side == "sell":
@@ -124,6 +125,7 @@ class AlpacaCryptoMirror:
         n = math.floor(qty / step + 1e-6) * step
         if n <= 0 or n < rule["min_qty"]:
             self.stat["skipped"] += 1
+            self._log(cid, sym, side, n_qty=qty, note="пропуск: меньше минимума или нечего продавать")
             return
         if side == "buy":
             self._cancel_stops(sym)                     # встречная заявка на продажу — снять до покупки
@@ -131,6 +133,19 @@ class AlpacaCryptoMirror:
                                               "type": "market", "time_in_force": "gtc", "client_order_id": cid})
         self.stat["sent"] += 1
         self.stat["last_order"] = f"{time.strftime('%m-%d %H:%M', time.gmtime())} {side} {n:g} {sym} ({cid})"
+        self._log(cid, sym, side, n_qty=n, note="отправлен")
+
+    def _log(self, cid: str, sym: str, side: str, n_qty: float, note: str) -> None:
+        """mirror_alpaca_crypto_orders.csv: каждая сделка основного — отправлена или пропущена и почему."""
+        try:
+            p = self.sd / f"mirror_{self.name}_orders.csv"
+            new = not p.exists()
+            with p.open("a") as fh:
+                if new:
+                    fh.write("time_utc,client_order_id,symbol,side,qty,note\n")
+                fh.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime())},{cid},{sym},{side},{n_qty:g},{note}\n")
+        except OSError:
+            pass
 
     # ---------- стопы ----------
     def set_stops(self, want: dict) -> None:
@@ -200,10 +215,11 @@ class AlpacaCryptoMirror:
     def handle(self, f: dict, tid: str) -> None:
         sym = pair(f["coin"])
         for i, (side, pos_side, qty) in enumerate(legs(f)):
-            if pos_side == "SHORT":                  # у Alpaca крипту в шорт не продать
-                self.stat["shorts_skipped"] += 1
-                continue
             cid = client_id(f.get("bot", ""), tid, f["coin"], f.get("_tag", ""), i)
+            if pos_side == "SHORT":                  # у Alpaca крипту в шорт не продать — пропуск с записью
+                self.stat["shorts_skipped"] += 1
+                self._log(cid, sym, side.lower(), n_qty=qty, note="пропуск: шорт (у Alpaca только покупка)")
+                continue
             self._order(sym, "buy" if side == "BUY" else "sell", qty * self.scale, cid)
 
     def _run(self) -> None:
@@ -239,7 +255,8 @@ class AlpacaCryptoMirror:
     def text(self) -> str:
         s = self.stat
         return (f"🪞 Бумажный крипто-счёт Alpaca (только лонги): {'связь есть' if self.base else 'нет связи'}, "
-                f"ордеров {s['sent']}, шортов пропущено {s['shorts_skipped']}, ошибок {s['errors']}"
+                f"ордеров {s['sent']}, пропущено: шортов {s['shorts_skipped']}, монет нет на Alpaca {s.get('no_coin', 0)}, "
+                f"ошибок {s['errors']}"
                 f"\n   🛡 стоп-ордеров у Alpaca {s.get('stops', 0)} из {s.get('positions', 0)} позиций"
                 + (f", БЕЗ СТОПА: {', '.join(s['unprotected'])}" if s.get("unprotected") else "")
                 + (f"\n   последний: {s['last_order']}" if s["last_order"] else "")

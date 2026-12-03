@@ -206,3 +206,14 @@ def test_resplit_on_new_day_without_restart():
     api.px["QQQ"] = 500.0
     e.step(ts(1, 9, 31))
     assert e.sleeves["orb"].capital == 30_000
+
+
+def test_restart_marks_resumed_so_group_is_not_spammed(tmp_path):
+    """03.12 Т-541: перезапуск процесса слал «Акции продолжаю…» в группу 4 раза за час."""
+    api, bot, _ = orb_setup()
+    e = engine(api, [bot], tmp_path)
+    assert e.resumed is False
+    e.save()
+    e2 = StockEngine(api, tmp_path, bots=[ORBBot("orb", "Пробой", 4.0, symbols=["QQQ"])])
+    e2.start()
+    assert e2.resumed is True

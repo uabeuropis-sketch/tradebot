@@ -38,9 +38,10 @@ def test_wallet_created_with_share(tmp_path, monkeypatch):
 def test_brain_picks_by_regime_and_capital_moves(tmp_path, monkeypatch):
     e = _main(tmp_path, monkeypatch)
     monkeypatch.setattr(toolkit, "fast_down", lambda e: False)
-    e.desk.state = 1                                  # рост: медвежьим стратегиям нечего делать — доля у ядра
+    e.desk.state = 1                                  # рост: медвежьим стратегиям нечего делать, работают проверенные лонги
     w = regime_book.main_weights("up", e)
-    assert all(v == 0 for n, v in w.items() if toolkit.is_school(n))
+    assert all(v == 0 for n, v in w.items() if toolkit.is_school(n) and not (toolkit.spec(n) or {}).get("long"))
+    assert sum(v for n, v in w.items() if toolkit.is_school(n)) <= 0.2
     assert abs(sum(w.values()) - 1) < 1e-9
     c = e.cfg.coins[0]
     q, _, why = e.brain._check_open("sch_rally_short", c, -1.0, e.prices[c], False)

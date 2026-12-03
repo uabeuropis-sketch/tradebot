@@ -257,3 +257,41 @@ def test_orb_off_money_by_default_and_sleeves_resplit(tmp_path, monkeypatch):
     new = StockEngine(api, tmp_path, bots=[RSI2Bot("r", "Откат", 1.0), SideAvgBot("s", "Усреднение", 1.0)])
     new.start()
     assert set(new.sleeves) == {"r", "s"} and new.sleeves["r"].capital == 5_000 == new.sleeves["s"].capital
+
+
+def test_desk_ignores_unclosed_hour(tmp_path, monkeypatch):
+    """03.12: незакрытая свеча после перезапуска не засчитывается отделом режима."""
+    from tradebot.crypto import drills
+    from tradebot.crypto.config import CryptoConfig
+    from tradebot.crypto.engine import Engine
+    monkeypatch.setenv("MAIN_STRATEGY", "v2")
+    e = Engine(CryptoConfig(state_dir=tmp_path), persist=False)
+    for c in e.all_coins:
+        e.seed_history(c, drills._bars(1500))
+    last = e.hist["BTC"][-1].t
+    e.now = last + 1800                     # последний час ещё идёт
+    assert e._closed_hist()["BTC"][-1].t == last - 3600
+    e.now = last + 3600                     # час закрылся
+    assert e._closed_hist()["BTC"][-1].t == last
+
+
+def test_desk_catches_up_missed_hours(tmp_path, monkeypatch):
+    """03.12: после простоя отдел засчитывает каждый пропущенный закрытый час, а не один."""
+    from tradebot.crypto import drills
+    from tradebot.crypto.config import CryptoConfig
+    from tradebot.crypto.engine import Engine
+    monkeypatch.setenv("MAIN_STRATEGY", "v2")
+    e = Engine(CryptoConfig(state_dir=tmp_path), persist=False)
+    for c in e.all_coins:
+        e.seed_history(c, drills._bars(1500))
+    e._v2_hour()
+    d = e.desk
+    last = e.hist["BTC"][-1].t
+    d.t = last - 5 * 3600                   # служба «простояла» 5 часов
+    d.state, d.cand, d.cand_n = 9, 9, 0     # ни один реальный счёт не равен 9 — каждый час идёт в кандидаты
+    calls = []
+    orig = d.update
+    d.update = lambda h, c: calls.append(h["BTC"][-1].t) or orig(h, c)
+    e._desk_catchup()
+    assert calls == [last - 4 * 3600, last - 3 * 3600, last - 2 * 3600, last - 3600, last]
+    assert d.t == last

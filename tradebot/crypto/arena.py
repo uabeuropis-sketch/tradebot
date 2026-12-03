@@ -1465,7 +1465,8 @@ ARENA_EXTRA_DEFAULT = ("XRP,ADA,AVAX,LINK,LTC,SUI,"            # с 28.11
                        "DOT,BCH,NEAR,APT,UNI,AAVE,ATOM,ARB,OP,FIL,ICP,ETC,HBAR,XLM,INJ,TIA,RENDER,ALGO,CRV,SHIB,SEI,FET,"
                        # 01.12 «монеты не похожие на биткоин»: связь с BTC за 90 дней 0.09–0.60 (у ETH 0.89, SOL 0.86),
                        # оборот от $6 млн в сутки. Каких нет на Coinbase — сервер пропустит при запуске.
-                       "TRX,XMR,QNT,SKY,PAXG,JASMY,COMP,GRT,KAS,STX,DASH,ZEC,POL,XTZ,HYPE,ONDO")
+                       # 03.12: TRX, XMR, KAS убраны — на Coinbase у них нет свечей (HTTPError при каждом запуске)
+                       "QNT,SKY,PAXG,JASMY,COMP,GRT,STX,DASH,ZEC,POL,XTZ,HYPE,ONDO")
 
 
 # ---------- 01.12.2026 «Дежурство»: простаивающий бот не держит депозит без дела ----------

@@ -28,6 +28,13 @@ def main() -> int:
         send = panel.send
     msgs = sentinel.run_once(cfg.state_dir, CoinbaseMarket(), send,
                              restart=(lambda: False) if a.dry_run else sentinel.restart_service)
+    if not a.dry_run:                            # 03.12: мозг-процесс отдельно от ботов — тоже под присмотром
+        try:
+            for m in sentinel.brain_check(cfg.state_dir):
+                send(m)
+                msgs.append(m)
+        except Exception as e:  # noqa: BLE001
+            print(f"проверка мозга: {type(e).__name__}: {e}")
     print("сторож:", "; ".join(msgs) if msgs else "всё в порядке")
     remote = os.getenv("REPORTS_REPO", "").strip()
     if not a.dry_run and remote:                 # новый вызов Центра — сразу, без ожидания пульса

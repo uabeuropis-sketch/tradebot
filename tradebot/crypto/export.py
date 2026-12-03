@@ -23,7 +23,7 @@ from .. import repo_settings
 
 EXPORT_FILES = ("journal.csv", "decisions.csv", "state.json",
                 "chat.csv", "requests.csv", "feedback.csv", "survey.csv", "trades.csv", "questions.csv", "votes.csv",
-                "features.csv", "virtual.csv", "oversight.json", "oversight.csv", "lookout.csv", "scenarios.json", "situations.csv", "dossiers.csv", "growth.csv", "brain_trust.json", "turn_shadows.csv", "turn_shadows.json", "execution.json", "heads.json", "checkup.json", "library.json", "audit.json", "audit.csv", "drills.json", "promises.json", "alert_queue.json", "roster.json", "debate.csv", "fast_rules.json", "fast_log.csv", "plans.json", "pilot_log.csv", "think.csv", "think.json", "playbook_journal.csv", "chronicle.csv", "brain_reports.csv", "efficiency.csv", "efficiency.json", "center_feed.log", "fan.csv", "center_pack.json", "center_pack.md", "center_report.json", "directives.json", "mirror.json", "scout/pool.json", "scout/last.json")   # переписка Telegram, заявки и отзывы партнёра (v1.11); features.csv — база признаков рынка (29.11)
+                "features.csv", "virtual.csv", "oversight.json", "oversight.csv", "lookout.csv", "scenarios.json", "situations.csv", "dossiers.csv", "growth.csv", "brain_trust.json", "turn_shadows.csv", "turn_shadows.json", "execution.json", "heads.json", "checkup.json", "library.json", "audit.json", "audit.csv", "drills.json", "promises.json", "alert_queue.json", "roster.json", "debate.csv", "fast_rules.json", "fast_log.csv", "plans.json", "pilot_log.csv", "think.csv", "think.json", "playbook_journal.csv", "chronicle.csv", "brain_reports.csv", "efficiency.csv", "efficiency.json", "center_feed.log", "fan.csv", "center_pack.json", "center_pack.md", "center_report.json", "directives.json", "brain_proc.json", "brain_calls.json", "mirror.json", "scout/pool.json", "scout/last.json")   # переписка Telegram, заявки и отзывы партнёра (v1.11); features.csv — база признаков рынка (29.11)
 LOG_LINES = 400
 
 # Telegram-токен, ключи Anthropic/OpenAI/GitHub, PEM-ключи, токен в адресе api.telegram.org/bot...
@@ -145,7 +145,8 @@ def service_log(unit: str = "tradebot-crypto", n: int = LOG_LINES) -> str:
 def service_logs() -> str:
     """Журнал торговой службы + журнал сторожа (02.12: кто убивал службу — сторож или память, видно только по обоим)."""
     return (service_log() + "\n\n===== tradebot-sentinel (сторож) =====\n"
-            + service_log("tradebot-sentinel", 150))
+            + service_log("tradebot-sentinel", 150)
+            + "\n\n===== tradebot-brain (мозг-процесс, 03.12) =====\n" + service_log("tradebot-brain", 150))
 
 
 def server_status(env_file: Path) -> str:

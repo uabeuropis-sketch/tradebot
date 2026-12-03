@@ -124,11 +124,29 @@ def _book(text: str) -> str:
 _LOCK = threading.RLock()
 
 
+_DEPTH = [0]
+
+
 def _locked(fn):
+    """03.12: очередь пишут ещё и два процесса (боты и мозг-процесс, brainproc.py) — к замку потоков добавлен замок
+    файла. Берётся один раз на внешнем вызове (вложенный вызов того же процесса не ждёт сам себя)."""
     @functools.wraps(fn)
     def wrap(*a, **kw):
         with _LOCK:
-            return fn(*a, **kw)
+            sd = a[0] if a else kw.get("state_dir")
+            if _DEPTH[0] or not sd:
+                _DEPTH[0] += 1
+                try:
+                    return fn(*a, **kw)
+                finally:
+                    _DEPTH[0] -= 1
+            from .brainproc import flock
+            with flock(Path(sd) / "alert_queue.lock"):
+                _DEPTH[0] += 1
+                try:
+                    return fn(*a, **kw)
+                finally:
+                    _DEPTH[0] -= 1
     return wrap
 
 
@@ -145,7 +163,9 @@ def load(state_dir: Path) -> dict:
 def save(state_dir: Path, q: dict) -> None:
     q["rows"] = q["rows"][-KEEP:]
     try:
-        (Path(state_dir) / FILE).write_text(json.dumps(q, ensure_ascii=False, indent=1))
+        tmp = Path(state_dir) / (FILE + ".tmp")          # 03.12: атомарно — читатель другого процесса не видит полфайла
+        tmp.write_text(json.dumps(q, ensure_ascii=False, indent=1))
+        tmp.replace(Path(state_dir) / FILE)
     except OSError as e:
         print(f"alert queue write failed: {e}", flush=True)
 

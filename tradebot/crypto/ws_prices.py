@@ -66,6 +66,7 @@ class WsBars:
         self.cmp: Counter = Counter()                            # сверка с REST: ok / diff / missing / extra
         self.cmp_max = 0.0                                       # худшее относительное расхождение close
         self.used: Counter = Counter()                           # режим on: ws / rest
+        self.other: Counter = Counter()                          # сделки не той котировки (например -USDC)
         self.fields: Counter = Counter()                         # какие поля расходятся: o h l c
         self.age: dict = {"ok": [], "diff": []}                  # возраст свечи при сверке, с
         self.diffs: list = []                                    # последние 10 расхождений целиком
@@ -132,21 +133,29 @@ class WsBars:
             for ev in m.get("events") or []:
                 for tr in ev.get("trades") or []:
                     try:
-                        coin = str(tr["product_id"]).split("-")[0].upper()
+                        pid = str(tr["product_id"]).upper()
+                        coin, _, quote = pid.partition("-")
                         px = float(tr["price"])
                         t = parse_time(tr["time"])
+                        tid = str(tr.get("trade_id", ""))
                     except (KeyError, ValueError, TypeError):
                         continue
+                    if quote != "USD":                           # 03.12 (сверка 08:15): сделки USDC-книги в свечах -USD
+                        self.other[pid] += 1                     # REST не учитывает — их хаи/лои давали расхождения
+                        continue
+                    # порядок внутри одной метки времени — по номеру сделки, как у биржи (сверка 08:15: открытие и
+                    # закрытие расходились на сделках с одинаковым временем)
+                    key = (t, int(tid) if tid.isdigit() else 0)
                     mnt = int(t) - int(t) % 60
                     b = self.bars.setdefault(coin, {})
                     cur = b.get(mnt)
                     if cur is None:
-                        b[mnt] = [px, px, px, px, t, t]          # o h l c, время первой и последней сделки
+                        b[mnt] = [px, px, px, px, key, key]      # o h l c, первая и последняя сделка (время, номер)
                     else:
-                        if t < cur[4]:
-                            cur[0], cur[4] = px, t
-                        if t >= cur[5]:
-                            cur[3], cur[5] = px, t
+                        if key < cur[4]:
+                            cur[0], cur[4] = px, key
+                        if key >= cur[5]:
+                            cur[3], cur[5] = px, key
                         cur[1] = max(cur[1], px)
                         cur[2] = min(cur[2], px)
                     if len(b) > KEEP_MIN + 5:
@@ -210,6 +219,7 @@ class WsBars:
                     "reconnects": self.reconnects, "coins": len(self.coins),
                     "cmp": dict(self.cmp), "match": round(self.cmp["ok"] / n, 4) if n else None,
                     "max_diff": round(self.cmp_max, 6), "used": dict(self.used), "fields": dict(self.fields),
+                    "other": dict(self.other.most_common(5)),
                     "age_ok_med": _med(self.age["ok"]), "age_diff_med": _med(self.age["diff"]),
                     "last_diffs": list(self.diffs[-5:])}
 

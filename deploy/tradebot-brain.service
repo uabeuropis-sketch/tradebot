@@ -1,0 +1,21 @@
+[Unit]
+Description=tradebot: мозг-процесс — отделы отдельно от торгового цикла (чекап, разборы, обучение)
+After=network-online.target tradebot-crypto.service
+Wants=network-online.target
+
+[Service]
+User=bot
+WorkingDirectory=/home/bot/tradebot
+ExecStart=/home/bot/tradebot/.venv/bin/python scripts/run_brain.py
+Restart=always
+RestartSec=15
+# 03.12: отделы читают счета из state.json без истории свечей — им хватает ~100–300 МБ. Потолок отдельный от ботов:
+# утечка в отделе убивает только мозг-процесс, боты торгуют дальше.
+MemoryMax=450M
+# торговля важнее: при нехватке процессора отделы уступают
+Nice=10
+Environment=PYTHONUNBUFFERED=1
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

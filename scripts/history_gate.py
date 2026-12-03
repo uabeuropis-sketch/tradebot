@@ -1,0 +1,86 @@
+"""Обязательная проверка торговой правки на истории до вливания в main (03.12, обещание пользователю после того,
+как выяснилось, что правки 01–02.12 незаметно увели v2 на истории с +4%/мес в ноль).
+
+Прогоняет основной портфель v2 с настройками config/settings.env на окнах подбора (IS) и свежем (OOS) — в двух
+версиях кода: базовой (main) и новой (ветка PR). Правка проходит, если новая не хуже базовой больше чем на
+GATE_TOL (0,2%/мес) ни в одном из двух окон. Иначе — выход 1 и таблица, почему.
+
+    python scripts/history_gate.py --data <market/1h из ветки reports> --base <папка с main> [--head .]
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+TOL = float(os.getenv("GATE_TOL", "0.002"))
+WINDOWS = ("IS", "OOS")
+
+SNIPPET = r"""
+import importlib.util, json, os, sys
+from pathlib import Path
+sys.path.insert(0, ".")
+data, w = sys.argv[1], sys.argv[2]
+conf = {}
+try:
+    from tradebot import repo_settings
+    for _, k, v in repo_settings.parse(Path("config/settings.env").read_text(encoding="utf-8")):
+        if v is not None and not repo_settings.is_secret(k):
+            os.environ[k] = conf[k] = v
+except Exception as e:
+    print("settings:", e, file=sys.stderr)
+spec = importlib.util.spec_from_file_location("cs", "scripts/compare_strategies.py")
+cs = importlib.util.module_from_spec(spec); spec.loader.exec_module(cs)
+# все настройки сервера — в вариант: _job сбрасывает свои ключи (монеты, флаги сетки) и иначе прогнал бы без них
+cs.VARIANTS["v2"] = ("v2", dict(conf, MAIN_STRATEGY="v2"))
+from tradebot.crypto.twins import _load
+end = max(_load(Path(data), "BTC")) + 3600
+s, e = cs.windows(end)[w]
+r = cs._job((data, "v2", w, s, e))[2]
+print("GATE " + json.dumps({"w": w, "month": r.get("month"), "dd": r.get("dd"), "trades": r.get("trades"), "bots": r.get("bots")}))
+"""
+
+
+def run(tree: Path, data: str, w: str) -> dict:
+    env = dict(os.environ, REPO_SETTINGS="off", PYTHONPATH=str(tree))
+    p = subprocess.run([sys.executable, "-c", SNIPPET, data, w], cwd=tree, env=env, capture_output=True, text=True,
+                       timeout=3600)
+    for ln in p.stdout.splitlines():
+        if ln.startswith("GATE "):
+            return json.loads(ln[5:])
+    raise RuntimeError(f"{tree} {w}: прогон не дал итога\n{p.stderr[-2000:]}")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--data", required=True)
+    ap.add_argument("--base", required=True)
+    ap.add_argument("--head", default=".")
+    a = ap.parse_args()
+    from concurrent.futures import ThreadPoolExecutor
+    jobs = {(t, w): (Path(p).resolve(), w) for t, p in (("base", a.base), ("head", a.head)) for w in WINDOWS}
+    with ThreadPoolExecutor(4) as ex:
+        res = dict(zip(jobs, ex.map(lambda x: run(x[0], a.data, x[1]), jobs.values())))
+    ok = True
+    lines = ["| окно | main | правка | разница |", "|---|---|---|---|"]
+    for w in WINDOWS:
+        b, h = res[("base", w)]["month"], res[("head", w)]["month"]
+        bad = h < b - TOL
+        ok &= not bad
+        lines.append(f"| {w} | {b:+.2%}/мес | {h:+.2%}/мес | {h - b:+.2%} {'❌' if bad else '✅'} |")
+    md = ("## Проверка на истории (v2, настройки из config/settings.env)\n\n" + "\n".join(lines) + "\n\n"
+          + ("✅ Правка не хуже main — можно вливать." if ok else
+             f"❌ Правка хуже main больше чем на {TOL:.1%}/мес — не вливать без «да» Станислава с этой таблицей."))
+    print(md)
+    print(json.dumps({f"{t}:{w}": r for (t, w), r in res.items()}, ensure_ascii=False))
+    if os.getenv("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+            f.write(md + "\n")
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

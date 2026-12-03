@@ -1,0 +1,33 @@
+# 03.12: каждая торговая правка проходит прогон на истории до вливания в main (не хуже main на окнах IS и OOS).
+name: history-gate
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "tradebot/crypto/**"
+      - "tradebot/desk/**"
+      - "config/settings.env"
+      - "scripts/run_crypto.py"
+      - "scripts/history_gate.py"
+      - ".github/workflows/history-gate.yml"
+permissions:
+  contents: read
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q -r requirements.txt
+      - name: base (main) и данные (ветка reports)
+        run: |
+          git fetch -q origin main reports
+          git worktree add ../base origin/main
+          mkdir -p ../mkt && git archive origin/reports market/1h | tar -x -C ../mkt
+      - name: прогон
+        run: python scripts/history_gate.py --data ../mkt/market/1h --base ../base --head .

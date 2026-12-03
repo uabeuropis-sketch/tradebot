@@ -63,7 +63,7 @@ class BybitDemoMirror(AutoScale):
         self.q: queue.Queue = queue.Queue(maxsize=2000)
         self.rules: dict[str, dict] = {}
         self.rest: dict[tuple, float] = {}
-        self.targets: dict = {}              # (монета, сторона) -> (позиция всех ботов основного, цена)
+        self.targets: dict | None = None     # (монета, сторона) -> (позиция всех ботов основного, цена); None — ещё не знаем
         self.drift: dict[tuple, int] = {}    # (символ, сторона) -> сколько сверок подряд позиция не та
         self.last_fill: dict[str, float] = {}
         self.sync = os.getenv("BYBIT_SYNC", "on").strip().lower() not in ("off", "no", "0")
@@ -267,10 +267,32 @@ class BybitDemoMirror(AutoScale):
             sent += 1
         return sent
 
+    def close_all(self, why: str = "kill") -> int:
+        """Аварийно закрыть ВСЕ позиции на демо-счёте (выключатель /kill, учение). Рыночные reduceOnly, без сверки и
+        задержек; после — цель «пусто», чтобы сверка не догоняла закрытое. Возвращает число отправленных заявок."""
+        if self.base is None:
+            return 0
+        self.targets = {}
+        res = self._req("GET", "/v5/position/list", {"category": "linear", "settleCoin": "USDT", "limit": 200})
+        n = 0
+        for p in res.get("list", []):
+            if float(p.get("size") or 0) <= 0:
+                continue
+            sym = p["symbol"]
+            ps = "LONG" if p.get("side") == "Buy" else "SHORT"
+            try:
+                self._close(sym, "SELL" if ps == "LONG" else "BUY", ps, 1.0, f"kill-{sym}-{ps[0]}-{int(time.time())}"[:36])
+                self.last_fill[sym] = time.time()
+                n += 1
+            except Exception as e:  # noqa: BLE001 — одна монета не останавливает закрытие остальных
+                self.stat["last_error"] = f"{time.strftime('%m-%d %H:%M', time.gmtime())} {why} {sym}: {e}"[:300]
+        self._save()
+        return n
+
     def sync_stops(self, want: dict) -> None:
         if self.base is None:
             return
-        if self.targets:
+        if self.targets is not None:         # пустой словарь — основной без позиций: всё лишнее на бирже закрыть
             try:
                 lst = self._req("GET", "/v5/position/list", {"category": "linear", "settleCoin": "USDT", "limit": 200})
                 self.reconcile(lst.get("list", []))

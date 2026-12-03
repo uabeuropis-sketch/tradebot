@@ -429,3 +429,31 @@ def test_bybit_reconcile_waits_after_mirrored_fill(tmp_path):
     m.reconcile([])
     m.reconcile([])
     assert not [c for c in h.calls[n:] if c[0] == "POST"]
+
+
+def test_bybit_reconcile_closes_everything_when_main_is_flat(tmp_path):
+    """03.12: основной без позиций (после /kill) — пустая цель тоже цель, остатки на бирже закрываются."""
+    h = _BybHttp([{"symbol": "SOLUSDT", "side": "Buy", "size": "1.0", "markPrice": "70"}])
+    m = _byb(h, tmp_path)
+    m.set_ref_equity(10000)
+    m.sync_stops({})
+    assert not [c for c in h.calls if c[0] == "POST"]                  # цель ещё не известна — не трогаем
+    m.set_targets({})
+    m.sync_stops({})
+    m.sync_stops({})
+    posts = [c[2] for c in h.calls if c[0] == "POST" and c[2].get("reduceOnly")]
+    assert posts and posts[0]["symbol"] == "SOLUSDT" and posts[0]["side"] == "Sell"
+
+
+def test_close_all_closes_every_position_and_mirrorset(tmp_path):
+    from tradebot.crypto.mirror import MirrorSet
+    h = _BybHttp([{"symbol": "SOLUSDT", "side": "Buy", "size": "1.0"},
+                  {"symbol": "SHIB1000USDT", "side": "Sell", "size": "100"},
+                  {"symbol": "SOLUSDT", "side": "Sell", "size": "0"}])
+    m = _byb(h, tmp_path)
+    res = MirrorSet([m, object()]).close_all()
+    assert res == {"bybit": 2}
+    posts = {(c[2]["symbol"], c[2]["side"]): c[2] for c in h.calls if c[0] == "POST"}
+    assert posts[("SOLUSDT", "Sell")]["reduceOnly"] is True and posts[("SOLUSDT", "Sell")]["positionIdx"] == 1
+    assert posts[("SHIB1000USDT", "Buy")]["qty"] == "100" and posts[("SHIB1000USDT", "Buy")]["positionIdx"] == 2
+    assert m.targets == {}

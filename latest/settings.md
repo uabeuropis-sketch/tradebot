@@ -1,6 +1,6 @@
 # Сервер: версия и настройки
 
-- Стоит версия: 28171f03b236; отклонённых версий: 21
+- Стоит версия: 7abb0591649e; отклонённых версий: 21
 - Службы и таймеры из репозитория ставятся сами: да
 - Команда замены ключей tradebot-key: есть
 
@@ -31,6 +31,7 @@
   GOLDEN_RISK = 0.01
   GOLDEN_RISK_GRID = 0.01
   GRID_BREADTH_FLIP = on
+  GRID_DESK_CLOSE = on
   GRID_START_LOTS = 5
   GROUP_FEED = on
   LAB = timer

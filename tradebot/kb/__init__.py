@@ -535,6 +535,9 @@ def kb_command(arg: str, e=None) -> str:
     if arg.lower() in ("итоги", "опыт", "outcomes"):
         from . import learn
         return learn.text(learn.load(getattr(getattr(e, "cfg", None), "state_dir", None)))
+    if arg.lower() in ("живое", "live"):          # 03.12 А-7: живой статус стратегий базы по режимам
+        from . import live
+        return live.text(getattr(getattr(e, "cfg", None), "state_dir", None))
     if arg.lower() in ("решение", "decision"):
         from . import decide
         return decide.text(getattr(e, "_kb_decision", None) or LAST.get("decision"))

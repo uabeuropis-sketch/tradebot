@@ -114,6 +114,11 @@ class Brain:
             brainproc.beat(self.cfg.state_dir, time.time(), "вечерний разбор и обучение")
             out += self.review(eng, arena)
         self.benchmarks(eng)
+        try:                                         # 03.12 А-7: живой статус 132 стратегий базы по режимам, раз в 5 мин
+            from tradebot.kb import live as kb_live
+            kb_live.step(self.cfg.state_dir)
+        except Exception as e:  # noqa: BLE001 — живой статус не мешает мозгу
+            print(f"kb.live error: {type(e).__name__}: {e}", flush=True)
         if out:
             brainproc.post(self.cfg.state_dir, out, "мозг-процесс")
         brainproc.beat(self.cfg.state_dir, time.time(), "ожидание")

@@ -420,6 +420,8 @@ class LadderBot(Bot):
 
     def on_hour(self, coin, hist, ctx):
         s = self.st[coin]
+        if getattr(self, "confirm_hour", False) and hist:   # 03.12 вызов №270: сторона последней закрытой часовой свечи
+            s["hdir"] = (hist[-1].close > hist[-1].open) - (hist[-1].close < hist[-1].open)
         if self.add_brake and len(hist) > 15 and s.get("d"):
             atr = sum(b.high - b.low for b in hist[-14:]) / 14
             move = hist[-1].close - hist[-5].close
@@ -509,6 +511,11 @@ class LadderBot(Bot):
                     else:
                         s.pop("lim", None)
                         return
+            if getattr(self, "confirm_hour", False) and s.get("hdir", 0) != d:
+                # 03.12 (вызов №270: 19 входов лесенки арены за 7 дней «цена сразу пошла против», −$58.67):
+                # тень ждёт подтверждения — последний закрытый час в сторону сделки. Только копия арены ladder_confirm.
+                s.pop("lim", None)
+                return
             n0 = self.base * self.alloc(ctx) * ctx.mult
             if n0 <= 1 or sl.notional(ctx.prices) + n0 > self.exp_cap * ctx.mult * sl.equity(ctx.prices):
                 s.pop("lim", None)

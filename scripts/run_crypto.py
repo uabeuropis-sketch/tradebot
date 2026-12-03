@@ -589,7 +589,13 @@ def start_stocks(eng, cfg):
         from tradebot.stocks.api import AlpacaPaperAPI
         from tradebot.stocks.engine import StockEngine
         stocks = StockEngine(AlpacaPaperAPI(Settings()), cfg.state_dir / "stocks")
-        eng.events.append(stocks.start())
+        msg = stocks.start()
+        # 03.12 Т-541: каждый перезапуск процесса (обновление, новая версия настроек) слал в группу «Акции продолжаю…»
+        # — 4 раза за час. Людям — только первый запуск; продолжение после перезапуска — в журнал службы.
+        if getattr(stocks, "resumed", False):
+            print(msg.split("\n", 1)[0], flush=True)
+        else:
+            eng.events.append(msg)
     except Exception as e:  # noqa: BLE001
         print(f"stocks start error: {type(e).__name__}: {e}", flush=True)
         eng.events.append(f"⚠️ Акции не запущены: {type(e).__name__}: {str(e)[:200]}")

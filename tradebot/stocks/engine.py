@@ -498,6 +498,7 @@ class StockEngine:
     def start(self) -> str:
         self.acct = self.api.account()
         loaded = self.load()
+        self.resumed = bool(loaded)
         self.split()
         self.stops.sync()                   # сработавшие, пока сервер лежал, стопы — записать; недостающие — поставить
         self.reconcile()

@@ -457,3 +457,58 @@ def test_close_all_closes_every_position_and_mirrorset(tmp_path):
     assert posts[("SOLUSDT", "Sell")]["reduceOnly"] is True and posts[("SOLUSDT", "Sell")]["positionIdx"] == 1
     assert posts[("SHIB1000USDT", "Buy")]["qty"] == "100" and posts[("SHIB1000USDT", "Buy")]["positionIdx"] == 2
     assert m.targets == {}
+
+
+class _BybBookHttp(_BybHttp):
+    """Стакан и статус лимиток: status — что биржа ответит на /v5/order/realtime."""
+    def __init__(self, positions=(), status="New", done="0"):
+        super().__init__(positions)
+        self.status, self.done = status, done
+
+    def request(self, method, url, data=None, timeout=None, headers=None):
+        if "/v5/market/orderbook" in url:
+            import json as _j
+            self.calls.append((method, url, None, headers))
+            return _Resp(200, {"retCode": 0, "result": {"b": [["69.95", "10"]], "a": [["70.05", "10"]]}})
+        if "/v5/order/realtime" in url:
+            self.calls.append((method, url, None, headers))
+            return _Resp(200, {"retCode": 0, "result": {"list": [{"orderStatus": self.status, "cumExecQty": self.done}]}})
+        return super().request(method, url, data, timeout, headers)
+
+
+def test_bybit_maker_fill_goes_postonly_limit_at_best_price(tmp_path):
+    """03.12: сетка/тейк лесенки (maker в модели) — лимитка PostOnly по бид/аск, стоп и обычный выход — рынок."""
+    h = _BybBookHttp([{"symbol": "SOLUSDT", "side": "Buy", "size": "1.0"}])
+    m = _byb(h, tmp_path)
+    m.handle({"coin": "SOL", "bot": "grid", "price": 70, "qty": 1.0, "before_qty": 0, "after_qty": 1.0, "maker": True}, "1")
+    m.handle({"coin": "SOL", "bot": "grid", "price": 71, "qty": -1.0, "before_qty": 1.0, "after_qty": 0.0,
+              "side_total_before": 1.0, "maker": True}, "2")
+    m.handle({"coin": "SOL", "bot": "trend", "price": 69, "qty": -1.0, "before_qty": 1.0, "after_qty": 0.0,
+              "side_total_before": 1.0, "maker": False}, "3")
+    posts = [c[2] for c in h.calls if c[0] == "POST"]
+    assert posts[0]["orderType"] == "Limit" and posts[0]["timeInForce"] == "PostOnly" and posts[0]["price"] == "69.95"
+    assert posts[0]["side"] == "Buy" and posts[0]["reduceOnly"] is False
+    assert posts[1]["orderType"] == "Limit" and posts[1]["price"] == "70.05" and posts[1]["reduceOnly"] is True
+    assert posts[2]["orderType"] == "Market"
+    assert len(m.pending) == 2 and m.stat["maker_sent"] == 2 and "лимитками maker: 2" in m.text()
+
+
+def test_bybit_maker_falls_back_to_market(tmp_path):
+    h = _BybBookHttp(status="New", done="0.4")
+    m = _byb(h, tmp_path)
+    m.handle({"coin": "SOL", "bot": "grid", "price": 70, "qty": 1.0, "before_qty": 0, "after_qty": 1.0, "maker": True}, "1")
+    (cid, o), = m.pending.items()
+    assert m.check_pending(now=o["t"] + 10) == 0 and m.pending               # ещё ждём
+    assert m.check_pending(now=o["t"] + 61) == 1 and not m.pending           # не исполнилась за минуту
+    posts = [c[2] for c in h.calls if c[0] == "POST"]
+    assert posts[-2] == {"category": "linear", "symbol": "SOLUSDT", "orderLinkId": cid}       # снята
+    assert posts[-1]["orderType"] == "Market" and posts[-1]["qty"] == "0.6"                   # остаток
+    h2 = _BybBookHttp(status="Cancelled", done="0")                          # PostOnly пересёк цену — сразу рынок
+    m2 = _byb(h2, tmp_path)
+    m2.handle({"coin": "SOL", "bot": "grid", "price": 70, "qty": 1.0, "before_qty": 0, "after_qty": 1.0, "maker": True}, "1")
+    assert m2.check_pending() == 1
+    assert [c[2] for c in h2.calls if c[0] == "POST"][-1]["orderType"] == "Market"
+    h3 = _BybBookHttp(status="Filled", done="1.0")
+    m3 = _byb(h3, tmp_path)
+    m3.handle({"coin": "SOL", "bot": "grid", "price": 70, "qty": 1.0, "before_qty": 0, "after_qty": 1.0, "maker": True}, "1")
+    assert m3.check_pending() == 0 and not m3.pending

@@ -152,7 +152,8 @@ class PaperAccount:
                     except Exception:  # noqa: BLE001
                         lv = {}
                 self.on_fill(dict(**lv, bot=bot, coin=coin, qty=qty, price=price, fee=fee, pnl=pnl, reason=reason,
-                                  before_qty=before_qty, before_avg=before_avg, after_qty=p.qty, after_avg=p.avg))
+                                  before_qty=before_qty, before_avg=before_avg, after_qty=p.qty, after_avg=p.avg,
+                                  maker=bool(maker)))
             except Exception as e:  # noqa: BLE001 — отчёт не должен ломать сделку
                 print(f"on_fill failed: {type(e).__name__}: {e}", flush=True)
         return price

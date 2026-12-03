@@ -1172,8 +1172,11 @@ def p_idle10(c):
     if g >= UTIL_MIN or not since:
         return "ok", f"депозит в работе: {g:.0%}"
     m = (c["now"] - float(since)) / 60
-    if u.get("why") or u.get("paused"):
-        return "wait", f"в работе {g:.0%}, ниже нормы {m:.0f} мин, причина названа: {'; '.join(map(str, (u.get('why') or ['пауза'])[:2]))}"
+    why = "; ".join(map(str, (u.get("why") or ["пауза"])[:2])) if (u.get("why") or u.get("paused")) else ""
+    if why and m <= 60:
+        return "wait", f"в работе {g:.0%}, ниже нормы {m:.0f} мин, причина названа: {why}"
+    if why:   # 03.12: названная причина не оправдывает часы простоя — «депозит работает всегда»
+        return "red", f"в работе {g:.0%}, ниже нормы {m:.0f} мин (больше часа), причина: {why}"
     return ("ok" if m <= 10 else "red"), f"в работе {g:.0%}, ниже нормы {m:.0f} мин без названной причины (норма ≤ 10 мин)"
 
 

@@ -209,6 +209,10 @@ def test_morning_0312_promises_judged(tmp_path, monkeypatch):
     assert pr.p_idle10(c)[0] == "red"
     (tmp_path / "utilization.json").write_text(json.dumps({"gross1": 0.3, "low_since": now - 300, "why": []}))
     assert pr.p_idle10(c)[0] == "ok"
+    (tmp_path / "utilization.json").write_text(json.dumps({"gross1": 0.05, "low_since": now - 1800, "why": ["grid: пауза"]}))
+    assert pr.p_idle10(c)[0] == "wait"
+    (tmp_path / "utilization.json").write_text(json.dumps({"gross1": 0.05, "low_since": now - 4 * 3600, "why": ["grid: пауза"]}))
+    assert pr.p_idle10(c)[0] == "red"
     monkeypatch.setenv("BRAKE_STOP_DD", "0.15")
     assert pr.p_dd20(c)[0] == "wait"
     monkeypatch.setenv("BRAKE_STOP_DD", "0.20")

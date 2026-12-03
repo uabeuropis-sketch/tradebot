@@ -24,6 +24,8 @@ from __future__ import annotations
 
 import csv
 import json
+import os
+import time
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
@@ -216,6 +218,14 @@ def review_text(rec: dict, g: dict, prev: str | None) -> str:
             "Записано в обучение.")
 
 
+def save_min_s() -> float:
+    """Минимальный интервал записи больших файлов состояния (efficiency.json, plans.json), секунды."""
+    try:
+        return float(os.getenv("STATE_SAVE_MIN_S", "20"))
+    except ValueError:
+        return 20.0
+
+
 HEAD = ["time_utc", "id", "bot", "base", "coin", "side", "stage", "got", "mfe", "mae", "reach", "left", "left_atr",
         "capture", "left_usd", "pnl", "post_best", "post_last", "verdict", "fix", "lesson"]
 
@@ -235,9 +245,16 @@ class Book:
             except (OSError, ValueError):
                 pass
 
-    def save(self) -> None:
+    def save(self, force: bool = False) -> None:
+        """03.12: не чаще раза в SAVE_MIN_S секунд. Арена закрывает сотни сделок за минуту, а файл весит ~4 МБ:
+        запись на каждое закрытие остановила цикл на 16 минут (12:09 UTC). Остальное дописывает flush()."""
         if not self.persist:
             return
+        now = time.monotonic()
+        if not force and now - getattr(self, "_saved_at", float("-inf")) < save_min_s():
+            self._dirty = True
+            return
+        self._saved_at, self._dirty = now, False
         for k in list(self.last)[:-500]:
             self.last.pop(k, None)
         try:
@@ -246,6 +263,11 @@ class Book:
             tmp.replace(self.dir / "efficiency.json")
         except OSError as e:
             print(f"efficiency.json write failed: {e}", flush=True)
+
+    def flush(self) -> None:
+        """Отложенная запись: движок зовёт после каждой свечи, пишет, только если есть изменения и прошёл интервал."""
+        if getattr(self, "_dirty", False):
+            self.save()
 
     def _row(self, now: float, g: dict) -> None:
         if not self.persist:

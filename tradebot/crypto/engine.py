@@ -634,6 +634,12 @@ class Engine:
             self.cur[coin] = hb
             if self.now % 3600 == 0:              # час закрылся
                 self._close_hour(coin, hb)
+            for keeper in (getattr(self, "pilot", None), getattr(self, "effbook", None)):
+                if keeper is not None:            # 03.12: отложенная запись больших файлов (не на каждую сделку)
+                    try:
+                        keeper.flush()
+                    except Exception as e:  # noqa: BLE001
+                        print(f"state flush error: {type(e).__name__}: {e}", flush=True)
 
     # 1.12.2026 «цена ошибки должна быть малой» (Станислав): предохранитель позиции. Если убыток одной позиции бота
     # дошёл до loss_cap счёта, позиция закрывается на этом уровне, что бы ни думал сам бот. По умолчанию выключен

@@ -413,6 +413,9 @@ class BybitDemoMirror(AutoScale):
                 n_ok += 1
                 self.stat["stops_placed"] += 1
             except RuntimeError as e:
+                if " 34040 " in f" {e} ":           # «not modified»: такой стоп уже стоит — позиция защищена
+                    n_ok += 1
+                    continue
                 unprotected.append(f"{sym} {ps}")
                 self.stat["stops_error"] = f"{time.strftime('%m-%d %H:%M', time.gmtime())} {sym} {ps}: {e}"[:300]
         self.stat.update(stops=n_ok, positions=n_pos, unprotected=unprotected[:10], stops_t=int(time.time()))

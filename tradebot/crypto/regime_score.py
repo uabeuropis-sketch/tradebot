@@ -76,9 +76,19 @@ def score(rows: list[dict], now: float) -> dict:
     return res
 
 
-def save(sd: Path, now: float) -> dict:
+def save(sd: Path, now: float, desk=None) -> dict:
     r = score(_rows(sd), now)
     out = {"t": int(now), "horizon_h": HORIZON_H, "move": MOVE, **r}
+    if desk is not None:   # 03.12 Г-2/Г-3: чемпион (базовый) против претендента (широкий) и множитель уверенности
+        try:
+            from .regime_desk import votes_mode
+            out["desk"] = {"mode": votes_mode(), "base_7d_24h": list(desk.accuracy("base")),
+                           "ext_7d_24h": list(desk.accuracy("ext")),
+                           "edge_base": list(desk.edge("base")), "edge_ext": list(desk.edge("ext")), "conf_mult": desk.conf_mult(),
+                           "votes_ext": desk.votes_ext, "score_ext": desk.score_ext, "n_ext": desk.n_ext,
+                           "text": desk.conf_text()}
+        except Exception as e:  # noqa: BLE001 — отчёт не должен ломать час
+            out["desk"] = {"error": f"{type(e).__name__}: {e}"}
     try:
         (Path(sd) / OUT).write_text(json.dumps(out, ensure_ascii=False))
     except OSError:

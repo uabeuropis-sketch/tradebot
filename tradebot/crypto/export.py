@@ -27,6 +27,8 @@ EXPORT_FILES = ("journal.csv", "decisions.csv", "state.json",
 # 03.12 (В-3…В-6, Е-1): данные как у фондов и качество исполнения — отдельной строкой, чтобы не спорить
 # с другими ветками за длинный кортеж выше
 EXPORT_FILES += ("altdata.json", "execq.csv")
+# 03.12 (Д-1в): вечерний разбор «прогноз → факт» ИИ-критика
+EXPORT_FILES += ("critic_daily.md",)
 LOG_LINES = 400
 
 # Telegram-токен, ключи Anthropic/OpenAI/GitHub, PEM-ключи, токен в адресе api.telegram.org/bot...

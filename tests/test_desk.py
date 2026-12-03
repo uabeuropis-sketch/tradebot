@@ -291,7 +291,7 @@ def test_desk_catches_up_missed_hours(tmp_path, monkeypatch):
     d.state, d.cand, d.cand_n = 9, 9, 0     # ни один реальный счёт не равен 9 — каждый час идёт в кандидаты
     calls = []
     orig = d.update
-    d.update = lambda h, c: calls.append(h["BTC"][-1].t) or orig(h, c)
+    d.update = lambda h, c, ext=None: calls.append(h["BTC"][-1].t) or orig(h, c, ext=ext)
     e._desk_catchup()
     assert calls == [last - 4 * 3600, last - 3 * 3600, last - 2 * 3600, last - 3600, last]
     assert d.t == last

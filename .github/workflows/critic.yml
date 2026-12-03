@@ -1,0 +1,52 @@
+# 03.12 Д-1 плана «до фондов»: независимый ИИ-критик каждой правки торговли до вливания в main.
+# «Да» Станислава 03.12 20:13 UTC (сверх лимита ИИ, ~$1–2/день). Работает, когда в секретах есть ANTHROPIC_API_KEY;
+# выключатель — переменная репозитория CRITIC=off. GPT (второе мнение на крупные правки, пробная неделя до 10.12) —
+# секрет OPENAI_API_KEY. Бюджет правок $1,5/сутки (CRITIC_PR_DAY_USD), разбор на сервере $0,5 — fcheck.py.
+# Вердикт — комментарием в PR; «ОТКЛОНИТЬ» — красная проверка.
+name: critic
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "tradebot/crypto/**"
+      - "tradebot/desk/**"
+      - "tradebot/stocks/**"
+      - "config/settings.env"
+      - "scripts/run_crypto.py"
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  critic:
+    if: vars.CRITIC != 'off'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q anthropic requests
+      - name: разбор
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          [ -z "$ANTHROPIC_API_KEY" ] && { echo "секрета ANTHROPIC_API_KEY нет — критик пропущен"; exit 0; }
+          printf '%s' "$PR_BODY" > /tmp/pr.md
+          set +e
+          python scripts/critic.py --base origin/main --head HEAD --pr "$PR" --body-file /tmp/pr.md --out /tmp/critic
+          echo "rc=$?" >> "$GITHUB_ENV"
+      - name: комментарий в PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          f=$(ls /tmp/critic/*.md 2>/dev/null | head -1)
+          [ -n "$f" ] && gh api "repos/${{ github.repository }}/issues/$PR/comments" -F body=@"$f" --silent
+          exit ${rc:-0}

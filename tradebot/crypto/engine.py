@@ -944,7 +944,14 @@ class Engine:
                 for t in missed[:-1]:
                     sub = {c: h[:bisect.bisect_right(ts[c], t)] for c, h in H.items()}
                     changed = d.update(sub, self.all_coins) or changed
-        return d.update(H, self.all_coins) or changed
+        return d.update(H, self.all_coins, ext=self._desk_ext()) or changed
+
+    def _desk_ext(self) -> dict | None:
+        """Г-2: последний снимок деривативов (insight.d: DVOL, фандинг, открытый интерес) для широкого режима.
+        Снимок берётся раз в час в своём потоке; нет его или старше 3 ч — голоса деривативов «без данных»."""
+        ins = getattr(self, "insight", None)
+        d = getattr(ins, "d", None) if ins is not None else None
+        return d if isinstance(d, dict) and d else None
 
     def _v2_hour(self) -> None:
         """Раз в час: отдел режима рынка пересчитывает режим, боты получают его; при первом запуске v2 —
@@ -962,7 +969,7 @@ class Engine:
                 btc = self.hist.get("BTC") or []
                 regime_score.record(self.cfg.state_dir, self.desk.t, self.desk.state, self.desk.score,
                                     next((b.close for b in reversed(btc) if b.t == self.desk.t), 0.0))
-                regime_score.save(self.cfg.state_dir, float(self.now or 0))
+                regime_score.save(self.cfg.state_dir, float(self.now or 0), desk=self.desk)
             except Exception as e:  # noqa: BLE001
                 print(f"regime_score error: {type(e).__name__}: {e}", flush=True)
             try:                                         # Б-2/Д-3: доли по свежей результативности, двойник
@@ -973,8 +980,12 @@ class Engine:
         if fresh and self.desk.t is not None:
             # первый расчёт: не ждём суток подтверждения, берём режим по текущему счёту голосов
             d = self.desk
-            d.state = 1 if d.score >= d.up_th else (-1 if d.score <= -d.up_th else 0)
+            from .regime_desk import EXT_TH, votes_mode
+            rb = 1 if d.score >= d.up_th else (-1 if d.score <= -d.up_th else 0)
+            re_ = 1 if d.score_ext >= EXT_TH else (-1 if d.score_ext <= -EXT_TH else 0)
+            d.state, d.alt_state = (re_, rb) if votes_mode() == "ext" else (rb, re_)
             d.since, d.cand, d.cand_n = self.now, d.state, 0
+            d.alt_cand, d.alt_n = d.alt_state, 0
             self.events.append("🧭 Отдел режима рынка запущен. " + d.text())
         elif changed:
             self.events.append("🧭 Смена режима рынка. " + self.desk.text())

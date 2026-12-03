@@ -1,6 +1,6 @@
 # Сервер: версия и настройки
 
-- Стоит версия: ce07f0eb449a; отклонённых версий: 19
+- Стоит версия: 52639250a008; отклонённых версий: 20
 - Службы и таймеры из репозитория ставятся сами: да
 - Команда замены ключей tradebot-key: есть
 
@@ -9,6 +9,7 @@
 
 Из репозитория (config/settings.env, меняет Claude):
   ALERTS_TO_GROUP = off
+  ALPACA_CRYPTO_MIRROR = off
   ARENA_CHART_SHARE = 0.003
   ARENA_TRADE_ALERTS = off
   BRAIN_NET_CAP = 0.25
@@ -38,6 +39,8 @@
 
 Только на сервере (.env):
   ALPACA_API_KEY = задан, скрыт
+  ALPACA_CRYPTO_API_KEY = задан, скрыт
+  ALPACA_CRYPTO_SECRET = задан, скрыт
   ALPACA_PAPER = true
   ALPACA_SECRET_KEY = задан, скрыт
   ANTHROPIC_API_KEY = задан, скрыт
@@ -46,6 +49,8 @@
   BUDGET_S3 = 1000
   BUDGET_S4 = 1000
   BUDGET_S5 = 1000
+  BYBIT_DEMO_API_KEY = задан, скрыт
+  BYBIT_DEMO_SECRET = задан, скрыт
   CRYPTO_LEVERAGE = 4
   CRYPTO_MODE = paper
   CRYPTO_PAPER_CAPITAL = 10000

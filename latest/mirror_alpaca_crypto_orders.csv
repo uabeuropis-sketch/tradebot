@@ -1,0 +1,6 @@
+time_utc,client_order_id,symbol,side,qty,note
+2026-12-03T02:50:23,mrc-1426-NEAR-lad.out.tp.na,NEAR/USD,sell,168.559,пропуск: монеты нет на Alpaca
+2026-12-03T02:53:45,mrc-1427-NEAR-lad.in.half.flat,NEAR/USD,buy,754.549,пропуск: монеты нет на Alpaca
+2026-12-03T03:23:18,mrc-1428-NEAR-grd.out.step.na,NEAR/USD,sell,183.427,пропуск: монеты нет на Alpaca
+2026-12-03T03:29:16,mrc-1429-NEAR-lad.out.tp.na,NEAR/USD,sell,72.7915,пропуск: монеты нет на Alpaca
+2026-12-03T03:31:24,mrc-1430-NEAR-lad.in.half.flat,NEAR/USD,buy,748.11,пропуск: монеты нет на Alpaca

@@ -1,7 +1,3 @@
-## 2026-12-02 08:38 UTC bfbf02e4: поставлено, служба работает
-## 2026-12-02 10:03 UTC 0d9b87a9: тесты не уложились в 20 мин, попробую через 10 минут
-## 2026-12-02 10:10 UTC 0d9b87a9: поставлено, служба работает
-## 2026-12-02 13:19 UTC 11fc6045: поставлено, служба работает
 ## 2026-12-02 14:19 UTC fff30ca6: тесты не уложились в 20 мин (или серверу не хватило памяти), попробую через 10 минут
 ## 2026-12-02 14:30 UTC fff30ca6: тесты не уложились в 20 мин (или серверу не хватило памяти), попробую через 10 минут
 ## 2026-12-02 14:30 UTC fff30ca6: тесты дважды не уложились — Центр получит вызов «версия отстаёт»
@@ -40,3 +36,32 @@ FAILED tests/test_knowledge.py::test_knowledge_has_strategy_rules_and_dates
 ## 2026-12-02 22:53 UTC 7bc443bf: поставлено, служба работает
 ## 2026-12-02 23:53 UTC 5309fea3: поставлено, служба работает
 ## 2026-12-03 00:53 UTC ce07f0eb: поставлено, служба работает
+## 2026-12-03 02:13 UTC 4f947ba8: поставлено, служба работает
+## 2026-12-03 02:51 UTC b658a5e7: поставлено, служба работает
+## 2026-12-03 03:19 UTC 1b16418d: тесты не прошли дважды — версия отклонена
+try:
+            import anthropic
+        except ImportError:
+            return "🤖 На сервере не установлена библиотека anthropic (pip install -r requirements.txt)."
+        try:
+            client = anthropic.Anthropic()
+            msg = client.beta.messages.create(
+                model=MODEL, max_tokens=5000,
+                betas=["server-side-fallback-2026-07-01"], fallbacks="default",
+                output_config={"effort": "medium"},
+                system=[{"type": "text", "text": SYSTEM},          # база знаний меняется только с выпуском — кэшируется
+                        {"type": "text", "text": knowledge_text(), "cache_control": {"type": "ephemeral"}}],
+                messages=[{"role": "user", "content":
+                           f"Данные бота сейчас:\n{context}\n\nВопрос{(' от ' + who) if who else ''}: {question}"}],
+            )
+            from tradebot import llm_ledger
+>           llm_ledger.note("ответы людям", llm_ledger.OTHER, MODEL, msg.usage)
+                                                                     ^^^^^^^^^
+E           AttributeError: 'types.SimpleNamespace' object has no attribute 'usage'
+
+tradebot/crypto/assistant.py:370: AttributeError
+=========================== short test summary info ============================
+FAILED tests/test_knowledge.py::test_ask_sends_knowledge_as_cached_system - A...
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+1 failed, 356 passed, 8 deselected in 275.00s (0:04:35)
+## 2026-12-03 03:52 UTC 52639250: поставлено, служба работает

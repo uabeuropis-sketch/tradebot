@@ -469,6 +469,7 @@ class Brain:
             self._anomaly(bot, "заявка на открытие, хотя бот на паузе")
             return 0.0, "отклонено", "бот на паузе"
         cd = getattr(e, "cooldown", None) or {}
+        _relax_pauses(e, bot, coin)
         if cd.get(bot, 0) > (e.now or 0):
             # право мозга (oversight.py, 01.12): пауза новых входов после серии убытков; не аномалия, бот исправен
             return 0.0, "отклонено", "пауза после серии убытков"
@@ -864,3 +865,27 @@ class Brain:
             out.append(f"{t[5:16]} {bot} {coin} {'покупка' if side == 'buy' else 'продажа'} ${float(ask):,.0f} → "
                        f"{verdict} (${float(ok):,.0f}): {why}. Бот: {basis}")
         return "\n".join(out)
+
+
+def _relax_pauses(e, bot: str, coin: str) -> None:
+    """03.12 Станислав: «никаких суток, никаких часов мы не ждём». Паузы, поставленные по старым длинам (золотой стоп
+    24 ч, серия убытков 4 ч), укорачиваются до текущих настроек (GOLDEN_PAUSE_H, OVERSIGHT_COOLDOWN_H) без ожидания."""
+    now = float(e.now or 0)
+    try:
+        from .pilot import GOLD_PAUSE_H
+        pl = getattr(e, "pilot", None)
+        k = f"{bot}|{coin}"
+        cap = now + GOLD_PAUSE_H * 3600
+        if pl is not None and pl.pause.get(k, 0) > cap + 60:
+            old = pl.pause[k]
+            pl.pause[k] = cap
+            b = next((x for x in getattr(e, "bots", []) if x.name == bot), None)
+            st = getattr(b, "st", None)
+            if isinstance(st, dict) and isinstance(st.get(coin), dict) and abs(st[coin].get("cool_until", 0) - old) < 1:
+                st[coin]["cool_until"] = cap          # та же пауза золотого стопа в состоянии бота
+        from .oversight import COOLDOWN_H
+        cd = getattr(e, "cooldown", None)
+        if cd and cd.get(bot, 0) > now + COOLDOWN_H * 3600 + 60:
+            cd[bot] = now + COOLDOWN_H * 3600
+    except Exception as ex:  # noqa: BLE001 — укорачивание пауз не должно мешать решению
+        print(f"relax pauses error: {type(ex).__name__}: {ex}", flush=True)

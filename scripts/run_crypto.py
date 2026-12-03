@@ -878,6 +878,7 @@ def main() -> None:
         arena.thinker = eng.thinker   # 02.12: крупные и спорные входы арены — в ту же пачку (урок, позиций не трогает)
     last_pulse = None
     held, sent_at = [], 0.0                             # сообщения Telegram копятся до минуты (кроме срочных)
+    idle_st: dict = {}                                  # 03.12 тревога о простое (idle.py): с какого момента простой
     from collections import deque as _dq
     eng.lags = _dq(maxlen=2000)                         # задержка «свеча закрылась → мозг увидел и решил»                                   # надзор: что было на прошлом проходе (сделки, беды дозора)
     if arena:                                           # память похожих сделок пополняется сразу у обоих мозгов
@@ -1048,6 +1049,15 @@ def main() -> None:
                 panel.alert(msg, whole=True)
         except Exception as e:  # noqa: BLE001
             print(f"watchdog error: {type(e).__name__}: {e}", flush=True)
+        try:                                   # 03.12 Станислав: о простое — людям через минуты, не через час (idle.py)
+            from tradebot.crypto import idle
+            with eng.lock:
+                msg = idle.tick(eng, time.time(), idle_st)
+            if msg:
+                panel.send_to_team(msg)
+                panel.alert(msg, whole=True)
+        except Exception as e:  # noqa: BLE001
+            print(f"idle alert error: {type(e).__name__}: {e}", flush=True)
         marks.append(("дежурный и риск-офис", time.time()))
         try:                                   # 03.12: ротация журналов раз в час (файлы арены +1–2 МБ/ч, OOM 03.12)
             from tradebot.crypto import logrotate

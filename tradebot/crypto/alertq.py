@@ -79,8 +79,8 @@ DUE_H = {"С1": 24.0, "С2": 36.0}
 
 
 def severity(text: str, anomaly_text: str = "") -> str:
-    if text.lstrip().startswith(("🕵", "🏛")):           # вопрос разведки — не инцидент, даже если в вариантах есть «стоп»
-        return "С2"
+    if text.lstrip().startswith(("🕵", "🏛", "📋")):     # вопрос разведки — не инцидент, даже если в вариантах есть «стоп»
+        return "С2"                                      # 03.12 (Т-331/333/334): план сделки с «золотым стопом» — не С1
     return "С1" if anomaly_text or re.search(SEV1, text, re.I) else "С2"
 
 

@@ -34,3 +34,18 @@ def test_report_after_close_and_school_blocks_by_experience(tmp_path):
     assert plan["school"]["тезис отменён"]["n"] == 12
     e.pilot.stats["rules"][f"{base}|тезис отменён"] = {"n": 12, "helped": 9, "value": 40.0}
     assert e.pilot._acts(e, plan, "тезис отменён") is True
+
+
+def test_utilization_snapshot_fresh_every_5_min(tmp_path):
+    """03.12 вызов №230: снимок загрузки писался раз в час — чекап видел 18%, когда дозор видел 55%."""
+    import json
+    e = drills._engine(tmp_path, persist=True)
+    e.equity_log = [(e.now, e.cfg.paper_capital)]          # часовой снимок ещё не подошёл
+    e.end_of_slice(1 / 60)
+    u1 = json.loads((tmp_path / "utilization.json").read_text())
+    e.now += 120
+    e.end_of_slice(1 / 60)
+    assert json.loads((tmp_path / "utilization.json").read_text())["t"] == u1["t"]   # 2 мин — не пишем
+    e.now += 200
+    e.end_of_slice(1 / 60)
+    assert json.loads((tmp_path / "utilization.json").read_text())["t"] == e.now     # 5+ мин — свежий

@@ -47,6 +47,7 @@ VARIANTS = {
     "v2h": ("v2 + половина размера ниже −4% от пика", {"MAIN_STRATEGY": "v2", "MAIN_HALF_DD": "on"}),
     "v2th": ("v2 + стоп 3 ATR + половина ниже −4%", {"MAIN_STRATEGY": "v2", "MAIN_TRAIL_ATR": "3", "MAIN_HALF_DD": "on"}),
     "v2be": ("v2 + безубыток тренда 2", {"MAIN_STRATEGY": "v2", "MAIN_GUARD_BE_TREND": "2"}),
+    "v2nb": ("v2, без фильтра ширины рынка в боковике", {"MAIN_STRATEGY": "v2", "BREADTH_GATE": "1"}),
 }
 
 
@@ -65,7 +66,7 @@ def _job(a):
     folder, var, w, s, e = a
     strict = var.endswith("@strict")
     var = var.removesuffix("@strict")
-    for k in ("FILL_MODE", "FILL_PEN", "MAIN_STRATEGY", "MAIN_ADAPT", "ADAPT_CONFIRM_H", "GRID_STOP", "DESK_CONFIRM_H", "FAST_GUARD_H", "FAST_GUARD_CUT", "GRID_RANGE", "GRID_STEP", "MAIN_TRAIL_ATR", "MAIN_HALF_DD", "MAIN_GUARD_BE_TREND", "GRID_LEVELS", "CRYPTO_GRID_COINS", "CRYPTO_COINS"):
+    for k in ("FILL_MODE", "FILL_PEN", "MAIN_STRATEGY", "MAIN_ADAPT", "ADAPT_CONFIRM_H", "GRID_STOP", "DESK_CONFIRM_H", "FAST_GUARD_H", "FAST_GUARD_CUT", "GRID_RANGE", "GRID_STEP", "MAIN_TRAIL_ATR", "MAIN_HALF_DD", "MAIN_GUARD_BE_TREND", "GRID_LEVELS", "CRYPTO_GRID_COINS", "BREADTH_GATE", "CRYPTO_COINS"):
         os.environ.pop(k, None)
     os.environ.update(VARIANTS[var][1])
     if strict:                        # 01.12: строгое исполнение — лимитка исполняется, только если цена прошла уровень на 0,1%

@@ -82,3 +82,17 @@ def test_add_resets_peak():
     lock_check(p, 10, 100, bar(102, 101.9, 102), TK)
     lock_check(p, 20, 101, bar(101.2, 101, 101.2), TK)        # долили: новая средняя, пик заново
     assert p["lk_pk"] == 101.2
+
+
+def test_grid_breadth_flip(monkeypatch):
+    from tradebot.crypto.strategies import GridBot
+    g = GridBot(["A", "B", "C", "D"])
+    mk = lambda r: [B(t=i, open=1, high=1, low=1, close=1 + (r if i == 72 else 0)) for i in range(73)]
+    moves = {"A": -0.01, "B": -0.02, "C": -0.05, "D": 0.03}
+    monkeypatch.setenv("GRID_BREADTH_FLIP", "off")
+    sides = {c: g._range_side(mk(v), c) for c, v in moves.items()}
+    sides = {c: g._range_side(mk(v), c) for c, v in moves.items()}
+    assert sides["A"] == 1                       # без флага: сильная половина — лонг, даже если падает
+    monkeypatch.setenv("GRID_BREADTH_FLIP", "on")
+    sides = {c: g._range_side(mk(v), c) for c, v in moves.items()}
+    assert sides == {"A": -1, "B": -1, "C": -1, "D": 1}

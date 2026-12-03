@@ -126,3 +126,11 @@ def test_closed_sev1_without_review_can_be_completed_by_named_ack(tmp_path):
     res = alertq.apply_acks(tmp_path, "!ack Т-1 причина: повторы строк. исправление: дедупликация", t + 90)
     assert res[0].startswith("✅ Т-1")
     assert alertq.check_result(tmp_path, t + 25 * 3600)["ok"]
+
+
+def test_trade_plan_with_golden_stop_is_not_sev1():
+    """03.12 Т-331/333/334: «📋 План сделки … золотой стоп …» звал Центр как инцидент С1."""
+    from tradebot.crypto import alertq
+    t = "📋 План сделки М-0312-0009-grid-OP: grid лонг OP по 0.07173 — веду в тени; золотой стоп 0.0700"
+    assert alertq.severity(t) == "С2"
+    assert alertq.severity("🛡 позиция без стопа: OP") == "С1"

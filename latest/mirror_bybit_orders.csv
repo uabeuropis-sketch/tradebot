@@ -124,3 +124,25 @@ time_utc,client_order_id,symbol,side,position_side,qty,note
 2026-12-03T06:53:44,mrc-2338-PEPE-grd.part.exit.na,1000PEPEUSDT,SELL,LONG,5000,отправлен (закрытие 50% позиции биржи)
 2026-12-03T06:53:45,mrc-2339-BNB-grd.part.exit.na,BNBUSDT,SELL,LONG,0.16,отправлен (закрытие 50% позиции биржи)
 2026-12-03T06:53:45,mrc-2340-SUI-grd.part.exit.na,SUIUSDT,SELL,LONG,140,отправлен (закрытие 50% позиции биржи)
+2026-12-03T08:04:23,mrc-2341-SEI-lad.out.tp.na,SEIUSDT,BUY,SHORT,28844,отправлен лимиткой maker 0.03427 (закрытие 100% позиции биржи)
+2026-12-03T08:04:24,mrc-2342-SEI-lad.in.half.na,SEIUSDT,SELL,SHORT,3408,отправлен лимиткой maker 0.03428
+2026-12-03T08:04:41,mrc-2343-SEI-lad.out.tp.na,SEIUSDT,BUY,SHORT,28844,отправлен лимиткой maker 0.03425 (закрытие 100% позиции биржи)
+2026-12-03T08:04:42,mrc-2344-SEI-lad.in.half.na,SEIUSDT,SELL,SHORT,3438,отправлен лимиткой maker 0.03427
+2026-12-03T08:05:17,mrc-2345-SOL-lad.out.tp.na,SOLUSDT,BUY,SHORT,4.4,отправлен лимиткой maker 66.93 (закрытие 100% позиции биржи)
+2026-12-03T08:05:22,mrc-2346-SOL-lad.in.half.na,SOLUSDT,SELL,SHORT,1.7,отправлен лимиткой maker 66.97
+2026-12-03T08:05:26,mrc-2347-SOL-lad.out.tp.na,SOLUSDT,BUY,SHORT,1.7,отправлен лимиткой maker 66.98 (закрытие 100% позиции биржи)
+2026-12-03T08:05:26,mrc-2348-SOL-lad.in.half.na,SOLUSDT,SELL,SHORT,1.7,отправлен лимиткой maker 67
+2026-12-03T08:11:25,mrc-2441-PEPE-grd.part.exit.na,1000PEPEUSDT,SELL,LONG,2500,отправлен (закрытие 50% позиции биржи)
+2026-12-03T08:11:25,mrc-2442-BNB-grd.part.exit.na,BNBUSDT,SELL,LONG,0.08,отправлен (закрытие 50% позиции биржи)
+2026-12-03T08:11:25,mrc-2443-SUI-grd.part.exit.na,SUIUSDT,SELL,LONG,70,отправлен (закрытие 50% позиции биржи)
+2026-12-03T08:12:04,sync-SEIUSDT-S-1796285524,SEIUSDT,BUY,SHORT,17857,отправлен (закрытие 50% позиции биржи)
+2026-12-03T08:12:04,sync-SEIUSDT-S-1796285524,SEIUSDT,SYNC,SHORT,17857.3,урезано: на бирже 35690, нужно 17832.7
+2026-12-03T08:12:04,sync-SOLUSDT-S-1796285524,SOLUSDT,SELL,SHORT,7.3,отправлен
+2026-12-03T08:12:04,sync-SOLUSDT-S-1796285524,SOLUSDT,SYNC,SHORT,7.36546,догон: на бирже 1.7, нужно 9.06546
+2026-12-03T08:14:32,sync-1000PEPEUSDT-L-1796285672,1000PEPEUSDT,BUY,LONG,7400,отправлен
+2026-12-03T08:14:32,sync-1000PEPEUSDT-L-1796285672,1000PEPEUSDT,SYNC,LONG,7467.09,догон: на бирже 2600, нужно 10067.1
+2026-12-03T08:15:26,sync-SEIUSDT-S-1796285726,SEIUSDT,SELL,SHORT,17832,отправлен
+2026-12-03T08:15:26,sync-SEIUSDT-S-1796285726,SEIUSDT,SYNC,SHORT,17832.7,догон: на бирже 0, нужно 17832.7
+2026-12-03T08:36:20,mrc-2444-ETH-lad.out.tp.na,ETHUSDT,BUY,SHORT,0.63,отправлен лимиткой maker 1571.78 (закрытие 100% позиции биржи)
+2026-12-03T08:36:28,mrc-2444-ETH-lad.out.tp.na-mkt,ETHUSDT,BUY,SHORT,0.63,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T08:38:16,mrc-2445-ETH-lad.in.half.na,ETHUSDT,SELL,SHORT,0.38,отправлен лимиткой maker 1570.3

@@ -36,6 +36,19 @@ spec = importlib.util.spec_from_file_location("cs", "scripts/compare_strategies.
 cs = importlib.util.module_from_spec(spec); spec.loader.exec_module(cs)
 # все настройки сервера — в вариант: _job сбрасывает свои ключи (монеты, флаги сетки) и иначе прогнал бы без них
 cs.VARIANTS["v2"] = ("v2", dict(conf, MAIN_STRATEGY="v2"))
+# 03.12: compare_strategies._job для v2 ставит CRYPTO_NO_CONFLICT=off, а сервер торгует с запретом встречных
+# (settings.env, решение Станислава 02.12). Прогон должен проверять ту модель, что торгует: берём значение сервера.
+# То же для тормозов просадки: _job ставит CMP_BRAKE_HALF/STOP (0.15/0.30), а сервер — BRAKE_HALF_DD/BRAKE_STOP_DD.
+for _k, _c in (("BRAKE_HALF_DD", "CMP_BRAKE_HALF"), ("BRAKE_STOP_DD", "CMP_BRAKE_STOP")):
+    if conf.get(_k):
+        os.environ[_c] = conf[_k]
+if conf.get("CRYPTO_NO_CONFLICT"):
+    from tradebot.crypto import twins as _tw
+    _orig = _tw.replay
+    def _replay(folder, s, variant, **kw):
+        os.environ["CRYPTO_NO_CONFLICT"] = conf["CRYPTO_NO_CONFLICT"]
+        return _orig(folder, s, variant, **kw)
+    _tw.replay = _replay
 from tradebot.crypto.twins import _load
 end = max(_load(Path(data), "BTC")) + 3600
 s, e = cs.windows(end)[w]

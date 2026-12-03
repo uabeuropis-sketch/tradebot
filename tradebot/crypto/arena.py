@@ -969,6 +969,9 @@ ARENA_BOTS["basis"] = BasisBot      # fast_tf объявлен ниже, выз�
 # 03.12 боты падающего рынка (bear.py): своя семья «bear» в книге режимов, свой счёт, стоп у каждой позиции
 from .bear import BEAR_BOTS  # noqa: E402  (bear.py берёт RiskBot отсюда, поэтому импорт после классов)
 ARENA_BOTS.update(BEAR_BOTS)
+# 03.12 А-8: 20 ботов стратегий базы трейдера без своего бота (kbbots.py) — живой статус по режимам в kb/live.py
+from .kbbots import KB_BOTS  # noqa: E402
+ARENA_BOTS.update(KB_BOTS)
 
 # ---------- тени (v1.14) ----------
 # Улучшение бота сначала работает «тенью» на арене рядом со старой версией, а не вместо неё:
@@ -1588,6 +1591,8 @@ class ArenaEngine(Engine):
     # ---------- дежурство (01.12) ----------
     def _standby_ok(self, b) -> bool:
         n = b.name
+        if getattr(b, "no_standby", False):    # 03.12 А-8: боты стратегий базы меряют свою стратегию, без дежурства
+            return False
         if n == "coin" or n.startswith("orig_") or isinstance(b, (PairsBot, HedgeBot, CoinFlipBot)) \
                 or getattr(ARENA_BOTS.get(n), "base", None) in ("pairs", "hedge", "coin"):
             return False

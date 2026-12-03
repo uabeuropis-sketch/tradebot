@@ -73,3 +73,45 @@ time_utc,client_order_id,symbol,side,position_side,qty,note
 2026-12-03T05:36:24,mrc-1862-AVAX-grd.out.sl.na,AVAXUSDT,SELL,LONG,185,отправлен (закрытие 100% позиции биржи)
 2026-12-03T05:36:25,mrc-1863-SKY-lad.out.sl.na,SKYUSDT,SELL,LONG,23310,отправлен (закрытие 28% позиции биржи)
 2026-12-03T05:39:57,mrc-1864-ETH-lad.out.tp.na,ETHUSDT,BUY,SHORT,0.14,отправлен (закрытие 100% позиции биржи)
+2026-12-03T05:44:54,mrc-1865-SOL-lad.out.tp.na,SOLUSDT,BUY,SHORT,1.6,отправлен (закрытие 100% позиции биржи)
+2026-12-03T05:48:44,mrc-1911-BNB-grd.add.half.na,BNBUSDT,BUY,LONG,0.05,отправлен
+2026-12-03T05:49:51,mrc-1912-ETH-lad.in.half.na,ETHUSDT,SELL,SHORT,0.03,отправлен
+2026-12-03T05:52:26,mrc-1913-SEI-lad.in.half.na,SEIUSDT,SELL,SHORT,1658,отправлен
+2026-12-03T05:52:27,mrc-1914-SEI-lad.out.tp.na,SEIUSDT,BUY,SHORT,1658,отправлен (закрытие 100% позиции биржи)
+2026-12-03T05:52:29,mrc-1915-SEI-lad.in.half.na,SEIUSDT,SELL,SHORT,1669,отправлен
+2026-12-03T05:52:40,mrc-1916-SKY-grd.out.gsl.na,SKYUSDT,SELL,LONG,0,пропуск: на бирже нет позиции этой стороны
+2026-12-03T05:52:41,mrc-1917-SOL-lad.in.half.na,SOLUSDT,SELL,SHORT,0.8,отправлен
+2026-12-03T05:52:42,mrc-1918-SOL-lad.out.tp.na,SOLUSDT,BUY,SHORT,0.8,отправлен (закрытие 100% позиции биржи)
+2026-12-03T05:52:42,mrc-1919-SOL-lad.in.half.na,SOLUSDT,SELL,SHORT,0.8,отправлен
+2026-12-03T05:52:44,mrc-1920-SOL-lad.out.tp.na,SOLUSDT,BUY,SHORT,0.8,отправлен (закрытие 100% позиции биржи)
+2026-12-03T05:52:45,mrc-1921-SOL-lad.in.half.na,SOLUSDT,SELL,SHORT,0.9,отправлен
+2026-12-03T05:52:55,mrc-1922-SUI-grd.in.half.na,SUIUSDT,BUY,LONG,220,отправлен
+2026-12-03T05:53:58,mrc-1923-DOGE-grd.out.sl.na,DOGEUSDT,SELL,LONG,20461,отправлен (закрытие 100% позиции биржи)
+2026-12-03T05:58:33,mrc-2108-ETH-lad.out.tp.na,ETHUSDT,BUY,SHORT,0.03,отправлен (закрытие 100% позиции биржи)
+2026-12-03T05:58:49,mrc-2109-ETH-lad.in.half.na,ETHUSDT,SELL,SHORT,0.03,отправлен
+2026-12-03T06:00:52,mrc-2110-SEI-lad.out.tp.na,SEIUSDT,BUY,SHORT,1669,отправлен (закрытие 100% позиции биржи)
+2026-12-03T06:00:53,mrc-2111-SEI-lad.in.half.na,SEIUSDT,SELL,SHORT,1680,отправлен
+2026-12-03T06:01:37,mrc-2112-SOL-lad.out.tp.na,SOLUSDT,BUY,SHORT,0.9,отправлен (закрытие 100% позиции биржи)
+2026-12-03T06:01:37,mrc-2113-SOL-lad.in.half.na,SOLUSDT,SELL,SHORT,0.8,отправлен
+2026-12-03T06:03:33,mrc-2114-SOL-lad.out.brain.na,SOLUSDT,BUY,SHORT,0.8,отправлен (закрытие 100% позиции биржи)
+2026-12-03T06:03:33,mrc-2115-PEPE-grd.part.exit.na,1000PEPEUSDT,SELL,LONG,40300,отправлен (закрытие 50% позиции биржи)
+2026-12-03T06:03:34,mrc-2116-BNB-grd.part.exit.na,BNBUSDT,SELL,LONG,0.55,отправлен (закрытие 50% позиции биржи)
+2026-12-03T06:03:34,mrc-2117-SUI-grd.part.exit.na,SUIUSDT,SELL,LONG,110,отправлен (закрытие 50% позиции биржи)
+2026-12-03T06:05:03,mrc-2118-ETH-lad.out.tp.na,ETHUSDT,BUY,SHORT,0.03,отправлен (закрытие 100% позиции биржи)
+2026-12-03T06:12:51,mrc-2188-ETH-lad.in.half.na,ETHUSDT,SELL,SHORT,0.07,отправлен
+2026-12-03T06:12:53,mrc-2189-ETH-lad.out.tp.na,ETHUSDT,BUY,SHORT,0.07,отправлен (закрытие 100% позиции биржи)
+2026-12-03T06:15:28,mrc-2190-SEI-lad.out.tp.na,SEIUSDT,BUY,SHORT,1680,отправлен (закрытие 100% позиции биржи)
+2026-12-03T06:15:28,mrc-2191-SEI-lad.in.half.na,SEIUSDT,SELL,SHORT,3389,отправлен
+2026-12-03T06:15:55,mrc-2192-SOL-lad.out.tp.na,SOLUSDT,BUY,SHORT,0,пропуск: на бирже нет позиции этой стороны
+2026-12-03T06:17:41,mrc-2193-PEPE-grd.part.exit.na,1000PEPEUSDT,SELL,LONG,20100,отправлен (закрытие 50% позиции биржи)
+2026-12-03T06:17:42,mrc-2194-BNB-grd.part.exit.na,BNBUSDT,SELL,LONG,0.28,отправлен (закрытие 50% позиции биржи)
+2026-12-03T06:17:42,mrc-2195-SUI-grd.part.exit.na,SUIUSDT,SELL,LONG,50,отправлен (закрытие 50% позиции биржи)
+2026-12-03T06:21:10,mrc-2196-ETH-lad.in.half.na,ETHUSDT,SELL,SHORT,0.38,отправлен
+2026-12-03T06:22:20,sync-SEIUSDT-S-1796278940,SEIUSDT,SELL,SHORT,14194,отправлен
+2026-12-03T06:22:20,sync-SEIUSDT-S-1796278940,SEIUSDT,SYNC,SHORT,14193.7,догон: на бирже 3389, нужно 17582.7
+2026-12-03T06:22:56,mrc-2197-ETH-lad.add.half.na,ETHUSDT,SELL,SHORT,0.25,отправлен
+2026-12-03T06:23:55,sync-SUIUSDT-L-1796279035,SUIUSDT,BUY,LONG,510,отправлен
+2026-12-03T06:23:55,sync-SUIUSDT-L-1796279035,SUIUSDT,SYNC,LONG,511.508,догон: на бирже 60, нужно 571.508
+2026-12-03T06:23:55,sync-BNBUSDT-L-1796279035,BNBUSDT,BUY,LONG,0.38,отправлен
+2026-12-03T06:23:55,sync-BNBUSDT-L-1796279035,BNBUSDT,SYNC,LONG,0.382309,догон: на бирже 0.28, нужно 0.662309
+2026-12-03T06:25:17,mrc-2198-SEI-lad.add.half.na,SEIUSDT,SELL,SHORT,11261,отправлен

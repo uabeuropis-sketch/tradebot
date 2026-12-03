@@ -1,19 +1,5 @@
 {
- "day": "2026-12-01",
+ "day": "2026-12-03",
  "tried": 44,
- "candidates": [
-  {
-   "base": "pyramid",
-   "params": {
-    "trail_r": 0.75
-   },
-   "train_gain": 0.0142,
-   "test_gain": 0.0953,
-   "test_m": 0.0953,
-   "base_test_m": 0.0,
-   "dd": -0.2774,
-   "base_dd": -0.3544,
-   "trades": 208
-  }
- ]
+ "candidates": []
 }

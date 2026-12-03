@@ -1,6 +1,6 @@
 {
  "primary": 240,
- "backup": 74,
+ "backup": 58,
  "no_symbol": [
   "FET"
  ],
@@ -8,288 +8,294 @@
  "last_error": "",
  "source": "bybit",
  "compare": {
+  "AAVE": {
+   "n": 330,
+   "avg_bp": 14.1,
+   "max_bp": 43.24,
+   "miss": 10
+  },
   "ADA": {
-   "n": 2,
-   "avg_bp": 10.93,
-   "max_bp": 15.31,
+   "n": 340,
+   "avg_bp": 11.89,
+   "max_bp": 29.28,
    "miss": 0
   },
   "ALGO": {
-   "n": 2,
-   "avg_bp": 12.97,
-   "max_bp": 16.28,
+   "n": 340,
+   "avg_bp": 29.46,
+   "max_bp": 734.32,
    "miss": 0
   },
   "APT": {
-   "n": 2,
-   "avg_bp": 10.87,
-   "max_bp": 13.58,
-   "miss": 0
+   "n": 334,
+   "avg_bp": 11.18,
+   "max_bp": 31.06,
+   "miss": 6
   },
   "ARB": {
-   "n": 2,
-   "avg_bp": 13.17,
-   "max_bp": 18.44,
-   "miss": 0
+   "n": 325,
+   "avg_bp": 11.42,
+   "max_bp": 45.24,
+   "miss": 15
   },
   "ATOM": {
-   "n": 2,
-   "avg_bp": 6.37,
-   "max_bp": 9.1,
-   "miss": 0
+   "n": 330,
+   "avg_bp": 7.58,
+   "max_bp": 56.87,
+   "miss": 10
   },
   "AVAX": {
-   "n": 2,
-   "avg_bp": 9.07,
-   "max_bp": 9.9,
+   "n": 340,
+   "avg_bp": 10.83,
+   "max_bp": 25.48,
    "miss": 0
   },
   "BCH": {
-   "n": 2,
-   "avg_bp": 5.26,
-   "max_bp": 9.52,
-   "miss": 0
+   "n": 333,
+   "avg_bp": 12.61,
+   "max_bp": 36.29,
+   "miss": 7
   },
   "BNB": {
-   "n": 2,
-   "avg_bp": 17.71,
-   "max_bp": 18.79,
-   "miss": 0
+   "n": 332,
+   "avg_bp": 14.39,
+   "max_bp": 30.25,
+   "miss": 8
   },
   "BTC": {
-   "n": 2,
-   "avg_bp": 17.33,
-   "max_bp": 18.82,
+   "n": 340,
+   "avg_bp": 17.79,
+   "max_bp": 29.19,
    "miss": 0
   },
   "COMP": {
-   "n": 2,
-   "avg_bp": 11.3,
-   "max_bp": 11.31,
-   "miss": 0
+   "n": 105,
+   "avg_bp": 12.66,
+   "max_bp": 76.29,
+   "miss": 235
   },
   "CRV": {
-   "n": 2,
-   "avg_bp": 19.07,
-   "max_bp": 25.45,
-   "miss": 0
+   "n": 281,
+   "avg_bp": 11.42,
+   "max_bp": 58.44,
+   "miss": 59
   },
   "DASH": {
    "n": 1,
-   "avg_bp": 44.61,
-   "max_bp": 44.61,
-   "miss": 1
+   "avg_bp": 12.41,
+   "max_bp": 12.41,
+   "miss": 0
   },
   "DOGE": {
-   "n": 2,
-   "avg_bp": 16.5,
-   "max_bp": 16.5,
+   "n": 1,
+   "avg_bp": 10.79,
+   "max_bp": 10.79,
    "miss": 0
   },
   "DOT": {
-   "n": 2,
-   "avg_bp": 14.09,
-   "max_bp": 16.58,
+   "n": 1,
+   "avg_bp": 14.51,
+   "max_bp": 14.51,
    "miss": 0
   },
   "ENA": {
-   "n": 2,
-   "avg_bp": 18.04,
-   "max_bp": 20.62,
+   "n": 1,
+   "avg_bp": 20.85,
+   "max_bp": 20.85,
    "miss": 0
   },
   "ETC": {
-   "n": 1,
-   "avg_bp": 1.92,
-   "max_bp": 1.92,
-   "miss": 1
-  },
-  "ETH": {
-   "n": 2,
-   "avg_bp": 14.79,
-   "max_bp": 14.86,
-   "miss": 0
-  },
-  "FIL": {
-   "n": 2,
-   "avg_bp": 8.36,
-   "max_bp": 12.53,
-   "miss": 0
-  },
-  "GRT": {
-   "n": 2,
-   "avg_bp": 2.0,
-   "max_bp": 3.99,
-   "miss": 0
-  },
-  "HBAR": {
-   "n": 2,
-   "avg_bp": 8.09,
-   "max_bp": 8.09,
-   "miss": 0
-  },
-  "HYPE": {
-   "n": 2,
-   "avg_bp": 16.57,
-   "max_bp": 17.34,
-   "miss": 0
-  },
-  "ICP": {
-   "n": 2,
-   "avg_bp": 16.29,
-   "max_bp": 31.52,
-   "miss": 0
-  },
-  "INJ": {
-   "n": 2,
-   "avg_bp": 25.18,
-   "max_bp": 32.55,
-   "miss": 0
-  },
-  "JASMY": {
    "n": 0,
    "avg_bp": null,
    "max_bp": 0.0,
-   "miss": 2
+   "miss": 1
   },
-  "LINK": {
-   "n": 2,
-   "avg_bp": 15.91,
-   "max_bp": 17.68,
+  "ETH": {
+   "n": 1,
+   "avg_bp": 16.69,
+   "max_bp": 16.69,
+   "miss": 0
+  },
+  "FIL": {
+   "n": 1,
+   "avg_bp": 18.21,
+   "max_bp": 18.21,
+   "miss": 0
+  },
+  "GRT": {
+   "n": 1,
+   "avg_bp": 30.23,
+   "max_bp": 30.23,
+   "miss": 0
+  },
+  "HBAR": {
+   "n": 1,
+   "avg_bp": 19.76,
+   "max_bp": 19.76,
+   "miss": 0
+  },
+  "HYPE": {
+   "n": 1,
+   "avg_bp": 29.03,
+   "max_bp": 29.03,
+   "miss": 0
+  },
+  "ICP": {
+   "n": 1,
+   "avg_bp": 9.47,
+   "max_bp": 9.47,
+   "miss": 0
+  },
+  "INJ": {
+   "n": 1,
+   "avg_bp": 27.21,
+   "max_bp": 27.21,
+   "miss": 0
+  },
+  "JASMY": {
+   "n": 1,
+   "avg_bp": 104.92,
+   "max_bp": 104.92,
    "miss": 0
   },
   "LTC": {
-   "n": 2,
-   "avg_bp": 8.86,
-   "max_bp": 10.63,
+   "n": 1,
+   "avg_bp": 14.53,
+   "max_bp": 14.53,
    "miss": 0
   },
   "NEAR": {
-   "n": 2,
-   "avg_bp": 10.1,
-   "max_bp": 10.25,
+   "n": 1,
+   "avg_bp": 15.19,
+   "max_bp": 15.19,
    "miss": 0
   },
   "ONDO": {
-   "n": 2,
-   "avg_bp": 5.39,
-   "max_bp": 7.32,
+   "n": 1,
+   "avg_bp": 12.06,
+   "max_bp": 12.06,
    "miss": 0
   },
   "OP": {
-   "n": 2,
-   "avg_bp": 6.24,
-   "max_bp": 8.33,
+   "n": 1,
+   "avg_bp": 0.0,
+   "max_bp": 0.0,
    "miss": 0
   },
-  "PAXG": {
-   "n": 2,
-   "avg_bp": 16.7,
-   "max_bp": 19.09,
+  "LINK": {
+   "n": 1,
+   "avg_bp": 11.72,
+   "max_bp": 11.72,
    "miss": 0
   },
   "PEPE": {
-   "n": 2,
-   "avg_bp": 9.18,
-   "max_bp": 9.17,
+   "n": 1,
+   "avg_bp": 8.93,
+   "max_bp": 8.93,
    "miss": 0
   },
+  "PAXG": {
+   "n": 0,
+   "avg_bp": null,
+   "max_bp": 0.0,
+   "miss": 1
+  },
   "POL": {
-   "n": 2,
-   "avg_bp": 1.39,
-   "max_bp": 2.78,
+   "n": 1,
+   "avg_bp": 5.51,
+   "max_bp": 5.51,
    "miss": 0
   },
   "QNT": {
-   "n": 2,
-   "avg_bp": 17.95,
-   "max_bp": 17.97,
+   "n": 1,
+   "avg_bp": 2.84,
+   "max_bp": 2.84,
    "miss": 0
   },
   "RENDER": {
-   "n": 2,
-   "avg_bp": 2.46,
-   "max_bp": 4.1,
+   "n": 1,
+   "avg_bp": 0.81,
+   "max_bp": 0.81,
    "miss": 0
   },
   "SEI": {
-   "n": 2,
-   "avg_bp": 2.98,
-   "max_bp": 2.98,
+   "n": 1,
+   "avg_bp": 35.03,
+   "max_bp": 35.03,
    "miss": 0
   },
   "SHIB": {
-   "n": 2,
-   "avg_bp": 15.98,
-   "max_bp": 26.16,
+   "n": 1,
+   "avg_bp": 28.57,
+   "max_bp": 28.57,
    "miss": 0
   },
   "SKY": {
-   "n": 2,
-   "avg_bp": 25.73,
-   "max_bp": 30.02,
+   "n": 1,
+   "avg_bp": 12.88,
+   "max_bp": 12.88,
    "miss": 0
   },
   "SOL": {
-   "n": 2,
-   "avg_bp": 11.52,
-   "max_bp": 13.82,
+   "n": 1,
+   "avg_bp": 15.16,
+   "max_bp": 15.16,
    "miss": 0
   },
   "STX": {
    "n": 1,
-   "avg_bp": 0.0,
-   "max_bp": 0.0,
-   "miss": 1
+   "avg_bp": 8.44,
+   "max_bp": 8.44,
+   "miss": 0
   },
   "SUI": {
-   "n": 2,
-   "avg_bp": 11.31,
-   "max_bp": 11.31,
+   "n": 1,
+   "avg_bp": 20.5,
+   "max_bp": 20.5,
    "miss": 0
   },
   "TIA": {
-   "n": 2,
-   "avg_bp": 6.55,
-   "max_bp": 13.1,
+   "n": 1,
+   "avg_bp": 12.8,
+   "max_bp": 12.8,
    "miss": 0
   },
   "UNI": {
-   "n": 2,
-   "avg_bp": 4.71,
-   "max_bp": 8.07,
+   "n": 1,
+   "avg_bp": 12.81,
+   "max_bp": 12.81,
    "miss": 0
   },
   "VVV": {
-   "n": 2,
-   "avg_bp": 12.65,
-   "max_bp": 21.04,
+   "n": 1,
+   "avg_bp": 26.23,
+   "max_bp": 26.23,
    "miss": 0
   },
   "XLM": {
-   "n": 2,
-   "avg_bp": 5.69,
-   "max_bp": 5.99,
+   "n": 1,
+   "avg_bp": 4.02,
+   "max_bp": 4.02,
    "miss": 0
   },
   "XRP": {
-   "n": 2,
-   "avg_bp": 11.54,
-   "max_bp": 11.54,
+   "n": 1,
+   "avg_bp": 17.11,
+   "max_bp": 17.11,
    "miss": 0
   },
   "XTZ": {
    "n": 1,
-   "avg_bp": 4.6,
-   "max_bp": 4.6,
-   "miss": 1
+   "avg_bp": 0.0,
+   "max_bp": 0.0,
+   "miss": 0
   },
   "ZEC": {
-   "n": 2,
-   "avg_bp": 5.46,
-   "max_bp": 8.04,
+   "n": 1,
+   "avg_bp": 4.01,
+   "max_bp": 4.01,
    "miss": 0
   }
  },
- "t": 1796309059
+ "t": 1796312696
 }

@@ -472,3 +472,5 @@ time_utc,client_order_id,symbol,side,position_side,qty,note
 2026-12-03T14:39:13,mrc-3361-INJ-sch.out.gsl.na,INJUSDT,BUY,SHORT,0,пропуск: на бирже нет позиции этой стороны
 2026-12-03T14:40:13,mrc-3362-DOGE-grd.add.half.na,DOGEUSDT,SELL,SHORT,878,отправлен лимиткой maker 0.05636
 2026-12-03T14:40:42,mrc-3362-DOGE-grd.add.half.na-mkt,DOGEUSDT,SELL,SHORT,878,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T14:50:13,mrc-3363-LINK-grd.part.step.na,LINKUSDT,BUY,SHORT,4.8,отправлен лимиткой maker 8.523 (закрытие 14% позиции биржи)
+2026-12-03T15:20:19,mrc-3570-SOL-brk.out.gsl.na,SOLUSDT,BUY,SHORT,54.6,отправлен (закрытие 99% позиции биржи)

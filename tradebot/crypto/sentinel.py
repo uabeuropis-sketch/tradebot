@@ -505,6 +505,16 @@ def _util(state_dir: Path) -> dict:
     return u if isinstance(u, dict) else {}
 
 
+def _desk(state_dir: Path) -> dict:
+    """03.12: режим рынка основного (отдел режима) в пульс — смену режима Центр видит за 5 мин, а не через час."""
+    try:
+        d = json.loads((Path(state_dir) / "state.json").read_text()).get("desk") or {}
+    except (OSError, ValueError, AttributeError):
+        return {}
+    keep = ("t", "state", "cand", "cand_n", "score", "breadth", "since")
+    return {k: d[k] for k in keep if k in d} if isinstance(d, dict) else {}
+
+
 MIRROR_KEYS = ("connected", "positions", "stops", "unprotected", "stops_t", "errors", "last_error", "stops_error",
                "maker_sent", "maker_market", "equity", "scale", "t")
 
@@ -553,7 +563,7 @@ def push_heartbeat(work: Path, remote: str, key: Path | None, state_dir: Path, n
         "time_utc": datetime.fromtimestamp(now, timezone.utc).isoformat(timespec="seconds"), "epoch": int(now),
         "bots_age_s": ages, "service_active": service_alive(), "speed": _speed(state_dir),
         "version": _deployed(), "utilization": _util(state_dir),
-        "mirrors": _mirrors(state_dir)}, ensure_ascii=False, indent=1) + "\n")
+        "mirrors": _mirrors(state_dir), "desk": _desk(state_dir)}, ensure_ascii=False, indent=1) + "\n")
     for name in ("oversight.json", "center_pack.md"):   # сводка надзора и пакет мозга для обхода Центра — их читает Claude
         ov = Path(state_dir) / name
         try:

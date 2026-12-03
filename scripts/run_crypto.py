@@ -911,7 +911,10 @@ def main() -> None:
                 from tradebot.crypto.mirror import farthest_stops
                 with eng.lock:
                     snap = sentinel.snapshot(eng)
+                    ref_eq = eng.account.equity(eng.prices)
                 eng.mirror.set_stops(farthest_stops(snap["positions"]))
+                if hasattr(eng.mirror, "set_ref_equity"):   # 03.12: масштаб демо Bybit к капиталу основного
+                    eng.mirror.set_ref_equity(ref_eq)
             except Exception as ex:  # noqa: BLE001 — счёт биржи не мешает циклу
                 print(f"mirror stops: {ex}", flush=True)
         if arena:

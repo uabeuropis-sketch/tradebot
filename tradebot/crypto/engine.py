@@ -228,7 +228,12 @@ class Engine:
                 otag = order_tag(f["bot"], kind, brain_full if opening else "", f.get("reason", ""))
             except Exception:  # noqa: BLE001
                 otag = ""
-            mr.submit(f, tid, otag)
+            try:                                 # 03.12: доля закрытия — от позиции всех ботов (на бирже она одна)
+                from .mirror import side_total_before
+                f_m = dict(f, side_total_before=side_total_before(self.account, f))
+            except Exception:  # noqa: BLE001
+                f_m = f
+            mr.submit(f_m, tid, otag)
         if kind == "закрыта":                    # 01.12: серия убытков бота считается сразу, мозг перекрывает входы на 5-м
             lr = self.__dict__.setdefault("loss_run", {})
             lr[f["bot"]] = lr.get(f["bot"], 0) + 1 if f["pnl"] - f["fee"] < 0 else 0

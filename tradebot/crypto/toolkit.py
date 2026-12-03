@@ -157,6 +157,7 @@ def make_bots(coins: list) -> list:
     for i in enabled_ids():
         mod, cls, kw = BY_ID[i]["bot"]
         try:
+            importlib.import_module(f"{__package__}.arena")   # bear.py и arena.py импортируют друг друга: arena первой
             m = importlib.import_module(f"{__package__}.{mod}")
             if ":" in cls:                                   # фабрика из словаря модуля, например BEAR_BOTS:rally_short50
                 d, k = cls.split(":", 1)

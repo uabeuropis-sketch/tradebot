@@ -116,3 +116,18 @@ def test_idle_strategy_gives_capital_back(tmp_path, monkeypatch):
     e.school_st = {"peak": 0.0, "until": 0, "busy": {"sch_rally_short": [1] * 24, "sch_grid_short": [0] * 24}}
     w = toolkit.weights(e)
     assert abs(w["sch_rally_short"] / w["sch_grid_short"] - 4) < 1e-9
+
+
+def test_core_entry_takes_coin_from_wallet(tmp_path, monkeypatch):
+    """Д-66 + ядро главнее: встречная позиция кошелька по монете закрывается, ядро входит."""
+    e = _main(tmp_path, monkeypatch)
+    from tradebot.crypto import codex
+    monkeypatch.setattr(codex, "check", lambda *a, **k: None)
+    e.desk.state = -1
+    c = e.cfg.coins[0]
+    sl = e.account.sleeves["sch_capit_bounce"]
+    sl.capital = 1000
+    sl.pos(c).qty, sl.pos(c).avg = 1.0, e.prices[c]
+    q, _, why = e.brain._check_open("trend", c, -0.001, e.prices[c], False)
+    assert sl.pos(c).qty == 0
+    assert "конфликт" not in why

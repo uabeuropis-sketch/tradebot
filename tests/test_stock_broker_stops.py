@@ -283,3 +283,23 @@ def test_broker_error_does_not_break_trading():
     api.stop_order = boom
     enter_long(api, e)
     assert any("стоп-ордера Alpaca: сбой" in x for x in e.events)
+
+
+def test_price_already_through_stop_gets_emergency_stop():
+    """Гэп ниже стопа, а бот (усреднение) решает только у закрытия: позиция не остаётся без ордера у брокера."""
+    from tradebot.stocks.engine import SideAvgBot
+    api = Broker()
+    api.px["MSFT"] = 480.0
+    bot = SideAvgBot("sideavg_1x", "Усреднение", 1.0, symbols=["MSFT"])  # контрольный: мозг не ведёт
+    e = StockEngine(api, "/nonexistent", bots=[bot], persist=False)
+    e.start()
+    e.step(ts(1, 10, 0))
+    e.trade(bot, "MSFT", 1, "вход", H=500.0, L=472.0, M=486.0, n=1, last=480.0, stop=472.0)
+    assert api.open_orders()[0]["stop_price"] == 472.0
+    api.px["MSFT"] = 469.0                                    # открылись ниже стопа, стоп брокера не сработал
+    for o in api.open_orders():
+        api.cancel_order(o["id"])                             # (например, дневной ордер истёк)
+    api.now = ts(2, 9, 31)
+    e.step(api.now)
+    o = api.open_orders()
+    assert len(o) == 1 and o[0]["side"] == "sell" and o[0]["stop_price"] < 469.0

@@ -14,6 +14,9 @@ ALPACA_CRYPTO_SECRET, `tradebot-key alpaca_crypto`). Баланс и испол�
 * Стоп у Alpaca: stop_limit на продажу всего остатка монеты, уровень — самый дальний стоп ботов (как на Binance),
   лимит на 1% ниже стопа. Открытая заявка на продажу держит монеты, поэтому перед нашей заявкой по монете стоп
   снимается, а следующая сверка (раз в минуту) ставит его снова.
+* Масштаб (03.12, «вариант 1»): счёт торгует на весь свой депозит ($100k) — объём входа × (капитал Alpaca / капитал
+  основного), продажа — та же доля монет на счёте, что закрыл основной. Плеча у Alpaca нет: покупка не больше
+  свободных денег счёта (урезаем и пишем «урезано: нет плеча»).
 * Ошибки не мешают торговле: отдельный поток, итог — в mirror_alpaca_crypto.json.
 """
 from __future__ import annotations
@@ -26,7 +29,7 @@ import threading
 import time
 from pathlib import Path
 
-from .mirror import STOP_MOVE, STOP_PREFIX, client_id, legs
+from .mirror import STOP_MOVE, STOP_PREFIX, AutoScale, client_id, close_fraction, legs, scale_from_env
 
 PAPER_URL = "https://paper-api.alpaca.markets"
 STOP_LIMIT_GAP = 0.01
@@ -40,13 +43,14 @@ def _dec(step: float) -> int:
     return max(0, -int(f"{step:e}".split("e")[1])) if 0 < step < 1 else 0
 
 
-class AlpacaCryptoMirror:
+class AlpacaCryptoMirror(AutoScale):
     title = "бумажный крипто-счёт Alpaca"
 
     def __init__(self, state_dir: Path, key: str, secret: str, scale: float = 1.0, session=None,
-                 name: str = "alpaca_crypto"):
+                 name: str = "alpaca_crypto", auto: bool = False):
         import requests
         self.name = name
+        self.auto = auto
         self.sd = Path(state_dir)
         self.key, self.secret, self.scale = key, secret, scale
         self.http = session or requests.Session()
@@ -55,7 +59,7 @@ class AlpacaCryptoMirror:
         self.rules: dict[str, dict] = {}
         self.stat = {"sent": 0, "errors": 0, "skipped": 0, "shorts_skipped": 0, "last_error": "", "last_order": "",
                      "base": "", "stops": 0, "positions": 0, "stops_placed": 0, "stops_error": "",
-                     "unprotected": [], "stops_t": 0}
+                     "unprotected": [], "stops_t": 0, "capped": 0}
         self.thread: threading.Thread | None = None
 
     # ---------- брокер ----------
@@ -111,7 +115,11 @@ class AlpacaCryptoMirror:
         for o in self._my_stops().get(sym, []):
             self._req("DELETE", f"/v2/orders/{o['id']}")
 
-    def _order(self, sym: str, side: str, qty: float, cid: str) -> None:
+    def _exchange_equity(self) -> float:
+        return float((self._req("GET", "/v2/account") or {}).get("equity") or 0)
+
+    def _order(self, sym: str, side: str, qty: float, cid: str, frac: float | None = None, price: float = 0.0) -> None:
+        """frac — доля монет на счёте к продаже (закрытие); иначе qty в монетах."""
         rule = self.rules.get(sym)
         if rule is None:
             self.stat["skipped"] += 1
@@ -121,7 +129,16 @@ class AlpacaCryptoMirror:
         step = rule["step"]
         if side == "sell":
             self._cancel_stops(sym)                     # стоп держит монеты (qty_available) — снять до подсчёта
-            qty = min(qty, self._held().get(sym, 0.0))
+            held = self._held().get(sym, 0.0)
+            qty = (held if frac >= 0.999 else held * frac) if frac is not None else min(qty, held)
+        note = "отправлен"
+        if side == "buy" and price > 0:                 # плеча нет: не больше свободных денег счёта
+            acct = self._req("GET", "/v2/account") or {}
+            cash = float(acct.get("non_marginable_buying_power") or acct.get("cash") or 0)
+            if qty * price > cash * 0.98:
+                qty = max(0.0, cash * 0.98 / price)
+                self.stat["capped"] += 1
+                note = "отправлен, урезано: нет плеча, не хватает денег"
         n = math.floor(qty / step + 1e-6) * step
         if n <= 0 or n < rule["min_qty"]:
             self.stat["skipped"] += 1
@@ -133,7 +150,7 @@ class AlpacaCryptoMirror:
                                               "type": "market", "time_in_force": "gtc", "client_order_id": cid})
         self.stat["sent"] += 1
         self.stat["last_order"] = f"{time.strftime('%m-%d %H:%M', time.gmtime())} {side} {n:g} {sym} ({cid})"
-        self._log(cid, sym, side, n_qty=n, note="отправлен")
+        self._log(cid, sym, side, n_qty=n, note=note)
 
     def _log(self, cid: str, sym: str, side: str, n_qty: float, note: str) -> None:
         """mirror_alpaca_crypto_orders.csv: каждая сделка основного — отправлена или пропущена и почему."""
@@ -220,7 +237,10 @@ class AlpacaCryptoMirror:
                 self.stat["shorts_skipped"] += 1
                 self._log(cid, sym, side.lower(), n_qty=qty, note="пропуск: шорт (у Alpaca только покупка)")
                 continue
-            self._order(sym, "buy" if side == "BUY" else "sell", qty * self.scale, cid)
+            if side == "SELL":                       # закрытие лонга: та же доля монет на счёте
+                self._order(sym, "sell", qty, cid, frac=close_fraction(qty, f))
+            else:
+                self._order(sym, "buy", qty * self.entry_scale(), cid, price=float(f.get("price") or 0))
 
     def _run(self) -> None:
         while self.base is None:
@@ -254,9 +274,9 @@ class AlpacaCryptoMirror:
 
     def text(self) -> str:
         s = self.stat
-        return (f"🪞 Бумажный крипто-счёт Alpaca (только лонги): {'связь есть' if self.base else 'нет связи'}, "
+        return (f"🪞 Бумажный крипто-счёт Alpaca (только лонги){self.scale_text('Alpaca')}: {'связь есть' if self.base else 'нет связи'}, "
                 f"ордеров {s['sent']}, пропущено: шортов {s['shorts_skipped']}, монет нет на Alpaca {s.get('no_coin', 0)}, "
-                f"ошибок {s['errors']}"
+                f"урезано без плеча {s.get('capped', 0)}, ошибок {s['errors']}"
                 f"\n   🛡 стоп-ордеров у Alpaca {s.get('stops', 0)} из {s.get('positions', 0)} позиций"
                 + (f", БЕЗ СТОПА: {', '.join(s['unprotected'])}" if s.get("unprotected") else "")
                 + (f"\n   последний: {s['last_order']}" if s["last_order"] else "")
@@ -271,8 +291,5 @@ def from_env(state_dir: Path) -> AlpacaCryptoMirror | None:
         print("mirror: ALPACA_CRYPTO_API_KEY совпадает с ключом акций — нужен ОТДЕЛЬНЫЙ бумажный счёт, выключено",
               flush=True)
         return None
-    try:
-        scale = float(os.getenv("MIRROR_SCALE", "1"))
-    except ValueError:
-        scale = 1.0
-    return AlpacaCryptoMirror(state_dir, key, sec, scale)
+    scale, auto = scale_from_env("ALPACA_CRYPTO")
+    return AlpacaCryptoMirror(state_dir, key, sec, scale, auto=auto)

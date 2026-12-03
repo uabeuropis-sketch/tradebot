@@ -11,6 +11,10 @@
   дальнем стопе ботов по монете и стороне. Сверка раз в минуту по позициям биржи: нет стопа или уровень ушёл
   больше 0,2% — ставим заново (новый стоп позиции заменяет старый). Позиция без нашего уровня и без стопа — «БЕЗ СТОПА».
 * Запросы с адресов США Bybit отклоняет (403) — сервер должен стоять вне США (Франкфурт).
+* Масштаб (03.12, решение Станислава «вариант 1»: весь депозит демо в работе): объём входа = объём основного ×
+  (капитал демо Bybit / капитал основного счёта), пересчёт раз в 10 минут, пределы 0,1–20. BYBIT_SCALE=auto (по
+  умолчанию) или число. Закрытие — ТА ЖЕ ДОЛЯ позиции на бирже, что закрыл основной (закрыл целиком — закрываем всю
+  позицию биржи), поэтому смена масштаба между входом и выходом не оставляет хвостов. Сравнение с основным — в %.
 * Ошибки не мешают торговле: отдельный поток, итог — в mirror_bybit.json, каждая заявка — в mirror_bybit_orders.csv.
 """
 from __future__ import annotations
@@ -26,7 +30,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlencode
 
-from .mirror import STOP_MOVE, _decimals, client_id, legs
+from .mirror import STOP_MOVE, AutoScale, _decimals, client_id, close_fraction, legs, scale_from_env
 
 DEMO_URL = "https://api-demo.bybit.com"
 RECV = "10000"
@@ -39,12 +43,14 @@ def candidates(coin: str) -> list[tuple[str, float]]:
             (f"1000000{c}USDT", 1_000_000.0)]
 
 
-class BybitDemoMirror:
+class BybitDemoMirror(AutoScale):
     title = "демо Bybit"
 
-    def __init__(self, state_dir: Path, key: str, secret: str, scale: float = 1.0, session=None, name: str = "bybit"):
+    def __init__(self, state_dir: Path, key: str, secret: str, scale: float = 1.0, session=None, name: str = "bybit",
+                 auto: bool = False):
         import requests
         self.name = name
+        self.auto = auto
         self.sd = Path(state_dir)
         self.key, self.secret, self.scale = key, secret, scale
         self.http = session or requests.Session()
@@ -113,6 +119,42 @@ class BybitDemoMirror:
             self.base = None
             return False
 
+    # ---------- масштаб ----------
+    def _exchange_equity(self) -> float:
+        for acc in self._req("GET", "/v5/account/wallet-balance", {"accountType": "UNIFIED"}).get("list", []):
+            v = float(acc.get("totalEquity") or 0)
+            if v > 0:
+                return v
+        return 0.0
+
+    def _pos_size(self, sym: str, pos_side: str) -> float:
+        res = self._req("GET", "/v5/position/list", {"category": "linear", "symbol": sym})
+        for p in res.get("list", []):
+            if (p.get("side") == "Buy") == (pos_side == "LONG") and float(p.get("size") or 0) > 0:
+                return float(p["size"])
+        return 0.0
+
+    def _close(self, sym: str, side: str, pos_side: str, frac: float, cid: str) -> None:
+        """Закрыть ту же долю позиции биржи, что закрыл основной счёт."""
+        size = self._pos_size(sym, pos_side)
+        if size <= 0:
+            self.stat["skipped"] += 1
+            self._log(cid, sym, side, pos_side, 0, "пропуск: на бирже нет позиции этой стороны")
+            return
+        step = self.rules[sym]["step"]
+        n = size if frac >= 0.999 else math.floor(size * frac / step + 1e-6) * step
+        if n <= 0:
+            self.stat["skipped"] += 1
+            self._log(cid, sym, side, pos_side, size * frac, "пропуск: доля меньше шага биржи")
+            return
+        self._req("POST", "/v5/order/create", {
+            "category": "linear", "symbol": sym, "side": "Buy" if side == "BUY" else "Sell", "orderType": "Market",
+            "qty": f"{n:.{_decimals(step)}f}", "positionIdx": 1 if pos_side == "LONG" else 2,
+            "reduceOnly": True, "orderLinkId": cid})
+        self.stat["sent"] += 1
+        self.stat["last_order"] = f"{time.strftime('%m-%d %H:%M', time.gmtime())} {side} {pos_side} {n:g} {sym} ({cid})"
+        self._log(cid, sym, side, pos_side, n, f"отправлен (закрытие {frac:.0%} позиции биржи)")
+
     def resolve(self, coin: str) -> tuple[str, float] | None:
         for sym, mult in candidates(coin):
             if sym in self.rules:
@@ -150,7 +192,11 @@ class BybitDemoMirror:
                 self._log(cid, f["coin"], side, pos_side, qty, "пропуск: монеты нет на Bybit")
                 continue
             sym, mult = r
-            self._order(sym, side, pos_side, qty * self.scale / mult, float(f["price"]) * mult, cid)
+            if (side == "SELL") == (pos_side == "LONG"):           # закрытие: доля позиции основного
+                self._close(sym, side, pos_side, close_fraction(qty, f), cid)
+                continue
+            k = self.entry_scale()
+            self._order(sym, side, pos_side, qty * k / mult, float(f["price"]) * mult, cid)
 
     # ---------- стопы у биржи ----------
     def set_stops(self, want: dict) -> None:
@@ -280,7 +326,8 @@ class BybitDemoMirror:
 
     def text(self) -> str:
         s = self.stat
-        return (f"🪞 Демо Bybit: {'связь есть' if self.base else 'нет связи'}, ордеров {s['sent']}, пропущено "
+        sc = self.scale_text("демо")
+        return (f"🪞 Демо Bybit{sc}: {'связь есть' if self.base else 'нет связи'}, ордеров {s['sent']}, пропущено "
                 f"{s['skipped']} (монет нет на Bybit {s['no_coin']}), ошибок {s['errors']}"
                 f"\n   🛡 стопов у биржи {s.get('stops', 0)} из {s.get('positions', 0)} позиций"
                 + (f", БЕЗ СТОПА: {', '.join(s['unprotected'])}" if s.get("unprotected") else "")
@@ -292,8 +339,5 @@ def from_env(state_dir: Path) -> BybitDemoMirror | None:
     key, sec = os.getenv("BYBIT_DEMO_API_KEY", ""), os.getenv("BYBIT_DEMO_SECRET", "")
     if not key or not sec:
         return None
-    try:
-        scale = float(os.getenv("MIRROR_SCALE", "1"))
-    except ValueError:
-        scale = 1.0
-    return BybitDemoMirror(state_dir, key, sec, scale)
+    scale, auto = scale_from_env("BYBIT")
+    return BybitDemoMirror(state_dir, key, sec, scale, auto=auto)

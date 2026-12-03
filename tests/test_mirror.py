@@ -218,7 +218,7 @@ def _byb(h, tmp_path):
 
 
 def test_bybit_hedge_orders_demo_only_and_symbols(tmp_path):
-    h = _BybHttp()
+    h = _BybHttp([{"symbol": "SOLUSDT", "side": "Buy", "size": "1.0"}])
     m = _byb(h, tmp_path)
     m.handle({"coin": "SOL", "bot": "grid", "price": 70, "qty": 1.0, "before_qty": 0, "after_qty": 1.0}, "1")
     m.handle({"coin": "SOL", "bot": "grid", "price": 70, "qty": -2.0, "before_qty": 1.0, "after_qty": -1.0}, "2")
@@ -229,6 +229,7 @@ def test_bybit_hedge_orders_demo_only_and_symbols(tmp_path):
     b = [c[2] for c in posts]
     assert b[0]["side"] == "Buy" and b[0]["positionIdx"] == 1 and b[0]["reduceOnly"] is False and b[0]["qty"] == "1.0"
     assert b[1]["side"] == "Sell" and b[1]["positionIdx"] == 1 and b[1]["reduceOnly"] is True     # закрыть лонг
+    assert b[1]["qty"] == "1.0"
     assert b[2]["side"] == "Sell" and b[2]["positionIdx"] == 2 and b[2]["reduceOnly"] is False    # открыть шорт
     assert b[3]["symbol"] == "SHIB1000USDT" and b[3]["qty"] == "1000"                             # 1e6 монет / 1000
     assert m.stat["no_coin"] == 1 and "монеты нет на Bybit" in (tmp_path / "mirror_bybit_orders.csv").read_text()
@@ -245,3 +246,118 @@ def test_bybit_position_stop_set_kept_and_flagged(tmp_path):
     assert posts == [{"category": "linear", "symbol": "SOLUSDT", "tpslMode": "Full", "positionIdx": 1,
                       "stopLoss": "60.56", "slTriggerBy": "MarkPrice"}]          # шорт 80.10 ≈ 80 — оставили
     assert m.stat["stops"] == 2 and m.stat["positions"] == 3 and m.stat["unprotected"] == ["ETHUSDT LONG"]
+
+
+class _BybScaleHttp(_BybHttp):
+    def __init__(self, positions=(), equity="50000"):
+        super().__init__(positions)
+        self.equity = equity
+
+    def request(self, method, url, data=None, timeout=None, headers=None):
+        if "/v5/account/wallet-balance" in url:
+            self.calls.append((method, url, None, headers))
+            return _Resp(200, {"retCode": 0, "result": {"list": [{"totalEquity": self.equity}]}})
+        return super().request(method, url, data, timeout, headers)
+
+
+def test_bybit_auto_scale_entries_and_fraction_closes(tmp_path):
+    from tradebot.crypto.bybit_mirror import BybitDemoMirror
+    h = _BybScaleHttp([{"symbol": "SOLUSDT", "side": "Buy", "size": "5.0"}])
+    m = BybitDemoMirror(tmp_path, "k", "s", session=h, auto=True)
+    m.base = "x"
+    m.rules["SOLUSDT"] = {"step": 0.1, "min_qty": 0.1, "min_usd": 5, "tick": 0.01}
+    assert m.current_scale() == 1.0                       # капитал основного ещё неизвестен — 1:1
+    m.set_ref_equity(10000)
+    m.handle({"coin": "SOL", "bot": "grid", "price": 70, "qty": 1.0, "before_qty": 0, "after_qty": 1.0}, "1")
+    m.handle({"coin": "SOL", "bot": "grid", "price": 70, "qty": -0.5, "before_qty": 1.0, "after_qty": 0.5}, "2")
+    m.handle({"coin": "SOL", "bot": "grid", "price": 70, "qty": -0.5, "before_qty": 0.5, "after_qty": 0}, "3")
+    b = [c[2] for c in h.calls if c[0] == "POST"]
+    assert b[0]["qty"] == "5.0" and m.stat["scale"] == 5.0              # 50k / 10k = ×5
+    assert b[1]["qty"] == "2.5" and b[1]["reduceOnly"] is True          # закрыл половину — половина позиции биржи
+    assert b[2]["qty"] == "5.0" and b[2]["reduceOnly"] is True          # закрыл целиком — вся позиция биржи
+    assert "масштаб ×5" in m.text()
+    m.set_ref_equity(1)                                                 # пределы 0,1–20
+    assert m.current_scale() == 20.0
+
+
+def test_bybit_close_without_exchange_position_skipped(tmp_path):
+    h = _BybHttp()
+    m = _byb(h, tmp_path)
+    m.handle({"coin": "SOL", "bot": "grid", "price": 70, "qty": -1.0, "before_qty": 1.0, "after_qty": 0}, "1")
+    assert not [c for c in h.calls if c[0] == "POST"] and m.stat["skipped"] == 1
+
+
+def test_bybit_scale_env(tmp_path, monkeypatch):
+    from tradebot.crypto import bybit_mirror as bm
+    monkeypatch.setenv("BYBIT_DEMO_API_KEY", "k")
+    monkeypatch.setenv("BYBIT_DEMO_SECRET", "s")
+    monkeypatch.delenv("BYBIT_SCALE", raising=False)
+    assert bm.from_env(tmp_path).auto is True
+    monkeypatch.setenv("BYBIT_SCALE", "2")
+    m = bm.from_env(tmp_path)
+    assert m.auto is False and m.current_scale() == 2.0
+
+
+# ---------- 03.12: масштаб на всех счетах, доля закрытия от позиции всех ботов ----------
+def test_side_total_before_two_bots_share_coin():
+    from types import SimpleNamespace as NS
+    acc = NS(sleeves={"grid": NS(positions={"SOL": NS(qty=0.0)}),            # grid только что закрыл свой лонг 1.0
+                      "trend": NS(positions={"SOL": NS(qty=3.0)}),           # лонг trend остаётся
+                      "brk": NS(positions={"SOL": NS(qty=-2.0)})})           # шорт другой стороны не считаем
+    f = {"coin": "SOL", "qty": -1.0, "before_qty": 1.0, "after_qty": 0.0}
+    assert mirror.side_total_before(acc, f) == 4.0
+    assert mirror.close_fraction(1.0, dict(f, side_total_before=4.0)) == 0.25   # на бирже закрыть четверть, не всё
+    assert mirror.close_fraction(1.0, f) == 1.0                                 # без суммы — по позиции бота
+    assert mirror.side_total_before(acc, {"coin": "SOL", "qty": 1.0, "before_qty": 1.0}) == 0.0   # добор — не закрытие
+
+
+def test_binance_auto_scale_and_fraction_close(tmp_path):
+    class H(_BinHttp):
+        def request(self, method, url, headers=None, timeout=None):
+            if "/fapi/v2/account" in url:
+                self.calls.append((method, url))
+                return _Resp(200, {"totalMarginBalance": "20000"})
+            return super().request(method, url, headers, timeout)
+    h = H([{"symbol": "SOLUSDT", "positionSide": "LONG", "positionAmt": "4"}], [])
+    m = mirror.Mirror(tmp_path, "k", "s", "https://demo-fapi.binance.com", session=h, auto=True)
+    m.base = m.bases[0]
+    m.rules["SOLUSDT"] = {"step": 0.01, "min_qty": 0.01, "min_usd": 5, "tick": 0.01}
+    m.set_ref_equity(10000)
+    m.q.put(({"coin": "SOL", "bot": "grid", "price": 70, "qty": 1.0, "before_qty": 0, "after_qty": 1.0}, "1"))
+    m.q.put(({"coin": "SOL", "bot": "grid", "price": 70, "qty": -1.0, "before_qty": 1.0, "after_qty": 0,
+              "side_total_before": 2.0}, "2"))
+    import threading
+    m.thread = threading.Thread(target=m._run, daemon=True)
+    m.thread.start()
+    import time as _t
+    for _ in range(100):
+        if m.q.empty() and m.stat["sent"] >= 2:
+            break
+        _t.sleep(0.02)
+    post = [u for meth, u in h.calls if meth == "POST" and "/fapi/v1/order" in u]
+    assert "quantity=2.00" in post[0] and "positionSide=LONG" in post[0]        # 20k / 10k = ×2
+    assert "quantity=2.00" in post[1] and "side=SELL" in post[1]               # половина суммы ботов → половина 4
+    assert "масштаб ×2" in m.text()
+
+
+def test_alpaca_auto_scale_sell_fraction_and_no_leverage_cap(tmp_path):
+    from tradebot.crypto.alpaca_mirror import AlpacaCryptoMirror
+
+    class H(_AlpHttp):
+        def request(self, method, url, params=None, json=None, headers=None, timeout=None):
+            if url.endswith("/v2/account"):
+                self.calls.append((method, url, None))
+                return _Resp(200, {"equity": "100000", "cash": "100000", "non_marginable_buying_power": "500"})
+            return super().request(method, url, params, json, headers, timeout)
+    h = H(positions=[{"symbol": "SOLUSD", "qty": "8", "qty_available": "8"}])
+    m = AlpacaCryptoMirror(tmp_path, "k", "s", session=h, auto=True)
+    m.base = "x"
+    m.rules["SOL/USD"] = {"step": 0.001, "min_qty": 0.001, "tick": 0.01}
+    m.set_ref_equity(10000)
+    m.handle({"coin": "SOL", "bot": "grid", "price": 70, "qty": 1.0, "before_qty": 0, "after_qty": 1.0}, "1")
+    m.handle({"coin": "SOL", "bot": "grid", "price": 70, "qty": -1.0, "before_qty": 2.0, "after_qty": 1.0}, "2")
+    post = [c[2] for c in h.calls if c[0] == "POST"]
+    assert m.stat["scale"] == 10.0                                    # $100k / $10k
+    assert post[0]["side"] == "buy" and post[0]["qty"] == "7.000"    # хотели 10 SOL = $700, денег $500 → 500·0,98/70
+    assert m.stat["capped"] == 1 and "нет плеча" in (tmp_path / "mirror_alpaca_crypto_orders.csv").read_text()
+    assert post[1]["side"] == "sell" and post[1]["qty"] == "4.000"   # закрыл половину — половина из 8 на счёте

@@ -1253,7 +1253,36 @@ def d_profit_lock(tmp):
     return "ok", "пик +1,5 диап., откат к +0,8 — зафиксировано в плюс после комиссий"
 
 
+def d_kill_switch(tmp):
+    """Учение выключателя (разбор фондов 03.12): /kill закрывает ВСЁ — позиции ботов, позиции вне монет бота,
+    остатки на биржах — и ни одна новая заявка не проходит."""
+    e = _engine(tmp)
+    called = []
+
+    class _M:
+        def close_all(self, why):
+            called.append(why)
+            return {"bybit": 0}
+    e.mirror = _M()
+    gate, e.account.gate = e.account.gate, None          # позиции ставим в обход мозга: учение про выход, не про вход
+    for b in e.bots:
+        c = b.coins[0]
+        e.account.fill(b.name, c, 0.01, e.prices[c], False, "учебная тревога")
+    other = next((c for c in e.all_coins if c not in e.bots[0].coins), e.all_coins[-1])
+    e.account.fill(e.bots[0].name, other, 0.01, e.prices[other], False, "учебная тревога: позиция вне монет бота")
+    e.account.gate = gate
+    before = sum(1 for s in e.account.sleeves.values() for x in s.positions.values() if x.qty)
+    msg = e.kill()
+    left = [f"{b} {c}" for b, s in e.account.sleeves.items() for c, x in s.positions.items() if x.qty]
+    coin = e.all_coins[0]
+    got = e.brain.review("trend", coin, 50 / e.prices[coin], e.prices[coin], False, "учебная тревога: вход после kill")
+    ok = before >= len(e.bots) and not left and e.paused.startswith("kill") and called == ["kill"] and got == 0 and not e._ctx().can_open
+    return ("ok" if ok else "fail"), ("/kill: всё закрыто, биржи добиты, новые входы не идут" if ok else
+                                      f"/kill: осталось {left}, пауза «{e.paused}», биржи {called}, вход {got}; {msg}")
+
+
 SIGNALS = [
+    ("выключатель /kill", "Риск-офис", "закрыть всё, включая биржи, и не пускать входы", d_kill_switch),
     ("бот с ожиданием < 0 за сутки", "Мозг (отсев)", "выключить бота директивой на 24 ч", d_expectancy),
     ("вход по сигналу не состоялся", "Тренд", "повторить вход, пока сигнал жив", d_trend_retry),
     ("позицию урезали снаружи", "Сетка", "сверить лоты, не продавать лишнее", d_grid_lots),

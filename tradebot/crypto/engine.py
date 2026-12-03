@@ -1331,11 +1331,36 @@ class Engine:
             return f"Плечо портфеля теперь {x:g}x (новые сделки)."
 
     def kill(self) -> str:
+        """Выключатель (разбор фондов 03.12: один, простой, проверенный учением d_kill_switch).
+        Сначала пауза (новые входы не идут ни на миг), потом закрытие ботами, потом добивание ЛЮБЫХ оставшихся
+        позиций счёта (капсулы, позиции вне монет бота), потом закрытие остатков на счетах бирж (зеркала)."""
         with self.lock:
+            self.paused = "kill из Telegram"
             for bot in self.bots:
                 bot.close_all(self._ctx(), "KILL из Telegram")
-            self.paused = "kill из Telegram"
-            return "🛑 Все позиции закрыты, боты на паузе. /resume чтобы продолжить."
+            left = []
+            for b, s in self.account.sleeves.items():
+                for c, x in list(s.positions.items()):
+                    if not x.qty:
+                        continue
+                    px = (self.prices or {}).get(c)
+                    if px:
+                        self.account.close(b, c, px, "KILL из Telegram: добивание")
+                    if s.pos(c).qty:
+                        left.append(f"{b} {c}")
+            mirrors = ""
+            m = getattr(self, "mirror", None)
+            if m is not None and hasattr(m, "close_all"):
+                try:
+                    mirrors = f" Биржи: {m.close_all('kill')}."
+                except Exception as e:  # noqa: BLE001 — сбой зеркала не отменяет выключатель основного
+                    mirrors = f" Биржи: ошибка закрытия {type(e).__name__}: {e}."
+            if self.persist:
+                self.save()
+            if left:
+                return ("🛑 Боты на паузе, но НЕ закрыто (нет цены): " + ", ".join(left[:8]) + "." + mirrors
+                        + " Повтори /kill, когда цены пойдут.")
+            return "🛑 Все позиции закрыты, боты на паузе." + mirrors + " /resume чтобы продолжить."
 
     # ---------- отчёты ----------
     def _digest(self, text: str, kind: str) -> None:

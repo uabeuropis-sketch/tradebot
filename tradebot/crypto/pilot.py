@@ -40,6 +40,12 @@ HIGH_VOL = 0.012
 # 01.12 (Станислав: «торговать только со стопами — золотое правило; мозг — голова, боты — руки»)
 GOLD_RISK = min(float(os.getenv("GOLDEN_RISK", "0.02")), 0.02)   # потолок CLAUDE.md: сделка ≤ 2% капитала бота
 GOLD_PAUSE_H = float(os.getenv("GOLDEN_PAUSE_H", "24"))           # после золотого стопа монета у бота на паузе
+# 03.12 решение Станислава (карточка «Шире, меньше позиций»): бюджет бота делился на число его позиций, и поздние
+# входы получали стоп в 0,7–1,1% от цены — ближе часового колебания монеты (NEAR 2,3%/ч, INJ 1,6%/ч). Позиции выбивало
+# шумом, монета уходила на сутки в паузу, депозит простаивал. Теперь стоп не ближе GOLDEN_MIN_ATR часовых диапазонов,
+# а общий риск бота держит не теснота стопов, а лимит GOLDEN_BOOK_RISK на новые входы (меньше позиций).
+GOLD_MIN_ATR = float(os.getenv("GOLDEN_MIN_ATR", "1.5"))
+GOLD_SLOTS = int(os.getenv("GOLDEN_SLOTS", "6"))   # на сколько позиций делится риск бота
 
 
 def gold_risk(eng, bot: str) -> float:
@@ -51,6 +57,18 @@ def gold_risk(eng, bot: str) -> float:
         return min(float(v), 0.02) if v else GOLD_RISK
     except ValueError:
         return GOLD_RISK
+
+
+def book_risk(eng, bot: str) -> float:
+    """Потолок общего открытого риска бота до золотых стопов, доля его капитала (GOLDEN_BOOK_RISK, по умолчанию —
+    потолок позиции gold_risk). Выше 2% нельзя: это линия паузы бота (Р-9)."""
+    try:
+        v = float(os.getenv("GOLDEN_BOOK_RISK", "0") or 0)
+    except ValueError:
+        v = 0.0
+    return min(v, 0.02) if v > 0 else gold_risk(eng, bot)
+
+
 PART_ATR, PART_SHARE, TRAIL_ATR = 2.0, 0.5, 1.5   # +2 диап. → зафиксировать половину, остаток — скользящий стоп
 NO_PART = ("grid", "ladder", "dca")                # у сетки и лесенки лоты: частичное закрытие ломает учёт лотов
 # 02.12 Станислав: «пока прибыль растёт — ждём; как только начинает уменьшаться или разворот — сразу фиксация,
@@ -156,8 +174,11 @@ def gold_budget(eng, bot: str) -> float | None:
     # 01.12 23:34 (обход Центра, «здравый смысл трейдера»): бюджет считался на КАЖДУЮ позицию — у сетки основного
     # 4 лонга по $108 получили стоп ~−63% от цены и вместе 2.8% счёта риска, больше лимита бота 2%. Теперь бюджет
     # бота делится на его открытые позиции: все стопы вместе — не больше GOLD_RISK капитала бота.
+    # 03.12 (карточка «Шире, меньше позиций»): первая позиция получала весь бюджет бота (стоп за 10–18% от цены),
+    # поздние — крохи (стоп в 0,7% — ближе часового шума). Теперь бюджет — доля GOLDEN_SLOTS мест, не меньше:
+    # стопы ровнее, а больше GOLDEN_SLOTS полных позиций лимит риска (risk_room) не пустит.
     n = sum(1 for p in sl.positions.values() if abs(getattr(p, "qty", 0) or 0) > 1e-12)
-    return gold_risk(eng, bot) * eq / max(n, 1)
+    return gold_risk(eng, bot) * eq / max(n, GOLD_SLOTS, 1)
 
 
 def plan_budget(eng, bot: str, coin: str) -> float | None:
@@ -177,20 +198,80 @@ def plan_budget(eng, bot: str, coin: str) -> float | None:
     return p.get("gold_usd")
 
 
-def golden_stop(eng, bot: str, qty: float, avg: float, budget: float | None = None) -> float | None:
-    """Золотой стоп: цена, на которой убыток позиции = её бюджет (закреплённый за позицией или текущий по боту).
-    Есть у ЛЮБОЙ позиции. None — только если у бота нет капитала (тогда и входить нельзя)."""
+def gold_floor(eng, coin: str | None) -> float:
+    """Минимальное расстояние золотого стопа в $ цены: GOLDEN_MIN_ATR часовых диапазонов монеты (0 — без истории)."""
+    if not coin or GOLD_MIN_ATR <= 0:
+        return 0.0
+    try:
+        return GOLD_MIN_ATR * atr_of(eng, coin)
+    except Exception:  # noqa: BLE001
+        return 0.0
+
+
+def golden_stop(eng, bot: str, qty: float, avg: float, budget: float | None = None,
+                coin: str | None = None) -> float | None:
+    """Золотой стоп: цена, на которой убыток позиции = её бюджет (закреплённый за позицией или текущий по боту),
+    но не ближе GOLDEN_MIN_ATR часовых диапазонов монеты (03.12). Есть у ЛЮБОЙ позиции.
+    None — только если у бота нет капитала (тогда и входить нельзя)."""
     if not qty or not avg:
         return None
     b = budget or gold_budget(eng, bot)
     if not b:
         return None
-    return avg - (1 if qty > 0 else -1) * b / abs(qty)
+    d = max(b / abs(qty), gold_floor(eng, coin))
+    return avg - (1 if qty > 0 else -1) * d
+
+
+def open_risk(eng, bot: str) -> float:
+    """Сколько $ бот потеряет, если все его позиции дойдут до золотых стопов."""
+    sl = eng.account.sleeves.get(bot)
+    if not sl:
+        return 0.0
+    r = 0.0
+    for c, p in sl.positions.items():
+        q = getattr(p, "qty", 0) or 0
+        if abs(q) <= 1e-12:
+            continue
+        g = golden_stop(eng, bot, q, p.avg, plan_budget(eng, bot, c), c)
+        if g is not None:
+            r += abs(q) * abs(p.avg - g)
+    return r
+
+
+def risk_room(eng, bot: str, coin: str, q: float, price: float) -> tuple[float, str]:
+    """03.12 (карточка «Шире, меньше позиций»): доля заявки, которую можно открыть, чтобы риск всех позиций бота
+    до золотых стопов не превысил GOLDEN_BOOK_RISK его капитала. 1.0 — целиком, 0 — отказ; вторым — пояснение."""
+    sl = eng.account.sleeves.get(bot)
+    if not sl or not q or not price:
+        return 1.0, ""
+    eq = sl.equity(eng.prices or {coin: price})
+    if eq <= 0:
+        return 1.0, ""
+    cap = book_risk(eng, bot) * eq
+    pos = sl.pos(coin)
+    q0 = getattr(pos, "qty", 0) or 0
+    q0 = q0 if q0 * q > 0 else 0.0                  # встречная заявка закрывает, а не добирает
+    fl = gold_floor(eng, coin)
+    b = (plan_budget(eng, bot, coin) if q0 else None) or gold_budget(eng, bot) or 0.0
+    before = abs(q0) * max(b / abs(q0), fl) if q0 else 0.0
+    used = open_risk(eng, bot)
+    room = cap - used
+    why = (f"риск бота до стопов ${used:.0f} из ${cap:.0f} ({book_risk(eng, bot):.1%} капитала); "
+           f"стоп не ближе {GOLD_MIN_ATR:g} часовых диапазонов — позиций меньше")
+    if room <= 1e-9 * eq:
+        return 0.0, why
+    if fl <= 0:                                      # без истории стоп считается от бюджета — его хватает
+        return 1.0, ""
+    # риск позиции после входа = max(бюджет, объём × мин. расстояние); бюджет урезается до свободного места,
+    # а объём — до того, при котором риск на мин. расстоянии влезает в место
+    q_max = (before + room) / fl - abs(q0)
+    k = min(1.0, max(0.0, q_max / abs(q)))
+    return k, ("" if k >= 1 else why)
 
 
 def protective_stop(eng, b, coin: str, qty: float, avg: float) -> tuple[float | None, str]:
     """Ближайший к цене защитный уровень: стоп бота или золотой стоп мозга (для стоп-дублёра и плана)."""
-    g = golden_stop(eng, b.name, qty, avg, plan_budget(eng, b.name, coin))
+    g = golden_stop(eng, b.name, qty, avg, plan_budget(eng, b.name, coin), coin)
     try:
         bs = b.guard_stop(coin, qty)
     except Exception:  # noqa: BLE001
@@ -456,7 +537,7 @@ class Pilot:
         """Золотой стоп: действует всегда, на основном и арене, у всех ботов. True — позиция закрыта."""
         if not p.get("gold_usd"):
             p["gold_usd"] = gold_budget(eng, p["bot"])
-        g = golden_stop(eng, p["bot"], pos.qty, pos.avg, p.get("gold_usd"))
+        g = golden_stop(eng, p["bot"], pos.qty, pos.avg, p.get("gold_usd"), p["coin"])
         if g is None:
             return False
         p["stop"] = g

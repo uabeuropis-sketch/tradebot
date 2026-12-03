@@ -84,7 +84,8 @@ def test_golden_stop_closes_stopless_position(tmp_path):
     e.account.fill("grid", coin, qty, px, True, "тест: лот сетки")
     g = pilot.golden_stop(e, "grid", qty, px)
     eq = e.account.sleeves["grid"].equity(e.prices)
-    assert g is not None and abs((px - g) * qty - pilot.GOLD_RISK * eq) < 1e-6 * eq
+    budget = pilot.GOLD_RISK * eq / pilot.GOLD_SLOTS          # 03.12: риск бота делится на GOLDEN_SLOTS мест
+    assert g is not None and abs((px - g) * qty - budget) < 1e-6 * eq
     e.pilot.on_bar(e, coin, Bar(int(e.now), px, px, px * 0.999, px * 0.999))
     assert e.account.sleeves["grid"].pos(coin).qty > 0          # стоп не задет — держим
     lo = g * 0.99
@@ -195,7 +196,37 @@ def test_golden_budget_split_across_bot_positions(tmp_path):
         p = sl.pos(c)
         g = pilot.golden_stop(e, "grid", p.qty, p.avg)
         risk += abs(p.avg - g) * abs(p.qty)
-    assert len(coins) >= 2 and abs(risk - pilot.GOLD_RISK * eq) < 1e-6 * eq
+    assert len(coins) >= 2 and risk <= pilot.GOLD_RISK * eq + 1e-6 * eq
+
+
+def test_golden_stop_not_closer_than_hourly_noise(tmp_path, monkeypatch):
+    """03.12 карточка «Шире, меньше позиций»: поздний вход получал стоп в 0,7% — ближе часового колебания.
+    Теперь стоп не ближе GOLDEN_MIN_ATR часовых диапазонов монеты."""
+    e, bot, coin, px = _grid(tmp_path)
+    monkeypatch.setattr(pilot, "atr_of", lambda eng, c: 0.02 * px)       # монета ходит 2% за час
+    eq = e.account.sleeves["grid"].equity(e.prices)
+    qty = 0.5 * eq / px                                                   # крупная позиция: бюджет дал бы ~0,3%
+    g = pilot.golden_stop(e, "grid", qty, px, coin=coin)
+    assert abs((px - g) - pilot.GOLD_MIN_ATR * 0.02 * px) < 1e-9 * px
+    assert pilot.golden_stop(e, "grid", -qty, px, coin=coin) > px
+
+
+def test_book_risk_limits_number_of_positions(tmp_path, monkeypatch):
+    """Шире стоп — меньше позиций: общий риск бота до золотых стопов не выше GOLDEN_BOOK_RISK его капитала."""
+    e, bot, coin, px = _grid(tmp_path)
+    coins = [c for c in bot.coins if c in e.prices]
+    monkeypatch.setattr(pilot, "GOLD_SLOTS", len(coins) - 1)
+    eq = e.account.sleeves["grid"].equity(e.prices)
+    k, _ = pilot.risk_room(e, "grid", coin, 0.05 * eq / px, px)
+    assert k == 1.0                                                       # пустой бот — место есть
+    for c in coins[:pilot.GOLD_SLOTS]:
+        e.account.sleeves["grid"].positions[c] = type(e.account.sleeves["grid"].pos(c))(
+            qty=0.05 * eq / e.prices[c], avg=e.prices[c])
+    eq2 = e.account.sleeves["grid"].equity(e.prices)
+    assert pilot.open_risk(e, "grid") >= pilot.book_risk(e, "grid") * eq2 * (1 - 1e-6)
+    other = coins[-1]
+    k, why = pilot.risk_room(e, "grid", other, 0.05 * eq / e.prices[other], e.prices[other])
+    assert k == 0.0 and "меньше" in why
 
 
 def test_golden_stop_does_not_tighten_when_bot_opens_more(tmp_path):

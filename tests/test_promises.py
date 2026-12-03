@@ -175,3 +175,17 @@ def test_textbook_long_horizon_and_brain_hint():
     r = decide.decide({"bot": "grid", "coin": "ADA", "side": "лонг", "price": 1, "atr": 0.01,
                        "votes": [("режим", 1, "боковик"), ("риск", -1, "перекос"), ("обучение", 1, "плюс")]})
     assert "главное: за —" in r["text"] and not decide.quality(r["text"])
+
+
+def test_price_speed_is_measured_and_judged(tmp_path):
+    """03.12: задержка цен 1,5 мин — каждый цикл пишет скорость, Д-74 краснеет при медленных ценах."""
+    from tradebot.crypto import speed
+    t = 1_800_000_000.0
+    for i in range(5):
+        d = speed.note(tmp_path, t + i * 60, [("цены", t + i * 60 + 3), ("надзор", t + i * 60 + 8)])
+    assert d["price_med_1h"] == 3 and d["loop_max_1h"] == 8 and d["n_1h"] == 5
+    assert speed.verdict(d, t + 300)[0] == "ok"
+    d = speed.note(tmp_path, t + 400, [("цены", t + 400 + 90), ("надзор", t + 400 + 95)])
+    assert speed.verdict(d, t + 500)[0] == "red"            # худший цикл 95 с
+    assert speed.verdict(d, t + 400 + 3600)[0] == "red"      # файл старый
+    assert speed.verdict(None, t)[0] == "red"

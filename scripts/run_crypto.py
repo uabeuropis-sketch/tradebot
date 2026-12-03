@@ -19,6 +19,7 @@ from tradebot.crypto.lock import acquire, holder  # noqa: E402
 from tradebot.crypto.market import CoinbaseMarket, closed_minutes_many  # noqa: E402
 from tradebot.crypto.panel import CryptoPanel  # noqa: E402
 from tradebot.crypto import center_pack, oversight, riskoffice, watchdog  # noqa: E402
+from tradebot.crypto import speed  # noqa: E402
 from tradebot.crypto.review import ai_review, digest  # noqa: E402
 from tradebot.crypto import feed as gfeed  # noqa: E402  (лента группы; «feed» в main — список монет)
 from datetime import datetime, timezone  # noqa: E402
@@ -1014,6 +1015,10 @@ def main() -> None:
         except Exception as e:  # noqa: BLE001
             print(f"panel tick error: {type(e).__name__}: {e}", flush=True)
         marks.append(("пакет и пульт", time.time()))
+        try:                                   # 03.12 Станислав: «цены с задержкой 1,5 мин» — меряем каждый цикл (Д-74)
+            speed.note(cfg.state_dir, t0, marks)
+        except Exception as e:  # noqa: BLE001
+            print(f"speed error: {type(e).__name__}: {e}", flush=True)
         if marks[-1][1] - t0 > float(os.getenv("SLOW_LOOP_S", "60")):   # 03.12: где именно цикл стоял
             prev, parts = t0, []
             for name, t in marks:

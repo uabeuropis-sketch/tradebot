@@ -547,39 +547,31 @@ def dossier_index(state_dir: Path) -> dict:
         size = p.stat().st_size
     except OSError:
         return ent[1]
-    off, idx = ent
+    off, idx = ent[0], ent[1]
     if off is not None and size < off:                         # файл обрезали/пересоздали — заново
         off, idx = None, OrderedDict()
     if off == size:
         return idx
+    from .inquest import read_tail                             # 03.12: построчно, без копии хвоста в памяти
     try:
-        with p.open("rb") as fh:
-            head = next(csv.reader([fh.readline().decode("utf-8", "replace")]), DOSSIER_HEAD)
-            if off is None:
-                off = max(0, size - INDEX_FIRST_BYTES)
-                fh.seek(off)
-                if off:
-                    fh.readline()                               # обрывок строки до границы
-                    off = fh.tell()
-            else:
-                fh.seek(off)
-            data = fh.read(size - off)
+        head, rows, end = read_tail(p, off, ent[2] if len(ent) > 2 else None, INDEX_FIRST_BYTES)
     except OSError:
         return idx
-    end = data.rfind(b"\n") + 1                                 # недописанную строку дочитаем в следующий раз
     col = {k: i for i, k in enumerate(head)}
     if not all(k in col for k in ("decision_id", "verdict", "learn_verdict", "situation_against", "scen_worst5_usd")):
         return idx
-    import io
-    for r in csv.reader(io.StringIO(data[:end].decode("utf-8", "replace"))):
+    for r in rows:
         if len(r) <= col["decision_id"] or r[0] == "time_utc" or not r[col["decision_id"]]:
             continue
         idx[r[col["decision_id"]]] = {"verdict": r[col["verdict"]], "learn": r[col["learn_verdict"]],
                                       "against": r[col["situation_against"]] == "да",
                                       "worst5_usd": _f(r[col["scen_worst5_usd"]])}
+    del rows
     while len(idx) > INDEX_KEEP:
         idx.popitem(last=False)
-    ent[0], ent[1] = off + end, idx
+    ent[0], ent[1] = end, idx
+    if len(ent) < 3:
+        ent.append(head)
     return idx
 
 

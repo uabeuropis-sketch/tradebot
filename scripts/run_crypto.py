@@ -789,8 +789,8 @@ def main() -> None:
         panel.send(start_msg)
     from tradebot.crypto.panel import RELEASE
     panel.release_intro(RELEASE)
-    if panel_note:                                 # 03.12 (Станислав): служебное — мозгу и Центру, не в группу
-        panel.alert(panel_note, whole=True) if gfeed.on() else panel.send(panel_note)
+    if panel_note:                                 # 03.12: служебная строка — только в журнал службы, не в Telegram
+        print(panel_note, flush=True)              # (при петле перезапусков она уходила в группу каждые 1–2 мин)
     eng.stocks = start_stocks(eng, cfg)
     eng.watchdog = watchdog.Watchdog(cfg.state_dir,
                                      {"признаки рынка": 3 * 3600, "цикл цен": 10 * 60}

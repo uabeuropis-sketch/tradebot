@@ -1,0 +1,19 @@
+[Unit]
+Description=tradebot: арена (исследования) отдельной службой — боевой счёт её не ждёт (разбор фондов 03.12)
+After=network-online.target tradebot-crypto.service
+Wants=network-online.target
+
+[Service]
+User=bot
+WorkingDirectory=/home/bot/tradebot
+ExecStart=/home/bot/tradebot/.venv/bin/python scripts/run_arena.py
+Restart=always
+RestartSec=15
+# Арена — исследования: свой потолок памяти, утечка арены убивает только арену. Боевой счёт важнее по процессору.
+MemoryMax=1500M
+Nice=5
+Environment=PYTHONUNBUFFERED=1
+TimeoutStopSec=120
+
+[Install]
+WantedBy=multi-user.target

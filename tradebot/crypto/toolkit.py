@@ -347,6 +347,14 @@ def equity(e) -> float:
     return sum(s.equity(p) for b, s in e.account.sleeves.items() if is_school(b))
 
 
+def pnl(e) -> float:
+    """Результат кошелька: прибыль/убыток рукавов без выделенного им капитала. 03.12 (вызов №381): предохранитель
+    считал просадку по капиталу рукавов, а книга режимов перекладывает капитал между кошельком и ядром — кошелёк
+    «упал» с $1 201 до $480 без единого убытка и встал на паузу 24 ч. Перекладка денег — не убыток."""
+    p = getattr(e, "prices", {}) or {}
+    return sum(s.equity(p) - s.capital for b, s in e.account.sleeves.items() if is_school(b))
+
+
 def guard(e) -> str:
     """Кошелёк −SCHOOL_DD от своего пика → новые входы кошелька на паузу SCHOOL_DD_PAUSE_H часов, ядро не трогаем."""
     now = getattr(e, "now", 0) or 0
@@ -361,22 +369,26 @@ def tick(e) -> str:
     """Раз в час из движка: пик кошелька и предохранитель. Возвращает событие для отчёта или ''."""
     if not on():
         return ""
-    eq = equity(e)
-    if eq <= 0:
+    base = wallet(e.account, getattr(e, "prices", {}) or {})
+    if base <= 0:
         return ""
+    pl = pnl(e)
     now = getattr(e, "now", 0) or 0
     st = e.__dict__.setdefault("school_st", {"peak": 0.0, "until": 0})
+    if "peak_pnl" not in st:                                # до 03.12 пик считался по капиталу (ложные паузы) — сброс
+        st["until"], st["peak_pnl"] = 0, pl
     if st.get("until", 0) and st["until"] <= now:
-        st["until"], st["peak"] = 0, eq                     # пауза кончилась — новый отсчёт пика
-    st["peak"] = max(st.get("peak", 0.0), eq)
+        st["until"], st["peak_pnl"] = 0, pl                 # пауза кончилась — новый отсчёт пика
+    st["peak_pnl"] = max(st.get("peak_pnl", pl), pl)
+    st["peak"] = base
     bz = st.setdefault("busy", {})
     for b, sl in e.account.sleeves.items():
         if is_school(b):
             bz[b] = (bz.get(b, []) + [1 if any(x.qty for x in sl.positions.values()) else 0])[-24:]
     dd = float(os.getenv("SCHOOL_DD", "0.10"))
-    if not st.get("until") and eq <= st["peak"] * (1 - dd):
+    if not st.get("until") and pl <= st["peak_pnl"] - dd * base:
         st["until"] = now + int(float(os.getenv("SCHOOL_DD_PAUSE_H", "24")) * 3600)
-        return (f"🎓 Учебный кошелёк −{dd:.0%} от пика (${eq:,.0f} из ${st['peak']:,.0f}): новые входы кошелька на паузе "
+        return (f"🎓 Учебный кошелёк −{dd:.0%} от пика (результат {pl - st['peak_pnl']:+,.0f}$ при кошельке ${base:,.0f}): новые входы кошелька на паузе "
                 f"{os.getenv('SCHOOL_DD_PAUSE_H', '24')} ч, позиции доводятся стопами. Ядро торгует как раньше.")
     return ""
 

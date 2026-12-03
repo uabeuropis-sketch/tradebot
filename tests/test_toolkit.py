@@ -81,9 +81,12 @@ def test_wallet_guard_pauses_only_wallet(tmp_path, monkeypatch):
     e = _main(tmp_path, monkeypatch)
     e.desk.state = -1
     toolkit.tick(e)
-    for n, s in e.account.sleeves.items():
-        if toolkit.is_school(n):
-            s.capital *= 0.85
+    w = toolkit.wallet(e.account, e.prices)
+    sch = [s for n, s in e.account.sleeves.items() if toolkit.is_school(n)]
+    for s in sch:
+        s.capital *= 0.5                                  # книга режимов забрала капитал — это не убыток
+    assert toolkit.tick(e) == "" and not toolkit.guard(e)
+    sch[0].realized -= 0.11 * w                           # настоящий убыток 11% кошелька
     assert "−10%" in toolkit.tick(e)
     c = e.cfg.coins[0]
     q, _, why = e.brain._check_open("sch_grid_short", c, -0.01, e.prices[c], False)
@@ -156,3 +159,12 @@ def test_school_size_and_risk_from_wallet_not_sleeve(tmp_path, monkeypatch):
     monkeypatch.setenv("SCHOOL_BOOK_RISK", "0")      # общий риск кошелька исчерпан — новых входов нет
     k, why = pilot.risk_room(e, "sch_grid_short", c, q0, p[c])
     assert k == 0 and "учебного кошелька" in why
+
+
+def test_false_pause_from_old_state_is_lifted(tmp_path, monkeypatch):
+    """03.12 вызов №381: пауза, поставленная старым расчётом по капиталу (без peak_pnl), снимается на первом tick."""
+    e = _main(tmp_path, monkeypatch)
+    e.school_st = {"peak": 1201.0, "until": (e.now or 0) + 19 * 3600}
+    assert toolkit.guard(e)
+    assert toolkit.tick(e) == ""
+    assert not toolkit.guard(e) and "peak_pnl" in e.school_st

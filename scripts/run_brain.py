@@ -110,10 +110,32 @@ class Brain:
         if rev is not None:
             brainproc.beat(self.cfg.state_dir, time.time(), "вечерний разбор и обучение")
             out += self.review(eng, arena)
+        self.benchmarks(eng)
         if out:
             brainproc.post(self.cfg.state_dir, out, "мозг-процесс")
         brainproc.beat(self.cfg.state_dir, time.time(), "ожидание")
         return out
+
+    def benchmarks(self, eng) -> None:
+        """03.12 эталоны (benchmarks.py): сверка с топ-кошельками Hyperliquid раз в 30 мин. Сеть — в своём потоке,
+        проход мозга её не ждёт; один поток за раз."""
+        import threading
+        if os.getenv("PYTEST_CURRENT_TEST"):        # тесты мозга не ходят в сеть
+            return
+        th = getattr(self, "_bench_th", None)
+        if th is not None and th.is_alive():
+            return
+        from tradebot.crypto import benchmarks
+
+        def run():
+            try:
+                msg = benchmarks.step(self.cfg.state_dir, eng)
+                if msg:
+                    print(msg, flush=True)
+            except Exception as e:  # noqa: BLE001 — эталоны не мешают мозгу
+                print(f"benchmarks error: {type(e).__name__}: {e}", flush=True)
+        self._bench_th = threading.Thread(target=run, daemon=True, name="benchmarks")
+        self._bench_th.start()
 
     def review(self, eng, arena) -> list[str]:
         """Вечерний разбор и обучение (daily_review). Совет может снять копию на арене — это действие торговли:

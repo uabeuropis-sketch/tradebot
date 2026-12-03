@@ -190,3 +190,23 @@ def test_old_long_school_pause_shortened_to_setting(tmp_path, monkeypatch):
     e.school_st = {"peak": 0.0, "until": e.now + 18 * 3600, "peak_pnl": 0.0}
     toolkit.guard(e)
     assert e.school_st["until"] <= e.now + 61
+
+
+def test_cta_trend_in_wallet_shorts_downtrend_with_stop(tmp_path, monkeypatch):
+    """03.12 «берём у лучших»: тренд CTA в учебном кошельке — шорт по ансамблю горизонтов, стоп у позиции."""
+    from tradebot.crypto import bear
+    from tradebot.crypto.strategies import Bar
+    e = _main(tmp_path, monkeypatch)
+    assert "sch_cta_trend" in [b.name for b in e.bots]
+    b = bear.CtaTrendBot(["X"])
+    h = [Bar(t=i * 3600, open=200 - i * 0.05, high=200 - i * 0.05 + 0.5, low=200 - i * 0.05 - 0.5,
+             close=200 - i * 0.05) for i in range(1300)]
+    assert b._signal(h) == -1
+    b.st["X"] = {}
+
+    class _Acc:
+        sleeves = {"cta_trend": type("S", (), {"pos": lambda self, c: type("P", (), {"qty": 0})()})()}
+
+    b.on_hour("X", h, type("C", (), {"account": _Acc()})())
+    d, stop, take, why = b.st["X"]["sig"]
+    assert d == -1 and stop > h[-1].close and "CTA" in why

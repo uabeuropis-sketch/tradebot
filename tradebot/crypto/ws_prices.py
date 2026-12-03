@@ -66,6 +66,9 @@ class WsBars:
         self.cmp: Counter = Counter()                            # сверка с REST: ok / diff / missing / extra
         self.cmp_max = 0.0                                       # худшее относительное расхождение close
         self.used: Counter = Counter()                           # режим on: ws / rest
+        self.fields: Counter = Counter()                         # какие поля расходятся: o h l c
+        self.age: dict = {"ok": [], "diff": []}                  # возраст свечи при сверке, с
+        self.diffs: list = []                                    # последние 10 расхождений целиком
         self.stop = threading.Event()
         self.ws = None
         if start:
@@ -180,9 +183,22 @@ class WsBars:
                 if w is None:
                     self.cmp["missing"] += 1
                     continue
-                d = max(abs(w[i] - x) / x for i, x in enumerate((r.open, r.high, r.low, r.close)) if x)
+                ds = [abs(w[i] - x) / x if x else 0.0 for i, x in enumerate((r.open, r.high, r.low, r.close))]
+                d = max(ds)
                 self.cmp_max = max(self.cmp_max, d)
-                self.cmp["ok" if d < 1e-6 else "diff"] += 1
+                ok = d < 1e-6
+                self.cmp["ok" if ok else "diff"] += 1
+                age = now - (r.t + 60)                           # сколько секунд прошло от конца минуты до сверки
+                self.age["ok" if ok else "diff"].append(round(age, 1))
+                if not ok:
+                    for name, x in zip("ohlc", ds):
+                        if x >= 1e-6:
+                            self.fields[name] += 1
+                    self.diffs.append([coin, r.t, round(age, 1), [round(v, 6) for v in ds],
+                                       [r.open, r.high, r.low, r.close], [round(v, 8) for v in w[:4]]])
+                    del self.diffs[:-10]
+                for k in self.age:
+                    del self.age[k][:-200]
 
     def stats(self, now: float | None = None) -> dict:
         now = now or time.time()
@@ -193,7 +209,13 @@ class WsBars:
                     "quiet_s": round(now - self.last_msg) if self.last_msg else None,
                     "reconnects": self.reconnects, "coins": len(self.coins),
                     "cmp": dict(self.cmp), "match": round(self.cmp["ok"] / n, 4) if n else None,
-                    "max_diff": round(self.cmp_max, 6), "used": dict(self.used)}
+                    "max_diff": round(self.cmp_max, 6), "used": dict(self.used), "fields": dict(self.fields),
+                    "age_ok_med": _med(self.age["ok"]), "age_diff_med": _med(self.age["diff"]),
+                    "last_diffs": list(self.diffs[-5:])}
+
+
+def _med(xs: list):
+    return sorted(xs)[len(xs) // 2] if xs else None
 
 
 _WS: WsBars | None = None

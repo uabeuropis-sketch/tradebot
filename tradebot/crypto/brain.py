@@ -145,7 +145,8 @@ class Brain:
             sign = 1 if q > 0 else -1
             fam = (getattr(e, "desk_base", {}).get(bot) or getattr(e, "bot_base", {}).get(bot, bot)).split("·")[0]
             run = codex.run_atr(bars)
-            if run is not None and run * sign >= codex.STRONG_ATR:
+            t3_skip = {x.strip() for x in os.getenv("CODEX_T3_SKIP", "").split(",") if x.strip()}   # Р-18 (03.12): двойник
+            if run is not None and run * sign >= codex.STRONG_ATR and fam not in t3_skip:
                 cap = f"Т-3 не догонять: {coin} уже прошла {abs(run):.1f} диапазона за сутки в сторону входа"
                 laws.append(("закон Т-3", -1, cap + " — размер вдвое"))
             cs = codex.side_of(bars)
@@ -184,8 +185,11 @@ class Brain:
                 return 0.0, "отклонено", "мозг не смог обосновать вход: " + ", ".join(miss), d
             if d["mult"] < 1 and self._cut_allowed("решение мозга", d["mult"]):
                 approved *= d["mult"]
+                prev = why if verdict == "урезано" else ""   # 03.12: прежнее урезание (Р-17, всплеск, календарь) не затираем
                 verdict = "отклонено" if not approved else "урезано"
                 why = f"решение мозга: «{d['choice']}» — " + d["text"].split("выбрал «", 1)[-1].split("\n")[0].split(": ", 1)[-1]
+                if prev:
+                    why += f"; ранее: {prev}"
         return approved, verdict, why, d
 
     def _cut_allowed(self, src: str, mult: float) -> bool:

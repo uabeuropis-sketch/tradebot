@@ -226,6 +226,9 @@ def build(state_dir: Path, out_dir: Path, env_file: Path, log_text: str | None =
         src = state_dir / name
         if src.exists() and _put(dst / name, scrub(src.read_text(errors="replace"), secrets), name):
             written.append(f"latest/{name}")
+    for src in sorted(state_dir.glob("reset_*.json")):   # 04.12: доказательство обнуления счетов (reset.py)
+        if _put(dst / src.name, scrub(src.read_text(errors="replace"), secrets), src.name):
+            written.append(f"latest/{src.name}")
     arena = state_dir / "arena"                    # арена агрессивных ботов (с 28.11.2026), те же файлы
     if arena.is_dir():
         (dst / "arena").mkdir(exist_ok=True)

@@ -199,6 +199,9 @@ def test_range_break_ends_exemption_and_lookout_cuts_against(tmp_path, monkeypat
     out = Lookout(tmp_path)._break(e, e.now)
     assert out and out[0][0] == "break"
     assert abs(e.account.sleeves["grid"].pos(c).qty - 1.0) < 1e-9
+    # 03.12 (Т-403): перезапуск службы не снимает «половину» второй раз за тот же пробой
+    assert Lookout(tmp_path)._break(e, e.now + 60) == []
+    assert abs(e.account.sleeves["grid"].pos(c).qty - 1.0) < 1e-9
 
 
 def test_vol_spike_and_corr_cap(tmp_path, monkeypatch):

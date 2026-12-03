@@ -25,6 +25,7 @@ Tick (своё сообщение и вызов через call_center) оста
 from __future__ import annotations
 
 import csv
+import json
 import os
 from collections import deque
 from datetime import datetime, timezone
@@ -172,6 +173,13 @@ class Lookout:
             t += f". Мозг снял свои директивы {', '.join(lifted)}"
         return [("idle", t)]
 
+    @staticmethod
+    def _save_break(path: Path, side: int, now: float) -> None:
+        try:
+            path.write_text(json.dumps({"side": side, "t": now}))
+        except OSError as e:
+            print(f"lookout break save failed: {e}", flush=True)
+
     def _break(self, eng, now: float) -> list[tuple[str, str]]:
         """02.12 защита полной загрузки: пробой коридора BTC (закрытие часа за краем 7 дней) — сетка и лесенка основного
         снимают половину позиций ПРОТИВ пробоя один раз на пробой (выход — всегда можно), новые входы против пробоя мозг
@@ -182,12 +190,24 @@ class Lookout:
             side, why = eng.brain.range_break()
         except Exception:  # noqa: BLE001
             return []
+        # 03.12: сторона пробоя жила только в памяти — после перезапуска службы (обновление, сторож) тот же пробой
+        # снимал «половину» ещё раз: 05:55 и 06:10 UTC grid PEPE/BNB/SUI срезаны дважды (75% вместо 50%), журнал
+        # исполнений разошёлся со счётом (Т-403). Теперь сторона пробоя хранится в файле и переживает перезапуск.
+        bf = self.state_dir / "lookout_break.json"
+        if not hasattr(self, "break_side"):
+            try:
+                self.break_side = int(json.loads(bf.read_text()).get("side", 0))
+            except (OSError, ValueError, TypeError, AttributeError):
+                self.break_side = 0
         if not side:
-            self.break_side = 0
+            if self.break_side:
+                self.break_side = 0
+                self._save_break(bf, 0, now)
             return []
-        if getattr(self, "break_side", 0) == side:
+        if self.break_side == side:
             return []
         self.break_side = side
+        self._save_break(bf, side, now)
         cut = []
         p = eng.prices or {}
         pool = {d["coin"]: d.get("corr", 1.0) for d in (getattr(eng, "scout_pool", None) or [])}

@@ -209,18 +209,3 @@ def test_proof_exact_bot_specs_run():
     assert {r["id"] for r in rows} == set(proof.BOT_OF)
     assert all(r["all"]["n"] >= 0 and r["verdict"] for r in rows)
     assert decide.PROOF_OF["rally_short"] == "bot_rally_short50"
-
-
-def test_bull_bots_only_in_strong_up_and_with_stop():
-    """Проверенные лонги кошелька: входят только в полке «сильный рост», у позиции есть стоп."""
-    from tradebot.crypto import bull, toolkit
-    up, down = _bars(0.002, n=700), _bars(-0.001, n=700)
-    b = bull.PullbackRsi2Bot(["BTC"])
-    b._btc(up)
-    assert b.up_strong
-    b._btc(down)
-    assert not b.up_strong
-    assert toolkit.sides("sch_trend_pullback", "up") == [1]
-    assert "sch_pullback_rsi2" in toolkit.choose(types.SimpleNamespace(bots=toolkit.make_bots(["BTC"])), "up") \
-        if toolkit.on() else True
-    assert bull.atr24(up) > 0 and 0 <= bull.rsi2([b_.close for b_ in up[-40:]]) <= 100

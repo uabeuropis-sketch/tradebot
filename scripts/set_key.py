@@ -11,6 +11,7 @@
   tradebot-key alpaca     ключи Alpaca paper (два: Key ID и Secret)
   tradebot-key binance    ключи ДЕМО-фьючерсов Binance (зеркало сделок для TradersDiaries)
   tradebot-key bybit      ключи ДЕМО-счёта Bybit (создать внутри Demo Trading; счёт биржи для крипты, 03.12)
+  tradebot-key bybit2     ключи второго ДЕМО-счёта Bybit — Сергея (параллельная торговля, 03.12)
   tradebot-key alpaca_crypto  ключи ОТДЕЛЬНОГО бумажного крипто-счёта Alpaca (второй счёт биржи для крипты, 03.12)
   tradebot-key show       какие ключи заданы (только начало)
 """
@@ -41,6 +42,9 @@ KINDS = {
     # 03.12: демо Bybit — аккаунт Станислава, ключ создаётся ВНУТРИ режима Demo Trading
     "bybit": ("Bybit ДЕМО фьючерсы (Demo Trading)", ["BYBIT_DEMO_API_KEY", "BYBIT_DEMO_SECRET"],
               "bybit.com → аватар → Demo Trading → аватар → API → Create New Key"),
+    # 03.12: второй демо Bybit — счёт Сергея, торгует параллельно с первым (масштаб от своего баланса)
+    "bybit2": ("Bybit ДЕМО Сергея (Demo Trading, второй счёт)", ["BYBIT2_DEMO_API_KEY", "BYBIT2_DEMO_SECRET"],
+               "bybit.com → аватар → Demo Trading → аватар → API → Create New Key (Contract: Orders + Positions, без вывода)"),
     # 03.12: второй счёт биржи для крипты — отдельный бумажный счёт Alpaca (не тот, где акции)
     "alpaca_crypto": ("Alpaca paper — отдельный крипто-счёт", ["ALPACA_CRYPTO_API_KEY", "ALPACA_CRYPTO_SECRET"],
                       "app.alpaca.markets → переключатель счетов → Open New Paper Account → API Keys"),
@@ -129,6 +133,11 @@ def check(name: str, values: dict) -> tuple[bool, str]:
             return check_binance(values)
         elif name == "bybit":
             return check_bybit(values)
+        elif name == "bybit2":
+            if values["BYBIT2_DEMO_API_KEY"] == current(read_lines()).get("BYBIT_DEMO_API_KEY", "~"):
+                return False, "это ключ первого демо-счёта Bybit — нужен ключ второго счёта (Сергея)"
+            return check_bybit({"BYBIT_DEMO_API_KEY": values["BYBIT2_DEMO_API_KEY"],
+                                "BYBIT_DEMO_SECRET": values["BYBIT2_DEMO_SECRET"]})
         elif name == "alpaca_crypto":
             if values["ALPACA_CRYPTO_API_KEY"] == current(read_lines()).get("ALPACA_API_KEY", "~"):
                 return False, "это ключ счёта акций — нужен ключ ОТДЕЛЬНОГО бумажного счёта"

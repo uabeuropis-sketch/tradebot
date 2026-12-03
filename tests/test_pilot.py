@@ -255,15 +255,3 @@ def test_brain_gate_refuses_entry_when_book_risk_full(tmp_path, monkeypatch):
     monkeypatch.setattr(pilot, "open_risk", lambda eng, b: 1e9)
     q, verdict, why = e.brain._check_open("grid", coin, 0.01, px, False, maker=True)
     assert q == 0 and ("нет места для риска" in why or verdict == "отклонено")
-
-
-def test_golden_stop_never_beyond_max_dist():
-    """03.12: золотой стоп мелкой позиции сетки = бюджет / размер уходил ниже нуля (PEPE). Предел — 15% от входа."""
-    from types import SimpleNamespace
-
-    from tradebot.crypto import pilot
-    eng = SimpleNamespace(hist={}, account=SimpleNamespace(sleeves={}))
-    g = pilot.golden_stop(eng, "grid", 1e6, 3.3e-06, budget=96.0, coin="PEPE")
-    assert g > 0 and abs(g - 3.3e-06 * (1 - pilot.GOLD_MAX_DIST)) < 1e-15
-    s = pilot.golden_stop(eng, "trend", -1.0, 100.0, budget=500.0, coin="ETH")
-    assert abs(s - 115.0) < 1e-9

@@ -12,7 +12,7 @@ from types import SimpleNamespace
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tradebot.crypto import sentinel  # noqa: E402
 from tradebot.crypto.config import CryptoConfig  # noqa: E402
-from tradebot.crypto.market import CoinbaseMarket  # noqa: E402
+from tradebot.crypto.market import make_market  # noqa: E402
 
 
 def main() -> int:
@@ -27,7 +27,7 @@ def main() -> int:
         panel = CryptoPanel(SimpleNamespace(cfg=cfg, persist=True))
         # 03.12 (Станислав): сторож и стоп-дублёр — мозгу и Центру (очередь тревог, center_feed), не в группу
         send = lambda m: panel.alert(m, whole=True)   # noqa: E731
-    msgs = sentinel.run_once(cfg.state_dir, CoinbaseMarket(), send,
+    msgs = sentinel.run_once(cfg.state_dir, make_market(), send,
                              restart=(lambda: False) if a.dry_run else sentinel.restart_service)
     if not a.dry_run:                            # 03.12: мозг-процесс отдельно от ботов — тоже под присмотром
         try:

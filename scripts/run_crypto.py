@@ -16,7 +16,7 @@ from tradebot.crypto.config import CryptoConfig  # noqa: E402
 from tradebot.crypto.arena import ArenaEngine  # noqa: E402
 from tradebot.crypto.engine import HIST_HOURS, Engine  # noqa: E402
 from tradebot.crypto.lock import acquire, holder  # noqa: E402
-from tradebot.crypto.market import CoinbaseMarket, PriceLate, closed_minutes_many  # noqa: E402
+from tradebot.crypto.market import PriceLate, closed_minutes_many, make_market  # noqa: E402
 from tradebot.crypto.panel import CryptoPanel  # noqa: E402
 from tradebot.crypto import center_pack, oversight, riskoffice, watchdog  # noqa: E402
 from tradebot.crypto import speed  # noqa: E402
@@ -705,7 +705,7 @@ def main() -> None:
     eng.arena = arena
     if arena:
         arena.main = eng                           # для сравнения адаптивного портфеля с основным (1.12)
-    mkt = CoinbaseMarket()
+    mkt = make_market()                            # 03.12: Bybit основной, Coinbase — тихий запасной
     from tradebot.crypto import mirror as _mirror     # 02.12: зеркало сделок на демо Binance (TradersDiaries)
     eng.mirror = _mirror.from_env(cfg.state_dir)
     panel = CryptoPanel(eng)
@@ -721,6 +721,11 @@ def main() -> None:
     def _progress_loop():                          # 03.12: ход догона для сторожа (не путать догон с зависанием)
         while True:
             sentinel.write_progress(cfg.state_dir, (eng, arena))
+            try:                                   # 03.12: источник цен (Bybit/запасной Coinbase) для надзора
+                from tradebot.crypto import market as _market
+                _market.write_stats(cfg.state_dir)
+            except Exception:  # noqa: BLE001
+                pass
             time.sleep(20)
     threading.Thread(target=_progress_loop, daemon=True).start()
     feed = sorted(set(eng.all_coins) | set(arena.all_coins if arena else []))   # у арены монет больше

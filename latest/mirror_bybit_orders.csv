@@ -370,3 +370,67 @@ time_utc,client_order_id,symbol,side,position_side,qty,note
 2026-12-03T11:41:18,sync-BTCUSDT-S-1796298078,BTCUSDT,SYNC,SHORT,0.000905174,урезано: на бирже 0.001, нужно 9.4826e-05
 2026-12-03T11:41:38,sync-ZECUSDT-L-1796298098,ZECUSDT,BUY,LONG,3.37457e-18,пропуск: меньше минимума биржи, остаток копится
 2026-12-03T11:41:38,sync-ZECUSDT-L-1796298098,ZECUSDT,SYNC,LONG,1.12486e-18,догон: на бирже 0, нужно 1.12486e-18
+2026-12-03T11:44:26,sync-ETHUSDT-S-1796298265,ETHUSDT,BUY,SHORT,0.00671519,пропуск: доля меньше шага биржи
+2026-12-03T11:44:26,sync-ETHUSDT-S-1796298265,ETHUSDT,SYNC,SHORT,0.00671519,урезано: на бирже 0.01, нужно 0.00328481
+2026-12-03T11:44:26,sync-BTCUSDT-S-1796298265,BTCUSDT,BUY,SHORT,0.000905174,пропуск: доля меньше шага биржи
+2026-12-03T11:44:26,sync-BTCUSDT-S-1796298265,BTCUSDT,SYNC,SHORT,0.000905174,урезано: на бирже 0.001, нужно 9.48258e-05
+2026-12-03T11:44:45,sync-ZECUSDT-L-1796298285,ZECUSDT,BUY,LONG,4.49942e-18,пропуск: меньше минимума биржи, остаток копится
+2026-12-03T11:44:45,sync-ZECUSDT-L-1796298285,ZECUSDT,SYNC,LONG,1.12486e-18,догон: на бирже 0, нужно 1.12486e-18
+2026-12-03T11:47:31,sync-ETHUSDT-S-1796298451,ETHUSDT,BUY,SHORT,0.00671516,пропуск: доля меньше шага биржи
+2026-12-03T11:47:31,sync-ETHUSDT-S-1796298451,ETHUSDT,SYNC,SHORT,0.00671516,урезано: на бирже 0.01, нужно 0.00328484
+2026-12-03T11:47:31,sync-BTCUSDT-S-1796298451,BTCUSDT,BUY,SHORT,0.000905173,пропуск: доля меньше шага биржи
+2026-12-03T11:47:31,sync-BTCUSDT-S-1796298451,BTCUSDT,SYNC,SHORT,0.000905173,урезано: на бирже 0.001, нужно 9.48267e-05
+2026-12-03T11:47:51,sync-ZECUSDT-L-1796298471,ZECUSDT,BUY,LONG,5.62429e-18,пропуск: меньше минимума биржи, остаток копится
+2026-12-03T11:47:51,sync-ZECUSDT-L-1796298471,ZECUSDT,SYNC,LONG,1.12487e-18,догон: на бирже 0, нужно 1.12487e-18
+2026-12-03T11:50:39,sync-ETHUSDT-S-1796298639,ETHUSDT,BUY,SHORT,0.00671513,пропуск: доля меньше шага биржи
+2026-12-03T11:50:39,sync-ETHUSDT-S-1796298639,ETHUSDT,SYNC,SHORT,0.00671513,урезано: на бирже 0.01, нужно 0.00328487
+2026-12-03T11:50:39,sync-BTCUSDT-S-1796298639,BTCUSDT,BUY,SHORT,0.000905173,пропуск: доля меньше шага биржи
+2026-12-03T11:50:39,sync-BTCUSDT-S-1796298639,BTCUSDT,SYNC,SHORT,0.000905173,урезано: на бирже 0.001, нужно 9.48275e-05
+2026-12-03T11:51:49,sync-BTCUSDT-S-1796298709,BTCUSDT,BUY,SHORT,0.000905174,пропуск: доля меньше шага биржи
+2026-12-03T11:51:49,sync-BTCUSDT-S-1796298709,BTCUSDT,SYNC,SHORT,0.000905174,урезано: на бирже 0.001, нужно 9.48258e-05
+2026-12-03T11:51:49,sync-ETHUSDT-S-1796298709,ETHUSDT,BUY,SHORT,0.00671519,пропуск: доля меньше шага биржи
+2026-12-03T11:51:49,sync-ETHUSDT-S-1796298709,ETHUSDT,SYNC,SHORT,0.00671519,урезано: на бирже 0.01, нужно 0.00328481
+2026-12-03T11:51:49,sync-ZECUSDT-L-1796298709,ZECUSDT,BUY,LONG,1.12486e-18,пропуск: меньше минимума биржи, остаток копится
+2026-12-03T11:51:49,sync-ZECUSDT-L-1796298709,ZECUSDT,SYNC,LONG,1.12486e-18,догон: на бирже 0, нужно 1.12486e-18
+2026-12-03T11:54:54,sync-BTCUSDT-S-1796298894,BTCUSDT,BUY,SHORT,0.000905174,пропуск: доля меньше шага биржи
+2026-12-03T11:54:54,sync-BTCUSDT-S-1796298894,BTCUSDT,SYNC,SHORT,0.000905174,урезано: на бирже 0.001, нужно 9.48263e-05
+2026-12-03T11:54:54,sync-ETHUSDT-S-1796298894,ETHUSDT,BUY,SHORT,0.00671517,пропуск: доля меньше шага биржи
+2026-12-03T11:54:54,sync-ETHUSDT-S-1796298894,ETHUSDT,SYNC,SHORT,0.00671517,урезано: на бирже 0.01, нужно 0.00328483
+2026-12-03T11:54:54,sync-ZECUSDT-L-1796298894,ZECUSDT,BUY,LONG,2.24972e-18,пропуск: меньше минимума биржи, остаток копится
+2026-12-03T11:54:54,sync-ZECUSDT-L-1796298894,ZECUSDT,SYNC,LONG,1.12486e-18,догон: на бирже 0, нужно 1.12486e-18
+2026-12-03T11:58:17,sync-BTCUSDT-S-1796299096,BTCUSDT,BUY,SHORT,0.000905176,пропуск: доля меньше шага биржи
+2026-12-03T11:58:17,sync-BTCUSDT-S-1796299096,BTCUSDT,SYNC,SHORT,0.000905176,урезано: на бирже 0.001, нужно 9.48242e-05
+2026-12-03T11:58:17,sync-ETHUSDT-S-1796299096,ETHUSDT,BUY,SHORT,0.00671524,пропуск: доля меньше шага биржи
+2026-12-03T11:58:17,sync-ETHUSDT-S-1796299096,ETHUSDT,SYNC,SHORT,0.00671524,урезано: на бирже 0.01, нужно 0.00328476
+2026-12-03T11:58:17,sync-ZECUSDT-L-1796299096,ZECUSDT,BUY,LONG,3.37455e-18,пропуск: меньше минимума биржи, остаток копится
+2026-12-03T11:58:17,sync-ZECUSDT-L-1796299096,ZECUSDT,SYNC,LONG,1.12484e-18,догон: на бирже 0, нужно 1.12484e-18
+2026-12-03T12:00:14,mrc-3068-BTC-trd.in.half.na,BTCUSDT,SELL,SHORT,0.071,отправлен
+2026-12-03T12:00:25,mrc-3069-ETH-trd.in.half.na,ETHUSDT,SELL,SHORT,2.45,отправлен
+2026-12-03T12:00:48,mrc-3070-SOL-trd.in.half.na,SOLUSDT,SELL,SHORT,31.5,отправлен
+2026-12-03T12:01:44,mrc-3071-SOL-brk.in.half.na,SOLUSDT,SELL,SHORT,54.3,отправлен
+2026-12-03T12:02:29,mrc-3072-SOL-sch.out.step.na,SOLUSDT,BUY,SHORT,0.077054,пропуск: доля меньше шага биржи
+2026-12-03T12:02:52,sync-ZECUSDT-L-1796299372,ZECUSDT,BUY,LONG,4.49866e-18,пропуск: меньше минимума биржи, остаток копится
+2026-12-03T12:02:52,sync-ZECUSDT-L-1796299372,ZECUSDT,SYNC,LONG,1.12411e-18,догон: на бирже 0, нужно 1.12411e-18
+2026-12-03T12:05:58,sync-ZECUSDT-L-1796299558,ZECUSDT,BUY,LONG,5.62377e-18,пропуск: меньше минимума биржи, остаток копится
+2026-12-03T12:05:58,sync-ZECUSDT-L-1796299558,ZECUSDT,SYNC,LONG,1.12511e-18,догон: на бирже 0, нужно 1.12511e-18
+2026-12-03T12:06:16,mrc-3073-BNB-sch.out.step.na,BNBUSDT,BUY,SHORT,0.01,отправлен лимиткой maker 508.36 (закрытие 100% позиции биржи)
+2026-12-03T12:10:54,mrc-3074-BTC-sch.out.step.na,BTCUSDT,BUY,SHORT,9.59355e-05,пропуск: доля меньше шага биржи
+2026-12-03T12:11:02,mrc-3075-DOGE-brk.in.half.na,DOGEUSDT,SELL,SHORT,65506,отправлен
+2026-12-03T12:11:03,mrc-3076-DOGE-sch.out.step.na,DOGEUSDT,BUY,SHORT,92,отправлен лимиткой maker 0.05294 (закрытие 0% позиции биржи)
+2026-12-03T12:13:50,mrc-3077-NEAR-sch.part.step.na,NEARUSDT,BUY,SHORT,3.2,отправлен лимиткой maker 3.041 (закрытие 50% позиции биржи)
+2026-12-03T12:14:25,mrc-3078-PEPE-sch.out.step.na,1000PEPEUSDT,BUY,SHORT,1600,отправлен лимиткой maker 0.00309 (закрытие 100% позиции биржи)
+2026-12-03T12:16:32,mrc-3079-ZEC-sch.out.exit.na,ZECUSDT,SELL,LONG,0,пропуск: на бирже нет позиции этой стороны
+2026-12-03T12:16:32,mrc-3080-ZEC-brk.in.half.na,ZECUSDT,SELL,SHORT,1.73,отправлен
+2026-12-03T12:19:59,mrc-3212-AVAX-grd.out.step.na,AVAXUSDT,BUY,SHORT,7.8,отправлен лимиткой maker 5.955 (закрытие 100% позиции биржи)
+2026-12-03T12:23:13,mrc-3213-ETH-sch.out.step.na,ETHUSDT,BUY,SHORT,0.00329085,пропуск: доля меньше шага биржи
+2026-12-03T12:26:25,mrc-3214-ICP-grd.out.step.na,ICPUSDT,BUY,SHORT,25.9,отправлен лимиткой maker 1.808 (закрытие 100% позиции биржи)
+2026-12-03T12:27:35,mrc-3215-LINK-grd.out.step.na,LINKUSDT,BUY,SHORT,5.6,отправлен лимиткой maker 8.304 (закрытие 100% позиции биржи)
+2026-12-03T12:30:08,mrc-3216-SEI-sch.out.step.na,SEIUSDT,BUY,SHORT,151,отправлен лимиткой maker 0.03273 (закрытие 100% позиции биржи)
+2026-12-03T12:33:09,mrc-3214-ICP-grd.out.step.na-mkt,ICPUSDT,BUY,SHORT,25.9,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T12:33:09,mrc-3216-SEI-sch.out.step.na-mkt,SEIUSDT,BUY,SHORT,151,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T12:34:56,mrc-3217-AVAX-grd.in.half.na,AVAXUSDT,SELL,SHORT,41.8,отправлен лимиткой maker 5.931
+2026-12-03T12:35:15,mrc-3218-ICP-grd.in.half.na,ICPUSDT,SELL,SHORT,137.1,отправлен лимиткой maker 1.811
+2026-12-03T12:35:21,mrc-3219-LINK-grd.in.half.na,LINKUSDT,SELL,SHORT,29.8,отправлен лимиткой maker 8.317
+2026-12-03T12:35:40,mrc-3217-AVAX-grd.in.half.na-mkt,AVAXUSDT,SELL,SHORT,41.8,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T12:35:41,mrc-3218-ICP-grd.in.half.na-mkt,ICPUSDT,SELL,SHORT,137.1,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T12:35:41,mrc-3219-LINK-grd.in.half.na-mkt,LINKUSDT,SELL,SHORT,29.8,лимитка отклонена (Cancelled) — остаток по рынку

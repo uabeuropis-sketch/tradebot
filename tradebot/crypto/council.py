@@ -275,7 +275,7 @@ def ai_chairman(rep: dict) -> dict | None:
             output_config={"effort": "medium"}, system=CHAIR_PROMPT,
             messages=[{"role": "user", "content": json.dumps(rep, ensure_ascii=False)[:60000]}])
         from tradebot import llm_ledger
-        llm_ledger.note("совет отделов", llm_ledger.OTHER, MODEL, msg.usage)
+        llm_ledger.note("совет отделов", llm_ledger.OTHER, MODEL, getattr(msg, "usage", None))
         text = "".join(b.text for b in msg.content if b.type == "text")
         m = re.search(r"\{.*\}", text, re.S)
         return json.loads(m.group(0)) if m else None

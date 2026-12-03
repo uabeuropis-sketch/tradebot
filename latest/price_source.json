@@ -1,0 +1,301 @@
+{
+ "primary": 2638,
+ "backup": 57,
+ "no_symbol": [
+  "FET"
+ ],
+ "errors": 2,
+ "last_error": "PAXG: RuntimeError Bybit kline: 10006 Too many visits. Exceeded the API Rate Limit.",
+ "source": "bybit",
+ "compare": {
+  "AAVE": {
+   "n": 327,
+   "avg_bp": 10.2,
+   "max_bp": 43.24,
+   "miss": 22
+  },
+  "ADA": {
+   "n": 349,
+   "avg_bp": 7.79,
+   "max_bp": 25.14,
+   "miss": 0
+  },
+  "ALGO": {
+   "n": 335,
+   "avg_bp": 14.26,
+   "max_bp": 134.62,
+   "miss": 14
+  },
+  "APT": {
+   "n": 338,
+   "avg_bp": 9.85,
+   "max_bp": 31.06,
+   "miss": 11
+  },
+  "ARB": {
+   "n": 343,
+   "avg_bp": 8.94,
+   "max_bp": 26.52,
+   "miss": 6
+  },
+  "ATOM": {
+   "n": 326,
+   "avg_bp": 7.44,
+   "max_bp": 55.14,
+   "miss": 23
+  },
+  "AVAX": {
+   "n": 344,
+   "avg_bp": 8.13,
+   "max_bp": 24.37,
+   "miss": 5
+  },
+  "BCH": {
+   "n": 339,
+   "avg_bp": 8.62,
+   "max_bp": 27.66,
+   "miss": 10
+  },
+  "BNB": {
+   "n": 327,
+   "avg_bp": 10.23,
+   "max_bp": 25.0,
+   "miss": 22
+  },
+  "BTC": {
+   "n": 349,
+   "avg_bp": 12.68,
+   "max_bp": 21.2,
+   "miss": 0
+  },
+  "COMP": {
+   "n": 76,
+   "avg_bp": 12.94,
+   "max_bp": 76.29,
+   "miss": 273
+  },
+  "CRV": {
+   "n": 7,
+   "avg_bp": 11.84,
+   "max_bp": 32.03,
+   "miss": 3
+  },
+  "DASH": {
+   "n": 10,
+   "avg_bp": 40.26,
+   "max_bp": 68.09,
+   "miss": 0
+  },
+  "DOGE": {
+   "n": 10,
+   "avg_bp": 14.6,
+   "max_bp": 20.25,
+   "miss": 0
+  },
+  "DOT": {
+   "n": 10,
+   "avg_bp": 7.43,
+   "max_bp": 13.27,
+   "miss": 0
+  },
+  "ENA": {
+   "n": 10,
+   "avg_bp": 16.84,
+   "max_bp": 23.15,
+   "miss": 0
+  },
+  "ETH": {
+   "n": 10,
+   "avg_bp": 15.58,
+   "max_bp": 16.95,
+   "miss": 0
+  },
+  "FIL": {
+   "n": 10,
+   "avg_bp": 10.19,
+   "max_bp": 21.18,
+   "miss": 0
+  },
+  "GRT": {
+   "n": 5,
+   "avg_bp": 12.82,
+   "max_bp": 20.67,
+   "miss": 5
+  },
+  "HBAR": {
+   "n": 10,
+   "avg_bp": 9.78,
+   "max_bp": 16.69,
+   "miss": 0
+  },
+  "HYPE": {
+   "n": 10,
+   "avg_bp": 18.32,
+   "max_bp": 20.4,
+   "miss": 0
+  },
+  "ICP": {
+   "n": 10,
+   "avg_bp": 5.29,
+   "max_bp": 13.6,
+   "miss": 0
+  },
+  "INJ": {
+   "n": 9,
+   "avg_bp": 12.94,
+   "max_bp": 20.42,
+   "miss": 1
+  },
+  "JASMY": {
+   "n": 6,
+   "avg_bp": 17.7,
+   "max_bp": 51.37,
+   "miss": 4
+  },
+  "LINK": {
+   "n": 10,
+   "avg_bp": 13.69,
+   "max_bp": 17.99,
+   "miss": 0
+  },
+  "LTC": {
+   "n": 10,
+   "avg_bp": 11.66,
+   "max_bp": 14.23,
+   "miss": 0
+  },
+  "NEAR": {
+   "n": 10,
+   "avg_bp": 13.83,
+   "max_bp": 17.95,
+   "miss": 0
+  },
+  "ETC": {
+   "n": 6,
+   "avg_bp": 14.13,
+   "max_bp": 23.09,
+   "miss": 4
+  },
+  "ONDO": {
+   "n": 10,
+   "avg_bp": 11.87,
+   "max_bp": 17.82,
+   "miss": 0
+  },
+  "OP": {
+   "n": 7,
+   "avg_bp": 15.79,
+   "max_bp": 24.45,
+   "miss": 3
+  },
+  "PAXG": {
+   "n": 8,
+   "avg_bp": 15.65,
+   "max_bp": 19.98,
+   "miss": 2
+  },
+  "PEPE": {
+   "n": 9,
+   "avg_bp": 9.1,
+   "max_bp": 25.24,
+   "miss": 1
+  },
+  "POL": {
+   "n": 9,
+   "avg_bp": 8.98,
+   "max_bp": 17.06,
+   "miss": 1
+  },
+  "SEI": {
+   "n": 10,
+   "avg_bp": 12.1,
+   "max_bp": 30.21,
+   "miss": 0
+  },
+  "SHIB": {
+   "n": 6,
+   "avg_bp": 15.68,
+   "max_bp": 41.18,
+   "miss": 4
+  },
+  "QNT": {
+   "n": 10,
+   "avg_bp": 13.95,
+   "max_bp": 26.06,
+   "miss": 0
+  },
+  "RENDER": {
+   "n": 10,
+   "avg_bp": 7.41,
+   "max_bp": 18.26,
+   "miss": 0
+  },
+  "SKY": {
+   "n": 8,
+   "avg_bp": 11.08,
+   "max_bp": 20.54,
+   "miss": 2
+  },
+  "STX": {
+   "n": 6,
+   "avg_bp": 7.69,
+   "max_bp": 12.59,
+   "miss": 4
+  },
+  "SUI": {
+   "n": 10,
+   "avg_bp": 12.78,
+   "max_bp": 18.07,
+   "miss": 0
+  },
+  "SOL": {
+   "n": 10,
+   "avg_bp": 15.05,
+   "max_bp": 18.65,
+   "miss": 0
+  },
+  "TIA": {
+   "n": 10,
+   "avg_bp": 8.71,
+   "max_bp": 16.73,
+   "miss": 0
+  },
+  "UNI": {
+   "n": 10,
+   "avg_bp": 12.89,
+   "max_bp": 18.93,
+   "miss": 0
+  },
+  "VVV": {
+   "n": 10,
+   "avg_bp": 20.45,
+   "max_bp": 28.02,
+   "miss": 0
+  },
+  "XLM": {
+   "n": 10,
+   "avg_bp": 8.04,
+   "max_bp": 14.38,
+   "miss": 0
+  },
+  "XRP": {
+   "n": 10,
+   "avg_bp": 15.65,
+   "max_bp": 19.37,
+   "miss": 0
+  },
+  "ZEC": {
+   "n": 10,
+   "avg_bp": 19.51,
+   "max_bp": 22.36,
+   "miss": 0
+  },
+  "XTZ": {
+   "n": 3,
+   "avg_bp": 7.75,
+   "max_bp": 13.99,
+   "miss": 7
+  }
+ },
+ "t": 1796298147
+}

@@ -461,7 +461,7 @@ class Advisor:
             self._book_t = e.now or 0
         btc = self.eng.hist.get("BTC") or []
         k = btc[-1].t if btc else None
-        if getattr(self, "_situ", (None,))[0] != k:
+        if getattr(self, "_situ", (object(),))[0] != k:   # 03.12: без свечей BTC k=None совпадал с заглушкой — _situ не создавался
             try:
                 self._situ = (k, situations.current(self.eng.hist))
             except Exception as e:  # noqa: BLE001

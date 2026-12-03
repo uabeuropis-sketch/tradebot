@@ -20,6 +20,7 @@ from .strategies import BreakoutBot, Ctx, GridBot, LadderBot, TrendBot
 
 HIST_HOURS = 1400
 NAMES = {"ladder": "Лесенка", "grid": "Грид 2%", "breakout": "Пробой", "trend": "Тренд 4ч"}
+UTIL_SNAP_S = int(os.getenv("UTIL_SNAP_S", "300"))      # 03.12: снимок доли капитала в работе — раз в 5 мин
 
 
 class Engine:
@@ -1102,14 +1103,21 @@ class Engine:
                     self.events += self.crane.tick(self)
                 except Exception as e:  # noqa: BLE001 — защита не должна ронять цикл
                     print(f"crane error: {type(e).__name__}: {e}", flush=True)
+            if self.persist and self.now - getattr(self, "_util_t", -1e18) >= UTIL_SNAP_S:
+                # 03.12 (вызов №230): снимок загрузки писался раз в час — чекап видел 18% «уже 1.7 ч», когда дозор
+                # уже видел 55%. Теперь раз в 5 мин: чекап, дозор и сводки смотрят на одну свежую цифру.
+                self._util_t = self.now
+                try:
+                    from . import utilization          # Mercury 2.0: доля капитала в работе
+                    utilization.snapshot(self, self.cfg.state_dir)
+                except Exception as e:  # noqa: BLE001
+                    print(f"utilization snapshot error: {type(e).__name__}: {e}", flush=True)
             if not self.equity_log or self.now - self.equity_log[-1][0] >= 3600:
                 self.equity_log.append((self.now, round(eq, 2)))
                 if self.persist:                  # 01.12 снимок бюджета волатильности капсул (budget.py, Д-56)
                     try:
                         from . import budget
                         budget.snapshot(self, self.cfg.state_dir)
-                        from . import utilization          # Mercury 2.0: доля капитала в работе
-                        utilization.snapshot(self, self.cfg.state_dir)
                     except Exception as e:  # noqa: BLE001
                         print(f"budget snapshot error: {type(e).__name__}: {e}", flush=True)
                     try:                          # 01.12 чекап: мозг отказывает боту почти во всём — капитал простаивает

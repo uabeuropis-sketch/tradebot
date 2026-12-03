@@ -527,3 +527,20 @@ def test_farthest_stops_capped_for_exchange():
     assert abs(out[("BNB", "LONG")] - 540.0 * cap) < 1e-9
     assert abs(out[("ADA", "LONG")] - cap) < 1e-12
     assert out[("ETH", "SHORT")] == 2100.0                     # близкий стоп бота не трогаем
+
+
+def test_derivs_backoff_after_failure(monkeypatch):
+    """03.12: после 429 источник не дёргается снова 5 мин (раньше — каждый проход, цены тормозили)."""
+    import requests
+
+    from tradebot.crypto import derivs
+    calls = []
+
+    def bad():
+        calls.append(1)
+        raise requests.HTTPError("429")
+    derivs._cache.pop("t:x", None)
+    derivs._failed.pop("t:x", None)
+    assert derivs._cached("t:x", bad, ttl=60) is None
+    assert derivs._cached("t:x", bad, ttl=60) is None
+    assert len(calls) == 1

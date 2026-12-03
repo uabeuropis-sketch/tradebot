@@ -2,7 +2,7 @@
  "sleeves": {
   "sideavg_2x": {
    "capital": 2500.0,
-   "realized": -3.8403420000000006,
+   "realized": -6.637926000000007,
    "pos": {
     "NVDA": {
      "qty": 0.932,
@@ -43,36 +43,17 @@
        "action": "открыта"
       }
      ]
-    },
-    "MSFT": {
-     "qty": 0.349,
-     "avg": 476.964,
-     "H": 558.04,
-     "L": 471.975,
-     "M": 515.0074999999999,
-     "n": 1,
-     "last": 476.92,
-     "stop": 471.975,
-     "fills": [
-      {
-       "time_utc": "2026-12-02T20:45:55+00:00",
-       "price": "476.9640",
-       "usd": "166.46",
-       "fee": "0",
-       "reason": "вход 1/3: цена в нижней четверти коридора $471.98–$558.04",
-       "action": "открыта"
-      }
-     ]
     }
    },
    "peak": 2507.518257,
    "paused": "",
-   "trades": 1,
+   "trades": 2,
    "wins": 0,
    "results": [
-    -3.84
+    -3.84,
+    -2.8
    ],
-   "day_eq": 2499.686002
+   "day_eq": 2488.2450010000002
   },
   "sideavg_1x": {
    "capital": 2500.0,
@@ -146,7 +127,7 @@
    "results": [
     -1.89
    ],
-   "day_eq": 2500.0105160000003
+   "day_eq": 2493.79034
   },
   "rsi2_1x": {
    "capital": 1414.76,
@@ -193,7 +174,7 @@
     3.08,
     5.01
    ],
-   "day_eq": 1418.274664
+   "day_eq": 1417.6182250000002
   },
   "rsi2_2x": {
    "capital": 1414.76,
@@ -240,7 +221,7 @@
     3.91,
     5.01
    ],
-   "day_eq": 1418.829463
+   "day_eq": 1418.4480070000002
   },
   "macro_rot": {
    "capital": 1414.76,
@@ -254,8 +235,8 @@
    "day_eq": 1414.76
   }
  },
- "day": "2026-12-02",
- "day_start": 14151.370645,
+ "day": "2026-12-03",
+ "day_start": 9232.861573,
  "paused": "",
  "summary_day": "2026-12-02",
  "bot_day": {
@@ -313,42 +294,6 @@
    "tif": "day",
    "booked": 0.0
   },
-  "sideavg_2x|MSFT|day": {
-   "id": "6987f145-4e1d-412a-8f25-7b5572433cd5",
-   "sym": "MSFT",
-   "bot": "sideavg_2x",
-   "qty": -0.349,
-   "stop": 471.97,
-   "tif": "day",
-   "booked": 0.0
-  },
-  "sideavg_1x|MSFT|day": {
-   "id": "f7eb78a3-a8e7-42dd-ba48-ef83408c6716",
-   "sym": "MSFT",
-   "bot": "sideavg_1x",
-   "qty": -0.174,
-   "stop": 471.97,
-   "tif": "day",
-   "booked": 0.0
-  },
-  "rsi2_1x|MSFT|day": {
-   "id": "2a0dd34f-9e27-4d4d-96a8-36e2b8c4cfea",
-   "sym": "MSFT",
-   "bot": "rsi2_1x",
-   "qty": -0.353,
-   "stop": 436.47,
-   "tif": "day",
-   "booked": 0.0
-  },
-  "rsi2_2x|MSFT|day": {
-   "id": "68c18dc1-e589-4f3c-a881-aeaa8a20eeb8",
-   "sym": "MSFT",
-   "bot": "rsi2_2x",
-   "qty": -0.353,
-   "stop": 436.47,
-   "tif": "day",
-   "booked": 0.0
-  },
   "rsi2_1x|AAPL|day": {
    "id": "cbeceb19-74b6-48e6-9f20-6846c349e9d5",
    "sym": "AAPL",
@@ -366,7 +311,25 @@
    "stop": 332.52,
    "tif": "day",
    "booked": 0.0
+  },
+  "rsi2_1x|MSFT|day": {
+   "id": "c0306fd8-be89-4e08-ab90-6d72fb6dc73c",
+   "sym": "MSFT",
+   "bot": "rsi2_1x",
+   "qty": -0.353,
+   "stop": 436.47,
+   "tif": "day",
+   "booked": 0.0
+  },
+  "rsi2_2x|MSFT|day": {
+   "id": "34f0505d-34bb-48e8-8aa0-2c8ff87b1676",
+   "sym": "MSFT",
+   "bot": "rsi2_2x",
+   "qty": -0.353,
+   "stop": 436.47,
+   "tif": "day",
+   "booked": 0.0
   }
  },
- "saved": "2026-12-03T13:42:52+00:00"
+ "saved": "2026-12-03T14:43:55+00:00"
 }

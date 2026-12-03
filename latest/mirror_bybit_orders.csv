@@ -440,3 +440,35 @@ time_utc,client_order_id,symbol,side,position_side,qty,note
 2026-12-03T13:12:43,sync-ZECUSDT-S-1796303563,ZECUSDT,SYNC,SHORT,1.72662,догон: на бирже 0, нужно 1.72662
 2026-12-03T13:14:01,mrc-3221-ZEC-brk.out.gsl.na,ZECUSDT,BUY,SHORT,0,пропуск: на бирже нет позиции этой стороны
 2026-12-03T13:18:18,mrc-3222-SKY-sch.out.step.na,SKYUSDT,BUY,SHORT,210,отправлен лимиткой maker 0.04676 (закрытие 100% позиции биржи)
+2026-12-03T13:49:23,mrc-3223-AVAX-grd.add.half.na,AVAXUSDT,SELL,SHORT,8.2,отправлен лимиткой maker 6.06
+2026-12-03T13:50:07,mrc-3224-LINK-grd.add.half.na,LINKUSDT,SELL,SHORT,5.8,отправлен лимиткой maker 8.493
+2026-12-03T13:52:23,mrc-3347-ETH-grd.in.half.na,ETHUSDT,SELL,SHORT,0.16,отправлен лимиткой maker 1551.74
+2026-12-03T14:02:46,sync-DOGEUSDT-S-1796306566,DOGEUSDT,SELL,SHORT,65107,отправлен
+2026-12-03T14:02:46,sync-DOGEUSDT-S-1796306566,DOGEUSDT,SYNC,SHORT,65107.3,догон: на бирже 0, нужно 65107.3
+2026-12-03T14:03:13,mrc-3348-DOGE-brk.out.gsl.na,DOGEUSDT,BUY,SHORT,65107,отправлен (закрытие 100% позиции биржи)
+2026-12-03T14:07:38,mrc-3349-ETH-trd.out.gsl.na,ETHUSDT,BUY,SHORT,2.45,отправлен (закрытие 94% позиции биржи)
+2026-12-03T14:08:04,mrc-3350-ICP-grd.add.half.na,ICPUSDT,SELL,SHORT,52.6,отправлен лимиткой maker 1.888
+2026-12-03T14:10:29,mrc-3351-DOGE-grd.in.half.na,DOGEUSDT,SELL,SHORT,899,отправлен лимиткой maker 0.05549
+2026-12-03T14:10:59,mrc-3352-SOL-grd.in.half.na,SOLUSDT,SELL,SHORT,0.7,отправлен лимиткой maker 66.79
+2026-12-03T14:10:59,mrc-3353-SOL-trd.out.gsl.na,SOLUSDT,BUY,SHORT,31.2,отправлен (закрытие 36% позиции биржи)
+2026-12-03T14:11:06,mrc-3354-XRP-grd.in.half.na,XRPUSDT,SELL,SHORT,56.6,отправлен лимиткой maker 0.8838
+2026-12-03T14:11:13,mrc-3351-DOGE-grd.in.half.na-mkt,DOGEUSDT,SELL,SHORT,899,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T14:11:13,mrc-3354-XRP-grd.in.half.na-mkt,XRPUSDT,SELL,SHORT,56.6,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T14:12:30,sync-NEARUSDT-S-1796307149,NEARUSDT,SELL,SHORT,3.2,отправлен
+2026-12-03T14:12:30,sync-NEARUSDT-S-1796307149,NEARUSDT,SYNC,SHORT,3.27908,догон: на бирже 0, нужно 3.27908
+2026-12-03T14:12:43,mrc-3355-AVAX-grd.add.half.na,AVAXUSDT,SELL,SHORT,8,отправлен лимиткой maker 6.184
+2026-12-03T14:13:00,mrc-3356-ETH-grd.add.half.na,ETHUSDT,SELL,SHORT,0.03,отправлен лимиткой maker 1575.99
+2026-12-03T14:13:21,mrc-3357-NEAR-sch.out.gsl.na,NEARUSDT,BUY,SHORT,3.2,отправлен (закрытие 100% позиции биржи)
+2026-12-03T14:14:01,mrc-3355-AVAX-grd.add.half.na-mkt,AVAXUSDT,SELL,SHORT,8,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T14:14:02,mrc-3356-ETH-grd.add.half.na-mkt,ETHUSDT,SELL,SHORT,0.03,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T14:32:01,mrc-3358-ICP-grd.add.half.na,ICPUSDT,SELL,SHORT,51.4,отправлен лимиткой maker 1.92
+2026-12-03T14:32:01,mrc-3359-ICP-grd.out.gsl.na,ICPUSDT,BUY,SHORT,0,пропуск: на бирже нет позиции этой стороны
+2026-12-03T14:33:04,mrc-3358-ICP-grd.add.half.na-mkt,ICPUSDT,SELL,SHORT,51.4,лимитка отклонена (Cancelled) — остаток по рынку
+2026-12-03T14:35:54,mrc-3360-LINK-grd.add.half.na,LINKUSDT,SELL,SHORT,5.7,отправлен лимиткой maker 8.651
+2026-12-03T14:36:32,sync-ICPUSDT-S-1796308592,ICPUSDT,BUY,SHORT,51.4,отправлен (закрытие 100% позиции биржи)
+2026-12-03T14:36:32,sync-ICPUSDT-S-1796308592,ICPUSDT,SYNC,SHORT,51.4,урезано: на бирже 51.4, нужно 0
+2026-12-03T14:38:46,sync-INJUSDT-S-1796308726,INJUSDT,SELL,SHORT,1.7,отправлен
+2026-12-03T14:38:46,sync-INJUSDT-S-1796308726,INJUSDT,SYNC,SHORT,1.73109,догон: на бирже 0, нужно 1.73109
+2026-12-03T14:39:13,mrc-3361-INJ-sch.out.gsl.na,INJUSDT,BUY,SHORT,0,пропуск: на бирже нет позиции этой стороны
+2026-12-03T14:40:13,mrc-3362-DOGE-grd.add.half.na,DOGEUSDT,SELL,SHORT,878,отправлен лимиткой maker 0.05636
+2026-12-03T14:40:42,mrc-3362-DOGE-grd.add.half.na-mkt,DOGEUSDT,SELL,SHORT,878,лимитка отклонена (Cancelled) — остаток по рынку

@@ -308,12 +308,25 @@ def wallets_hourly(state_dir: Path, session=None, pause: float = 0.2) -> dict:
 
 # ---------------- В-6: макро ----------------
 def parse_yahoo(payload: dict) -> dict:
+    """Последняя цена и изменение к закрытию прошлого торгового дня. 03.12: на сервере все chg_1d были 0 — Yahoo
+    после закрытия отдаёт последний день дважды (итоговая и живая свеча), и «вчера» совпадало с «сегодня».
+    Теперь свечи сворачиваются по дате биржи, прошлое закрытие — последняя свеча с более ранней датой."""
     res = ((payload.get("chart") or {}).get("result") or [None])[0] or {}
-    closes = [c for c in (((res.get("indicators") or {}).get("quote") or [{}])[0].get("close") or []) if c is not None]
-    px = (res.get("meta") or {}).get("regularMarketPrice") or (closes[-1] if closes else None)
-    if not px or len(closes) < 2:
+    meta = res.get("meta") or {}
+    raw = ((res.get("indicators") or {}).get("quote") or [{}])[0].get("close") or []
+    ts = res.get("timestamp") or []
+    off = int(meta.get("gmtoffset") or 0)
+    by_day: dict = {}
+    for i, c in enumerate(raw):
+        if c is None:
+            continue
+        day = (int(ts[i]) + off) // 86400 if i < len(ts) else i
+        by_day[day] = c
+    days = sorted(by_day)
+    px = meta.get("regularMarketPrice") or (by_day[days[-1]] if days else None)
+    if not px or len(days) < 2:
         return {}
-    prev = closes[-2] if abs(closes[-1] - px) < 1e-9 * max(px, 1) or len(closes) < 3 else closes[-1]
+    prev = by_day[days[-2]]
     return {"value": round(float(px), 4), "chg_1d": round(float(px) / prev - 1, 5) if prev else None}
 
 

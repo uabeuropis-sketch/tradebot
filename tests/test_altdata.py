@@ -32,6 +32,11 @@ def test_bybit_ratio_oi_yahoo_fred_and_positions():
     y = {"chart": {"result": [{"meta": {"regularMarketPrice": 101.0},
                                "indicators": {"quote": [{"close": [99.0, 100.0, 101.0]}]}}]}}
     assert altdata.parse_yahoo(y) == {"value": 101.0, "chg_1d": 0.01}
+    d = 86400                                            # 03.12: последний день дважды (итоговая и живая свеча)
+    y2 = {"chart": {"result": [{"meta": {"regularMarketPrice": 101.0, "gmtoffset": 0},
+                                "timestamp": [10 * d, 11 * d, 12 * d + 3600, 12 * d + 7200],
+                                "indicators": {"quote": [{"close": [99.0, 100.0, 101.0, 101.0]}]}}]}}
+    assert altdata.parse_yahoo(y2) == {"value": 101.0, "chg_1d": 0.01}
     assert altdata.parse_fred("d,DGS10\n2026-12-01,4.0\n2026-12-02,.\n2026-12-03,4.2\n")["value"] == 4.2
     pos = altdata.parse_positions({"assetPositions": [{"position": {"coin": "kPEPE", "szi": "-5", "positionValue": "2000000"}},
                                                       {"position": {"coin": "BTC", "szi": "1", "positionValue": "3000000"}}]})

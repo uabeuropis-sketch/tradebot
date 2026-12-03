@@ -8,6 +8,8 @@ on:
       - "tradebot/desk/**"
       - "config/settings.env"
       - "scripts/run_crypto.py"
+      - "scripts/history_gate.py"
+      - ".github/workflows/history-gate.yml"
 permissions:
   contents: read
 jobs:

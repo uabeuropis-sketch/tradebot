@@ -1,6 +1,6 @@
 # Сервер: версия и настройки
 
-- Стоит версия: 5309fea38b09; отклонённых версий: 19
+- Стоит версия: ce07f0eb449a; отклонённых версий: 19
 - Службы и таймеры из репозитория ставятся сами: да
 - Команда замены ключей tradebot-key: есть
 
@@ -23,6 +23,7 @@
   CRYPTO_NO_CONFLICT = on
   GOLDEN_RISK = 0.01
   GOLDEN_RISK_GRID = 0.01
+  GRID_BREADTH_FLIP = on
   GRID_START_LOTS = 5
   GROUP_FEED = on
   LAB = timer
@@ -30,7 +31,7 @@
   MAIN_HALF_DD = on
   MAIN_STRATEGY = v2
   OVERSIGHT_SILENCE_H = 4
-  PROFIT_LOCK_MAIN = on
+  PROFIT_LOCK_MAIN = off
   TELEGRAM_GROUP_CHAT_ID = -5316192564
   TELEGRAM_PARTNER_CHAT_IDS = 293180331
   UTIL_MIN = 0.9

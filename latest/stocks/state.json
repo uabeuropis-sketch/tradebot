@@ -328,5 +328,106 @@
   }
  },
  "bot_state": {},
- "saved": "2026-12-03T00:29:32+00:00"
+ "broker_stops": {
+  "sideavg_2x|NVDA|day": {
+   "id": "fae52d5f-5e9b-4eb0-8b43-ac881870e026",
+   "sym": "NVDA",
+   "bot": "sideavg_2x",
+   "qty": -0.932,
+   "stop": 124.51,
+   "tif": "day",
+   "booked": 0.0
+  },
+  "sideavg_1x|NVDA|day": {
+   "id": "4460a135-777b-4399-a606-0460b7dc3c40",
+   "sym": "NVDA",
+   "bot": "sideavg_1x",
+   "qty": -0.55,
+   "stop": 124.51,
+   "tif": "day",
+   "booked": 0.0
+  },
+  "sideavg_2x|XOM|gtc": {
+   "id": "964d0d46-ffe1-46f3-94d3-0ef8fcfd7bf2",
+   "sym": "XOM",
+   "bot": "sideavg_2x",
+   "qty": -1.0,
+   "stop": 156.68,
+   "tif": "gtc",
+   "booked": 0.0
+  },
+  "sideavg_2x|XOM|day": {
+   "id": "6844134a-82fc-4902-af57-a5ae7bc8ae58",
+   "sym": "XOM",
+   "bot": "sideavg_2x",
+   "qty": -0.024,
+   "stop": 156.68,
+   "tif": "day",
+   "booked": 0.0
+  },
+  "sideavg_1x|XOM|day": {
+   "id": "28d0a176-d45d-4d92-9975-5a84df18df99",
+   "sym": "XOM",
+   "bot": "sideavg_1x",
+   "qty": -0.512,
+   "stop": 156.68,
+   "tif": "day",
+   "booked": 0.0
+  },
+  "sideavg_2x|MSFT|day": {
+   "id": "6987f145-4e1d-412a-8f25-7b5572433cd5",
+   "sym": "MSFT",
+   "bot": "sideavg_2x",
+   "qty": -0.349,
+   "stop": 471.97,
+   "tif": "day",
+   "booked": 0.0
+  },
+  "sideavg_1x|MSFT|day": {
+   "id": "f7eb78a3-a8e7-42dd-ba48-ef83408c6716",
+   "sym": "MSFT",
+   "bot": "sideavg_1x",
+   "qty": -0.174,
+   "stop": 471.97,
+   "tif": "day",
+   "booked": 0.0
+  },
+  "rsi2_1x|MSFT|day": {
+   "id": "2a0dd34f-9e27-4d4d-96a8-36e2b8c4cfea",
+   "sym": "MSFT",
+   "bot": "rsi2_1x",
+   "qty": -0.353,
+   "stop": 436.47,
+   "tif": "day",
+   "booked": 0.0
+  },
+  "rsi2_2x|MSFT|day": {
+   "id": "68c18dc1-e589-4f3c-a881-aeaa8a20eeb8",
+   "sym": "MSFT",
+   "bot": "rsi2_2x",
+   "qty": -0.353,
+   "stop": 436.47,
+   "tif": "day",
+   "booked": 0.0
+  },
+  "rsi2_1x|AAPL|day": {
+   "id": "cbeceb19-74b6-48e6-9f20-6846c349e9d5",
+   "sym": "AAPL",
+   "bot": "rsi2_1x",
+   "qty": -0.758,
+   "stop": 332.52,
+   "tif": "day",
+   "booked": 0.0
+  },
+  "rsi2_2x|AAPL|day": {
+   "id": "baed1c61-720f-4592-afe4-056cacba3438",
+   "sym": "AAPL",
+   "bot": "rsi2_2x",
+   "qty": -0.758,
+   "stop": 332.52,
+   "tif": "day",
+   "booked": 0.0
+  }
+ },
+ "saved": "2026-12-03T01:29:38+00:00"
 }

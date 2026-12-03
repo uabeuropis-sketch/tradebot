@@ -293,6 +293,10 @@ def from_env(state_dir: Path) -> AlpacaCryptoMirror | None:
     key, sec = os.getenv("ALPACA_CRYPTO_API_KEY", ""), os.getenv("ALPACA_CRYPTO_SECRET", "")
     if not key or not sec:
         return None
+    from tradebot.stocks.api import account_choice
+    if account_choice() == "new100k":           # 03.12: этот счёт теперь у ботов акций — крипта туда не идёт никогда
+        print("mirror: счёт ALPACA_CRYPTO отдан акциям (STOCKS_ALPACA_ACCOUNT=new100k) — крипто-зеркало выключено", flush=True)
+        return None
     if key == os.getenv("ALPACA_API_KEY", ""):
         print("mirror: ALPACA_CRYPTO_API_KEY совпадает с ключом акций — нужен ОТДЕЛЬНЫЙ бумажный счёт, выключено",
               flush=True)

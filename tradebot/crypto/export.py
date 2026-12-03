@@ -23,7 +23,7 @@ from .. import repo_settings
 
 EXPORT_FILES = ("journal.csv", "decisions.csv", "state.json",
                 "chat.csv", "requests.csv", "feedback.csv", "survey.csv", "trades.csv", "questions.csv", "votes.csv",
-                "features.csv", "virtual.csv", "oversight.json", "oversight.csv", "lookout.csv", "scenarios.json", "situations.csv", "dossiers.csv", "growth.csv", "brain_trust.json", "turn_shadows.csv", "turn_shadows.json", "execution.json", "heads.json", "checkup.json", "library.json", "audit.json", "audit.csv", "drills.json", "promises.json", "alert_queue.json", "roster.json", "scoreboard.json", "passport.json", "debate.csv", "fast_rules.json", "fast_log.csv", "plans.json", "pilot_log.csv", "think.csv", "think.json", "playbook_journal.csv", "chronicle.csv", "brain_reports.csv", "efficiency.csv", "efficiency.json", "center_feed.log", "fan.csv", "center_pack.json", "center_pack.md", "center_report.json", "directives.json", "brain_proc.json", "brain_calls.json", "mirror.json", "mirror_bybit.json", "mirror_bybit_orders.csv", "scout/pool.json", "scout/last.json", "speed.json", "benchmarks.json", "benchmarks_log.csv", "llm_ledger.csv", "kb_wallets.json", "kb_outcomes.json", "kb_hours.csv", "kb_decisions.csv", "kb_decide.json", "kb_live.json", "price_source.json", "regime_accuracy.json", "regime_log.csv", "book_perf.json")   # переписка Telegram, заявки и отзывы партнёра (v1.11); features.csv — база признаков рынка (29.11)
+                "features.csv", "virtual.csv", "oversight.json", "oversight.csv", "lookout.csv", "scenarios.json", "situations.csv", "dossiers.csv", "growth.csv", "brain_trust.json", "turn_shadows.csv", "turn_shadows.json", "execution.json", "heads.json", "checkup.json", "library.json", "audit.json", "audit.csv", "drills.json", "promises.json", "alert_queue.json", "roster.json", "scoreboard.json", "passport.json", "debate.csv", "fast_rules.json", "fast_log.csv", "plans.json", "pilot_log.csv", "think.csv", "think.json", "playbook_journal.csv", "chronicle.csv", "brain_reports.csv", "efficiency.csv", "efficiency.json", "center_feed.log", "fan.csv", "center_pack.json", "center_pack.md", "center_report.json", "directives.json", "brain_proc.json", "brain_calls.json", "mirror.json", "mirror_bybit.json", "mirror_bybit_orders.csv", "scout/pool.json", "scout/last.json", "speed.json", "benchmarks.json", "benchmarks_log.csv", "llm_ledger.csv", "kb_wallets.json", "kb_outcomes.json", "kb_hours.csv", "kb_decisions.csv", "kb_decide.json", "kb_live.json", "price_source.json", "regime_accuracy.json", "regime_log.csv", "book_perf.json", "honest.json", "pipeline.json")   # переписка Telegram, заявки и отзывы партнёра (v1.11); features.csv — база признаков рынка (29.11)
 LOG_LINES = 400
 
 # Telegram-токен, ключи Anthropic/OpenAI/GitHub, PEM-ключи, токен в адресе api.telegram.org/bot...
@@ -226,6 +226,9 @@ def build(state_dir: Path, out_dir: Path, env_file: Path, log_text: str | None =
         src = state_dir / name
         if src.exists() and _put(dst / name, scrub(src.read_text(errors="replace"), secrets), name):
             written.append(f"latest/{name}")
+    for src in sorted(state_dir.glob("reset_*.json")):   # 04.12: доказательство обнуления счетов (reset.py)
+        if _put(dst / src.name, scrub(src.read_text(errors="replace"), secrets), src.name):
+            written.append(f"latest/{src.name}")
     arena = state_dir / "arena"                    # арена агрессивных ботов (с 28.11.2026), те же файлы
     if arena.is_dir():
         (dst / "arena").mkdir(exist_ok=True)

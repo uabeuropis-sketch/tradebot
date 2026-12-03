@@ -173,6 +173,8 @@ def gold_budget(eng, bot: str) -> float | None:
     if not sl:
         return None
     eq = sl.equity(eng.prices)
+    from . import toolkit                      # 03.12 учебный рукав: бюджет стопа — от кошелька (как и размер сделки)
+    eq = toolkit.base(bot, eng.account, eng.prices) or eq
     if eq <= 0:
         return None
     # 01.12 23:34 (обход Центра, «здравый смысл трейдера»): бюджет считался на КАЖДУЮ позицию — у сетки основного
@@ -251,6 +253,9 @@ def risk_room(eng, bot: str, coin: str, q: float, price: float) -> tuple[float, 
     if not sl or not q or not price:
         return 1.0, ""
     eq = sl.equity(eng.prices or {coin: price})
+    from . import toolkit
+    w = toolkit.base(bot, eng.account, eng.prices or {coin: price})
+    eq = w or eq                               # 03.12 учебный рукав: лимит риска — от кошелька, не от рукава
     if eq <= 0:
         return 1.0, ""
     cap = book_risk(eng, bot) * eq
@@ -264,6 +269,13 @@ def risk_room(eng, bot: str, coin: str, q: float, price: float) -> tuple[float, 
     room = cap - used
     why = (f"риск бота до стопов ${used:.0f} из ${cap:.0f} ({book_risk(eng, bot):.1%} капитала); "
            f"стоп не ближе {GOLD_MIN_ATR:g} часовых диапазонов — позиций меньше")
+    if w:                                      # и общий риск всех учебных рукавов — не больше SCHOOL_BOOK_RISK кошелька
+        cap_w = toolkit.book_risk() * w
+        used_w = sum(open_risk(eng, b_) for b_ in eng.account.sleeves if toolkit.is_school(b_))
+        if cap_w - used_w < room:
+            room = cap_w - used_w
+            why = (f"риск учебного кошелька до стопов ${used_w:.0f} из ${cap_w:.0f} "
+                   f"({toolkit.book_risk():.0%} кошелька)")
     if room <= 1e-9 * eq:
         return 0.0, why
     if fl <= 0:                                      # без истории стоп считается от бюджета — его хватает

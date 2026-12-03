@@ -87,6 +87,11 @@ class Bot:
         self.st: dict = {c: {} for c in self.coins}
 
     def alloc(self, ctx: Ctx) -> float:
+        if getattr(self, "school", False):    # 03.12 учебный кошелёк: место на монету — от кошелька, а не от рукава
+            from . import toolkit
+            w = toolkit.base(self.name, ctx.account, ctx.prices)
+            if w:
+                return w / toolkit.slots()
         eq = ctx.account.sleeves[self.name].equity(ctx.prices)
         return max(eq, 0.0) / len(self.coins)
 

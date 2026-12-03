@@ -131,3 +131,28 @@ def test_core_entry_takes_coin_from_wallet(tmp_path, monkeypatch):
     q, _, why = e.brain._check_open("trend", c, -0.001, e.prices[c], False)
     assert sl.pos(c).qty == 0
     assert "конфликт" not in why
+
+
+def test_school_size_and_risk_from_wallet_not_sleeve(tmp_path, monkeypatch):
+    """03.12 загрузка 0,36%: лот сетки кошелька был $10, лимит риска рукава $5. База — кошелёк целиком."""
+    e = _main(tmp_path, monkeypatch)
+    e.desk.state = -1
+    p = e.prices
+    w = toolkit.wallet(e.account, p)
+    assert abs(w - 0.2 * e.account.equity(p)) < 1
+    g = next(b for b in e.bots if b.name == "sch_grid_short")
+    ctx = e._ctx("sch_grid_short")
+    assert abs(g.alloc(ctx) - w / toolkit.slots()) < 1e-6
+    assert g.alloc(ctx) > 3 * e.account.sleeves["sch_grid_short"].equity(p) / len(g.coins)
+    core = next(b for b in e.bots if b.name == "grid")
+    assert abs(core.alloc(e._ctx("grid")) - e.account.sleeves["grid"].equity(p) / len(core.coins)) < 1e-6
+    c = e.cfg.coins[0]
+    q0 = -300 / p[c]                                  # шорт $300 — раньше «размер одной сделки» рукава резал до ~$100
+    q, verdict, why = e.brain._check_open("sch_grid_short", c, q0, p[c], False)
+    assert abs(q) > 0.9 * abs(q0), why
+    from tradebot.crypto import pilot
+    k, _ = pilot.risk_room(e, "sch_grid_short", c, q0, p[c])
+    assert k > 0
+    monkeypatch.setenv("SCHOOL_BOOK_RISK", "0")      # общий риск кошелька исчерпан — новых входов нет
+    k, why = pilot.risk_room(e, "sch_grid_short", c, q0, p[c])
+    assert k == 0 and "учебного кошелька" in why

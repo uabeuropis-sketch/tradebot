@@ -115,6 +115,44 @@ def share() -> float:
         return 0.20
 
 
+def wallet(account, prices) -> float:
+    """Капитал учебного кошелька целиком: SCHOOL_SHARE × счёт основного. 03.12 (загрузка 0,36%): размер сделки и лимиты
+    риска учебных рукавов считались от капитала РУКАВА ($133–266 — кошелёк делится на 6 рукавов и ещё урезается по
+    занятости), поэтому лот сетки был $10, сделка шорта — $14–53, а лимит риска рукава $5 отказывал уже со второй
+    позиции. Паспорт кошелька — «сделка ≤1% КОШЕЛЬКА»: база размера теперь кошелёк, а общий риск всех рукавов
+    держит wallet_room (SCHOOL_BOOK_RISK)."""
+    try:
+        return share() * max(account.equity(prices), 0.0)
+    except Exception:  # noqa: BLE001
+        return 0.0
+
+
+def slots() -> int:
+    """На сколько монет одновременно рассчитан размер учебного рукава (SCHOOL_SLOTS, по умолчанию 10)."""
+    try:
+        return max(1, int(float(os.getenv("SCHOOL_SLOTS", "10"))))
+    except ValueError:
+        return 10
+
+
+def book_risk() -> float:
+    """Потолок общего открытого риска ВСЕХ учебных рукавов до золотых стопов, доля кошелька (SCHOOL_BOOK_RISK, 2%
+    кошелька ≈ 0,4% счёта основного при доле 20%). Выше 5% нельзя."""
+    try:
+        v = float(os.getenv("SCHOOL_BOOK_RISK", "0.02"))
+    except ValueError:
+        v = 0.02
+    return max(0.0, min(v, 0.05))
+
+
+def base(name: str, account, prices) -> float | None:
+    """База размера для рукава: кошелёк для учебного (при SCHOOL=on), None — у остальных своя (капитал рукава)."""
+    if not (is_school(name) and on()):
+        return None
+    w = wallet(account, prices)
+    return w if w > 0 else None
+
+
 def is_school(name: str) -> bool:
     return bool(name) and name.startswith(PREFIX)
 
@@ -153,7 +191,7 @@ def coins_default(cfg) -> list:
 def make_bots(coins: list) -> list:
     """Боты учебного кошелька. Класс не найден (бот ещё не подключён) — стратегия пропускается, торговля не ломается."""
     out = []
-    rm = float(os.getenv("SCHOOL_RISK_MULT", "2") or 1)
+    rm = float(os.getenv("SCHOOL_RISK_MULT", "1") or 1)   # 03.12: база — кошелёк, 0,5% кошелька на сделку
     for i in enabled_ids():
         mod, cls, kw = BY_ID[i]["bot"]
         try:
@@ -173,7 +211,7 @@ def make_bots(coins: list) -> list:
         b.name = PREFIX + i
         b.school = True
         if hasattr(b, "risk"):
-            b.risk_mult = rm                                 # риск сделки — доля рукава × SCHOOL_RISK_MULT (≤1% рукава)
+            b.risk_mult = rm                                 # риск сделки — доля рукава × SCHOOL_RISK_MULT (0,5% кошелька)
         try:                                                 # причины стопов/тейков у ботов арены берутся по имени
             from .arena import ARENA_NAMES
             ARENA_NAMES.setdefault(b.name, "Учебный: " + BY_ID[i]["name"])

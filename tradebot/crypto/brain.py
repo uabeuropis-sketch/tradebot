@@ -609,6 +609,13 @@ class Brain:
             books = [own]
             L = self.limits(max(own.equity(prices), 0.0))
             gross_now = own.notional(prices)
+            w_ = toolkit.base(bot, acc, prices)
+            if w_:
+                # 03.12 (загрузка 0,36%): рукав кошелька — $133–266, «размер одной сделки» резал шорт до $107, а лот
+                # сетки был $10. Лимиты учебного рукава — от всего кошелька и по всем его рукавам вместе.
+                books = [s_ for b_, s_ in acc.sleeves.items() if toolkit.is_school(b_)]
+                L = self.limits(w_)
+                gross_now = sum(s_.notional(prices) for s_ in books)
         else:
             books = list(acc.sleeves.values())
             gross_now = acc.notional(prices)
@@ -617,8 +624,11 @@ class Brain:
         coin_gross = sum(abs(s.pos(coin).qty) for s in books) * price
         caps["лимит на одну монету"] = L["coin"] - coin_gross
         if not sleeve_mode:
-            # перекос — понятие портфеля; на арене однобокие копии (grid_long / grid_short) так задуманы
-            net = sum(s.pos(c).qty * prices.get(c, 0) for s in books for c in list(s.positions))
+            # перекос — понятие портфеля; на арене однобокие копии (grid_long / grid_short) так задуманы.
+            # 03.12: шорты учебного кошелька не съедают место ядра (паспорт кошелька, toolkit.py п.3) — у кошелька
+            # свои лимиты от своей доли; без этого в падении шорты кошелька упирали тренд ядра в «перекос».
+            net = sum(s.pos(c).qty * prices.get(c, 0) for b_, s in acc.sleeves.items() if not toolkit.is_school(b_)
+                      for c in list(s.positions))
             caps["перекос в одну сторону"] = L["net"] - sign * net
         bobj = next((b for b in getattr(e, "bots", []) if b.name == bot), None)
         if bobj is not None and getattr(bobj, "scen_risk", False):

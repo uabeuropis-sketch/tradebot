@@ -108,10 +108,12 @@ def main_key(e) -> str:
     return {1: "up", -1: "down"}.get(d.state, "range")
 
 
-def core_cta() -> float:
-    """Доля рукава тренда CTA в ядре основного (CORE_CTA_SHARE, 0 — выключен; не больше 0,2)."""
+def core_cta(key: str = "") -> float:
+    """Доля рукава тренда CTA в ядре основного (CORE_CTA_SHARE, 0 — выключен; не больше 0,2). Своя доля режима —
+    CORE_CTA_SHARE_UP / CORE_CTA_SHARE_DOWN (03.12 карточка «CTA 15%, осторожно»: в падении 15%)."""
+    v = os.getenv(f"CORE_CTA_SHARE_{key.upper()}") if key else None
     try:
-        return max(0.0, min(0.2, float(os.getenv("CORE_CTA_SHARE", "0") or 0)))
+        return max(0.0, min(0.2, float((v if v not in (None, "") else os.getenv("CORE_CTA_SHARE", "0")) or 0)))
     except ValueError:
         return 0.0
 
@@ -124,13 +126,21 @@ def main_weights(key: str, e=None) -> dict:
             w[b] = float(v)
     tot = sum(w.values()) or 1.0
     out = {b: v / tot for b, v in w.items()}
-    C = core_cta()
+    C = core_cta(key) if core_cta() > 0 else 0.0
     if C > 0:
         # 03.12 карточка Станислава «Рукав 10% в ядро»: тренд CTA по всем монетам (лонг и шорт, гипотеза) — доля C
         # в росте и падении за счёт остальных пропорционально; в боковике тренду не место — капитал у сетки/лесенки
         c = C if key in ("up", "down") else 0.0
         out = {b: v * (1 - c) for b, v in out.items()}
         out["cta"] = c
+    if e is not None and getattr(e, "arena_names", None) is None and reflow_on():
+        br = getattr(e, "brain", None)
+        try:
+            bl = br.blocked() if br is not None else {}
+        except Exception as ex:  # noqa: BLE001 — перелив не должен ломать книгу
+            print(f"reflow error: {type(ex).__name__}: {ex}", flush=True)
+            bl = {}
+        out = reflow(out, bl)
     if e is not None:
         # 03.12 учебный кошелёк (toolkit.py): мозг выбрал стратегии под рынок — им доля SCHOOL_SHARE, ядру остальное.
         # Ни одна не подходит — вся доля у ядра (депозит не стоит). Рукава кошелька вне выбора — 0 (доводят позиции).
@@ -142,6 +152,49 @@ def main_weights(key: str, e=None) -> dict:
             out = {b: v * (1 - S) for b, v in out.items()}
             for n in names:
                 out[n] = sw.get(n, 0.0)
+    return out
+
+
+REFLOW_KEEP = 0.2       # заблокированной стратегии остаётся 20% её доли: она продолжает подавать заявки и «стучаться»
+CAP = 0.5               # #282: ни одна стратегия ядра не больше 50%
+
+
+def reflow_on() -> bool:
+    return os.getenv("BOOK_REFLOW", "on").lower() not in ("off", "no", "0")
+
+
+def reflow(w: dict, blocked: dict) -> dict:
+    """03.12 Станислав («доля стоит без дела — почему мозг не распределил? почини срочно»): динамический риск-бюджет,
+    как у фондов (капитал уходит от менеджера, который сейчас не может торговать, к тем, кто может). Стратегия ядра,
+    которую мозг не пускает (законы С-5, Т-2 и др., brain.blocked), держит REFLOW_KEEP своей доли; остальное —
+    работающим стратегиям этого режима пропорционально их весам, не выше 50% каждой. Лишнее сверх 50% — рукаву
+    CTA, если он работает; не влезло — остаётся у прежней. Блок снят — доля возвращается в следующую минуту.
+    Учебный кошелёк не трогаем (у него своя доля)."""
+    core = {b: v for b, v in w.items() if not b.startswith("sch_")}
+    stuck = [b for b in core if b in blocked and core[b] > 0]
+    live = [b for b in core if b not in blocked and core[b] > 0]
+    if not stuck or not live:
+        return dict(w)
+    out = dict(w)
+    free = 0.0
+    for b in stuck:
+        free += out[b] * (1 - REFLOW_KEEP)
+        out[b] = out[b] * REFLOW_KEEP
+    for _ in range(4):                       # раздаём по весам, упираясь в потолок 50%, пока есть кому
+        room = {b: CAP - out[b] for b in live if CAP - out[b] > 1e-9}
+        if free <= 1e-9 or not room:
+            break
+        tot = sum(core[b] for b in room)
+        given = 0.0
+        for b in room:
+            g = min(free * core[b] / tot, room[b])
+            out[b] += g
+            given += g
+        free -= given
+    if free > 1e-9:                          # никому не влезло — назад заблокированным поровну их весам
+        tot = sum(core[b] for b in stuck)
+        for b in stuck:
+            out[b] += free * core[b] / tot
     return out
 
 

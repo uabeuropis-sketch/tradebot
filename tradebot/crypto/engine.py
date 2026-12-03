@@ -993,6 +993,31 @@ class Engine:
             except Exception as e:  # noqa: BLE001 — тени не должны мешать торговле
                 print(f"turn shadows error: {type(e).__name__}: {e}", flush=True)
 
+    def _reflow_check(self) -> None:
+        """03.12 «минута — максимум»: каждую минуту смотрим, кого мозг не пускает. Состав сменился — книга режимов
+        сразу перекладывает свободный капитал (regime_book.reflow), не дожидаясь часа."""
+        from . import regime_book
+        if not regime_book.on() or not regime_book.reflow_on():
+            return
+        bl = self.brain.blocked() if getattr(self, "brain", None) is not None else {}
+        bl = {b: w for b, w in bl.items() if not b.startswith("sch_") and b in self.account.sleeves}
+        prev = getattr(self, "_reflow_prev", None)
+        if prev is not None and set(bl) == set(prev):
+            return
+        self._reflow_prev = bl
+        if prev is None and not bl:
+            return
+        self._book_alloc()
+        nm = lambda b: self.names.get(b, b)  # noqa: E731
+        gone = [b for b in (prev or {}) if b not in bl]
+        if bl:
+            self.events.append("🔀 Перелив доли: мозг не пускает " + ", ".join(f"«{nm(b)}» ({w})" for b, w in bl.items())
+                               + f". Их свободный капитал, кроме {regime_book.REFLOW_KEEP:.0%} доли, отдан работающим "
+                               "стратегиям режима (не больше 50% каждой).")
+        if gone:
+            self.events.append("🔀 Перелив снят: " + ", ".join(f"«{nm(b)}»" for b in gone)
+                               + " снова получает заявки — доля возвращается.")
+
     def _book_alloc(self) -> None:
         """02.12 книга режимов (regime_book.py, просьба Станислава): раз в час и сразу при смене режима свободный
         капитал (без открытых позиций) переезжает к стратегиям, которые в этом режиме работают. Позиции не трогаем:
@@ -1240,6 +1265,11 @@ class Engine:
                     self._scen_actions()
                 except Exception as e:  # noqa: BLE001 — сценарии не должны мешать торговле
                     print(f"scen actions error: {type(e).__name__}: {e}", flush=True)
+            if getattr(self, "v2", False) and not hasattr(self, "arena_names"):
+                try:
+                    self._reflow_check()
+                except Exception as e:  # noqa: BLE001 — перелив не должен мешать торговле
+                    print(f"reflow check error: {type(e).__name__}: {e}", flush=True)
             if self.persist:                      # стопы, которые сторож отработал, пока бот не отвечал
                 from . import sentinel
                 try:

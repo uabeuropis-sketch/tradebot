@@ -194,3 +194,49 @@ def test_core_cta_off_by_default(monkeypatch):
 def test_core_cta_is_best_hypothesis_level():
     from tradebot.kb import priority
     assert priority.level("cta")[0] == 3
+
+
+def test_core_cta_15pct_in_down_card(monkeypatch):
+    """03.12 19:11 UTC карточка «CTA 15%, осторожно»: в падении сетка 13 / тренд 45 / пробой 27 / CTA 15 (из
+    config/settings.env), в росте CTA остаётся 10%."""
+    import re
+    from pathlib import Path
+    env = Path(__file__).resolve().parents[1] / "config" / "settings.env"
+    for k, v in re.findall(r"^(BOOK_W_\w+|CORE_CTA_SHARE\w*)=(.*)$", env.read_text(encoding="utf-8"), re.M):
+        monkeypatch.setenv(k, v.strip())
+    w = regime_book.main_weights("down")
+    want = {"grid": 0.13, "trend": 0.45, "breakout": 0.27, "cta": 0.15}
+    for b, v in want.items():
+        assert abs(w[b] - v) < 0.002, (b, w[b])
+    assert max(w.values()) <= 0.5
+    assert abs(regime_book.main_weights("up")["cta"] - 0.10) < 1e-9
+
+
+def test_reflow_moves_blocked_share_to_working_within_50pct():
+    """03.12 Станислав: доля стратегии, которую мозг не пускает, переливается работающим (≤50% каждой)."""
+    w = {"grid": 0.13, "trend": 0.45, "breakout": 0.27, "cta": 0.15, "sch_cta_trend": 0.2}
+    out = regime_book.reflow(w, {"grid": "закон С-5"})
+    assert abs(sum(out.values()) - sum(w.values())) < 1e-9
+    assert abs(out["grid"] - 0.13 * regime_book.REFLOW_KEEP) < 1e-9
+    assert out["sch_cta_trend"] == 0.2                       # кошелёк не трогаем
+    assert all(out[b] > w[b] for b in ("trend", "breakout", "cta"))
+    assert max(v for b, v in out.items()) <= 0.5 + 1e-9
+    # все упёрлись в 50% — остаток возвращается заблокированной
+    out2 = regime_book.reflow({"grid": 0.5, "trend": 0.5}, {"grid": "закон С-5"})
+    assert abs(out2["trend"] - 0.5) < 1e-9 and abs(out2["grid"] - 0.5) < 1e-9
+    assert regime_book.reflow(w, {}) == w
+
+
+def test_brain_blocked_needs_most_requests_refused(tmp_path, monkeypatch):
+    e = _main(tmp_path, monkeypatch)
+    br = e.brain
+    from collections import deque
+    t = e.now or 0
+    br.trail = {"grid": deque([(t - 60 * i, True, "закон С-5") for i in range(5)]),
+                "trend": deque([(t - 60, True, "закон Т-2"), (t - 120, False, ""), (t - 180, False, "")]),
+                "breakout": deque([(t - 3 * 3600, True, "закон С-5")] * 5)}   # старое — не в окне
+    assert br.blocked() == {"grid": "закон С-5"}
+    w = regime_book.main_weights("down", e)
+    monkeypatch.setenv("BOOK_REFLOW", "off")
+    w0 = regime_book.main_weights("down", e)
+    assert w["grid"] < w0["grid"] and w["trend"] > w0["trend"]

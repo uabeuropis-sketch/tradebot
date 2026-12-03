@@ -795,6 +795,9 @@ class Brain:
         self.day[verdict] += 1
         if verdict in ("урезано", "отклонено"):
             self.day_reasons[why.split(":")[0].split(" (")[0]] += 1
+        if verdict in ("одобрено", "урезано", "отклонено"):   # 03.12 перелив доли: поминутный след заявок бота
+            tr = self.__dict__.setdefault("trail", {}).setdefault(bot, deque(maxlen=200))
+            tr.append((e.now or 0, verdict == "отклонено", why.split(":")[0].split(" (")[0]))
         if verdict in ("одобрено", "урезано", "отклонено"):   # 01.12 чекап: доля отказов по боту за 6 ч (простой капитала)
             h = int((e.now or 0) // 3600)
             w = self.__dict__.setdefault("starve", {}).setdefault(bot, {})
@@ -833,6 +836,22 @@ class Brain:
             if new:
                 w.writerow(["time_utc", "bot", "coin", "side", "asked_usd", "approved_usd", "verdict", "why", "bot_basis"])
             w.writerow(row)
+
+    def blocked(self) -> dict[str, str]:
+        """03.12 Станислав: «если не работает полный депозит — вопросы к мозгу, почему не распределил». Боты, которых
+        мозг не пускает: за REFLOW_WIN_MIN минут ≥ REFLOW_MIN заявок и почти все (≥ REFLOW_SHARE) отклонены.
+        {бот: главная причина}. Их доля переливается работающим стратегиям (regime_book.reflow)."""
+        now = self.eng.now or 0
+        win = float(os.getenv("REFLOW_WIN_MIN", "30")) * 60
+        need = int(os.getenv("REFLOW_MIN", "3"))
+        share = float(os.getenv("REFLOW_SHARE", "0.9"))
+        out = {}
+        for bot, tr in (getattr(self, "trail", None) or {}).items():
+            rows = [r for r in tr if r[0] > now - win]
+            if len(rows) >= need and sum(r[1] for r in rows) >= share * len(rows):
+                why = Counter(r[2] for r in rows if r[1])
+                out[bot] = why.most_common(1)[0][0] if why else ""
+        return out
 
     def starved(self) -> list[tuple[str, float, int, str]]:
         """Боты, которым мозг отказал в ≥ STARVE_SHARE заявок за STARVE_H часов (при ≥ STARVE_MIN заявках):

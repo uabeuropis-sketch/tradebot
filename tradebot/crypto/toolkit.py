@@ -359,6 +359,11 @@ def guard(e) -> str:
     """Кошелёк −SCHOOL_DD от своего пика → новые входы кошелька на паузу SCHOOL_DD_PAUSE_H часов, ядро не трогаем."""
     now = getattr(e, "now", 0) or 0
     st = e.__dict__.setdefault("school_st", {"peak": 0.0, "until": 0})
+    cap = now + int(float(os.getenv("SCHOOL_DD_PAUSE_H", "24")) * 3600)
+    if st.get("until", 0) > cap + 60:
+        # 03.12 «минута максимум»: пауза по старой длине (24 ч) укорачивается до текущей настройки сразу,
+        # а не на часовом шаге отдела режима
+        st["until"] = cap
     if st.get("until", 0) > now:
         return (f"учебный кошелёк на паузе до {int((st['until'] - now) // 3600)} ч: просадка кошелька "
                 f"−{float(os.getenv('SCHOOL_DD', '0.10')):.0%} от пика; позиции доводятся своими стопами")

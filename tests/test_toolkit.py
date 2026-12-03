@@ -168,3 +168,17 @@ def test_false_pause_from_old_state_is_lifted(tmp_path, monkeypatch):
     assert toolkit.guard(e)
     assert toolkit.tick(e) == ""
     assert not toolkit.guard(e) and "peak_pnl" in e.school_st
+
+
+def test_school_open_risk_counts_bot_own_stop(tmp_path, monkeypatch):
+    """03.12: риск учебного рукава — до ближайшего защитного стопа (свой стоп бота ближе золотого)."""
+    from tradebot.crypto import pilot
+    e = _main(tmp_path, monkeypatch)
+    c = e.cfg.coins[0]
+    px = e.prices[c]
+    e.account.fill("sch_rally_short", c, -200 / px, px, True, "тест")
+    gold = pilot.open_risk(e, "sch_rally_short")
+    b = next(b for b in e.bots if b.name == "sch_rally_short")
+    b.st.setdefault(c, {})["stop"] = px * 1.02
+    own = pilot.open_risk(e, "sch_rally_short")
+    assert own < gold and abs(own - 4.0) < 1.0, (own, gold)

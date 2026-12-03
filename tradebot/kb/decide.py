@@ -189,6 +189,8 @@ def decide(e, key: str, hits: list[dict], table: dict | None = None, trust: floa
     if refuted:
         conf = round(conf * 0.5, 2)
     cands, off = {}, {}
+    from . import live as _live
+    ld = _live.load(getattr(getattr(e, "cfg", None), "state_dir", None))
     for s in toolkit.CATALOG:
         if s["status"] != "school":
             continue
@@ -206,6 +208,10 @@ def decide(e, key: str, hits: list[dict], table: dict | None = None, trust: floa
             if c and c["n"] >= MIN_N:
                 lf *= 1.25 if c["pnl"] > 0 else 0.5 if c["pnl"] < 0 else 1.0
                 live += f"; вживую в «{h['id']}» {c['pnl']:+.0f}$ за {c['n']} сделок"
+        lv, lvwhy = _live.factor(ld, _live.strategy_of(s["id"]) or s["id"], key)   # 03.12 А-7: живое по режиму
+        if lvwhy:
+            lf *= lv
+            live += "; " + lvwhy
         w = pf * sf * lf
         why = pwhy + (f"; советуют полки {', '.join(h['id'] for h in adv)}" if adv else "") + live
         cands[n] = {"w": round(w, 3), "why": why, "proof": pr["verdict"], "line": pr.get("line", "")}
@@ -214,7 +220,7 @@ def decide(e, key: str, hits: list[dict], table: dict | None = None, trust: floa
         c["share"] = round(c["w"] / tot, 3)
     return {"key": key, "regime": RN.get(key, key), "shelves": [h["id"] for h in mk[:4]], "conf": conf,
             "trust": round(trust, 2), "scale": round(0.5 + 0.5 * conf, 2), "cands": cands, "off": off,
-            "forecast": forecast(key), "refute": ref, "refuted": refuted}
+            "forecast": forecast(key), "refute": ref, "refuted": refuted, "live": ld.get("cover", {})}
 
 
 def text(d: dict) -> str:
@@ -253,6 +259,7 @@ def hour(e, hits: list[dict]) -> dict:
     h = _btc(e)
     t = int(getattr(e, "now", 0) or time.time()) // 3600 * 3600
     if h and persist:
+        st["live"] = d.get("live", {})            # А-7: доля стратегий базы с живым вердиктом (доказательство в плане)
         if not any(p["t"] == t for p in st["pending"]):
             st["pending"].append({"t": t, "key": key, "px": h[-1].close})
         _save(sd, st)

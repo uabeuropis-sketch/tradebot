@@ -1,5 +1,6 @@
 # 03.12 Д-1 плана «до фондов»: независимый ИИ-критик каждой правки торговли до вливания в main.
-# Включается переменной репозитория CRITIC=on и секретом ANTHROPIC_API_KEY (только после «да» Станислава на расход).
+# «Да» Станислава 03.12 20:13 UTC (сверх лимита ИИ, ~$1–2/день). Работает, когда в секретах есть ANTHROPIC_API_KEY;
+# выключатель — переменная репозитория CRITIC=off.
 # Вердикт — комментарием в PR; «ОТКЛОНИТЬ» — красная проверка.
 name: critic
 on:
@@ -16,7 +17,7 @@ permissions:
   pull-requests: write
 jobs:
   critic:
-    if: vars.CRITIC == 'on'
+    if: vars.CRITIC != 'off'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -33,6 +34,7 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }}
           PR: ${{ github.event.pull_request.number }}
         run: |
+          [ -z "$ANTHROPIC_API_KEY" ] && { echo "секрета ANTHROPIC_API_KEY нет — критик пропущен"; exit 0; }
           printf '%s' "$PR_BODY" > /tmp/pr.md
           set +e
           python scripts/critic.py --base origin/main --head HEAD --pr "$PR" --body-file /tmp/pr.md --out /tmp/critic

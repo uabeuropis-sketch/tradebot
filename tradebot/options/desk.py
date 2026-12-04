@@ -36,12 +36,13 @@ def us_open(now: float) -> bool:
 
 
 class OptionsDesk:
-    def __init__(self, state_dir: Path, capital: float | None = None, crypto=None, us=None, notify=None):
+    def __init__(self, state_dir: Path, capital: float | None = None, crypto=None, us=None, notify=None, mirror=None):
         self.sd = Path(state_dir)
         self.sd.mkdir(parents=True, exist_ok=True)
         self.capital = capital or float(os.getenv("OPT_CAPITAL", "100000"))
         self.crypto, self.us = crypto, us
         self.notify = notify or (lambda text: None)
+        self.mirror = mirror                     # повтор крипто-сделок на демо Bybit (bybit_exec.py), None — выключен
         self.coins = _list("OPT_COINS", "BTC,ETH,SOL")
         self.funds = _list("OPT_US", "SPY,QQQ,IWM")
         self.bots = [b.lower() for b in _list("OPT_BOTS", ",".join(CATALOG))]
@@ -166,6 +167,13 @@ class OptionsDesk:
             if new:
                 w.writerow(TRADE_HEAD)
             w.writerow([stamp(now)] + [rec.get(k, "") for k in TRADE_HEAD[1:]])
+        if self.mirror:
+            try:
+                note = self.mirror.close(pid)
+                if note:
+                    why = f"{why}; {note}"
+            except Exception as e:  # noqa: BLE001 — сбой биржи не мешает учёту отдела
+                why = f"{why}; демо Bybit: сбой {type(e).__name__}"
         icon = "✅" if rec["pnl"] > 0 else "🔴"
         self._event(f"{icon} Опционы · {CATALOG[rec['strategy']]['name']} {rec['under']} закрыт {rec['pnl']:+,.0f}$ "
                     f"({rec['r']:+.2f}R, {rec['hours']} ч): {why}")
@@ -177,6 +185,8 @@ class OptionsDesk:
             return None
         if ch[0].venue == "alpaca" and not us_open(now):
             return None
+        if any(p.bot == bot and p.under == under for p in self.book.pos.values()):
+            return None                                       # одна позиция бота на базовый: не тратим мозг и журнал
         plan = build(bot, ch, now, m)
         if not plan:
             return None
@@ -186,10 +196,16 @@ class OptionsDesk:
             return None
         p = self.book.open(bot, bot, [(o, s * v.units) for o, s in plan.legs], plan.risk_unit * v.units, now,
                            v.id, plan.note, plan.width_unit * v.units)
+        mirror = ""
+        if self.mirror and p.venue != "alpaca":
+            try:
+                mirror = self.mirror.open(p)
+            except Exception as e:  # noqa: BLE001
+                mirror = f"демо Bybit: сбой {type(e).__name__}: {str(e)[:80]}"
         side = "премия" if p.entry_cf > 0 else "дебет"
         self._event(f"{'🔁' if roll else '🎯'} Опционы · {CATALOG[bot]['name']} {under} ×{v.units:g}: {plan.note}. "
                     f"{side} ${abs(p.entry_cf):,.0f}, риск ${p.risk:,.0f} ({p.risk / self.book.equity():.2%}), "
-                    f"решение {v.id}, режим {m.regime}")
+                    f"решение {v.id}, режим {m.regime}" + (f". {mirror}" if mirror else ""))
         return p
 
     # ---------- отчёт ----------
@@ -212,6 +228,7 @@ class OptionsDesk:
                          for p in b.pos.values()],
                 "closed": len(b.closed), "by_strategy": by,
                 "sources": {u: m.venue for u, m in self.markets.items()},
+                "bybit_demo": dict(self.mirror.stat, open=len(self.mirror.legs)) if self.mirror else "выключен",
                 "errors": {**getattr(self.crypto, "errors", {}), **getattr(self.us, "errors", {})}}
 
     def write_status(self, now: float) -> None:

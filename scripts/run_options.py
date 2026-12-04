@@ -46,7 +46,13 @@ def make_desk(sd: Path) -> OptionsDesk:
             us = USChains()
         except Exception as e:  # noqa: BLE001
             print(f"options: фонды США недоступны ({type(e).__name__}: {e})", flush=True)
-    return OptionsDesk(sd, crypto=CryptoChains(), us=us, notify=tg.send)
+    mirror = None
+    try:
+        from tradebot.options.bybit_exec import from_env
+        mirror = from_env(sd)
+    except Exception as e:  # noqa: BLE001
+        print(f"options: демо Bybit не подключён ({type(e).__name__}: {e})", flush=True)
+    return OptionsDesk(sd, crypto=CryptoChains(), us=us, notify=tg.send, mirror=mirror)
 
 
 def main() -> None:

@@ -89,3 +89,18 @@ def test_vol_and_group_limits(tmp_path):
     room_same = scenarios.group_room(e, pos, "DOGE", -1, e.prices["DOGE"], 2000, 2.0)
     room_other = scenarios.group_room(e, pos, "DOGE", 1, e.prices["DOGE"], 2000, 2.0)
     assert room_same < room_other                                  # в ту же сторону места меньше
+
+
+def test_portfolio_tail_counts_stops():
+    """04.12: у каждой позиции есть стоп — хвост портфеля со стопами не хуже, чем «держим сутки без стопа»."""
+    h = _hist()
+    sc = scenarios.build(h, seed=1)
+    px = {c: h[c][-1].close for c in h}
+    net = {c: -10.0 for c in h}
+    bare = scenarios.portfolio(sc, net, px, 10_000, 4000)
+    legs = [(c, -10.0, px[c] * 1.01) for c in h]               # шорты со стопом +1%
+    stopped = scenarios.portfolio(sc, net, px, 10_000, 4000, legs)
+    assert stopped["n"] == bare["n"]
+    assert stopped["worst"] >= bare["worst"] - 1e-12
+    cap = sum(10.0 * px[c] * (0.01 + 3 * scenarios.FEE) for c in h) / 10_000
+    assert stopped["worst"] >= -cap - 1e-9                    # убыток ограничен стопами

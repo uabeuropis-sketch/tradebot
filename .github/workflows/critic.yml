@@ -13,6 +13,10 @@ on:
       - "tradebot/stocks/**"
       - "config/settings.env"
       - "scripts/run_crypto.py"
+# 04.12: новый пуш в тот же PR отменяет недоделанную проверку старого — не платим за устаревшую голову
+concurrency:
+  group: critic-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 permissions:
   contents: read
   pull-requests: write
@@ -36,6 +40,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_BODY: ${{ github.event.pull_request.body }}
           PR: ${{ github.event.pull_request.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           [ -z "$ANTHROPIC_API_KEY" ] && { echo "секрета ANTHROPIC_API_KEY нет — критик пропущен"; exit 0; }
           printf '%s' "$PR_BODY" > /tmp/pr.md

@@ -708,6 +708,11 @@ def departments_hour(eng, arena, panel, cfg, today, heads_hour: int, depts: bool
                             panel.alert("🎓 Конвейер (раз в час, снятие):\n" + "\n".join(dropped_now), whole=True)
                 except Exception as e:  # noqa: BLE001 — конвейер не мешает отделам
                     print(f"pipeline hour error: {type(e).__name__}: {e}", flush=True)
+                try:                           # 04.12: паспорта раз в час, а не только вечером — после выпуска
+                    from tradebot.crypto import passport   # новых рукавов чекап не видит старый «без паспорта»
+                    passport.run(cfg.state_dir, list(eng.account.sleeves), now=eng.now or None)
+                except Exception as e:  # noqa: BLE001
+                    print(f"passport hour error: {type(e).__name__}: {e}", flush=True)
                 from tradebot.crypto import expectancy
                 culled = []
                 for e_, bk in ((eng, "основной"), (arena, "арена")):

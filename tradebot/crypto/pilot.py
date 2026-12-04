@@ -440,6 +440,15 @@ def risk_room(eng, bot: str, coin: str, q: float, price: float) -> tuple[float, 
         try:
             from . import riskdial
             add = (fl * abs(q)) if fl > 0 else (gold_budget(eng, bot) or 0.0)
+            # 04.12 сверка правил, п.2: закон «≤50% на стратегию» — по капсулам (семья тренда — одна ставка)
+            ok, cwhy = riskdial.capsule_var_room(eng, bot, coin, 1 if q > 0 else -1, add, abs(q) * price)
+            if ok < add - 1e-9:
+                if fl <= 0:
+                    k0 = max(0.0, ok / add) if add > 0 else 1.0
+                    if k0 <= 0 and _balancing_leg(eng, bot, sl, q, price) > 0:
+                        return _balancing_leg(eng, bot, sl, q, price), ""
+                    return k0, cwhy
+                room, why = min(room, ok), cwhy
             ok, cwhy = riskdial.core_room(eng, bot, coin, 1 if q > 0 else -1, add, abs(q) * price)
             if ok < add - 1e-9:
                 if fl <= 0:

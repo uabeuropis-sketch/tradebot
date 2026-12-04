@@ -24,3 +24,20 @@ def test_utilization_parsed(tmp_path):
     d = r.read_dir(tmp_path)
     assert r.utilization(d) == 14
     assert r.c_util(d, 6)[0] == 0
+
+
+def test_no_positions_is_not_scenario_failure():
+    # П-038: при нуле позиций сценарии портфеля отдают {"n": 0} — это не провал риск-офиса
+    d = {"scenarios.json": {"основной": {"portfolio": {"n": 0}}}}
+    assert r.c_scenarios(d, 2)[0] == 2
+    assert r.c_one_bet(d, 2)[0] == 2
+    d = {"scenarios.json": {"основной": {"portfolio": {"n": 3, "paths": 100, "worst": -0.01}}}}
+    assert r.c_scenarios(d, 2)[0] == 0
+
+
+def test_regime_fresh_counts_closed_candle():
+    def d(h):
+        return {"promises.json": {"rows": [{"id": "Д-2", "status": "ok", "evidence": f"пересчитал режим {h} ч назад"}]}}
+    assert r.c_regime_fresh(d(1.9), 2)[0] == 2
+    assert r.c_regime_fresh(d(2.6), 2)[0] == 1
+    assert r.c_regime_fresh(d(3.5), 2)[0] == 0

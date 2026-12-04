@@ -135,6 +135,8 @@ def c_scenarios(d, pts):
     p = (s.get("основной") or {}).get("portfolio")
     if not p:
         return NA
+    if p.get("n") == 0:  # П-038: позиций нет — считать нечего, это не провал сценариев
+        return (pts, "позиций нет — сценарии портфеля не нужны (пересчёт по каждой новой позиции)")
     return (pts if p.get("paths", 0) >= 2000 else 0, f"сценариев {p.get('paths')}, худший {p.get('worst', 0)*100:.1f}% счёта")
 
 
@@ -151,6 +153,8 @@ def c_one_bet(d, pts):
     p = (s.get("основной") or {}).get("portfolio")
     if not p:
         return NA
+    if p.get("n") == 0:
+        return (pts, "позиций нет — одной ставки нет")
     corr = abs(p.get("corr_btc", 0))
     got = pts if corr < 0.7 else (pts // 2 if not p.get("one_bet") else 0)
     return (got, f"связь портфеля с BTC {p.get('corr_btc', 0):+.2f}, одна ставка: {'да' if p.get('one_bet') else 'нет'}")
@@ -188,8 +192,9 @@ def c_regime_fresh(d, pts):
         return NA
     m = re.search(r"([\d.]+) ч назад", r.get("evidence", ""))
     h = float(m.group(1)) if m else 99
-    got = pts if h <= 1.1 else (pts // 2 if h <= 2 else 0)
-    return (got, f"режим пересчитан {h} ч назад")
+    # П-038: «ч назад» считается от открытия последней закрытой часовой свечи, норма 1–2 ч
+    got = pts if h <= 2.1 else (pts // 2 if h <= 3 else 0)
+    return (got, f"режим по свече {h} ч назад (норма ≤2 ч: свеча закрыта и пересчитана)")
 
 
 def c_regime_accuracy(d, pts):
@@ -471,7 +476,7 @@ DIRECTIONS = [
         ("независимый пересчёт без расхождений", 2, c_recon),
     ]),
     ("Режим рынка", 8, [
-        ("режим пересчитан за последний час", 2, c_regime_fresh),
+        ("режим пересчитан по последней закрытой свече", 2, c_regime_fresh),
         ("точность режима измеряется (прогноз → факт)", 3, c_regime_accuracy),
         ("подтверждение режима ≤6 ч", 1, c_regime_confirm),
         ("межрыночные данные в решении", 2, c_crossmarket),

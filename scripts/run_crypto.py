@@ -792,6 +792,8 @@ def main() -> None:
     hour = now - now % 3600
     resumed = eng.load()
     a_resumed = arena.load() if arena else False
+    if a_resumed:
+        arena.fix_duty_0112()                      # 04.12: разовая поправка учёта (дежурство 01.12 у нейтральных и др.)
     aview = None
     if arena_ext:
         aview = arenaproc.ArenaView(cfg, eng)

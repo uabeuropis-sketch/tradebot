@@ -914,6 +914,13 @@ class Brain:
             room_b = scenarios.beta_room(e, book, coin, sign, bobj.beta_cap * base)
             if room_b is not None:
                 caps["зависимость от BTC (бета)"] = room_b
+        if not hasattr(e, "arena_names") and not _neutral(bot):
+            # 04.12 Станислав: «не хочу, чтобы мы везде зависели от биткоина; зависимых 25–30%, максимум 50%» —
+            # потолок чистой беты всей книги основного к BTC (factor.room); нейтральные книги держат бету сами
+            from . import factor
+            fr = factor.room(e, coin, sign, usd)
+            if fr is not None:
+                caps[fr[0]] = fr[1]
         if crowd_mult < 1:
             caps[crowd_why] = usd * crowd_mult
         cr = getattr(e, "crane", None)

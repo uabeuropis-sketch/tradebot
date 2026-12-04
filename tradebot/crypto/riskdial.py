@@ -713,6 +713,80 @@ def wallet_var_room(eng, bot: str, coin: str, sign: int, add_risk: float, usd: f
     return add_risk * k, why
 
 
+# ---------------- потолок капсулы — доля общего VaR счёта (04.12, сверка торговли с правилами, пункт 2) ----------------
+# Закон «≤50% на стратегию» считался по ботам: тренд, пробой и CTA — три бота по ≤50% каждый, а вместе семья тренда
+# держала ≈65% валовой (одна ставка, одна сторона), пары и кэрри — 0. Как у мульти-менеджеров (Millennium, Citadel):
+# предел риска ставится на капсулу (один источник дохода), а не на трейдера внутри неё. Капсула — одна карта
+# charter.capsule_of (ядро и учебный кошелёк вместе: sch_cta_trend — та же капсула тренда). Капсула берёт не больше
+# CAPSULE_VAR_SHARE (50%) общего потолка счёта той же меркой var_risk; заявка, которая VaR капсулы не повышает (хедж,
+# нога пары), не ограничивается. Страховка и контроль — вне. Закон счёта −3% (core_room) проверяется после и главнее.
+CAPSULE_FREE = ("insurance", "control")
+
+
+def capsule_var_share() -> float:
+    return _f("CAPSULE_VAR_SHARE", BOOK_SHARE_MAX, 0.0, 1.0)
+
+
+def capsule_var_on(eng) -> bool:
+    return (core_cap_on(eng) and os.getenv("RISK_CORE_MODE", "stops").lower() == "var"
+            and 0 < capsule_var_share() < 1)
+
+
+def capsule_of(eng, bot: str) -> str | None:
+    from .charter import capsule_of as _cap
+    try:
+        return _cap(bot, _bot_obj(eng, bot))
+    except Exception:  # noqa: BLE001
+        return _cap(bot)
+
+
+def capsule_bots(eng, cap: str) -> set:
+    return {b for b in eng.account.sleeves if capsule_of(eng, b) == cap}
+
+
+def capsule_var_room(eng, bot: str, coin: str, sign: int, add_risk: float, usd: float) -> tuple[float, str]:
+    """Сколько $ риска до стопов заявке можно добавить под долей капсулы в VaR счёта."""
+    if add_risk <= 0 or not capsule_var_on(eng):
+        return add_risk, ""
+    cap = capsule_of(eng, bot)
+    if cap is None or cap in CAPSULE_FREE:
+        return add_risk, ""
+    bots = capsule_bots(eng, cap) | {bot}
+    now, _ = var_risk(eng, None, bots)
+    after, how = var_risk(eng, (coin, sign, add_risk, usd), bots)
+    if after <= now + 1e-9:
+        return add_risk, ""
+    lim = capsule_var_share() * core_cap_usd(eng)
+    free = lim - now
+    k = 0.0 if free <= 0 else min(1.0, free / (after - now))
+    if k >= 1:
+        return add_risk, ""
+    STATS["core"]["капсула: " + ("нет места" if k <= 0 else "урезано")] += 1
+    return add_risk * k, (f"дневной риск капсулы «{cap}» ${now:.0f} из ${lim:.0f} ({capsule_var_share():.0%} VaR "
+                          f"счёта, закон ≤50% на стратегию — по капсулам): {how}")
+
+
+def capsule_shares(eng) -> dict:
+    """{капсула: {var, share_var, gross, share_gross}} — доли капсул в риске и в валовой (для отчёта загрузки)."""
+    px = eng.prices or {}
+    gross: dict = {}
+    for b, sl in eng.account.sleeves.items():
+        c = capsule_of(eng, b) or "?"
+        for coin, p in sl.positions.items():
+            q = getattr(p, "qty", 0) or 0
+            if abs(q) > 1e-12:
+                gross[c] = gross.get(c, 0.0) + abs(q) * (px.get(coin) or p.avg or 0)
+    tot_g = sum(gross.values()) or 1e-9
+    out = {}
+    for c, g in sorted(gross.items(), key=lambda x: -x[1]):
+        v, _ = var_risk(eng, None, capsule_bots(eng, c)) if c != "?" else (0.0, "")
+        out[c] = {"var": round(v, 2), "gross": round(g, 2), "share_gross": round(g / tot_g, 3)}
+    tot_v = sum(x["var"] for x in out.values()) or 1e-9
+    for x in out.values():
+        x["share_var"] = round(x["var"] / tot_v, 3)
+    return out
+
+
 
 # ---------------- экспозиция и залог счёта (04.12, рамки демо-крипты, вариант A) ----------------
 # Станислав 04.12 (карточка через координатора): валовая до 400–500%, чистая (лонг − шорт) ≤ 100% счёта, залог ≤ 50% счёта,
@@ -853,6 +927,9 @@ def snapshot(eng) -> dict:
                 if os.getenv("RISK_CORE_MODE", "stops").lower() == "var":
                     vr, vhow = var_risk(eng)
                     out["core"].update({"day_risk": round(vr, 2), "day_risk_how": vhow})
+                if capsule_var_on(eng):
+                    out["core"].update({"capsules": capsule_shares(eng),
+                                        "capsule_cap": round(capsule_var_share() * core_cap_usd(eng), 2)})
                 if wallet_var_on(eng):
                     sv, _ = var_risk(eng, None, {b for b in eng.account.sleeves if _school(b)})
                     out["core"].update({"school_var": round(sv, 2), "school_cap": round(school_cap_usd(eng), 2)})

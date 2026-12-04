@@ -696,6 +696,10 @@ def plan_case(eng) -> str:
         if getattr(eng, "scout_pool", None):          # 02.12: разведка — куда влить капитал (качели, слабая связь с BTC)
             from . import scout
             parts.append("разведка, " + scout.pool_text(eng.scout_pool))
+        from . import arenaproc, hunt                 # 04.12: монеты в игре — сильные тренды по всем перпам Bybit
+        hb = hunt.brief(arenaproc.arena_dir(eng.cfg.state_dir))
+        if hb:
+            parts.append(hb)
     except Exception:  # noqa: BLE001
         pass
     try:

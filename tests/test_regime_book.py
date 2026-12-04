@@ -205,11 +205,11 @@ def test_core_cta_15pct_in_down_card(monkeypatch):
     for k, v in re.findall(r"^(BOOK_W_\w+|CORE_CTA_SHARE\w*)=(.*)$", env.read_text(encoding="utf-8"), re.M):
         monkeypatch.setenv(k, v.strip())
     w = regime_book.main_weights("down")
-    want = {"grid": 0.13, "trend": 0.45, "breakout": 0.27, "cta": 0.15}
+    want = {"grid": 0.1224, "trend": 0.4232, "breakout": 0.2544, "cta": 0.20}   # 04.12 CTA 20% (PR 356)
     for b, v in want.items():
         assert abs(w[b] - v) < 0.002, (b, w[b])
     assert max(w.values()) <= 0.5
-    assert abs(regime_book.main_weights("up")["cta"] - 0.10) < 1e-9
+    assert abs(regime_book.main_weights("up")["cta"] - 0.20) < 1e-9
 
 
 def test_reflow_moves_blocked_share_to_working_within_50pct():

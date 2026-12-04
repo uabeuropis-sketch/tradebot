@@ -702,6 +702,7 @@ class Engine:
               and (bot is None or bot not in self.bot_paused)
               and (bot is None or not bot.startswith("sch_") or self._school_has_share(bot))
               and (bot is None or bot.startswith("sch_") or not self._core_book_off(bot, coin))
+              and (bot is None or not self._book_full_now(bot))
               and (coin is None or self.blocked.get(coin, 0) <= self.now))
         return Ctx(self.account, self.prices, self.mult, ok, self.now)
 
@@ -710,6 +711,25 @@ class Engine:
         шлёт заявок, которые мозг заведомо отклонит; выходы и стопы работают как прежде (can_open — только входы)."""
         sl = self.account.sleeves.get(bot)
         return sl is None or sl.capital > 1e-9
+
+    BOOK_FULL_S = 600
+
+    def _book_full_now(self, bot: str) -> bool:
+        """04.12 Р-22: мозг ответил «нет места для риска» — книга бота исчерпана. До освобождения риска (выход, стоп)
+        или 10 минут (растёт капитал, меняется лимит счёта) бот новых заявок не шлёт; выходы работают."""
+        bf = self.__dict__.get("_book_full")
+        if not bf or bot not in bf:
+            return False
+        r0, t0 = bf[bot]
+        try:
+            from .pilot import open_risk
+            if (self.now or 0) - t0 >= self.BOOK_FULL_S or open_risk(self, bot) < r0 - 1e-6:
+                del bf[bot]
+                return False
+        except Exception:  # noqa: BLE001
+            del bf[bot]
+            return False
+        return True
 
     def _core_book_off(self, bot: str, coin: str | None) -> bool:
         """04.12 чекап 07:20 NY (grid: «книга режимов» ×30 за полчаса, 0 одобрено): бот ядра, которого книга режимов
@@ -1858,7 +1878,10 @@ class Engine:
                 "strategy": self.strategy, "desk": self.desk.to_dict(), "v2_migrated": self.v2_migrated,
                 "dstop": [self.dstop_day, self.dstop_eq],
                 "fast": [self.fast_n, self.fast_side, self.mkt, self.mkt_why, self.fast_cut], "lent": self.lent,
-                "book_key": getattr(self, "book_key", ""), "school_st": getattr(self, "school_st", None)}
+                "book_key": getattr(self, "book_key", ""), "school_st": getattr(self, "school_st", None),
+                # 04.12 (Т-794): память «о переливе уже сказано» переживает перезапуск службы (обновления каждые 10 мин)
+                "reflow_said": {"|".join(k): v for k, v in (self.__dict__.get("_reflow_said") or {}).items()},
+                "reflow_prev": getattr(self, "_reflow_prev", None)}
 
     def save(self):
         d = self.cfg.state_dir
@@ -1900,6 +1923,9 @@ class Engine:
         self.last_rebalance = d.get("last_rebalance")
         self.lent = float(d.get("lent") or 0.0)
         self.book_key = d.get("book_key") or ""
+        self._reflow_said = {tuple(k.split("|")) if k else (): v for k, v in (d.get("reflow_said") or {}).items()}
+        if d.get("reflow_prev") is not None:
+            self._reflow_prev = d["reflow_prev"]
         self.day_start_equity = d.get("day_start_equity", self.cfg.paper_capital)
         ws = d.get("week_start")
         self.week_start = tuple(ws) if ws else None

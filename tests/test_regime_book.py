@@ -342,6 +342,27 @@ def test_reflow_message_not_repeated_when_set_flaps(tmp_path, monkeypatch):
     assert sum(x.startswith("🔀 Перелив доли") for x in e.events) == 3
 
 
+def test_reflow_message_not_repeated_after_restart(tmp_path, monkeypatch):
+    """04.12 (Т-794): служба перезапускается при каждом обновлении (раз в 10 мин), память «уже сказано» жила только
+    в памяти процесса — то же сообщение уходило после каждого перезапуска. Теперь память в state.json."""
+    monkeypatch.setenv("BOOK_REFLOW", "on")
+    monkeypatch.setattr(regime_book, "on", lambda: True)
+    monkeypatch.setattr(regime_book, "reflow_on", lambda: True)
+    e = _main(tmp_path, monkeypatch)
+    monkeypatch.setattr(e.brain, "blocked", lambda: {"grid": "книга режимов"})
+    e.events = []
+    e._reflow_check()
+    assert sum(x.startswith("🔀 Перелив доли") for x in e.events) == 1
+    e.save()
+    e2 = _main(tmp_path, monkeypatch)
+    assert e2.load()
+    monkeypatch.setattr(e2.brain, "blocked", lambda: {"grid": "книга режимов"})
+    e2.events = []
+    e2.now += 600
+    e2._reflow_check()
+    assert not [x for x in e2.events if x.startswith("🔀 Перелив")]   # после перезапуска молчит
+
+
 def test_shock_grid_works_on_calm_coins_only(tmp_path, monkeypatch):
     """04.12 «нет плохих ботов»: шок у BTC — сетка работает на монетах в своём боковике, монету в ходе не трогает."""
     from tradebot.crypto.market import Bar

@@ -98,3 +98,35 @@ def test_pairs_trades_in_first_hour_after_restart_and_keeps_schedule():
     for c in COINS:
         b2.on_hour(c, _hist(flipped[c]), ctx2)
     assert acc.sleeves[b.name].pos("A").qty > 0                                # сутки не прошли — книгу не трогает
+
+
+def test_pairs_bn_equalizes_beta_dollars():
+    """04.12: копия pairs_bn — нейтральна по бете к BTC, а не по долларам."""
+    import random
+    rnd = random.Random(7)
+    coins = ["BTC"] + COINS
+    betas = dict(zip(COINS, [2.0, 1.8, 1.6, 1.0, 1.0, 0.8, 0.6, 0.5]))
+    drifts = dict(zip(COINS, [0.003, 0.002, 0.001, 0.0, -0.0005, -0.001, -0.002, -0.003]))
+    rb = [rnd.gauss(0, 0.01) for _ in range(201)]
+    hist = {}
+    for c in coins:
+        px, bars = 100.0, []
+        for i in range(201):
+            px *= math.exp(rb[i] * (betas.get(c, 1.0)) + drifts.get(c, 0.0) + (0 if c == "BTC" else rnd.gauss(0, 0.001)))
+            bars.append(Bar(T0 - (200 - i) * 3600, px, px, px, px))
+        hist[c] = bars
+    b = ARENA_BOTS["pairs_bn"](coins)
+    acc = PaperAccount({b.name: 10_000.0}, 0.0, 0.0, 0.0)
+    prices = {c: hist[c][-1].close for c in coins}
+    for hour in (T0, T0 + 3600):
+        ctx = SimpleNamespace(account=acc, prices=prices, mult=1, can_open=True, now=hour)
+        for c in coins:
+            b.on_hour(c, hist[c], ctx)
+    sl = acc.sleeves[b.name]
+    held = {c: sl.pos(c).qty * prices[c] for c in coins if sl.pos(c).qty}
+    assert any(v > 0 for v in held.values()) and any(v < 0 for v in held.values())
+    beta_net = sum(v * b.beta.get(c, 1.0) for c, v in held.items())
+    beta_gross = sum(abs(v) * b.beta.get(c, 1.0) for c, v in held.items())
+    assert abs(beta_net) < 0.05 * beta_gross                 # бета-доллары лонгов и шортов равны
+    gross = sum(abs(v) for v in held.values())
+    assert 9_000 < gross < 10_500

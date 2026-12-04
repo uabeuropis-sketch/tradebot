@@ -1618,7 +1618,12 @@ for _n, (_b, _l, _kw) in SHADOWS.items():
 # снимаем семью целиком. trend_fast (36 сделок, 0 в плюс, −$2 271) и breakout_fast (18, 0 в плюс, −$1 175) — быстрые
 # копии на 1-часовом режиме, пила; адаптивные пробои breakout_a1/a5/a15 (0–18% в плюс); dca24 (−$101 при +$547 у
 # базовой DCA); pyramid120 (4 сделки, 0 в плюс); лишние «монетки» (контроль один — coin).
-RETIRED_DEFAULT = ("fastbo_m5,fastbo_take3,fastbo_trail,fastbo_stall,fastbo_n4,"
+# 04.12 отдел гибридов: четыре наших бота проверены на году истории по каждому режиму и стороне (24 клетки) —
+# минус во всех клетках, назначения, где они живут, нет: stop_hunt_reclaim −3833R, news_confirm −571R,
+# btc_lead_alts −320R, session_handoff −677R (тейкер 0,12%). В базе остаются «опровергнутыми».
+# squeeze_ride остаётся: на истории нет фандинга, его вход вживую другой.
+RETIRED_HYBRIDS = "stop_hunt_reclaim,news_confirm,btc_lead_alts,session_handoff,"
+RETIRED_DEFAULT = (RETIRED_HYBRIDS + "fastbo_m5,fastbo_take3,fastbo_trail,fastbo_stall,fastbo_n4,"
                    "fastbo,fastbo_m15,fastbo_btcdown,fastbo_n24,fastbo_nochase,fastbo_beta,fastbo_pilot,"
                    "trend_fast,breakout_fast,breakout_a1,breakout_a5,breakout_a15,dca24,pyramid120,"
                    "coin_stall,coin_m15,fastbo_crowd,"

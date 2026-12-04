@@ -193,6 +193,14 @@ class RegimeDesk:
         atr = sum(x.high - x.low for x in h[-24:]) / 24
         if atr and len(h) > 5 and abs(h[-1].close - h[-5].close) > 6 * atr:
             self.shock_until = self.t + 24 * 3600
+        # 04.12 пул ботов (ветка «Пересобрать пул ботов»): обвал BTC 03.12 59,3→51,3 тыс. (−13,5% за 8 ч, потом пила
+        # ±5% в час) шоком не стал — ход за 4 ч был 5,5 часового диапазона при пороге 6 (диапазон раздувается вместе с
+        # обвалом). Сетка, лесенка и DCA арены ловили нож: −$3 500 за 19 ч, в падении до этого +$1 300. Как у риск-деска
+        # фондов — второй признак по горизонту 12 ч: ход BTC ≥ SHOCK_MOVE_12H (6%: 14 эпизодов за год, ~раз в месяц).
+        # Только ужесточение: шок запрещает входы сетке и возврату к среднему, доли не двигает. 0 — выкл.
+        mv12 = float(os.getenv("SHOCK_MOVE_12H", "0.06") or 0)
+        if mv12 and len(h) > 12 and h[-13].close and abs(h[-1].close / h[-13].close - 1) >= mv12:
+            self.shock_until = max(self.shock_until, self.t + 24 * 3600)
         # Г-2: широкий режим
         chg24 = h[-1].close / h[-25].close - 1 if h[-25].close else 0.0
         prev = next((v for t, v in reversed(self.oi_hist) if self.t - t >= 23 * 3600), None)

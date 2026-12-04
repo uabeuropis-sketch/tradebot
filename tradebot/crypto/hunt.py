@@ -114,6 +114,26 @@ def atr(bars: list[dict], n: int = 14) -> float:
     return sum(tr) / n
 
 
+def rsi(closes: list[float], n: int = 14) -> float:
+    if len(closes) < n + 1:
+        return 50.0
+    up = dn = 0.0
+    for p, c in zip(closes[-n - 1:-1], closes[-n:]):
+        up += max(c - p, 0.0)
+        dn += max(p - c, 0.0)
+    return 100.0 if dn == 0 else 100 - 100 / (1 + up / dn)
+
+
+# 04.12 разбор 4 стопов шорта кошелька (01:01 NY: ENA, ETH, GRASS, HYPE — все пробои вниз на 5 мин в один проход,
+# все выбиты одним отскоком за 12–17 мин, стоп 0,7–0,9%): 1) стоп считался от ATR 5-мин свечи — для скальпинга
+# в рынке −9% за сутки это шум; теперь ATR не меньше 15-мин (размер по риску сам становится меньше);
+# 2) пробой вниз при перепроданности (RSI < 25) — продаём дно, как и лонг при RSI > 75 — не входим (кроме разворота);
+# 3) один проход сканера даёт сигналы по связанным монетам — это одна ставка: входить можно только в MAX_NEW
+# лучших на сторону за проход (entry_ok), остальные — справка.
+RSI_LO, RSI_HI = 25.0, 75.0
+MAX_NEW = int(os.getenv("HUNT_MAX_NEW", "2"))
+
+
 def pattern(bars: list[dict], chg24: float = 0.0) -> dict | None:
     """Сильный паттерн на закрытых свечах → {'d': ±1, 'score', 'kind', 'why', 'atr'} или None.
     Серия: ≥5 свечей подряд одного цвета и ход ≥ 1,5 ATR. Пробой: закрытие за экстремумом 48 свечей.
@@ -162,6 +182,9 @@ def pattern(bars: list[dict], chg24: float = 0.0) -> dict | None:
             continue                                   # растянуто или выброс — не догоняем
         if vol_ratio < 1.2:
             continue                                   # движение без объёма — ложное
+        r = rsi(cl)
+        if "разворот" not in kinds[0] and ((d < 0 and r < RSI_LO) or (d > 0 and r > RSI_HI)):
+            continue                                   # пробой в перепроданность/перекупленность — не продаём дно
         out.append({"d": d, "score": round(score, 2), "kind": kinds[0], "why": ", ".join(kinds), "atr": a,
                     "close": last["c"], "vol_x": round(vol_ratio, 2)})
     if not out:
@@ -388,7 +411,7 @@ class Hunt:
         deep = list({u["symbol"]: u for u in movers + liquid}.values())[:DEEP_N]
         cands = []
         for u in deep:
-            best = None
+            best, a15 = None, 0.0
             for tf in [x for x in (TF_MIN, TF_FAST) if x]:
                 try:
                     bars = self.api.klines(u["symbol"], tf, 200)
@@ -396,9 +419,13 @@ class Hunt:
                     continue
                 if bars and bars[-1]["t"] + tf * 60 > now:
                     bars = bars[:-1]                   # только закрытые свечи
+                if tf == TF_MIN:
+                    a15 = atr(bars)
                 p = pattern(bars, u["chg24"])
                 if p and (best is None or p["score"] > best["score"]):
                     best = {**p, "tf": tf}
+            if best:
+                best["atr"] = max(best["atr"], a15)    # стоп не уже 15-мин волатильности
             p = best
             if p and p["score"] >= SCORE_MIN:
                 tn, k = tier(p["score"])
@@ -406,6 +433,10 @@ class Hunt:
                               "spread": round(u["spread"], 5), "chg24": u["chg24"], "t": now, "tier": tn, "size": k,
                               "why": f"{p['why']} [{p['tf']} мин, {tn}]"})
         cands.sort(key=lambda c: -c["score"])
+        per = {1: 0, -1: 0}
+        for c in cands:
+            c["entry_ok"] = per[c["d"]] < MAX_NEW
+            per[c["d"]] += 1
         self.cands = cands
         lc = []
         for u in listings(tick, inst, now):
@@ -445,7 +476,7 @@ class Hunt:
             if eq <= b.day_start * (1 - DAY_STOP):
                 continue                               # закон −3% в день: только ведём открытые
             for c in self.cands + self.list_cands:
-                if c["d"] != b.side or c["symbol"] in b.pos or c["symbol"] in b.orders:
+                if c["d"] != b.side or c["symbol"] in b.pos or c["symbol"] in b.orders or not c.get("entry_ok", True):
                     continue
                 if c.get("book", "") != ("hunt_listing" if b.name == "hunt_listing" else ""):
                     continue                           # листинги — только своей книге, и только они

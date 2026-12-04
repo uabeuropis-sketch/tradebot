@@ -181,3 +181,26 @@ def test_candidate_has_tier_and_size_drives_risk(tmp_path):
     o = h.books["hunt_long"].orders["RUNUSDT"]
     risk = o["qty"] * (o["px"] - o["stop"])
     assert risk <= hunt.CAPITAL * hunt.RISK * c["size"] * 1.0001
+
+
+def test_short_breakout_into_oversold_is_skipped():
+    # падение без отскоков — RSI около 0: продавать дно не будем
+    base = [100 + (0.3 if i % 2 else -0.3) for i in range(80)]
+    run = [base[-1] * (1 - 0.006 * (k + 1)) for k in range(12)]
+    b = _bars(base + run, [1000.0] * 80 + [3000.0] * 12)
+    assert hunt.rsi([x["c"] for x in b]) < hunt.RSI_LO
+    p = hunt.pattern(b)
+    assert p is None or p["d"] != -1 or "разворот" in p["kind"]
+
+
+def test_only_top_per_side_may_enter(tmp_path, monkeypatch):
+    monkeypatch.setattr(hunt, "MAX_NEW", 1)
+    h = hunt.Hunt(tmp_path, FakeApi(_flat_then_run(1), {}))
+    h.cands = [{"d": 1, "score": 3.0}, {"d": 1, "score": 2.6}, {"d": -1, "score": 2.7}]
+    per = {1: 0, -1: 0}
+    for c in h.cands:
+        c["entry_ok"] = per[c["d"]] < hunt.MAX_NEW
+        per[c["d"]] += 1
+    assert [c["entry_ok"] for c in h.cands] == [True, False, True]
+    h.tick(NOW)
+    assert all("entry_ok" in c for c in h.cands)

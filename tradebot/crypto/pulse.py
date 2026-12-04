@@ -87,7 +87,10 @@ class Pulse:
             out = self._full(eng, now, thinker)
             try:                              # 04.12 отборщик: книга по полкам рынка раз в SELECT_EVERY_S (код, мс)
                 from ..kb import detect as kbdetect, select as kbselect
-                if kbselect.enabled() and now - getattr(self, "last_sel", 0) >= float(os.getenv("SELECT_EVERY_S", "300")):
+                due = now - getattr(self, "last_sel", 0) >= float(os.getenv("SELECT_EVERY_S", "300"))
+                if not due and kbselect.enabled():   # 04.12 загрузка ниже нормы и мозг кого-то не пускает — пересборка сейчас
+                    due = kbselect.heal_due(eng, getattr(eng, "_kb_select", None))
+                if kbselect.enabled() and due:
                     self.last_sel = now
                     with getattr(eng, "lock", None) or _Null():
                         kbselect.hour(eng, kbdetect(eng))

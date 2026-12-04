@@ -170,6 +170,29 @@ def _load(sd) -> dict:
         return {}
 
 
+def _blocked(e) -> dict:
+    """{бот: причина}: заявки бота за 30 мин почти все отклонены законами (brain.blocked). Только основной счёт."""
+    br = getattr(e, "brain", None)
+    if br is None or getattr(e, "arena_names", None) is not None or not hasattr(br, "blocked"):
+        return {}
+    try:
+        return dict(br.blocked())
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def heal_due(e, last: dict | None) -> bool:
+    """04.12 (Станислав: «держит деньги — мозг поправляет в ту же секунду, отчёт потом»): пересобрать книгу сейчас,
+    если загрузка ниже нормы и набор заблокированных ботов изменился с прошлой сборки."""
+    try:
+        from ..crypto import utilization
+        if utilization.load(e) >= utilization.util_min():
+            return False
+    except Exception:  # noqa: BLE001
+        return False
+    return set(_blocked(e)) != set((last or {}).get("blocked") or {})
+
+
 def hour(e, hits: list[dict]) -> dict:
     """Раз в час: книга по полкам → e._kb_select и kb_select.json; новые боты арены → рукава кошелька (added)."""
     from ..crypto import toolkit
@@ -187,7 +210,18 @@ def hour(e, hits: list[dict]) -> dict:
         sid = kblive.strategy_of(n)
         if sid:
             exe.setdefault(sid, "")
-    d = book(hits, key, lv, have=set(exe))
+    blocked = _blocked(e)                 # 04.12 мозг не пускает бота (закон) — слот отдаём следующей стратегии
+    out_b = {sid for sid, b in exe.items() if (b and (b in blocked or toolkit.PREFIX + b in blocked))
+             or toolkit.PREFIX + sid in blocked or sid in {kblive.strategy_of(x) for x in blocked}}
+    d = book(hits, key, lv, have=set(exe) - out_b)
+    for sid in out_b:
+        for x in d["skipped"]:
+            if x["sid"] == sid and x["why"].startswith("нет бота"):
+                b = exe.get(sid) or sid
+                why = next((v for k, v in blocked.items() if k in (b, toolkit.PREFIX + b, toolkit.PREFIX + sid)
+                            or kblive.strategy_of(k) == sid), "")
+                x["why"] = f"мозг не пускает ({why}) — слот другим"
+    d["blocked"] = blocked
     try:                                  # этап 2 обучения: прогнозы по этой ситуации сбываются плохо — непроверенное ×0,5
         tr = float(((json.loads((Path(sd) / "kb_decide.json").read_text()) if sd else {}).get("trust") or {})
                    .get(key, 0.5))

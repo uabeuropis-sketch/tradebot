@@ -80,3 +80,37 @@ def test_wallet_size_is_absolute(monkeypatch):
     w = toolkit.weights(e, "down")
     assert abs(w["sch_a"] - 0.2 * 0.25) < 1e-9           # ×0,25 — четверть доли, а не вся доля
     assert w["sch_b"] < 0.02 and sum(w.values()) <= 0.2 + 1e-9
+
+
+def test_blocked_bot_gives_slot_to_next(monkeypatch, tmp_path):
+    """04.12: мозг не пускает бота законом — отборщик сразу отдаёт его слот следующей стратегии."""
+    from tradebot.kb import select, SHELF
+    from tradebot.crypto import toolkit
+    sh = next(h for h in SHELF if len(SHELF[h]["strategies"]) >= 2)
+    hits = [{"id": sh, "score": 1.0}]
+    brain = types.SimpleNamespace(blocked=lambda: {})
+    e = types.SimpleNamespace(brain=brain, arena_names=None, cfg=types.SimpleNamespace(state_dir=tmp_path), persist=False,
+                              now=1000)
+    monkeypatch.setattr(toolkit, "regime", lambda e: "down")
+    d0 = select.hour(e, hits)
+    if not d0["picks"]:
+        return
+    first = d0["picks"][0]
+    b = first.get("bot") or first["sid"]
+    brain.blocked = lambda: {b: "закон Т-2"}
+    d1 = select.hour(e, hits)
+    assert first["sid"] not in [r["sid"] for r in d1["picks"]]
+    assert any("мозг не пускает" in x["why"] for x in d1["skipped"] if x["sid"] == first["sid"])
+    assert d1["blocked"] == {b: "закон Т-2"}
+
+
+def test_heal_due_only_when_low_and_changed(monkeypatch):
+    from tradebot.kb import select
+    from tradebot.crypto import utilization
+    e = types.SimpleNamespace(brain=types.SimpleNamespace(blocked=lambda: {"x": "закон"}), arena_names=None)
+    monkeypatch.setattr(utilization, "load", lambda e: 0.1)
+    monkeypatch.setattr(utilization, "util_min", lambda: 0.9)
+    assert select.heal_due(e, {"blocked": {}})
+    assert not select.heal_due(e, {"blocked": {"x": "закон"}})
+    monkeypatch.setattr(utilization, "load", lambda e: 0.95)
+    assert not select.heal_due(e, {"blocked": {}})

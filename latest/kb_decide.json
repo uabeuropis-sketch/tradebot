@@ -95,13 +95,18 @@
    "t": 1796356800,
    "key": "down",
    "px": 52025.6
+  },
+  {
+   "t": 1796360400,
+   "key": "down",
+   "px": 51643.7
   }
  ],
  "n": {},
  "live": {
   "total": 149,
   "with_bot": 51,
-  "judged": 8,
-  "share_judged": 0.054
+  "judged": 9,
+  "share_judged": 0.06
  }
 }

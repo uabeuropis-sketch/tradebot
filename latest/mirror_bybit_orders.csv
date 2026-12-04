@@ -758,3 +758,24 @@ time_utc,client_order_id,symbol,side,position_side,qty,note
 2026-12-04T04:19:06,mrc-6424-SOL-sch.in.half.na,SOLUSDT,SELL,SHORT,1.8,отправлен лимиткой maker 67.6
 2026-12-04T04:28:31,mrc-6490-DOGE-cta.out.brain.na,DOGEUSDT,BUY,SHORT,5001,отправлен (закрытие 7% позиции биржи)
 2026-12-04T04:28:41,mrc-6491-DOGE-sch.out.brain.na,DOGEUSDT,BUY,SHORT,3636,отправлен (закрытие 5% позиции биржи)
+2026-12-04T04:52:04,mrc-6492-ETH-sch.out.tp.na,ETHUSDT,BUY,SHORT,0.09,отправлен лимиткой maker 1576.44 (попытка 2) (закрытие 24% позиции биржи)
+2026-12-04T04:54:09,mrc-6493-ETH-sch.in.half.na,ETHUSDT,SELL,SHORT,0.09,отправлен лимиткой maker 1577.84 (попытка 3)
+2026-12-04T04:57:04,mrc-6494-PEPE-sch.out.tp.na,1000PEPEUSDT,BUY,SHORT,59900,отправлен лимиткой maker 0.003256 (закрытие 34% позиции биржи)
+2026-12-04T04:57:35,sync-1000PEPEUSDT-S-1796360255,1000PEPEUSDT,BUY,SHORT,59600,отправлен (закрытие 34% позиции биржи)
+2026-12-04T04:57:35,sync-1000PEPEUSDT-S-1796360255,1000PEPEUSDT,SYNC,SHORT,59630.4,урезано: на бирже 175300, нужно 115670
+2026-12-04T04:59:08,mrc-6516-DOGE-sch.out.tp.na,DOGEUSDT,BUY,SHORT,2756,отправлен по рынку: лимитки maker отклонены биржей (цена шла через уровень) (закрытие 4% позиции биржи)
+2026-12-04T04:59:09,mrc-6517-PEPE-sch.in.half.na,1000PEPEUSDT,SELL,SHORT,13300,отправлен лимиткой maker 0.003255
+2026-12-04T05:00:07,mrc-6518-SKY-sch.out.tp.na,SKYUSDT,BUY,SHORT,890,отправлен лимиткой maker 0.04686 (закрытие 14% позиции биржи)
+2026-12-04T05:01:02,mrc-6519-DOGE-sch.in.half.na,DOGEUSDT,SELL,SHORT,3862,отправлен лимиткой maker 0.0556
+2026-12-04T05:01:03,mrc-6520-DOGE-sch.in.half.na,DOGEUSDT,SELL,SHORT,2788,отправлен лимиткой maker 0.0556
+2026-12-04T05:02:02,mrc-6521-SKY-sch.in.half.na,SKYUSDT,SELL,SHORT,1100,отправлен лимиткой maker 0.04693
+2026-12-04T05:10:04,mrc-6522-SEI-sch.out.tp.na,SEIUSDT,BUY,SHORT,4057,отправлен лимиткой maker 0.0336 (попытка 3) (закрытие 26% позиции биржи)
+2026-12-04T05:12:04,mrc-6523-SEI-sch.in.half.na,SEIUSDT,SELL,SHORT,4610,отправлен лимиткой maker 0.0336
+2026-12-04T05:13:09,mrc-6523-SEI-sch.in.half.na-mkt,SEIUSDT,SELL,SHORT,4610,лимитка не исполнилась — остаток по рынку
+2026-12-04T05:17:05,mrc-6632-MEME-sch.in.half.na,MEMEUSDT,SELL,SHORT,137410,отправлен лимиткой maker 0.0003963
+2026-12-04T05:18:04,mrc-6633-SOL-sch.in.half.na,SOLUSDT,SELL,SHORT,1.3,отправлен лимиткой maker 67.16 (попытка 3)
+2026-12-04T05:29:14,mrc-6674-PIEVERSE-sch.in.half.na,PIEVERSEUSDT,SELL,SHORT,4,отправлен лимиткой maker 2.4717
+2026-12-04T05:29:17,mrc-6675-XMR-sch.in.half.na,XMRUSDT,SELL,SHORT,0.19,отправлен по рынку: лимитки maker отклонены биржей (цена шла через уровень)
+2026-12-04T05:30:19,mrc-6674-PIEVERSE-sch.in.half.-mkt,PIEVERSEUSDT,SELL,SHORT,4,лимитка не исполнилась — остаток по рынку
+2026-12-04T05:33:24,sync-PIEVERSEUSDT-S-1796362404,PIEVERSEUSDT,SELL,SHORT,21,отправлен
+2026-12-04T05:33:24,sync-PIEVERSEUSDT-S-1796362404,PIEVERSEUSDT,SYNC,SHORT,20.9295,догон: на бирже 4, нужно 24.9295

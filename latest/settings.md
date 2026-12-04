@@ -1,6 +1,6 @@
 # Сервер: версия и настройки
 
-- Стоит версия: 0b81cc1337d2; отклонённых версий: 21
+- Стоит версия: 5bb0756b6a9d; отклонённых версий: 21
 - Службы и таймеры из репозитория ставятся сами: да
 - Команда замены ключей tradebot-key: есть
 
@@ -34,8 +34,8 @@
   CODEX_OFF = П-2
   CODEX_REVENGE_MIN = 1
   CODEX_T3_BLOCK = 5
-  CORE_CTA_SHARE = 0.10
-  CORE_CTA_SHARE_DOWN = 0.15
+  CORE_CTA_SHARE = 0.20
+  CORE_CTA_SHARE_DOWN = 0.20
   CORE_SIDE_RISK = 0.03
   COUNCIL = on
   COUNCIL_AI = on
@@ -63,6 +63,7 @@
   MAIN_LOSS_CAP_GRID = 0.005
   MAIN_LOSS_CAP_LADDER = 0.005
   MAIN_STRATEGY = v2
+  MAIN_TREND_GATES = on
   OPTIONS_DESK = on
   OPT_CAPITAL = 100000
   OVERSIGHT_COOLDOWN_H = 0.0167

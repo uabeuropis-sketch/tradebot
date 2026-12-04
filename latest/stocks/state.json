@@ -1,59 +1,59 @@
 {
  "sleeves": {
   "sideavg_2x": {
-   "capital": 15000.0,
+   "capital": 10000.0,
    "realized": 0.0,
    "pos": {},
-   "peak": 15000.0,
+   "peak": 10000.0,
    "paused": "",
    "trades": 0,
    "wins": 0,
    "results": [],
-   "day_eq": 15000.0
+   "day_eq": 10000.0
   },
   "sideavg_1x": {
-   "capital": 15000.0,
+   "capital": 10000.0,
    "realized": 0.0,
    "pos": {},
-   "peak": 15000.0,
+   "peak": 10000.0,
    "paused": "",
    "trades": 0,
    "wins": 0,
    "results": [],
-   "day_eq": 15000.0
+   "day_eq": 10000.0
   },
   "rsi2_1x": {
-   "capital": 15000.0,
+   "capital": 10000.0,
    "realized": 0.0,
    "pos": {},
-   "peak": 15000.0,
+   "peak": 10000.0,
    "paused": "",
    "trades": 0,
    "wins": 0,
    "results": [],
-   "day_eq": 15000.0
+   "day_eq": 10000.0
   },
   "rsi2_2x": {
-   "capital": 15000.0,
+   "capital": 10000.0,
    "realized": 0.0,
    "pos": {},
-   "peak": 15000.0,
+   "peak": 10000.0,
    "paused": "",
    "trades": 0,
    "wins": 0,
    "results": [],
-   "day_eq": 15000.0
+   "day_eq": 10000.0
   },
   "macro_rot": {
-   "capital": 15000.0,
+   "capital": 10000.0,
    "realized": 0.0,
    "pos": {},
-   "peak": 15000.0,
+   "peak": 10000.0,
    "paused": "",
    "trades": 0,
    "wins": 0,
    "results": [],
-   "day_eq": 15000.0
+   "day_eq": 10000.0
   },
   "pairs_stk": {
    "capital": 10000.0,
@@ -66,16 +66,27 @@
    "results": [],
    "day_eq": 10000.0
   },
-  "opt_wheel": {
-   "capital": 15000.0,
+  "etf_trend": {
+   "capital": 30000.0,
    "realized": 0.0,
    "pos": {},
-   "peak": 15000.0,
+   "peak": 30000.0,
    "paused": "",
    "trades": 0,
    "wins": 0,
    "results": [],
-   "day_eq": 15000.0
+   "day_eq": 30000.0
+  },
+  "opt_wheel": {
+   "capital": 10000.0,
+   "realized": 0.0,
+   "pos": {},
+   "peak": 10000.0,
+   "paused": "",
+   "trades": 0,
+   "wins": 0,
+   "results": [],
+   "day_eq": 10000.0
   }
  },
  "day": "2026-12-03",
@@ -90,6 +101,7 @@
   "rsi2_2x": "2026-12-03",
   "macro_rot": "",
   "pairs_stk": "",
+  "etf_trend": "",
   "opt_wheel": ""
  },
  "orb": {},
@@ -101,5 +113,5 @@
   }
  },
  "broker_stops": {},
- "saved": "2026-12-04T04:52:21+00:00"
+ "saved": "2026-12-04T05:34:04+00:00"
 }

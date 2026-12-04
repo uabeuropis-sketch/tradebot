@@ -1,234 +1,874 @@
 {
- "t": 1796334705,
- "source": "Hyperliquid leaderboard + portfolio",
+ "t": 1796361650,
+ "source": "Hyperliquid leaderboard + portfolio (TWR)",
  "wallets": [
-  {
-   "addr": "0x4ec8fe22a531a96c8a846aaf5cbef73202649a80",
-   "name": "",
-   "equity": 125998865.133284,
-   "pnl_all": 346040618.803284,
-   "roi_all": 20536.7180595346,
-   "pnl_month": 0.0,
-   "roi_month": 0.0,
-   "life_d": 267,
-   "dd": 1.0,
-   "verdict": "антипример"
-  },
-  {
-   "addr": "0x5b5d51203a0f9079f8aeb098a6523a13f298c060",
-   "name": "",
-   "equity": 5176.089918,
-   "pnl_all": 311249799.17,
-   "roi_all": 0.9626141598,
-   "pnl_month": 88916461.510257,
-   "roi_month": 0.5029693481,
-   "life_d": 645,
-   "dd": 1.0,
-   "verdict": "антипример"
-  },
-  {
-   "addr": "0xb83de012dba672c76a7dbbbf3e459cb59d7d6e36",
-   "name": "",
-   "equity": 3707.288858,
-   "pnl_all": 241242227.643055,
-   "roi_all": 1.7004144243,
-   "pnl_month": 75236566.28006,
-   "roi_month": 0.5016272004,
-   "life_d": 645,
-   "dd": 1.0,
-   "verdict": "антипример"
-  },
-  {
-   "addr": "0x393d0b87ed38fc779fd9611144ae649ba6082109",
-   "name": "",
-   "equity": 568914720.0195,
-   "pnl_all": 237843386.4495,
-   "roi_all": 0.133057748,
-   "pnl_month": 0.0,
-   "roi_month": 0.0,
-   "life_d": 505,
-   "dd": 1.0,
-   "verdict": "антипример"
-  },
-  {
-   "addr": "0xecb63caa47c7c4e77f60f1ce858cf28dc2b82b00",
-   "name": "",
-   "equity": 69529616.441108,
-   "pnl_all": 236542093.401108,
-   "roi_all": 2.3431615763,
-   "pnl_month": 24735685.036119998,
-   "roi_month": 0.4191337061,
-   "life_d": 1044,
-   "dd": 1.0,
-   "verdict": "антипример"
-  },
-  {
-   "addr": "0x7fdafde5cfb5465924316eced2d3715494c517d1",
-   "name": "BobbyBigSize",
-   "equity": 38732175.14897299,
-   "pnl_all": 186565086.30897298,
-   "roi_all": 2.7835844599,
-   "pnl_month": 26923431.186898,
-   "roi_month": 0.5840982964,
-   "life_d": 792,
-   "dd": 1.0,
-   "verdict": "антипример"
-  },
-  {
-   "addr": "0x9794bbbc222b6b93c1417d01aa1ff06d42e5333b",
-   "name": "SMARTEST",
-   "equity": 50.552982,
-   "pnl_all": 144136372.832982,
-   "roi_all": 7.5867173322,
-   "pnl_month": 0.0,
-   "roi_month": 0.0,
-   "life_d": 778,
-   "dd": 1.0,
-   "verdict": "антипример"
-  },
   {
    "addr": "0xdfc24b077bc1425ad1dea75bcb6f8158e10df303",
    "name": "",
-   "equity": 158277038.481241,
-   "pnl_all": 141345851.491241,
-   "roi_all": 0.2678686344,
-   "pnl_month": 2783667.559099,
-   "roi_month": 0.0177025457,
+   "equity": 158390763.445264,
+   "pnl_all": 141357342.555264,
+   "roi_all": 0.2678904115,
+   "pnl_month": 2773898.298085,
+   "roi_month": 0.017638034,
    "life_d": 1303,
-   "dd": 0.057,
-   "verdict": "учиться"
+   "dd": 0.058,
+   "twr": 3.693,
+   "verdict": "учиться",
+   "weight": 0.942
   },
   {
-   "addr": "0x880ac484a1743862989a441d6d867238c7aa311c",
-   "name": "x.com/SilkBtc",
-   "equity": 565775.190101,
-   "pnl_all": 123311018.150101,
-   "roi_all": 1.7852204288,
-   "pnl_month": 3642200.831898,
-   "roi_month": 0.4380579314,
-   "life_d": 771,
-   "dd": 1.0,
-   "verdict": "антипример"
-  },
-  {
-   "addr": "0x20c2d95a3dfdca9e9ad12794d5fa6fad99da44f5",
+   "addr": "0xb0a55f13d22f66e6d495ac98113841b2326e9540",
    "name": "",
-   "equity": 2.834855,
-   "pnl_all": 122544571.414855,
-   "roi_all": 1.1416696245,
+   "equity": 29952308.170442,
+   "pnl_all": 32825872.900442,
+   "roi_all": 1.7941039939,
+   "pnl_month": 2003115.955383,
+   "roi_month": 0.0667705282,
+   "life_d": 589,
+   "dd": 0.008,
+   "twr": 4.206,
+   "verdict": "учиться",
+   "weight": 0.8
+  },
+  {
+   "addr": "0x856c35038594767646266bc7fd68dc26480e910d",
+   "name": "",
+   "equity": 57797861.958211,
+   "pnl_all": 50092884.848211,
+   "roi_all": 0.6135079562,
+   "pnl_month": 6570129.057621,
+   "roi_month": 0.127519418,
+   "life_d": 722,
+   "dd": 0.283,
+   "twr": 4.816,
+   "verdict": "учиться",
+   "weight": 0.709
+  },
+  {
+   "addr": "0xfc667adba8d4837586078f4fdcdc29804337ca06",
+   "name": "",
+   "equity": 84212080.992685,
+   "pnl_all": 50412215.522685,
+   "roi_all": 0.4929335175,
+   "pnl_month": 9417194.785226999,
+   "roi_month": 0.1005710007,
+   "life_d": 414,
+   "dd": 0.19,
+   "twr": 1.701,
+   "verdict": "учиться",
+   "weight": 0.459
+  },
+  {
+   "addr": "0x31dea2516beee92135b96f464eeec3cf292a13f2",
+   "name": "",
+   "equity": 12009750.669760002,
+   "pnl_all": 16933809.19976,
+   "roi_all": 1.9903453084,
+   "pnl_month": 362246.951747,
+   "roi_month": 0.0323382358,
+   "life_d": 918,
+   "dd": 0.368,
+   "twr": 7.182,
+   "verdict": "только сверка",
+   "weight": 0.316
+  },
+  {
+   "addr": "0x015354106478dda69c4aae3c0cf801290b738052",
+   "name": "",
+   "equity": 7540843.158785,
+   "pnl_all": 14480997.318785,
+   "roi_all": 3.6235241531,
+   "pnl_month": 1672457.259404,
+   "roi_month": 0.2696759078,
+   "life_d": 638,
+   "dd": 0.328,
+   "twr": 4.603,
+   "verdict": "только сверка",
+   "weight": 0.294
+  },
+  {
+   "addr": "0x7be1cba648ebe1ab8084244d23f28d68a86480d8",
+   "name": "",
+   "equity": 14882239.462509,
+   "pnl_all": 21572950.242509,
+   "roi_all": 0.5012197149,
+   "pnl_month": 15733.81,
+   "roi_month": 52.4460333333,
+   "life_d": 715,
+   "dd": 0.412,
+   "twr": 2.364,
+   "verdict": "только сверка",
+   "weight": 0.288
+  },
+  {
+   "addr": "0xd87a9fc25130c68c3ea25437c34e0b9317cd7a3d",
+   "name": "",
+   "equity": 25393051.528528,
+   "pnl_all": 14692069.088528,
+   "roi_all": 1.3027282153,
    "pnl_month": 0.0,
    "roi_month": 0.0,
-   "life_d": 799,
-   "dd": 1.0,
-   "verdict": "антипример"
+   "life_d": 785,
+   "dd": 0.436,
+   "twr": 10.101,
+   "verdict": "только сверка",
+   "weight": 0.282
   },
   {
-   "addr": "0x87f9cd15f5050a9283b8896300f7c8cf69ece2cf",
+   "addr": "0xc926ddba8b7617dbc65712f20cf8e1b58b8598d3",
    "name": "",
-   "equity": 114761573.767613,
-   "pnl_all": 107128118.47761296,
-   "roi_all": 0.4085896191,
-   "pnl_month": 39974606.49418502,
-   "roi_month": 0.2773124869,
-   "life_d": 533,
-   "dd": 1.0,
-   "verdict": "антипример"
+   "equity": 32027284.325837,
+   "pnl_all": 27211566.615837,
+   "roi_all": 1.1423843661,
+   "pnl_month": 5138359.404316001,
+   "roi_month": 0.2037412601,
+   "life_d": 785,
+   "dd": 0.455,
+   "twr": 6.788,
+   "verdict": "только сверка",
+   "weight": 0.272
   },
   {
-   "addr": "0x45d26f28196d226497130c4bac709d808fed4029",
+   "addr": "0x8196e0648cb16e9151c2920618a58605706b5836",
    "name": "",
-   "equity": 53391179.331928,
-   "pnl_all": 107019294.301928,
-   "roi_all": 2.2708991149,
-   "pnl_month": 40247304.466631,
-   "roi_month": 1.1354320545,
-   "life_d": 1065,
-   "dd": 1.0,
-   "verdict": "антипример"
-  },
-  {
-   "addr": "0x2ea18c23f72a4b6172c55b411823cdc5335923f4",
-   "name": "",
-   "equity": 1.338597,
-   "pnl_all": 106341324.52,
-   "roi_all": 6.7335227018,
+   "equity": 4462499.580327,
+   "pnl_all": 42575225.320327,
+   "roi_all": 21.2876205534,
    "pnl_month": 0.0,
    "roi_month": 0.0,
-   "life_d": 470,
-   "dd": 0.0,
-   "verdict": "учиться"
+   "life_d": 1184,
+   "dd": 0.49,
+   "twr": 64.556,
+   "verdict": "только сверка",
+   "weight": 0.255
   },
   {
-   "addr": "0xbdfa4f4492dd7b7cf211209c4791af8d52bf5c50",
+   "addr": "0x0d446c3372a9ba9cddef0eef7a1afab6dc0e8c0b",
    "name": "",
-   "equity": 60571495.228253,
-   "pnl_all": 100449090.958253,
-   "roi_all": 8.3284748131,
+   "equity": 76271677.882415,
+   "pnl_all": 76247286.352415,
+   "roi_all": 1270.7881058736,
+   "pnl_month": 2688848.779171,
+   "roi_month": 0.0365417967,
+   "life_d": 596,
+   "dd": 0.4,
+   "twr": 6.535,
+   "verdict": "только сверка",
+   "weight": 0.245
+  },
+  {
+   "addr": "0xbe19541903f64af97bcf8436f4d15bf3a56b8bd1",
+   "name": "",
+   "equity": 13969474.715531,
+   "pnl_all": 14212414.515531,
+   "roi_all": 1.1140822645,
+   "pnl_month": 4237713.322127,
+   "roi_month": 0.6397663793,
+   "life_d": 491,
+   "dd": 0.357,
+   "twr": 3.847,
+   "verdict": "только сверка",
+   "weight": 0.216
+  },
+  {
+   "addr": "0x936cf4fb95c30ce83f658b5bbb247e4bb381bb0f",
+   "name": "",
+   "equity": 5770270.298986,
+   "pnl_all": 18698270.678986,
+   "roi_all": 0.5785419165,
+   "pnl_month": 3159181.197201,
+   "roi_month": 0.1163596055,
+   "life_d": 365,
+   "dd": 0.312,
+   "twr": 2.079,
+   "verdict": "только сверка",
+   "weight": 0.172
+  },
+  {
+   "addr": "0xd1e7df6aa8cf46025ef2c3a0ac1fcbb194486018",
+   "name": "",
+   "equity": 12900487.616275,
+   "pnl_all": 17720384.146275,
+   "roi_all": 1.6563840486,
    "pnl_month": 0.0,
    "roi_month": 0.0,
-   "life_d": 1177,
-   "dd": 1.0,
-   "verdict": "антипример"
+   "life_d": 372,
+   "dd": 0.335,
+   "twr": 1.12,
+   "verdict": "только сверка",
+   "weight": 0.169
   },
   {
-   "addr": "0xbde2ddc49a2e6827300faa6afc93d572114a60b1",
+   "addr": "0xf5d81a135f756ca16544e53c20fc20643ec3ad53",
    "name": "",
-   "equity": 1.009086,
-   "pnl_all": 97508580.879086,
-   "roi_all": 43.3280616193,
+   "equity": 89533653.14849702,
+   "pnl_all": 23336963.823902998,
+   "roi_all": 0.1913758789,
+   "pnl_month": 14221745.034081,
+   "roi_month": 0.1446543017,
+   "life_d": 351,
+   "dd": 0.301,
+   "twr": 0.012,
+   "verdict": "только сверка",
+   "weight": 0.168
+  },
+  {
+   "addr": "0x71f0019cc7fa79e4f42587fb7b9a817d8d2429ec",
+   "name": "",
+   "equity": 32009200.740706,
+   "pnl_all": 33288889.610706,
+   "roi_all": 1.441913495,
    "pnl_month": 0.0,
    "roi_month": 0.0,
-   "life_d": 729,
-   "dd": 1.0,
-   "verdict": "антипример"
+   "life_d": 358,
+   "dd": 0.345,
+   "twr": 1.531,
+   "verdict": "только сверка",
+   "weight": 0.161
   },
   {
-   "addr": "0x493db0ed7514c975e9abcc110bd40c473b6763e3",
+   "addr": "0x3996bc88bb4ad176eef721b95810d342096feddf",
    "name": "",
-   "equity": 83912894.634106,
-   "pnl_all": 95856330.654106,
-   "roi_all": 367.5529521734,
+   "equity": 25911522.134223,
+   "pnl_all": 14955523.134223,
+   "roi_all": 1.3650533497,
    "pnl_month": 0.0,
    "roi_month": 0.0,
-   "life_d": 729,
-   "dd": 0.5,
-   "verdict": "антипример"
-  },
-  {
-   "addr": "0x4e14fc11f58b64740e66e4b1aa188a4b007c0eab",
-   "name": "",
-   "equity": 64522893.640857,
-   "pnl_all": 95212714.420857,
-   "roi_all": 41.6470911764,
-   "pnl_month": 0.0,
-   "roi_month": 0.0,
-   "life_d": 1191,
-   "dd": 0.823,
-   "verdict": "антипример"
-  },
-  {
-   "addr": "0xa312114b5795dff9b8db50474dd57701aa78ad1e",
-   "name": "NAKED SHORTS ONLY",
-   "equity": 553783.879755,
-   "pnl_all": 93791013.289755,
-   "roi_all": 3.2671834333,
-   "pnl_month": 1281.424164,
-   "roi_month": 0.0051791784,
-   "life_d": 750,
-   "dd": 1.0,
-   "verdict": "антипример"
+   "life_d": 351,
+   "dd": 0.34,
+   "twr": 1.584,
+   "verdict": "только сверка",
+   "weight": 0.159
   },
   {
    "addr": "0x488d2a9b70cc18ef66057a48ab3d59da1c59fe08",
    "name": "",
-   "equity": 196087441.414668,
-   "pnl_all": 92488295.694668,
-   "roi_all": 0.8927515274,
+   "equity": 198032278.205333,
+   "pnl_all": 94433132.485333,
+   "roi_all": 0.9115242381,
    "pnl_month": 0.0,
    "roi_month": 0.0,
    "life_d": 365,
    "dd": 0.371,
-   "verdict": "только сверка"
+   "twr": 0.825,
+   "verdict": "только сверка",
+   "weight": 0.157
+  },
+  {
+   "addr": "0x7aa14144f5811aab1ba4a07f014a592f8c9d864c",
+   "name": "",
+   "equity": 72153408.508429,
+   "pnl_all": 34427809.458429,
+   "roi_all": 0.9125848317,
+   "pnl_month": 0.0,
+   "roi_month": 0.0,
+   "life_d": 365,
+   "dd": 0.371,
+   "twr": 0.825,
+   "verdict": "только сверка",
+   "weight": 0.157
+  },
+  {
+   "addr": "0x4f8613500222a4b6e7f570c23ec59c7d936977f1",
+   "name": "",
+   "equity": 42298155.197293,
+   "pnl_all": 20282685.897293,
+   "roi_all": 0.9212924613,
+   "pnl_month": 0.0,
+   "roi_month": 0.0,
+   "life_d": 365,
+   "dd": 0.374,
+   "twr": 0.826,
+   "verdict": "только сверка",
+   "weight": 0.157
+  },
+  {
+   "addr": "0x5c28f772c43b12d5e4bcddfca52d8ea663d46ca6",
+   "name": "",
+   "equity": 40383375.59958,
+   "pnl_all": 19305158.90958,
+   "roi_all": 0.9158819834,
+   "pnl_month": 0.0,
+   "roi_month": 0.0,
+   "life_d": 365,
+   "dd": 0.371,
+   "twr": 0.825,
+   "verdict": "только сверка",
+   "weight": 0.157
+  },
+  {
+   "addr": "0xb6a498c99e2a9a3bfed7d5d7499329f79bb91d47",
+   "name": "",
+   "equity": 40383372.463465,
+   "pnl_all": 19283611.023465,
+   "roi_all": 0.9139255474,
+   "pnl_month": 0.0,
+   "roi_month": 0.0,
+   "life_d": 365,
+   "dd": 0.371,
+   "twr": 0.825,
+   "verdict": "только сверка",
+   "weight": 0.157
+  },
+  {
+   "addr": "0x931dee7d984fdf3a6984937a153580a0bd5492c5",
+   "name": "",
+   "equity": 40383372.465358,
+   "pnl_all": 19262678.705358,
+   "roi_all": 0.9120286921,
+   "pnl_month": 0.0,
+   "roi_month": 0.0,
+   "life_d": 365,
+   "dd": 0.371,
+   "twr": 0.825,
+   "verdict": "только сверка",
+   "weight": 0.157
+  },
+  {
+   "addr": "0x980a88234fd755cc40a2edc2ab2bf41ffc33a16a",
+   "name": "",
+   "equity": 32204301.906922,
+   "pnl_all": 18508802.906922,
+   "roi_all": 1.3514515175,
+   "pnl_month": 0.0,
+   "roi_month": 0.0,
+   "life_d": 351,
+   "dd": 0.346,
+   "twr": 1.602,
+   "verdict": "только сверка",
+   "weight": 0.157
+  },
+  {
+   "addr": "0xdc94648b243ba2b3e627d7984018b72d96ffb55f",
+   "name": "",
+   "equity": 38060885.78109,
+   "pnl_all": 18085539.34109,
+   "roi_all": 0.9053930251,
+   "pnl_month": 0.0,
+   "roi_month": 0.0,
+   "life_d": 365,
+   "dd": 0.374,
+   "twr": 0.828,
+   "verdict": "только сверка",
+   "weight": 0.157
+  },
+  {
+   "addr": "0x3e71175af4d2a685411d4bb3c9550b525b2fb9eb",
+   "name": "",
+   "equity": 36516823.710567,
+   "pnl_all": 17192280.270567,
+   "roi_all": 0.8896603598,
+   "pnl_month": 0.0,
+   "roi_month": 0.0,
+   "life_d": 365,
+   "dd": 0.377,
+   "twr": 0.823,
+   "verdict": "только сверка",
+   "weight": 0.156
+  },
+  {
+   "addr": "0x8261e9f17c81a5bd96f0008bfb3eed7574dea302",
+   "name": "",
+   "equity": 26034762.504737,
+   "pnl_all": 15078763.504737,
+   "roi_all": 1.3763020154,
+   "pnl_month": 0.0,
+   "roi_month": 0.0,
+   "life_d": 351,
+   "dd": 0.352,
+   "twr": 1.596,
+   "verdict": "только сверка",
+   "weight": 0.156
+  },
+  {
+   "addr": "0x556d2bbd04cc98c6eb9b626c9d829dd5fec5605e",
+   "name": "",
+   "equity": 32781771.172056,
+   "pnl_all": 19086772.172056,
+   "roi_all": 1.3937038018,
+   "pnl_month": 0.0,
+   "roi_month": 0.0,
+   "life_d": 351,
+   "dd": 0.355,
+   "twr": 1.569,
+   "verdict": "только сверка",
+   "weight": 0.155
+  },
+  {
+   "addr": "0x80d70db097193ad5a60d434329e72251c19609b9",
+   "name": "",
+   "equity": 37403050.154946,
+   "pnl_all": 17645965.204946,
+   "roi_all": 0.8931461929,
+   "pnl_month": 0.0,
+   "roi_month": 0.0,
+   "life_d": 365,
+   "dd": 0.383,
+   "twr": 0.827,
+   "verdict": "только сверка",
+   "weight": 0.154
+  },
+  {
+   "addr": "0x6788a77eab0023851b1b7b4ad6b1cc0a79afbcf1",
+   "name": "",
+   "equity": 34034110.692577,
+   "pnl_all": 15978759.012577,
+   "roi_all": 0.8849874146,
+   "pnl_month": 0.0,
+   "roi_month": 0.0,
+   "life_d": 365,
+   "dd": 0.382,
+   "twr": 0.829,
+   "verdict": "только сверка",
+   "weight": 0.154
+  },
+  {
+   "addr": "0x05cafe987297448f21a3c7ae0ae815fddecac655",
+   "name": "",
+   "equity": 150450837.997188,
+   "pnl_all": 59959516.737188,
+   "roi_all": 0.6625996383,
+   "pnl_month": 0.0,
+   "roi_month": 0.0,
+   "life_d": 386,
+   "dd": 0.43,
+   "twr": 0.661,
+   "verdict": "только сверка",
+   "weight": 0.151
+  },
+  {
+   "addr": "0xd0e2842e830f2107f151ec0bd307c5871a3b4018",
+   "name": "",
+   "equity": 62482066.198603,
+   "pnl_all": 25394321.018603,
+   "roi_all": 0.6847092185,
+   "pnl_month": 0.0,
+   "roi_month": 0.0,
+   "life_d": 386,
+   "dd": 0.429,
+   "twr": 0.657,
+   "verdict": "только сверка",
+   "weight": 0.151
+  },
+  {
+   "addr": "0xfec495e7432264678175bea68c4d7678944f6635",
+   "name": "",
+   "equity": 72195404.874243,
+   "pnl_all": 29207943.134243,
+   "roi_all": 0.6794526113,
+   "pnl_month": 0.0,
+   "roi_month": 0.0,
+   "life_d": 386,
+   "dd": 0.434,
+   "twr": 0.666,
+   "verdict": "только сверка",
+   "weight": 0.15
+  },
+  {
+   "addr": "0x85530f0ff6496c72a619f37a60f3c1a59077737f",
+   "name": "",
+   "equity": 122177843.403053,
+   "pnl_all": 49405082.753053,
+   "roi_all": 0.6788952667,
+   "pnl_month": 0.0,
+   "roi_month": 0.0,
+   "life_d": 386,
+   "dd": 0.435,
+   "twr": 0.661,
+   "verdict": "только сверка",
+   "weight": 0.149
+  },
+  {
+   "addr": "0x3258e4e06929b746854c989de764efd015db3943",
+   "name": "",
+   "equity": 82976545.681329,
+   "pnl_all": 33108125.431329,
+   "roi_all": 0.6639096499,
+   "pnl_month": 0.0,
+   "roi_month": 0.0,
+   "life_d": 386,
+   "dd": 0.437,
+   "twr": 0.666,
+   "verdict": "только сверка",
+   "weight": 0.149
+  },
+  {
+   "addr": "0xf9693821d9235a3c08b1c5abfd8dd6d908ee9e12",
+   "name": "",
+   "equity": 54648665.36545,
+   "pnl_all": 21760382.96545,
+   "roi_all": 0.6616454669,
+   "pnl_month": 0.0,
+   "roi_month": 0.0,
+   "life_d": 386,
+   "dd": 0.437,
+   "twr": 0.666,
+   "verdict": "только сверка",
+   "weight": 0.149
+  },
+  {
+   "addr": "0x423d7f725ae7056f03f7ef57f9d0303f91c62e06",
+   "name": "",
+   "equity": 32638575.734131,
+   "pnl_all": 20443949.364131,
+   "roi_all": 1.6605002153,
+   "pnl_month": 0.0,
+   "roi_month": 0.0,
+   "life_d": 337,
+   "dd": 0.355,
+   "twr": 1.481,
+   "verdict": "только сверка",
+   "weight": 0.149
+  },
+  {
+   "addr": "0x0c46eb73fae2816f219fcf11f50d6d3c59b5819e",
+   "name": "Outcome.xyz",
+   "equity": 32334072.867969,
+   "pnl_all": 20331486.297969,
+   "roi_all": 1.6939163712,
+   "pnl_month": 0.0,
+   "roi_month": 0.0,
+   "life_d": 316,
+   "dd": 0.327,
+   "twr": 1.935,
+   "verdict": "только сверка",
+   "weight": 0.146
+  },
+  {
+   "addr": "0xf8e3128c778a828f079049eefb89a9041cb4af4d",
+   "name": "",
+   "equity": 64915114.218226,
+   "pnl_all": 33512531.398226,
+   "roi_all": 1.0671902878,
+   "pnl_month": 0.0,
+   "roi_month": 0.0,
+   "life_d": 309,
+   "dd": 0.396,
+   "twr": 0.877,
+   "verdict": "только сверка",
+   "weight": 0.128
+  },
+  {
+   "addr": "0x15a4f009bb324a3fb9e36137136b201e3fe0dfdb",
+   "name": "",
+   "equity": 40748344.19014,
+   "pnl_all": 40311368.99402,
+   "roi_all": 2.1646221675,
+   "pnl_month": 21482309.828766,
+   "roi_month": 0.5764581662,
+   "life_d": 295,
+   "dd": 0.404,
+   "twr": 10.838,
+   "verdict": "только сверка",
+   "weight": 0.12
+  },
+  {
+   "addr": "0xef406d8e729b6de82852912289f8b70bbdc49956",
+   "name": "",
+   "equity": 54924533.079478,
+   "pnl_all": 30971380.829478,
+   "roi_all": 1.1211602766,
+   "pnl_month": 0.0,
+   "roi_month": 0.0,
+   "life_d": 267,
+   "dd": 0.365,
+   "twr": 0.724,
+   "verdict": "только сверка",
+   "weight": 0.116
+  },
+  {
+   "addr": "0x4eb8d907136189a34c9b087950211b6a566f7819",
+   "name": "",
+   "equity": 155292077.137009,
+   "pnl_all": 62973504.387009,
+   "roi_all": 0.6821325602,
+   "pnl_month": 0.0,
+   "roi_month": 0.0,
+   "life_d": 239,
+   "dd": 0.356,
+   "twr": 0.633,
+   "verdict": "только сверка",
+   "weight": 0.105
+  },
+  {
+   "addr": "0xf47aad93dbdd5cfae218fe02ede7fe6e503cb942",
+   "name": "",
+   "equity": 49176036.681582,
+   "pnl_all": 15583124.991582,
+   "roi_all": 0.463881343,
+   "pnl_month": 0.0,
+   "roi_month": 0.0,
+   "life_d": 232,
+   "dd": 0.364,
+   "twr": 0.533,
+   "verdict": "только сверка",
+   "weight": 0.101
+  },
+  {
+   "addr": "0x6b05807ca5015895ed3e5175ae00b3d41d024b4e",
+   "name": "",
+   "equity": 40084660.38118,
+   "pnl_all": 14693074.77118,
+   "roi_all": 0.5786592061,
+   "pnl_month": 0.0,
+   "roi_month": 0.0,
+   "life_d": 232,
+   "dd": 0.384,
+   "twr": 0.404,
+   "verdict": "только сверка",
+   "weight": 0.098
+  },
+  {
+   "addr": "0xf818fa41af44a1b42ba7433f4ec472be40a2c268",
+   "name": "",
+   "equity": 42128075.94777701,
+   "pnl_all": 15631326.747777,
+   "roi_all": 0.5877156877,
+   "pnl_month": 9430707.094743,
+   "roi_month": 0.2884240361,
+   "life_d": 169,
+   "dd": 0.177,
+   "twr": 0.173,
+   "verdict": "только сверка",
+   "weight": 0.095
+  },
+  {
+   "addr": "0xfc27136e42af1732ddc9ce2605ea9bff1b959d9d",
+   "name": "",
+   "equity": 41833604.115755,
+   "pnl_all": 46606673.145755,
+   "roi_all": 1.5242043433,
+   "pnl_month": 30121317.711668,
+   "roi_month": 0.7155013539,
+   "life_d": 239,
+   "dd": 0.49,
+   "twr": 3.633,
+   "verdict": "только сверка",
+   "weight": 0.083
+  },
+  {
+   "addr": "0xdf954bbe619273a56e0cfa90dad8382195dc7d72",
+   "name": "",
+   "equity": 53845560.115703,
+   "pnl_all": 41543912.964233,
+   "roi_all": 0.928516911,
+   "pnl_month": 39274052.53241,
+   "roi_month": 0.8593287202,
+   "life_d": 176,
+   "dd": 0.455,
+   "twr": 0.582,
+   "verdict": "только сверка",
+   "weight": 0.066
+  },
+  {
+   "addr": "0x2ee6bef5b7b63aeefc9059f1436dabe259c34d1c",
+   "name": "",
+   "equity": 32322049.3485,
+   "pnl_all": 32332046.6485,
+   "roi_all": 323320.466485,
+   "pnl_month": 0.0,
+   "roi_month": 0.0,
+   "life_d": 127,
+   "dd": 0.435,
+   "twr": 31.331,
+   "verdict": "только сверка",
+   "weight": 0.049
+  },
+  {
+   "addr": "0xb695651daa495f59dd2725c6fe98322d8b51a92d",
+   "name": "",
+   "equity": 16959602.837378,
+   "pnl_all": 46173199.814286,
+   "roi_all": 0.9749759458,
+   "pnl_month": 34206780.892417,
+   "roi_month": 1.0222726125,
+   "life_d": 99,
+   "dd": 0.395,
+   "twr": 2.164,
+   "verdict": "только сверка",
+   "weight": 0.041
+  },
+  {
+   "addr": "0x4ba3979955f52158c0e4e3378b18985475182ce2",
+   "name": "",
+   "equity": 24460386.207103,
+   "pnl_all": 19212350.837082002,
+   "roi_all": 7.2924411975,
+   "pnl_month": 12917528.817919,
+   "roi_month": 1.8896022336,
+   "life_d": 71,
+   "dd": 0.224,
+   "twr": 0.881,
+   "verdict": "только сверка",
+   "weight": 0.038
+  },
+  {
+   "addr": "0x659ddde484fd9dc313917d5de92a52b6a74a9d63",
+   "name": "",
+   "equity": 58520633.023,
+   "pnl_all": 59923283.093,
+   "roi_all": 599232.83093,
+   "pnl_month": 8583181.3993,
+   "roi_month": 0.1695808898,
+   "life_d": 43,
+   "dd": 0.098,
+   "twr": 0.133,
+   "verdict": "только сверка",
+   "weight": 0.027
+  },
+  {
+   "addr": "0x4ec8fe22a531a96c8a846aaf5cbef73202649a80",
+   "name": "",
+   "equity": 125998864.11038,
+   "pnl_all": 346040617.78038,
+   "roi_all": 20536.7179988276,
+   "pnl_month": 0.0,
+   "roi_month": 0.0,
+   "life_d": 267,
+   "dd": 0.975,
+   "twr": -0.933,
+   "verdict": "антипример",
+   "weight": 0.0
+  },
+  {
+   "addr": "0xecb63caa47c7c4e77f60f1ce858cf28dc2b82b00",
+   "name": "",
+   "equity": 75211885.467629,
+   "pnl_all": 237904651.857629,
+   "roi_all": 2.3566485947,
+   "pnl_month": 27265404.984699998,
+   "roi_month": 0.4685831632,
+   "life_d": 1044,
+   "dd": 0.931,
+   "twr": 2.759,
+   "verdict": "антипример",
+   "weight": 0.0
+  },
+  {
+   "addr": "0x393d0b87ed38fc779fd9611144ae649ba6082109",
+   "name": "",
+   "equity": 559400817.16366,
+   "pnl_all": 228329483.59366,
+   "roi_all": 0.1277353444,
+   "pnl_month": 0.0,
+   "roi_month": 0.0,
+   "life_d": 505,
+   "dd": 0.627,
+   "twr": 0.355,
+   "verdict": "антипример",
+   "weight": 0.0
+  },
+  {
+   "addr": "0x7fdafde5cfb5465924316eced2d3715494c517d1",
+   "name": "BobbyBigSize",
+   "equity": 47564204.25496899,
+   "pnl_all": 188637121.814969,
+   "roi_all": 2.8144996003,
+   "pnl_month": 30689391.952353,
+   "roi_month": 0.6910514766,
+   "life_d": 792,
+   "dd": 1.0,
+   "twr": -1.0,
+   "verdict": "антипример",
+   "weight": 0.0
+  },
+  {
+   "addr": "0x880ac484a1743862989a441d6d867238c7aa311c",
+   "name": "x.com/SilkBtc",
+   "equity": 568960.069031,
+   "pnl_all": 123314203.029031,
+   "roi_all": 1.7852665375,
+   "pnl_month": 4949171.862533,
+   "roi_month": 0.7056104626,
+   "life_d": 771,
+   "dd": 1.0,
+   "twr": -1.0,
+   "verdict": "антипример",
+   "weight": 0.0
+  },
+  {
+   "addr": "0x87f9cd15f5050a9283b8896300f7c8cf69ece2cf",
+   "name": "",
+   "equity": 117282133.884206,
+   "pnl_all": 109648678.59420598,
+   "roi_all": 0.4185789707,
+   "pnl_month": 44809475.31203101,
+   "roi_month": 0.3150097753,
+   "life_d": 533,
+   "dd": 0.623,
+   "twr": 0.181,
+   "verdict": "антипример",
+   "weight": 0.0
+  },
+  {
+   "addr": "0x45d26f28196d226497130c4bac709d808fed4029",
+   "name": "",
+   "equity": 52981561.005849,
+   "pnl_all": 106609675.975849,
+   "roi_all": 2.2622072066,
+   "pnl_month": 43048831.330423,
+   "roi_month": 1.3358163558,
+   "life_d": 1065,
+   "dd": 1.0,
+   "twr": -1.0,
+   "verdict": "антипример",
+   "weight": 0.0
+  },
+  {
+   "addr": "0xbdfa4f4492dd7b7cf211209c4791af8d52bf5c50",
+   "name": "",
+   "equity": 59485291.672839,
+   "pnl_all": 99362887.40283899,
+   "roi_all": 8.2384150738,
+   "pnl_month": 0.0,
+   "roi_month": 0.0,
+   "life_d": 1177,
+   "dd": 0.839,
+   "twr": 8.891,
+   "verdict": "антипример",
+   "weight": 0.0
+  },
+  {
+   "addr": "0x493db0ed7514c975e9abcc110bd40c473b6763e3",
+   "name": "",
+   "equity": 83125431.130841,
+   "pnl_all": 95068867.150841,
+   "roi_all": 364.533490304,
+   "pnl_month": 0.0,
+   "roi_month": 0.0,
+   "life_d": 729,
+   "dd": 0.559,
+   "twr": 70.193,
+   "verdict": "антипример",
+   "weight": 0.0
+  },
+  {
+   "addr": "0x4e14fc11f58b64740e66e4b1aa188a4b007c0eab",
+   "name": "",
+   "equity": 63870641.136449,
+   "pnl_all": 94560461.916449,
+   "roi_all": 41.3617887387,
+   "pnl_month": 0.0,
+   "roi_month": 0.0,
+   "life_d": 1191,
+   "dd": 0.606,
+   "twr": 181.255,
+   "verdict": "антипример",
+   "weight": 0.0
+  },
+  {
+   "addr": "0xa312114b5795dff9b8db50474dd57701aa78ad1e",
+   "name": "NAKED SHORTS ONLY",
+   "equity": 556816.102872,
+   "pnl_all": 93794045.512872,
+   "roi_all": 3.26728906,
+   "pnl_month": 4833.334375,
+   "roi_month": 0.0195773192,
+   "life_d": 750,
+   "dd": 0.797,
+   "twr": 1.632,
+   "verdict": "антипример",
+   "weight": 0.0
   },
   {
    "addr": "0x2e3d94f0562703b25c83308a05046ddaf9a8dd14",
@@ -239,147 +879,1543 @@
    "pnl_month": 0.0,
    "roi_month": 0.0,
    "life_d": 1212,
-   "dd": 0.122,
-   "verdict": "учиться"
+   "dd": 1.0,
+   "twr": -1.0,
+   "verdict": "антипример",
+   "weight": 0.0
   },
   {
    "addr": "0xd47587702a91731dc1089b5db0932cf820151a91",
    "name": "",
-   "equity": 10002180.348704,
-   "pnl_all": 82121648.164575,
-   "roi_all": 0.523028361,
-   "pnl_month": 11938299.060855,
-   "roi_month": 0.7230555933,
+   "equity": 10045457.602311,
+   "pnl_all": 82164840.467171,
+   "roi_all": 0.5233034505,
+   "pnl_month": 12942647.50274,
+   "roi_month": 0.8690826446,
    "life_d": 680,
    "dd": 1.0,
-   "verdict": "антипример"
-  },
-  {
-   "addr": "0x0d446c3372a9ba9cddef0eef7a1afab6dc0e8c0b",
-   "name": "",
-   "equity": 77189409.052934,
-   "pnl_all": 77165017.522934,
-   "roi_all": 1286.0836253822,
-   "pnl_month": 4915363.229168,
-   "roi_month": 0.0680100743,
-   "life_d": 596,
-   "dd": 0.4,
-   "verdict": "только сверка"
-  },
-  {
-   "addr": "0xcfdb74a8c080bb7b4360ed6fe21f895c653efff4",
-   "name": "",
-   "equity": 77.387864,
-   "pnl_all": 74503102.047864,
-   "roi_all": 3.174039648,
-   "pnl_month": 0.0,
-   "roi_month": 0.0,
-   "life_d": 729,
-   "dd": 1.0,
-   "verdict": "антипример"
+   "twr": -1.0,
+   "verdict": "антипример",
+   "weight": 0.0
   },
   {
    "addr": "0x13c50dcdee4bbcba71baf578b345cdd35c7928be",
    "name": "",
-   "equity": 36271335.253288,
-   "pnl_all": 73364474.613288,
-   "roi_all": 62.5229785815,
+   "equity": 35610903.533018,
+   "pnl_all": 72704042.893018,
+   "roi_all": 61.960142706,
    "pnl_month": 0.0,
    "roi_month": 0.0,
    "life_d": 960,
-   "dd": 1.0,
-   "verdict": "антипример"
+   "dd": 0.585,
+   "twr": 139.228,
+   "verdict": "антипример",
+   "weight": 0.0
   },
   {
    "addr": "0x8af700ba841f30e0a3fcb0ee4c4a9d223e1efa05",
    "name": "",
-   "equity": 29270889.922719,
-   "pnl_all": 72716828.072719,
-   "roi_all": 2.8482628697,
-   "pnl_month": -1376410.492785,
-   "roi_month": -0.1103709437,
+   "equity": 28486483.297703,
+   "pnl_all": 71932421.447703,
+   "roi_all": 2.8175382585,
+   "pnl_month": -2109013.507049,
+   "roi_month": -0.1679275704,
    "life_d": 1009,
    "dd": 1.0,
-   "verdict": "антипример"
+   "twr": -1.0,
+   "verdict": "антипример",
+   "weight": 0.0
   },
   {
    "addr": "0x51156f7002c4f74f4956c9e0f2b7bfb6e9dbfac2",
    "name": "jefe",
-   "equity": 199402.064475,
-   "pnl_all": 71722672.764475,
-   "roi_all": 5.9509099059,
+   "equity": 202441.656986,
+   "pnl_all": 71725712.356986,
+   "roi_all": 5.9511621042,
    "pnl_month": 0.0,
    "roi_month": 0.0,
    "life_d": 750,
-   "dd": 1.0,
-   "verdict": "антипример"
+   "dd": 0.622,
+   "twr": 10.414,
+   "verdict": "антипример",
+   "weight": 0.0
   },
   {
    "addr": "0x03b9a189e2480d1e4c3007080b29f362282130fa",
    "name": "",
-   "equity": 49838832.625275,
-   "pnl_all": 70673371.45527498,
-   "roi_all": 9.8134380624,
-   "pnl_month": -22874.072802,
-   "roi_month": -0.009901036,
+   "equity": 49411485.579648,
+   "pnl_all": 70246024.409648,
+   "roi_all": 9.7540982618,
+   "pnl_month": -22782.962056,
+   "roi_month": -0.0098591453,
    "life_d": 1058,
-   "dd": 0.578,
-   "verdict": "антипример"
-  },
-  {
-   "addr": "0x4eb8d907136189a34c9b087950211b6a566f7819",
-   "name": "",
-   "equity": 157932728.290462,
-   "pnl_all": 65614155.540462,
-   "roi_all": 0.7107362428,
-   "pnl_month": 0.0,
-   "roi_month": 0.0,
-   "life_d": 239,
-   "dd": 0.356,
-   "verdict": "только сверка"
+   "dd": 0.598,
+   "twr": 4138.487,
+   "verdict": "антипример",
+   "weight": 0.0
   },
   {
    "addr": "0x5d2f4460ac3514ada79f5d9838916e508ab39bb7",
    "name": "",
-   "equity": 2766424.233161,
-   "pnl_all": 64321207.033161,
-   "roi_all": 2.5784996099,
-   "pnl_month": -601639.756564,
-   "roi_month": -0.1914023798,
+   "equity": 2697123.173913,
+   "pnl_all": 64251905.973913,
+   "roi_all": 2.5757214786,
+   "pnl_month": -754645.445432,
+   "roi_month": -0.2338459839,
    "life_d": 708,
-   "dd": 1.0,
-   "verdict": "антипример"
+   "dd": 0.967,
+   "twr": 3.098,
+   "verdict": "антипример",
+   "weight": 0.0
   },
   {
    "addr": "0x8e096995c3e4a3f0bc5b3ea1cba94de2aa4d70c9",
    "name": "憨巴小龙",
-   "equity": 6296722.18559,
-   "pnl_all": 63598614.92559,
-   "roi_all": 15.1360511515,
-   "pnl_month": 3976437.941288,
-   "roi_month": 1.3596400157,
+   "equity": 6185584.655007,
+   "pnl_all": 63487477.395007,
+   "roi_all": 15.1096011518,
+   "pnl_month": 3829660.919915,
+   "roi_month": 1.2938672305,
    "life_d": 722,
-   "dd": 0.323,
-   "verdict": "только сверка"
+   "dd": 0.751,
+   "twr": 67.303,
+   "verdict": "антипример",
+   "weight": 0.0
+  },
+  {
+   "addr": "0x7dacca323e44f168494c779bb5e7483c468ef410",
+   "name": "",
+   "equity": 26809045.630035,
+   "pnl_all": 61936323.000034995,
+   "roi_all": 5.5593950947,
+   "pnl_month": 2301306.363636,
+   "roi_month": 0.631113717,
+   "life_d": 967,
+   "dd": 1.0,
+   "twr": -1.0,
+   "verdict": "антипример",
+   "weight": 0.0
+  },
+  {
+   "addr": "0x77375a8c9d13bf79afb2a87f1b0ac1dfd5f5bf66",
+   "name": "",
+   "equity": 43855591.305824004,
+   "pnl_all": 58824619.725824006,
+   "roi_all": 16.3448049555,
+   "pnl_month": 8559784.100083001,
+   "roi_month": 2.076664917,
+   "life_d": 1198,
+   "dd": 1.0,
+   "twr": -1.0,
+   "verdict": "антипример",
+   "weight": 0.0
+  },
+  {
+   "addr": "0x023a3d058020fb76cca98f01b3c48c8938a22355",
+   "name": "Auros",
+   "equity": 6249741.472308,
+   "pnl_all": 58742914.262307994,
+   "roi_all": 1.4687652178,
+   "pnl_month": 3002119.8224730003,
+   "roi_month": 0.1939723545,
+   "life_d": 918,
+   "dd": 0.605,
+   "twr": 5.131,
+   "verdict": "антипример",
+   "weight": 0.0
+  },
+  {
+   "addr": "0x1419e75330c71ce463102e6a1eb62fe80b412d5f",
+   "name": "",
+   "equity": 39783547.24426,
+   "pnl_all": 52174840.94426,
+   "roi_all": 4.6449486798,
+   "pnl_month": 0.0,
+   "roi_month": 0.0,
+   "life_d": 841,
+   "dd": 0.591,
+   "twr": 13.164,
+   "verdict": "антипример",
+   "weight": 0.0
+  },
+  {
+   "addr": "0x939f95036d2e7b6d7419ec072bf9d967352204d2",
+   "name": "",
+   "equity": 4023718.115003,
+   "pnl_all": 49754342.715003,
+   "roi_all": 4.3105597654,
+   "pnl_month": 612045.739881,
+   "roi_month": 0.0768709804,
+   "life_d": 505,
+   "dd": 0.789,
+   "twr": 1.368,
+   "verdict": "антипример",
+   "weight": 0.0
+  },
+  {
+   "addr": "0xe867fbdad3291530e41530301ecb77693850c78e",
+   "name": "",
+   "equity": 70724964.862413,
+   "pnl_all": 47139557.272413,
+   "roi_all": 1.9986064635,
+   "pnl_month": 34148.47,
+   "roi_month": 0.1835668437,
+   "life_d": 1023,
+   "dd": 0.639,
+   "twr": 6.414,
+   "verdict": "антипример",
+   "weight": 0.0
+  },
+  {
+   "addr": "0x010461c14e146ac35fe42271bdc1134ee31c703a",
+   "name": "",
+   "equity": 3196470.848112,
+   "pnl_all": 46178722.488112,
+   "roi_all": 0.3330035847,
+   "pnl_month": 168728.129671,
+   "roi_month": 0.055727367,
+   "life_d": 1303,
+   "dd": 0.886,
+   "twr": 0.991,
+   "verdict": "антипример",
+   "weight": 0.0
+  },
+  {
+   "addr": "0x62bc1fe6009388219dd84f9dca37930f6fb6fa22",
+   "name": "",
+   "equity": 32548881.106993,
+   "pnl_all": 43545064.626993,
+   "roi_all": 0.7506499284,
+   "pnl_month": 0.0,
+   "roi_month": 0.0,
+   "life_d": 603,
+   "dd": 0.622,
+   "twr": 2.598,
+   "verdict": "антипример",
+   "weight": 0.0
+  },
+  {
+   "addr": "0xbee95bb47bc4e28bb1fd489a2d0f873fe59172ad",
+   "name": "",
+   "equity": 31688311.188135996,
+   "pnl_all": 43137302.238136,
+   "roi_all": 272.0776051523,
+   "pnl_month": 0.0,
+   "roi_month": 0.0,
+   "life_d": 1282,
+   "dd": 1.0,
+   "twr": -1.0,
+   "verdict": "антипример",
+   "weight": 0.0
+  },
+  {
+   "addr": "0x162cc7c861ebd0c06b3d72319201150482518185",
+   "name": "ABC",
+   "equity": 187415.936535,
+   "pnl_all": 42749260.216535,
+   "roi_all": 0.6029007034,
+   "pnl_month": 0.0,
+   "roi_month": 0.0,
+   "life_d": 764,
+   "dd": 0.662,
+   "twr": 53.362,
+   "verdict": "антипример",
+   "weight": 0.0
+  },
+  {
+   "addr": "0xe44bd27c9f10fa2f89fdb3ab4b4f0e460da29ea8",
+   "name": "",
+   "equity": 328577.4768,
+   "pnl_all": 41666969.0768,
+   "roi_all": 0.3629674067,
+   "pnl_month": 0.0,
+   "roi_month": 0.0,
+   "life_d": 442,
+   "dd": 1.0,
+   "twr": -1.0,
+   "verdict": "антипример",
+   "weight": 0.0
+  },
+  {
+   "addr": "0x418aa6bf98a2b2bc93779f810330d88cde488888",
+   "name": "",
+   "equity": 2504978.337466,
+   "pnl_all": 40839792.129369,
+   "roi_all": 2.9243017685,
+   "pnl_month": 4434716.706307,
+   "roi_month": 1.3263086371,
+   "life_d": 498,
+   "dd": 1.0,
+   "twr": -1.0,
+   "verdict": "антипример",
+   "weight": 0.0
+  },
+  {
+   "addr": "0x0d0707963952f2fba59dd06f2b425ace40b492fe",
+   "name": "",
+   "equity": 678348.661594,
+   "pnl_all": 36396362.781594,
+   "roi_all": 0.3659277945,
+   "pnl_month": 0.0,
+   "roi_month": 0.0,
+   "life_d": 708,
+   "dd": 0.719,
+   "twr": 0.838,
+   "verdict": "антипример",
+   "weight": 0.0
+  },
+  {
+   "addr": "0x31ca8395cf837de08b24da3f660e77761dfb974b",
+   "name": "",
+   "equity": 3013917.826678,
+   "pnl_all": 36129579.766678,
+   "roi_all": 0.2580681007,
+   "pnl_month": -273256.184123,
+   "roi_month": -0.0831279948,
+   "life_d": 1303,
+   "dd": 1.0,
+   "twr": -1.0,
+   "verdict": "антипример",
+   "weight": 0.0
+  },
+  {
+   "addr": "0xff4cd3826ecee12acd4329aada4a2d3419fc463c",
+   "name": "",
+   "equity": 47283220.471515,
+   "pnl_all": 34141596.701515,
+   "roi_all": 0.4221725256,
+   "pnl_month": 4915478.786675001,
+   "roi_month": 0.1340236112,
+   "life_d": 1038,
+   "dd": 0.509,
+   "twr": 410.23,
+   "verdict": "антипример",
+   "weight": 0.0
+  },
+  {
+   "addr": "0x218a65e21eddeece7a9df38c6bbdd89f692b7da2",
+   "name": "",
+   "equity": 9477888.128015,
+   "pnl_all": 33587814.789053,
+   "roi_all": 2.8796350863,
+   "pnl_month": 24556560.039469,
+   "roi_month": 2.0581957674,
+   "life_d": 400,
+   "dd": 0.992,
+   "twr": -0.871,
+   "verdict": "антипример",
+   "weight": 0.0
+  },
+  {
+   "addr": "0xf02021e26e0bbfef8ffa2cc9cb64305a8ae465b4",
+   "name": "",
+   "equity": 31853543.72977,
+   "pnl_all": 33567816.81977,
+   "roi_all": 8.1255263382,
+   "pnl_month": 0.0,
+   "roi_month": 0.0,
+   "life_d": 911,
+   "dd": 1.0,
+   "twr": -1.0,
+   "verdict": "антипример",
+   "weight": 0.0
+  },
+  {
+   "addr": "0x6859da14835424957a1e6b397d8026b1d9ff7e1e",
+   "name": "",
+   "equity": 7894253.233797,
+   "pnl_all": 32257640.173797,
+   "roi_all": 4.3943858066,
+   "pnl_month": 7811664.411569,
+   "roi_month": 2.1637339438,
+   "life_d": 939,
+   "dd": 0.998,
+   "twr": -0.631,
+   "verdict": "антипример",
+   "weight": 0.0
+  },
+  {
+   "addr": "0x807a2e2e469df84b299da5f90f15dda4380daca1",
+   "name": "",
+   "equity": 8182582.266627001,
+   "pnl_all": 31623117.586627,
+   "roi_all": 9.4426375968,
+   "pnl_month": -45877.390075,
+   "roi_month": -0.1145754138,
+   "life_d": 729,
+   "dd": 0.614,
+   "twr": 28.843,
+   "verdict": "антипример",
+   "weight": 0.0
+  },
+  {
+   "addr": "0xe787dd1347a29e6807d164c4fa43105b64048556",
+   "name": "",
+   "equity": 23136851.146323,
+   "pnl_all": 31278800.046323,
+   "roi_all": 0.9893895755,
+   "pnl_month": 0.0,
+   "roi_month": 0.0,
+   "life_d": 407,
+   "dd": 0.514,
+   "twr": 0.442,
+   "verdict": "антипример",
+   "weight": 0.0
+  },
+  {
+   "addr": "0xf517639a8872e756ac98d3c65507d2ebc25cc032",
+   "name": "NMTD -Thank you Jeff",
+   "equity": 10946960.883564001,
+   "pnl_all": 30165264.833564,
+   "roi_all": 40.6090417075,
+   "pnl_month": -1321494.4274,
+   "roi_month": -0.1188379742,
+   "life_d": 1086,
+   "dd": 0.919,
+   "twr": 402.171,
+   "verdict": "антипример",
+   "weight": 0.0
+  },
+  {
+   "addr": "0xd4c1f7e8d876c4749228d515473d36f919583d1d",
+   "name": "",
+   "equity": 6259503.3251290005,
+   "pnl_all": 30153536.865129005,
+   "roi_all": 1.7111511928,
+   "pnl_month": 5067747.111753,
+   "roi_month": 0.4945588813,
+   "life_d": 498,
+   "dd": 1.0,
+   "twr": -1.0,
+   "verdict": "антипример",
+   "weight": 0.0
+  },
+  {
+   "addr": "0xf992aa323ec183733213f874b6322b8bd1aad625",
+   "name": "",
+   "equity": 39417213.219747,
+   "pnl_all": 29408405.659747,
+   "roi_all": 1.0519892716,
+   "pnl_month": 0.0,
+   "roi_month": 0.0,
+   "life_d": 407,
+   "dd": 0.664,
+   "twr": -0.053,
+   "verdict": "антипример",
+   "weight": 0.0
+  },
+  {
+   "addr": "0x1da722cfa8b0dfda57cf8d787689039c7a63f049",
+   "name": "EARLY",
+   "equity": 9657757.644458,
+   "pnl_all": 28740149.204458,
+   "roi_all": 102.3906329589,
+   "pnl_month": 0.0,
+   "roi_month": 0.0,
+   "life_d": 1282,
+   "dd": 0.715,
+   "twr": 166.922,
+   "verdict": "антипример",
+   "weight": 0.0
+  },
+  {
+   "addr": "0xbf49647d017805fcc576ac10f33a788e636f4258",
+   "name": "",
+   "equity": 9412826.173446,
+   "pnl_all": 28698256.143446,
+   "roi_all": 2.5436519509,
+   "pnl_month": -31340.0,
+   "roi_month": -0.0469075993,
+   "life_d": 729,
+   "dd": 0.556,
+   "twr": 9.792,
+   "verdict": "антипример",
+   "weight": 0.0
+  },
+  {
+   "addr": "0x0aadc54a9e78cfe2e971aa8edcedea9c6df01f46",
+   "name": "Haley mode",
+   "equity": 19425920.270217,
+   "pnl_all": 28666710.490217,
+   "roi_all": 4.4474273092,
+   "pnl_month": 0.0,
+   "roi_month": 0.0,
+   "life_d": 911,
+   "dd": 0.604,
+   "twr": 13.225,
+   "verdict": "антипример",
+   "weight": 0.0
+  },
+  {
+   "addr": "0x156115e100141e9330620c253225cc5ee598a31a",
+   "name": "",
+   "equity": 30056688.435453,
+   "pnl_all": 28562775.255453,
+   "roi_all": 7.457388191,
+   "pnl_month": -13641.492726,
+   "roi_month": -0.04590383,
+   "life_d": 911,
+   "dd": 0.512,
+   "twr": 34.006,
+   "verdict": "антипример",
+   "weight": 0.0
+  },
+  {
+   "addr": "0x8607a7d180de23645db594d90621d837749408d5",
+   "name": "wanyekest",
+   "equity": 8859778.20746,
+   "pnl_all": 28024346.077460002,
+   "roi_all": 0.7213730835,
+   "pnl_month": -2247207.055202,
+   "roi_month": -0.3816768062,
+   "life_d": 1030,
+   "dd": 1.0,
+   "twr": -1.0,
+   "verdict": "антипример",
+   "weight": 0.0
+  },
+  {
+   "addr": "0xca4903c207a0df58bf37d4bc8bbc5210726f53c8",
+   "name": "",
+   "equity": 12673655.921524,
+   "pnl_all": 27579720.319930002,
+   "roi_all": 2.015192359,
+   "pnl_month": 19911319.356977,
+   "roi_month": 1.112049073,
+   "life_d": 302,
+   "dd": 0.946,
+   "twr": -0.641,
+   "verdict": "антипример",
+   "weight": 0.0
+  },
+  {
+   "addr": "0x99967871e6c4f9a5185abc57edede9e9540191f6",
+   "name": "",
+   "equity": 11545179.154964,
+   "pnl_all": 27482413.694964,
+   "roi_all": 7.5945994578,
+   "pnl_month": -412210.762346,
+   "roi_month": -0.0481701863,
+   "life_d": 729,
+   "dd": 0.753,
+   "twr": 17.031,
+   "verdict": "антипример",
+   "weight": 0.0
   }
  ],
  "positions": {
   "by_coin": {
    "BTC": {
-    "net_usd": -15244635,
+    "net_usd": -113540535,
+    "long": 2,
+    "short": 5,
+    "bias": -0.47
+   },
+   "ETH": {
+    "net_usd": -107968378,
+    "long": 1,
+    "short": 7,
+    "bias": -0.83
+   },
+   "HYPE": {
+    "net_usd": -8865102,
+    "long": 4,
+    "short": 6,
+    "bias": -0.07
+   },
+   "SOL": {
+    "net_usd": -7756408,
+    "long": 2,
+    "short": 4,
+    "bias": 0.3
+   },
+   "NEAR": {
+    "net_usd": -6627224,
+    "long": 1,
+    "short": 6,
+    "bias": -0.73
+   },
+   "ZEC": {
+    "net_usd": -2745931,
+    "long": 4,
+    "short": 3,
+    "bias": 0.35
+   },
+   "LIT": {
+    "net_usd": -2056856,
+    "long": 1,
+    "short": 4,
+    "bias": 0.05
+   },
+   "WLD": {
+    "net_usd": -1899844,
+    "long": 0,
+    "short": 4,
+    "bias": -1.0
+   },
+   "ENA": {
+    "net_usd": -1045330,
+    "long": 2,
+    "short": 2,
+    "bias": -0.51
+   },
+   "LINK": {
+    "net_usd": -683984,
+    "long": 1,
+    "short": 2,
+    "bias": 0.06
+   },
+   "XMR": {
+    "net_usd": -594217,
+    "long": 0,
+    "short": 3,
+    "bias": -1.0
+   },
+   "VVV": {
+    "net_usd": -522049,
+    "long": 1,
+    "short": 2,
+    "bias": 0.22
+   },
+   "XPL": {
+    "net_usd": -491530,
+    "long": 0,
+    "short": 4,
+    "bias": -1.0
+   },
+   "AAVE": {
+    "net_usd": -477238,
+    "long": 0,
+    "short": 3,
+    "bias": -1.0
+   },
+   "ADA": {
+    "net_usd": 416503,
+    "long": 2,
+    "short": 0,
+    "bias": 1.0
+   },
+   "ETHFI": {
+    "net_usd": -359167,
+    "long": 0,
+    "short": 2,
+    "bias": -1.0
+   },
+   "XRP": {
+    "net_usd": 343512,
+    "long": 2,
+    "short": 4,
+    "bias": -0.14
+   },
+   "MEGA": {
+    "net_usd": -342439,
+    "long": 1,
+    "short": 2,
+    "bias": -0.25
+   },
+   "UNI": {
+    "net_usd": -327754,
+    "long": 1,
+    "short": 3,
+    "bias": -0.73
+   },
+   "BNB": {
+    "net_usd": 301067,
+    "long": 1,
+    "short": 4,
+    "bias": -0.88
+   },
+   "HBAR": {
+    "net_usd": -294447,
+    "long": 0,
+    "short": 2,
+    "bias": -1.0
+   },
+   "MON": {
+    "net_usd": -284723,
     "long": 0,
     "short": 1,
     "bias": -1.0
    },
-   "ETH": {
-    "net_usd": -32986,
+   "POL": {
+    "net_usd": -274320,
     "long": 0,
     "short": 1,
     "bias": -1.0
+   },
+   "STRK": {
+    "net_usd": -257298,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "PAXG": {
+    "net_usd": 200038,
+    "long": 3,
+    "short": 1,
+    "bias": 0.91
+   },
+   "ZRO": {
+    "net_usd": -185578,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "PEPE": {
+    "net_usd": -165444,
+    "long": 1,
+    "short": 1,
+    "bias": 0.44
+   },
+   "USELESS": {
+    "net_usd": -157472,
+    "long": 0,
+    "short": 3,
+    "bias": -1.0
+   },
+   "CASHCAT": {
+    "net_usd": -144882,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "TRUMP": {
+    "net_usd": 143001,
+    "long": 2,
+    "short": 1,
+    "bias": -0.5
+   },
+   "PUMP": {
+    "net_usd": -131059,
+    "long": 1,
+    "short": 2,
+    "bias": 0.5
+   },
+   "ARB": {
+    "net_usd": -127146,
+    "long": 0,
+    "short": 2,
+    "bias": -1.0
+   },
+   "CRV": {
+    "net_usd": -125328,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "LDO": {
+    "net_usd": -124746,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "FARTCOIN": {
+    "net_usd": -108365,
+    "long": 1,
+    "short": 3,
+    "bias": -0.71
+   },
+   "GRAM": {
+    "net_usd": -107604,
+    "long": 1,
+    "short": 1,
+    "bias": 0.23
+   },
+   "SAGA": {
+    "net_usd": -103432,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "WLFI": {
+    "net_usd": -103292,
+    "long": 2,
+    "short": 2,
+    "bias": -0.6
+   },
+   "RUNE": {
+    "net_usd": 101476,
+    "long": 1,
+    "short": 0,
+    "bias": 1.0
+   },
+   "LTC": {
+    "net_usd": -97055,
+    "long": 0,
+    "short": 2,
+    "bias": -1.0
+   },
+   "AVAX": {
+    "net_usd": 87877,
+    "long": 1,
+    "short": 1,
+    "bias": 0.11
+   },
+   "MELANIA": {
+    "net_usd": 77166,
+    "long": 1,
+    "short": 1,
+    "bias": -0.83
+   },
+   "ONDO": {
+    "net_usd": -76290,
+    "long": 1,
+    "short": 2,
+    "bias": 0.06
+   },
+   "ALGO": {
+    "net_usd": -71608,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "DYDX": {
+    "net_usd": -70278,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "MNT": {
+    "net_usd": -66232,
+    "long": 1,
+    "short": 1,
+    "bias": -0.65
+   },
+   "XLM": {
+    "net_usd": 62388,
+    "long": 2,
+    "short": 0,
+    "bias": 1.0
+   },
+   "FET": {
+    "net_usd": -60568,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "CFX": {
+    "net_usd": -58223,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "TAO": {
+    "net_usd": -54840,
+    "long": 1,
+    "short": 2,
+    "bias": 0.5
+   },
+   "RENDER": {
+    "net_usd": -53649,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "BERA": {
+    "net_usd": 49938,
+    "long": 2,
+    "short": 0,
+    "bias": 1.0
+   },
+   "PENDLE": {
+    "net_usd": -47820,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "ETC": {
+    "net_usd": -46940,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "DOT": {
+    "net_usd": 45563,
+    "long": 1,
+    "short": 1,
+    "bias": 0.11
+   },
+   "COMP": {
+    "net_usd": -43585,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "ENS": {
+    "net_usd": -42051,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "DOGE": {
+    "net_usd": -41959,
+    "long": 0,
+    "short": 4,
+    "bias": -1.0
+   },
+   "PONS": {
+    "net_usd": -39857,
+    "long": 0,
+    "short": 2,
+    "bias": -1.0
+   },
+   "SKY": {
+    "net_usd": 35198,
+    "long": 1,
+    "short": 0,
+    "bias": 1.0
+   },
+   "SPX": {
+    "net_usd": -34477,
+    "long": 0,
+    "short": 2,
+    "bias": -1.0
+   },
+   "ZK": {
+    "net_usd": -34277,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "2Z": {
+    "net_usd": -33228,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "ICP": {
+    "net_usd": -31686,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "APE": {
+    "net_usd": 31487,
+    "long": 1,
+    "short": 1,
+    "bias": 0.44
+   },
+   "GMX": {
+    "net_usd": -31411,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "JTO": {
+    "net_usd": -30161,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "CC": {
+    "net_usd": 29880,
+    "long": 1,
+    "short": 0,
+    "bias": 1.0
+   },
+   "SUI": {
+    "net_usd": 29109,
+    "long": 2,
+    "short": 2,
+    "bias": 0.51
+   },
+   "BCH": {
+    "net_usd": 28788,
+    "long": 1,
+    "short": 1,
+    "bias": 0.11
+   },
+   "SYRUP": {
+    "net_usd": -26289,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "APT": {
+    "net_usd": -26125,
+    "long": 0,
+    "short": 2,
+    "bias": -1.0
+   },
+   "MEME": {
+    "net_usd": 24947,
+    "long": 1,
+    "short": 1,
+    "bias": 0.44
+   },
+   "FIL": {
+    "net_usd": -23945,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "MOVE": {
+    "net_usd": 23527,
+    "long": 1,
+    "short": 1,
+    "bias": -0.83
+   },
+   "ATOM": {
+    "net_usd": 23110,
+    "long": 1,
+    "short": 0,
+    "bias": 1.0
+   },
+   "PYTH": {
+    "net_usd": -22796,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "GALA": {
+    "net_usd": -22147,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "MORPHO": {
+    "net_usd": -21070,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "INJ": {
+    "net_usd": 21032,
+    "long": 1,
+    "short": 0,
+    "bias": 1.0
+   },
+   "MINA": {
+    "net_usd": 20856,
+    "long": 1,
+    "short": 0,
+    "bias": 1.0
+   },
+   "ZEN": {
+    "net_usd": -19734,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "STX": {
+    "net_usd": 19393,
+    "long": 1,
+    "short": 0,
+    "bias": 1.0
+   },
+   "APEX": {
+    "net_usd": -18461,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "PENGU": {
+    "net_usd": -18205,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "NIL": {
+    "net_usd": -17958,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "BONK": {
+    "net_usd": -17825,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "AERO": {
+    "net_usd": -16769,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "RESOLV": {
+    "net_usd": -15785,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "AR": {
+    "net_usd": -14743,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "ASTER": {
+    "net_usd": -14303,
+    "long": 1,
+    "short": 1,
+    "bias": -0.83
+   },
+   "MET": {
+    "net_usd": 13902,
+    "long": 1,
+    "short": 0,
+    "bias": 1.0
+   },
+   "AXS": {
+    "net_usd": -13283,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "SAND": {
+    "net_usd": -12915,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "STABLE": {
+    "net_usd": 12034,
+    "long": 1,
+    "short": 0,
+    "bias": 1.0
+   },
+   "WIF": {
+    "net_usd": -10919,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "OP": {
+    "net_usd": -10551,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "TRX": {
+    "net_usd": -10342,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "CAKE": {
+    "net_usd": -10185,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "IOTA": {
+    "net_usd": -9857,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "IMX": {
+    "net_usd": -9223,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "BIO": {
+    "net_usd": -8493,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "SEI": {
+    "net_usd": -8428,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "XAI": {
+    "net_usd": 8254,
+    "long": 1,
+    "short": 0,
+    "bias": 1.0
+   },
+   "MERL": {
+    "net_usd": 7925,
+    "long": 1,
+    "short": 0,
+    "bias": 1.0
+   },
+   "REZ": {
+    "net_usd": -7373,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "PNUT": {
+    "net_usd": 6849,
+    "long": 1,
+    "short": 0,
+    "bias": 1.0
+   },
+   "STBL": {
+    "net_usd": -6292,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "IO": {
+    "net_usd": 5997,
+    "long": 1,
+    "short": 0,
+    "bias": 1.0
+   },
+   "GRASS": {
+    "net_usd": -5802,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "JUP": {
+    "net_usd": -5524,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "ZETA": {
+    "net_usd": 5090,
+    "long": 1,
+    "short": 0,
+    "bias": 1.0
+   },
+   "KAS": {
+    "net_usd": -5018,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "ORDI": {
+    "net_usd": -4879,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "SKR": {
+    "net_usd": -4718,
+    "long": 0,
+    "short": 2,
+    "bias": -1.0
+   },
+   "kLUNC": {
+    "net_usd": 4275,
+    "long": 1,
+    "short": 0,
+    "bias": 1.0
+   },
+   "S": {
+    "net_usd": 4159,
+    "long": 1,
+    "short": 0,
+    "bias": 1.0
+   },
+   "VIRTUAL": {
+    "net_usd": -4020,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "HEMI": {
+    "net_usd": -3824,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "AVNT": {
+    "net_usd": 3568,
+    "long": 1,
+    "short": 0,
+    "bias": 1.0
+   },
+   "CHIP": {
+    "net_usd": -3254,
+    "long": 0,
+    "short": 2,
+    "bias": -1.0
+   },
+   "YGG": {
+    "net_usd": 3174,
+    "long": 1,
+    "short": 0,
+    "bias": 1.0
+   },
+   "POPCAT": {
+    "net_usd": -2885,
+    "long": 0,
+    "short": 2,
+    "bias": -1.0
+   },
+   "AIXBT": {
+    "net_usd": -2778,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "LINEA": {
+    "net_usd": 2440,
+    "long": 1,
+    "short": 0,
+    "bias": 1.0
+   },
+   "BABY": {
+    "net_usd": 2124,
+    "long": 1,
+    "short": 0,
+    "bias": 1.0
+   },
+   "SUPER": {
+    "net_usd": -1965,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "W": {
+    "net_usd": 1934,
+    "long": 1,
+    "short": 0,
+    "bias": 1.0
+   },
+   "KAITO": {
+    "net_usd": -1906,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "BOME": {
+    "net_usd": -1788,
+    "long": 1,
+    "short": 1,
+    "bias": 0.61
+   },
+   "AZTEC": {
+    "net_usd": -1453,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "INIT": {
+    "net_usd": -1395,
+    "long": 0,
+    "short": 2,
+    "bias": -1.0
+   },
+   "RSR": {
+    "net_usd": 1355,
+    "long": 1,
+    "short": 0,
+    "bias": 1.0
+   },
+   "UMA": {
+    "net_usd": -1256,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "DASH": {
+    "net_usd": -1033,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "TRB": {
+    "net_usd": -959,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "LAYER": {
+    "net_usd": 830,
+    "long": 1,
+    "short": 1,
+    "bias": -0.83
+   },
+   "FOGO": {
+    "net_usd": -729,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "SHIB": {
+    "net_usd": -556,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "TIA": {
+    "net_usd": 526,
+    "long": 1,
+    "short": 0,
+    "bias": 1.0
+   },
+   "BIGTIME": {
+    "net_usd": 514,
+    "long": 1,
+    "short": 0,
+    "bias": 1.0
+   },
+   "PROVE": {
+    "net_usd": -446,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "ALT": {
+    "net_usd": 410,
+    "long": 1,
+    "short": 0,
+    "bias": 1.0
+   },
+   "CELO": {
+    "net_usd": -293,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "MOODENG": {
+    "net_usd": 261,
+    "long": 1,
+    "short": 0,
+    "bias": 1.0
+   },
+   "0G": {
+    "net_usd": -117,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "BLUR": {
+    "net_usd": 100,
+    "long": 1,
+    "short": 0,
+    "bias": 1.0
+   },
+   "HYPER": {
+    "net_usd": 85,
+    "long": 1,
+    "short": 0,
+    "bias": 1.0
+   },
+   "ANIME": {
+    "net_usd": -57,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "NEO": {
+    "net_usd": -53,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "BANANA": {
+    "net_usd": -39,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "GMT": {
+    "net_usd": -36,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "POLYX": {
+    "net_usd": -27,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "PEOPLE": {
+    "net_usd": -26,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "EIGEN": {
+    "net_usd": -25,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "SUSHI": {
+    "net_usd": 21,
+    "long": 1,
+    "short": 0,
+    "bias": 1.0
+   },
+   "NXPC": {
+    "net_usd": -20,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "ZORA": {
+    "net_usd": -18,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "ME": {
+    "net_usd": -15,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "USUAL": {
+    "net_usd": -6,
+    "long": 0,
+    "short": 2,
+    "bias": -1.0
+   },
+   "XTEN": {
+    "net_usd": -5,
+    "long": 0,
+    "short": 1,
+    "bias": -1.0
+   },
+   "BSV": {
+    "net_usd": 4,
+    "long": 1,
+    "short": 0,
+    "bias": 1.0
+   },
+   "GAS": {
+    "net_usd": 4,
+    "long": 1,
+    "short": 0,
+    "bias": 1.0
+   },
+   "WCT": {
+    "net_usd": 3,
+    "long": 1,
+    "short": 0,
+    "bias": 1.0
+   },
+   "BRETT": {
+    "net_usd": 1,
+    "long": 1,
+    "short": 0,
+    "bias": 1.0
+   },
+   "GOAT": {
+    "net_usd": 1,
+    "long": 1,
+    "short": 0,
+    "bias": 1.0
+   },
+   "DYM": {
+    "net_usd": 0,
+    "long": 1,
+    "short": 0,
+    "bias": 1.0
    }
   },
-  "wallets": 7,
-  "learn": 3
+  "book": {
+   "long_usd": 11988859,
+   "short_usd": 270323415,
+   "in_market": 11
+  },
+  "wallets": 51,
+  "voters": 51,
+  "learn": 4
  },
- "t_pos": 1796359659
+ "t_pos": 1796362161
 }

@@ -1621,6 +1621,12 @@ STANDBY_H = float(os.getenv("ARENA_STANDBY_H", "6"))
 STANDBY_COINS = [c.strip().upper() for c in os.getenv("ARENA_STANDBY_COINS", "BTC,ETH,SOL").split(",") if c.strip()]
 STANDBY_RISK, STANDBY_STOP, STANDBY_TAKE = 0.01, 0.03, 0.06
 STANDBY_FAMILIES = ("trend", "breakout", "momentum")
+# 04.12 (разбор суток): дежурство дало −3 367$ из −4 853$ арены — 14+ копий тренда/пробоя/пирамиды держали ОДИН шорт
+# BTC/ETH/SOL и ловили стоп 3% по 5 раз за сутки (12, 13, 15, 20, 21 ч UTC). Одна ставка — один лимит:
+# не больше STANDBY_MAX_COIN дежурных позиций на монету на всю арену (остальные — в запасе, вернутся, когда место
+# освободится) и после стопа дежурства монета отдыхает STANDBY_COOL_H часов у всех ботов.
+STANDBY_MAX_COIN = int(os.getenv("ARENA_STANDBY_MAX_COIN", "2"))
+STANDBY_COOL_H = float(os.getenv("ARENA_STANDBY_COOL_H", "24"))
 # 04.12: дежурные сделки 01.12 22:03 у ботов, которым дежурство запрещено с 02.12 (Р-9): итог $, комиссии $, число убытков.
 # Посчитано по журналу арены (последнее закрытие каждой ноги — то, что осталось в счёте после отката перезапуска).
 DUTY_0112 = {"carry": (-117.63, 9.9462, 3), "basis": (-117.63, 9.9462, 3), "relval": (-117.60, 9.9437, 3),
@@ -1682,6 +1688,7 @@ class ArenaEngine(Engine):
         self.adapt = False                          # 01.12: адаптация основного портфеля на арене не действует (orig_* — «как было»)
         self.account.levels_fn = self._levels       # стоп и цель на картинке сделки в Telegram (В-2)
         self.standby: dict[str, dict] = {}          # бот -> {монета: дежурная позиция}
+        self.sb_cool: dict[str, float] = {}         # монета -> время последнего стопа дежурства (04.12)
         self.flat_since: dict[str, float] = {}      # бот -> с какого момента без позиций
 
     def _pods_hour(self) -> None:
@@ -1750,6 +1757,12 @@ class ArenaEngine(Engine):
         if isinstance(getattr(b, "st", None), dict):
             b.st[coin] = {}
 
+    def _sb_room(self, coin: str) -> bool:
+        """04.12: дежурство — одна ставка на монету: не больше STANDBY_MAX_COIN позиций на арену и отдых после стопа."""
+        if (self.now or 0) - self.sb_cool.get(coin, -1e18) < STANDBY_COOL_H * 3600:
+            return False
+        return sum(1 for m in self.standby.values() if coin in m) < STANDBY_MAX_COIN
+
     def _sb_close(self, b, coin: str, px: float, why: str) -> None:
         self.account.close(b.name, coin, px, f"дежурство: {why}")
         self._sb_release(b, coin)
@@ -1765,6 +1778,8 @@ class ArenaEngine(Engine):
                     continue
                 q = self.account.sleeves[b.name].pos(coin).qty
                 if not q:                                 # закрыл кто-то другой (мозг, предохранитель, сторож)
+                    if not sb.get("be") and sb["d"] * (bar.close / sb["entry"] - 1) < 0:
+                        self.sb_cool[coin] = float(self.now or 0)   # закрыт в минус (стоп сторожа) — тоже стоп
                     self._sb_release(b, coin)
                     continue
                 d = sb["d"]
@@ -1772,6 +1787,8 @@ class ArenaEngine(Engine):
                     if (y <= sb["stop"]) if d > 0 else (y >= sb["stop"]):
                         px = min(sb["stop"], x) if d > 0 else max(sb["stop"], x)
                         self._sb_close(b, coin, px, "СТОП" + (" (безубыток)" if sb.get("be") else ""))
+                        if not sb.get("be"):
+                            self.sb_cool[coin] = float(self.now or 0)
                         break
                     if (y >= sb["take"]) if d > 0 else (y <= sb["take"]):
                         self._sb_close(b, coin, sb["take"], "ЦЕЛЬ")
@@ -1853,7 +1870,7 @@ class ArenaEngine(Engine):
             if not ctx.can_open:
                 continue
             eq = max(sl.equity(p), 0.0)
-            legs = [c for c in STANDBY_COINS if c in b.coins and c in p and not sl.pos(c).qty]
+            legs = [c for c in STANDBY_COINS if c in b.coins and c in p and not sl.pos(c).qty and self._sb_room(c)]
             for c in legs:
                 px = p[c]
                 usd = min(STANDBY_RISK * getattr(b, "risk_mult", 1.0) * eq / STANDBY_STOP,
@@ -1912,7 +1929,7 @@ class ArenaEngine(Engine):
         d["arena"] = {"bot_peak": self.bot_peak,
                       "risk_mult": {b.name: getattr(b, "risk_mult", 1.0) for b in self.bots},
                       "adapt_base": getattr(self, "adapt_base", {}),
-                      "standby": self.standby, "flat_since": self.flat_since,
+                      "standby": self.standby, "flat_since": self.flat_since, "sb_cool": self.sb_cool,
                       "duty_fix_0112": bool(self.__dict__.get("duty_fix_0112"))}
         return d
 
@@ -1924,6 +1941,7 @@ class ArenaEngine(Engine):
             self.bot_peak = {k: float(v) for k, v in a.get("bot_peak", {}).items()}
             self.adapt_base = {k: float(v) for k, v in a.get("adapt_base", {}).items()}
             self.flat_since = {k: float(v) for k, v in a.get("flat_since", {}).items()}
+            self.sb_cool = {k: float(v) for k, v in a.get("sb_cool", {}).items()}
             self.duty_fix_0112 = bool(a.get("duty_fix_0112"))
             self.standby = {}
             byname = {b.name: b for b in self.bots}

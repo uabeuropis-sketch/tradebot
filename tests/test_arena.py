@@ -607,3 +607,35 @@ def test_grid_edge_side_by_place_in_range():
     i_high = max(range(200, 300), key=lambda i: bars[i].close)
     assert g._range_side(bars[:i_low + 1], "SOL") == 1
     assert g._range_side(bars[:i_high + 1], "SOL") == -1
+
+
+def test_standby_one_bet_cap_and_cooldown_after_stop(tmp_path, monkeypatch):
+    """04.12 (разбор суток): дежурство — одна ставка на монету. Не больше STANDBY_MAX_COIN дежурных позиций на монету
+    на всю арену, после стопа дежурства монета отдыхает STANDBY_COOL_H часов у всех ботов (и после перезапуска)."""
+    monkeypatch.setenv("REGIME_BOOK", "off")
+    import tradebot.crypto.arena as ar
+    monkeypatch.setattr(ar, "STANDBY_COINS", ["BTC"])
+    monkeypatch.setattr(ar, "STANDBY_MAX_COIN", 2)
+    c = CryptoConfig(coins=["BTC", "ETH"], trend_coins=["BTC", "ETH"], state_dir=tmp_path)
+    names = ["flush", "flush3", "flush6"]
+    e = ArenaEngine(c, bots=names + ["coin"])
+    for b in e.bots:
+        if b.name in names:
+            b.on_hour = lambda *a, **k: None
+    bars = {"BTC": _trend(1500, 60_000, 1500), "ETH": _trend(1500, 3_000, 1500)}
+    run(e, bars, 1400, 1403)                                 # коротко: до безубытка дежурства (+3%) не дойти
+    on_duty = [n for n in names if "BTC" in e.standby.get(n, {})]
+    assert len(on_duty) == 2                                # третий в запасе: одна ставка — один лимит
+    sb = e.standby[on_duty[0]]["BTC"]
+    t = int(e.now) + 60
+    e.on_bar("BTC", Bar(t, sb["stop"] * 1.001, sb["stop"] * 1.001, sb["stop"] * 0.99, sb["stop"] * 0.99), 60)
+    assert "BTC" not in e.standby.get(on_duty[0], {}) and e.sb_cool.get("BTC")
+    left = sum(1 for n in names if "BTC" in e.standby.get(n, {}))
+    e._standby_hour()
+    assert sum(1 for n in names if "BTC" in e.standby.get(n, {})) == left   # после стопа новых дежурств нет
+    e.now += ar.STANDBY_COOL_H * 3600 + 1
+    e._standby_hour()
+    assert sum(1 for n in names if "BTC" in e.standby.get(n, {})) == 2      # отдохнула — снова одна ставка из двух
+    e.save()
+    e2 = ArenaEngine(c, bots=names + ["coin"])
+    assert e2.load() and e2.sb_cool.get("BTC") == pytest.approx(e.sb_cool["BTC"])

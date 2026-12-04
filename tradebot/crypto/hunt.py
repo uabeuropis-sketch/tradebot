@@ -67,8 +67,16 @@ COOL_S = 2 * 3600                                         # после стоп�
 TIME_STOP_S, MAX_HOLD_S = 4 * 3600, 12 * 3600
 STREAK = 5
 SCORE_MIN = 3.0
-BOOKS = {"hunt_long": 1, "hunt_short": -1}
-NAMES = {"hunt_long": "Охотник: лонг сильных трендов", "hunt_short": "Охотник: шорт сильных падений"}
+BOOKS = {"hunt_long": 1, "hunt_short": -1, "hunt_listing": -1}
+NAMES = {"hunt_long": "Охотник: лонг сильных трендов", "hunt_short": "Охотник: шорт сильных падений",
+         "hunt_listing": "Наша: шорт выдоха после листинга"}
+# 04.12 kb/ours.py listing_fade_fast: новые перпы Bybit (launchTime из instruments-info, без ленты объявлений) —
+# от 15 минут до 7 дней на бирже, оборот ≥ $10 млн, спред ≤ 0,3%, не мемкоин (правило 7). Вход — первая нижняя вершина
+# на 15-мин свечах после пика листинга, стоп над пиком (≤ 15%), риск 0,25% книги, цель −30% от пика, 4 ч.
+LISTING_MIN_S, LISTING_MAX_S = 15 * 60, 7 * 86400
+LISTING_MIN_TURN = float(os.getenv("HUNT_LISTING_MIN_TURNOVER", "1e7"))
+LISTING_MAX_SPREAD, LISTING_MAX_STOP, LISTING_RISK, LISTING_HOLD_S = 0.003, 0.15, 0.5, 4 * 3600
+LISTING_DENY = {x.strip().upper() for x in os.getenv("HUNT_LISTING_DENY", "").split(",") if x.strip()}
 MEME = re.compile(r"(?:^|\d)(?:PEPE|SHIB|FLOKI|BONK|DOGE|WIF|TRUMP|MELANIE|FARTCOIN|PNUT|GOAT|MOODENG|POPCAT|BRETT|MEW|"
                   r"TURBO|NEIRO|CHILLGUY|BOME|MYRO|SLERF|PUMP|MOG|BABY|DOOD|FWOG|VINE|JELLY)")
 TRADFI = {"commodity", "forex", "stock", "etf", "index"}
@@ -148,6 +156,54 @@ def pattern(bars: list[dict], chg24: float = 0.0) -> dict | None:
     if not out:
         return None
     return max(out, key=lambda x: x["score"])
+
+
+def listing_pattern(bars: list[dict], launch: float) -> dict | None:
+    """Первая нижняя вершина после пика листинга (закрытые 15-мин свечи с момента старта торгов) → шорт."""
+    bs = [b for b in bars if b["t"] >= launch - TF_MIN * 60]
+    if len(bs) < 4:
+        return None
+    k = max(range(len(bs)), key=lambda i: bs[i]["h"])
+    peak, last, prev = bs[k]["h"], bs[-1], bs[-2]
+    if k > len(bs) - 3:                                # пик слишком свежий — вершины ниже ещё нет
+        return None
+    if not (last["h"] < peak * 0.98 and last["c"] < last["o"] and last["c"] < prev["l"] and last["c"] >= peak * 0.75):
+        return None
+    stop = peak * 1.002
+    if (stop - last["c"]) / last["c"] > LISTING_MAX_STOP:
+        return None
+    return {"d": -1, "atr": atr(bs), "score": 5.0, "close": last["c"], "stop": stop, "take": peak * 0.7,
+            "book": "hunt_listing", "why": f"листинг: первая нижняя вершина, {last['c'] / peak - 1:+.0%} от пика {peak:g}"}
+
+
+def listings(tickers: list[dict], inst: dict, now: float) -> list[dict]:
+    """Новые USDT-перпы Bybit (15 мин – 7 дней), ликвидные, не мемкоины и не TradFi."""
+    tk = {t.get("symbol"): t for t in tickers}
+    out = []
+    for sym, i in inst.items():
+        try:
+            launch = float(i.get("launchTime") or 0) / 1000
+        except ValueError:
+            continue
+        if not sym.endswith("USDT") or not launch or not (LISTING_MIN_S <= now - launch <= LISTING_MAX_S):
+            continue
+        if i.get("status", "Trading") != "Trading" or i.get("contractType", "LinearPerpetual") != "LinearPerpetual" \
+                or str(i.get("symbolType", "")).lower() in TRADFI:
+            continue
+        base = sym[:-4]
+        if MEME.search(base) or base in LISTING_DENY:
+            continue
+        t = tk.get(sym) or {}
+        try:
+            turn, bid, ask = float(t.get("turnover24h") or 0), float(t.get("bid1Price") or 0), float(t.get("ask1Price") or 0)
+        except ValueError:
+            continue
+        if turn < LISTING_MIN_TURN or bid <= 0 or ask <= bid or (ask - bid) / ((ask + bid) / 2) > LISTING_MAX_SPREAD:
+            continue
+        out.append({"symbol": sym, "coin": base, "turnover": turn, "bid": bid, "ask": ask,
+                    "spread": (ask - bid) / ((ask + bid) / 2), "chg24": float(t.get("price24hPcnt") or 0),
+                    "last": float(t.get("lastPrice") or 0), "launch": launch})
+    return out
 
 
 # ---------------- биржа (публичные данные Bybit) ----------------
@@ -263,6 +319,7 @@ class Hunt:
         self.api = api
         self.books = {n: Book(n, d) for n, d in BOOKS.items()}
         self.cands: list[dict] = []
+        self.list_cands: list[dict] = []           # листинги — отдельно: в hunt.json «candidates» их не кладём
         self.watch: list[str] = []
         self.scan_info: dict = {}
         self.px: dict[str, float] = {}
@@ -332,10 +389,24 @@ class Hunt:
                               "spread": round(u["spread"], 5), "chg24": u["chg24"], "t": now})
         cands.sort(key=lambda c: -c["score"])
         self.cands = cands
+        lc = []
+        for u in listings(tick, inst, now):
+            self.quote[u["symbol"]] = u
+            try:
+                bars = self.api.klines(u["symbol"], TF_MIN, 200)
+            except Exception:  # noqa: BLE001
+                continue
+            if bars and bars[-1]["t"] + TF_MIN * 60 > now:
+                bars = bars[:-1]
+            p = listing_pattern(bars, u["launch"])
+            if p:
+                lc.append({**p, "symbol": u["symbol"], "coin": u["coin"], "turnover": round(u["turnover"]),
+                           "spread": round(u["spread"], 5), "chg24": u["chg24"], "t": now})
+        self.list_cands = lc
         self.watch = [u["coin"] for u in liquid if u["coin"].isalpha()][:SCHOOL_N]
         self.scan_info = {"t": now, "all": len(tick), "passed_filter": len(uni), "looked": len(deep),
                           "candidates": len(cands), "long": sum(c["d"] > 0 for c in cands),
-                          "short": sum(c["d"] < 0 for c in cands)}
+                          "short": sum(c["d"] < 0 for c in cands), "listing": len(lc)}
         self.last_scan = now
         return cands
 
@@ -355,9 +426,11 @@ class Hunt:
             eq = b.equity(self.px)
             if eq <= b.day_start * (1 - DAY_STOP):
                 continue                               # закон −3% в день: только ведём открытые
-            for c in self.cands:
+            for c in self.cands + self.list_cands:
                 if c["d"] != b.side or c["symbol"] in b.pos or c["symbol"] in b.orders:
                     continue
+                if c.get("book", "") != ("hunt_listing" if b.name == "hunt_listing" else ""):
+                    continue                           # листинги — только своей книге, и только они
                 if len(b.pos) + len(b.orders) >= MAX_OPEN or now < b.cool.get(c["symbol"], 0):
                     continue
                 q = self.quote.get(c["symbol"])
@@ -365,7 +438,12 @@ class Hunt:
                     continue
                 entry = q["bid"] if b.side > 0 else q["ask"]          # пассивная заявка мейкера
                 stop_d = min(max(1.5 * c["atr"], entry * 0.006), entry * 0.04)
-                risk_usd = eq * RISK * self._risk_mult(b)
+                lst = b.name == "hunt_listing"
+                if lst:                                # стоп над пиком листинга, риск вдвое меньше
+                    stop_d = (c["stop"] - entry) * -b.side
+                    if stop_d <= 0 or stop_d > entry * LISTING_MAX_STOP:
+                        continue
+                risk_usd = eq * RISK * self._risk_mult(b) * (LISTING_RISK if lst else 1.0)
                 qty = risk_usd / stop_d
                 notional = qty * entry
                 cap = min(eq * 0.25, (eq * MAX_GROSS - b.gross(self.px)), q["turnover"] * 0.0005)
@@ -379,7 +457,8 @@ class Hunt:
                 if notional > cap:
                     qty = cap / entry
                 b.orders[c["symbol"]] = {"px": entry, "qty": qty, "stop": entry - b.side * stop_d, "atr": c["atr"],
-                                         "t": now, "why": c["why"], "score": c["score"], "coin": c["coin"]}
+                                         "t": now, "why": c["why"], "score": c["score"], "coin": c["coin"],
+                                         **({"take": c["take"], "hold": LISTING_HOLD_S} if lst else {})}
                 self.events.append(f"🎯 {NAMES[b.name]}: заявка {c['coin']} {'лонг' if b.side > 0 else 'шорт'} "
                                    f"по {entry:g}, стоп {b.orders[c['symbol']]['stop']:g} — {c['why']}")
 
@@ -395,7 +474,8 @@ class Hunt:
                     del b.orders[sym]
                     b.cash_pnl -= o["qty"] * o["px"] * FEE_MAKER
                     b.pos[sym] = {"d": b.side, "entry": o["px"], "qty": o["qty"], "stop": o["stop"], "stop0": o["stop"],
-                                  "atr": o["atr"], "best": o["px"], "t": now, "why": o["why"], "coin": o["coin"]}
+                                  "atr": o["atr"], "best": o["px"], "t": now, "why": o["why"], "coin": o["coin"],
+                                  **{k: o[k] for k in ("take", "hold") if k in o}}
                 elif now - o["t"] > ORDER_TTL_S:
                     del b.orders[sym]                  # мейкер не исполнился — честно не вошли
             for sym, p in list(b.pos.items()):
@@ -405,6 +485,9 @@ class Hunt:
                     d = p["d"]
                     if (x["l"] <= p["stop"]) if d > 0 else (x["h"] >= p["stop"]):
                         self._close(b, sym, p["stop"], "СТОП" if p["stop"] == p["stop0"] else "трейлинг", now)
+                        break
+                    if p.get("take") and ((x["h"] >= p["take"]) if d > 0 else (x["l"] <= p["take"])):
+                        self._close(b, sym, p["take"], "цель", now)
                         break
                     p["best"] = max(p["best"], x["h"]) if d > 0 else min(p["best"], x["l"])
                     r = abs(p["entry"] - p["stop0"])
@@ -420,7 +503,7 @@ class Hunt:
                 px = self.px.get(sym, p["entry"])
                 age = now - p["t"]
                 r = abs(p["entry"] - p["stop0"])
-                if age > MAX_HOLD_S or (age > TIME_STOP_S and (px - p["entry"]) * p["d"] < 0.5 * r):
+                if age > p.get("hold", MAX_HOLD_S) or (age > TIME_STOP_S and (px - p["entry"]) * p["d"] < 0.5 * r):
                     self._close(b, sym, px, "стоп по времени", now)
             self._crane(b, now)
 

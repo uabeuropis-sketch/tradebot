@@ -40,7 +40,8 @@ def test_main_streak_is_a_call_once_and_brain_only_shadows(tmp_path, monkeypatch
     assert "Надзор Центра" in ov.status()
 
 
-def test_arena_cooldown_is_live_and_brain_rejects(tmp_path):
+def test_arena_cooldown_is_live_and_brain_rejects(tmp_path, monkeypatch):
+    monkeypatch.setenv("BRAIN_MODE", "careful")   # 04.12: в боевом режиме — учебная ставка (tests/test_fastmode.py)
     a = ArenaEngine(CryptoConfig(coins=["SOL", "ETH"], trend_coins=["SOL", "ETH"], state_dir=tmp_path))
     sd = a.cfg.state_dir
     sd.mkdir(parents=True, exist_ok=True)
@@ -226,12 +227,12 @@ def test_deploy_lag_calls_center(tmp_path):
     f = tmp_path / "u.json"
     f.write_text(json.dumps({"main": "a" * 40, "main_ts": 1000, "deployed": "b" * 40, "checked": 4000}))
     assert oversight.deploy_lag(1000 + 20 * 60, f) == []
-    assert oversight.deploy_lag(1000 + 60 * 60, f) == []      # 02.12: обновление раз в час — час ожидания норма
-    out = oversight.deploy_lag(1000 + 80 * 60, f)
-    assert out and out[0][0] == "call" and "отстаёт от main 80 мин" in out[0][2]
+    assert oversight.deploy_lag(1000 + 40 * 60, f) == []      # 04.12: проверка каждые 10 мин + тесты — 45 мин норма
+    out = oversight.deploy_lag(1000 + 50 * 60, f)
+    assert out and out[0][0] == "call" and "отстаёт от main 50 мин" in out[0][2]
     f.write_text(json.dumps({"main": "a", "main_ts": 1000, "deployed": "a", "checked": 1000}))
-    assert oversight.deploy_lag(1000 + 90 * 60, f) == []
-    assert "не проверяло" in oversight.deploy_lag(1000 + 160 * 60, f)[0][2]
+    assert oversight.deploy_lag(1000 + 80 * 60, f) == []
+    assert "не проверяло" in oversight.deploy_lag(1000 + 100 * 60, f)[0][2]
 
 
 def test_alerts_go_to_center_not_group(tmp_path, monkeypatch):

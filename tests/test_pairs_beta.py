@@ -130,3 +130,16 @@ def test_pairs_bn_equalizes_beta_dollars():
     assert abs(beta_net) < 0.05 * beta_gross                 # бета-доллары лонгов и шортов равны
     gross = sum(abs(v) for v in held.values())
     assert 9_000 < gross < 10_500
+
+
+def test_pairs_rebalances_within_first_hour_after_restart():
+    """04.12: после перезапуска книга пересматривается в том же часе, как только оценки монет собраны."""
+    b = ARENA_BOTS["pairs"](COINS)
+    acc = PaperAccount({b.name: 10_000.0}, 0.0, 0.0, 0.0)
+    drifts = dict(zip(COINS, [0.003, 0.002, 0.001, 0.0, -0.0005, -0.001, -0.002, -0.003]))
+    prices = {c: _hist(d)[-1].close for c, d in drifts.items()}
+    b.last_rebal = T0 // 3600 - 30                              # книга с прошлого пересмотра 30 ч назад (как 04.12)
+    ctx = SimpleNamespace(account=acc, prices=prices, mult=1, can_open=True, now=T0)
+    for c in COINS:                                             # один час, одна оценка на монету
+        b.on_hour(c, _hist(drifts[c]), ctx)
+    assert sum(1 for c in COINS if acc.sleeves[b.name].pos(c).qty) == 6

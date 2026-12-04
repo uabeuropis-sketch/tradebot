@@ -543,7 +543,10 @@ class PairsBot(RiskBot):
                 cov = sum((a - ma) * (b - mb) for a, b in zip(r, self._btc))
                 if var > 0:
                     self.beta[coin] = min(max(cov / var, 0.3), 3.0)
-        if hour != self.last_hour or self.last_rebal is None:
+        # 04.12 (А-3): пересмотр пробовали только на первой монете нового часа — после ежечасного перезапуска сервера
+        # оценок других монет ещё не было, пересмотр откладывался, и pairs не пересматривал книгу с 02.12 19:00 (>30 ч).
+        # Теперь пробуем на каждой монете, пока пересмотр не сделан (повтор держит every_h).
+        if self.last_rebal is None or hour - self.last_rebal >= self.every:
             self._rebalance(ctx, hour)
         self.last_hour = hour
 
@@ -551,7 +554,8 @@ class PairsBot(RiskBot):
         if self.last_rebal is not None and hour - self.last_rebal < self.every:
             return
         fresh = {c: v for c, (h, v) in self.score.items() if hour - h <= 2 and c in ctx.prices}
-        need = max(2 * self.k + 2, int(0.8 * sum(1 for c in self.coins if c in ctx.prices)))
+        # 80% монет с оценкой (у новой монеты без 7 дней истории оценки нет — она не должна держать пересмотр всей книги)
+        need = max(2 * self.k + 2, int(0.8 * sum(1 for c in self.score if c in ctx.prices)))
         if len(fresh) < need:
             return                                 # монеты часа ещё подходят; пересмотр на следующей
         order = sorted(fresh, key=lambda c: fresh[c], reverse=self.mode > 0)

@@ -358,9 +358,21 @@ def test_shock_grid_works_on_calm_coins_only(tmp_path, monkeypatch):
             h.append(Bar(t, px, px * 1.002, px * 0.998, px))
         e.prices[c] = px
     monkeypatch.setattr(e.brain, "_run_atr", lambda c: 0.5 if c == calm else 9.0)
+    monkeypatch.setattr(regime_book, "btc_corr", lambda e_, c: 0.2)   # связь с BTC проверяем отдельно
     assert regime_book.coin_calm(e, calm) and not regime_book.coin_calm(e, hot)
     plan = regime_book.make_plan(e)["bots"]["grid"]
     assert plan["on"] and calm in plan["coins"] and hot not in plan["coins"] and plan["sides"] == [-1, 1]
     assert "книга режимов" in regime_book.refuse(e, "grid", hot, -1.0)
+    assert regime_book.shock_lot(e, "grid") == 0.5 and regime_book.shock_lot(e, "trend") == 1.0
+    monkeypatch.setattr(regime_book, "btc_corr", lambda e_, c: 0.9)   # ходит вместе с BTC — не берём
+    p2 = regime_book.make_plan(e)["bots"]["grid"]
+    assert not p2["on"] and "нет места под мандат" in p2["why"]
     monkeypatch.setenv("GRID_SHOCK_COIN", "off")
-    assert not regime_book.make_plan(e)["bots"]["grid"]["on"]
+    assert not regime_book.make_plan(e)["bots"]["grid"]["on"] and regime_book.shock_lot(e, "grid") == 1.0
+
+
+def test_btc_corr_bounds(tmp_path, monkeypatch):
+    e = _main(tmp_path, monkeypatch)
+    assert regime_book.btc_corr(e, "BTC") == 1.0
+    v = regime_book.btc_corr(e, e.cfg.coins[1])
+    assert -1.0001 <= v <= 1.0001

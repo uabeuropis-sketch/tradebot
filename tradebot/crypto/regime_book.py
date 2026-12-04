@@ -379,7 +379,44 @@ def coin_calm(e, coin: str, views: dict | None = None) -> bool:
     h = (getattr(e, "hist", {}) or {}).get(coin) or []
     if len(h) < 13 or not h[-13].close:
         return False
-    return abs(h[-1].close / h[-13].close - 1) < float(os.getenv("GRID_SHOCK_MOVE", "0.03"))
+    if abs(h[-1].close / h[-13].close - 1) >= float(os.getenv("GRID_SHOCK_MOVE", "0.03")):
+        return False
+    # как у маркетмейкеров: в общем шоке котируем только то, что не ходит вместе с BTC (связь за 24 ч < 0,6)
+    return btc_corr(e, coin) < float(os.getenv("GRID_SHOCK_CORR", "0.6"))
+
+
+def btc_corr(e, coin: str, n: int = 24) -> float:
+    """Связь часовых доходностей монеты с BTC за n часов (Пирсон). Мало данных — 1 (считаем связанной)."""
+    hs = getattr(e, "hist", {}) or {}
+    a, b = hs.get(coin) or [], hs.get("BTC") or []
+    if coin == "BTC":
+        return 1.0
+    if len(a) < n + 1 or len(b) < n + 1:
+        return 1.0
+    ra = [a[i].close / a[i - 1].close - 1 for i in range(-n, 0) if a[i - 1].close]
+    rb = [b[i].close / b[i - 1].close - 1 for i in range(-n, 0) if b[i - 1].close]
+    k = min(len(ra), len(rb))
+    ra, rb = ra[-k:], rb[-k:]
+    if k < 6:
+        return 1.0
+    ma, mb = sum(ra) / k, sum(rb) / k
+    cov = sum((x - ma) * (y - mb) for x, y in zip(ra, rb))
+    va = sum((x - ma) ** 2 for x in ra) ** 0.5
+    vb = sum((y - mb) ** 2 for y in rb) ** 0.5
+    return cov / (va * vb) if va > 0 and vb > 0 else 0.0
+
+
+def shock_lot(e, bot_name: str) -> float:
+    """Множитель лота сетки в общем шоке (GRID_SHOCK_LOT, 0,5): работаем, но вдвое меньше — как мейкеры в волатильность."""
+    if not grid_shock_on() or regime(e) != "shock":
+        return 1.0
+    b = next((x for x in getattr(e, "bots", []) if x.name == bot_name), None)
+    if b is None or family(b) not in MEANREV or family(b) in BOOK["shock"]:
+        return 1.0
+    try:
+        return max(0.0, min(1.0, float(os.getenv("GRID_SHOCK_LOT", "0.5"))))
+    except ValueError:
+        return 0.5
 
 
 def _shock_side(e) -> int:
@@ -422,7 +459,9 @@ def make_plan(e) -> dict:
                                                "(режим по монете), монеты в ходе не трогает"}
                 continue
             plan["bots"][b.name] = {"on": False, "sides": [], "coins": [], "fam": fam,
-                                    "why": WHY_OFF.get((key, fam), f"{FAMILY_NAMES[fam]} не для режима «{REGIME_NAMES[key]}»")}
+                                    "why": ("нет места под мандат: все монеты в своём ходе или связаны с BTC"
+                                            if key == "shock" and fam in MEANREV and grid_shock_on() else
+                                            WHY_OFF.get((key, fam), f"{FAMILY_NAMES[fam]} не для режима «{REGIME_NAMES[key]}»"))}
             continue
         if getattr(e, "arena_names", None) is None and getattr(e, "v2", False):
             mk = main_key(e)

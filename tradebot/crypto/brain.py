@@ -152,6 +152,9 @@ class Brain:
         if rights.enabled() and p.qty * open_part >= 0:
             # 04.12 право мозга «boost»: размер нового входа ×1…×1,5; дальше режут все лимиты как обычно
             open_part *= rights.boost_for(e, bot)
+        if p.qty * open_part >= 0:
+            from . import regime_book            # 04.12 закон «нет плохих ботов»: сетка в общем шоке — лот ×0,5
+            open_part *= regime_book.shock_lot(e, bot)
         self._conv = (1.0, "")
         try:                                     # 04.12 слой 2 динамичных лимитов (riskdial.py): размер от уверенности
             from . import riskdial

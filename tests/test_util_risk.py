@@ -44,7 +44,7 @@ def test_breakeven_stop_does_not_zero_risk(tmp_path, monkeypatch):
     sl = e.account.sleeves[b]
     sl.positions[coin] = type(sl.pos(coin))(qty=10.0, avg=px)
     monkeypatch.setattr(pilot, "open_risk", lambda eng, bb, side=0: 0.0)
-    monkeypatch.setattr(pilot, "gold_floor", lambda eng, c: 0.02 * px)
+    monkeypatch.setattr(pilot, "gold_floor", lambda eng, c, bot=None: 0.02 * px)
     used, _ = utilization.risk_budget(e)
     assert abs(used - 10.0 * 0.02 * px) < 1e-9
 

@@ -210,12 +210,24 @@ def plan_budget(eng, bot: str, coin: str) -> float | None:
     return p.get("gold_usd")
 
 
-def gold_floor(eng, coin: str | None) -> float:
+def _min_atr(eng, bot: str | None) -> float:
+    """Минимальное расстояние стопа в часовых диапазонах: своё у копии арены (атрибут бота gold_min_atr,
+    04.12 двойники «стоп 3 / 4,5 шага», П-036), иначе GOLDEN_MIN_ATR."""
+    if bot:
+        for b in getattr(eng, "bots", None) or ():
+            if b.name == bot:
+                v = getattr(b, "gold_min_atr", None)
+                return float(v) if v else GOLD_MIN_ATR
+    return GOLD_MIN_ATR
+
+
+def gold_floor(eng, coin: str | None, bot: str | None = None) -> float:
     """Минимальное расстояние золотого стопа в $ цены: GOLDEN_MIN_ATR часовых диапазонов монеты (0 — без истории)."""
-    if not coin or GOLD_MIN_ATR <= 0:
+    k = _min_atr(eng, bot)
+    if not coin or k <= 0:
         return 0.0
     try:
-        return GOLD_MIN_ATR * atr_of(eng, coin)
+        return k * atr_of(eng, coin)
     except Exception:  # noqa: BLE001
         return 0.0
 
@@ -230,7 +242,7 @@ def golden_stop(eng, bot: str, qty: float, avg: float, budget: float | None = No
     b = budget or gold_budget(eng, bot)
     if not b:
         return None
-    d = max(b / abs(qty), gold_floor(eng, coin))
+    d = max(b / abs(qty), gold_floor(eng, coin, bot))
     if GOLD_MAX_DIST > 0:
         d = min(d, avg * GOLD_MAX_DIST)
     return avg - (1 if qty > 0 else -1) * d
@@ -311,7 +323,7 @@ def risk_room(eng, bot: str, coin: str, q: float, price: float) -> tuple[float, 
     pos = sl.pos(coin)
     q0 = getattr(pos, "qty", 0) or 0
     q0 = q0 if q0 * q > 0 else 0.0                  # встречная заявка закрывает, а не добирает
-    fl = gold_floor(eng, coin)
+    fl = gold_floor(eng, coin, bot)
     b = (plan_budget(eng, bot, coin) if q0 else None) or gold_budget(eng, bot) or 0.0
     before = abs(q0) * max(b / abs(q0), fl) if q0 else 0.0
     used = open_risk(eng, bot)

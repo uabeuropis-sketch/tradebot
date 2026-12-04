@@ -78,7 +78,9 @@ def deviations(s: dict, now: float) -> list[str]:
     if g1 is not None and now - t0 >= _f("LAUNCH_WATCH_RAMP_MIN", 15) * 60 and g1 < _f("LAUNCH_WATCH_UTIL", 0.65):
         ru_t = f", риск-бюджет {ru:.0%}" if ru is not None else ""
         out.append(f"загрузка: в сделках {g1:.0%} денег{ru_t} (норма запуска ≥ {_f('LAUNCH_WATCH_UTIL', 0.65):.0%})"
-                   + (f"; держит: {s['why']}" if s.get("why") else ""))
+                   # 04.12 (вызовы №578–580 каждую минуту): причины — после «. Главные причины отказов:», их надзор
+                   # не берёт в ключ беды (oversight._key), иначе каждая новая причина — новый вызов
+                   + (f". Главные причины отказов: {s['why']}" if s.get("why") else ""))
     p30, eq = s.get("pnl_30m"), s.get("equity")
     if p30 is not None and eq and p30 < -_f("LAUNCH_WATCH_PNL30", 0.0075) * eq:
         out.append(f"итог за 30 мин ${p30:+,.0f} ({p30 / eq:+.2%} капитала)")

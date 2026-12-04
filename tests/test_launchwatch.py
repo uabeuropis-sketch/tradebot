@@ -78,3 +78,12 @@ def test_price_jump_check_is_not_a_service_failure():
                           prices={})
     s = LaunchWatch(None).snapshot(eng, 0)
     assert s["errors"] == ["биржа не отвечает"]
+
+
+def test_util_call_key_stable_across_reasons():
+    """04.12 вызовы №578–580: загрузка с разными причинами звонила каждую минуту — ключ беды один."""
+    from tradebot.crypto import launchwatch as lw
+    from tradebot.crypto.oversight import _key
+    a = lw.deviations({"gross1": 0.17, "risk_use": 0.8, "why": "grid: нет места ×116"}, 10 ** 10)
+    b = lw.deviations({"gross1": 0.11, "risk_use": 0.58, "why": "sch_grid_short: пауза ×15"}, 10 ** 10)
+    assert _key(f"{lw.PREFIX}: {a[0]}") == _key(f"{lw.PREFIX}: {b[0]}")

@@ -34,7 +34,9 @@ MARKET_NEUTRAL = ("pairs", "hedge", "relval", "carry", "basis")      # рыно�
 NEUTRAL_NAMES = ("strong_weak", "alts_btc")
 CONTROL = ("coin",)                      # «монетка» — случайный контроль для сравнения, законы направления не к ней
 TREND_FAMILY = ("trend", "pyramid")      # следуют за трендом: входят только по тренду монеты
-MEAN_REV = ("grid", "ladder", "dca")      # возврат к среднему: против слабого тренда можно, против сильного — нет
+MEAN_REV = ("grid", "ladder", "dca", "flush")   # возврат к среднему: против слабого тренда можно, против сильного — нет
+# 04.12 вызов №613: «flush» (выкуп пролива) — по природе ставка на отскок против хода, как сетка; раньше Т-2 запрещал ему
+# любой вход против 72-ч тренда, то есть почти всегда.
 
 
 def against_trend(fam: str, cs: int, run: float | None, sign: int) -> bool:
@@ -109,6 +111,11 @@ def no_c5(bot: str) -> bool:
 
 
 def family(bot: str) -> str:
+    # 04.12 вызов №613: рукав учебного кошелька sch_<бот> — та же семья, что и бот (было «sch» для всех рукавов,
+    # и шорт-сетка/выкуп пролива кошелька попадали под Т-2 как направленные: ×19 отказов sch_grid_short за 30 мин).
+    bot = str(bot or "").split("·")[0]
+    if bot.startswith("sch_"):
+        bot = bot[4:]
     p = bot.split("_")
     return p[1] if p[0] in ("orig", "v1") and len(p) > 1 else p[0]
 

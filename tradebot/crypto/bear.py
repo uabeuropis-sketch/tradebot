@@ -19,6 +19,7 @@
 """
 from __future__ import annotations
 
+from . import pauses
 from .arena import ARENA_NAMES, RiskBot, atr4
 
 
@@ -92,8 +93,8 @@ class BearBot(RiskBot):
         self.enter(coin, d, px, stop, take, ctx, why)
 
     def on_stop(self, coin, ctx, losses):
-        if losses >= 2:                                         # два стопа подряд по монете — отдых сутки
-            self.st[coin]["cool_until"] = ctx.now + 24 * 3600
+        if losses >= 2:                                         # 04.12: было «отдых сутки», теперь ≤ 1 мин
+            self.st[coin]["cool_until"] = pauses.until(ctx.now)
 
 
 class RallyShortBot(BearBot):
@@ -366,7 +367,17 @@ BEAR_BOTS = {"rally_short": RallyShortBot,
              # рынку). cta_ls — как рукав ядра (лонг и шорт, риск 1%); cta_always — входит по большинству горизонтов
              # (2 из 3), значит почти всегда в позиции. Контроль — cta_ls. На основной — только карточкой.
              "cta_ls": lambda coins: _named(CtaTrendBot(coins, side=0, risk=0.01), "cta_ls"),
-             "cta_always": lambda coins: _named(CtaTrendBot(coins, side=0, risk=0.01, need=1 / 3), "cta_always")}
+             "cta_always": lambda coins: _named(CtaTrendBot(coins, side=0, risk=0.01, need=1 / 3), "cta_always"),
+             # 04.12 аудитор, п. 3 «дополняющий рукав»: тренд CTA на часовых горизонтах (12/24/48 ч = 48/96/192
+             # 15-мин свечи) с решением на закрытии каждой 15-мин свечи (правило №12: наша скорость), лонг и шорт.
+             # Стопы поминутные, как у всех. Учебный кошелёк: в рынке, когда у ядра нет сигнала.
+             "cta15": lambda coins: _fast(_named(CtaTrendBot(coins, looks=(48, 96, 192), side=0, risk=0.01),
+                                                 "cta15"), 15)}
+
+
+def _fast(b, minutes):
+    from .arena import fast_tf
+    return fast_tf(b, minutes)
 ARENA_NAMES.update({"rally_short": "Медведь: шорт отскока к EMA20",
                     "rally_short50": "Медведь: шорт отскока к EMA50 при падающем BTC", "retest_short": "Медведь: шорт ретеста поддержки",
                     "retest_short_w3": "Медведь: шорт ретеста, стоп 3 ATR",
@@ -374,4 +385,5 @@ ARENA_NAMES.update({"rally_short": "Медведь: шорт отскока к E
                     "capit_bounce": "Медведь: отскок после капитуляции",
                     "cta_trend": "Тренд CTA по всем монетам (шорт)",
                     "cta_ls": "Тренд CTA по всем монетам (лонг и шорт, как в ядре)",
-                    "cta_always": "Тренд CTA всегда в рынке (большинство горизонтов)"})
+                    "cta_always": "Тренд CTA всегда в рынке (большинство горизонтов)",
+                    "cta15": "Тренд CTA 12/24/48 ч, решение на 15-мин свечах"})

@@ -944,6 +944,9 @@ def main() -> None:
     if arena:                                      # быстрые копии арены: история своих свечей сразу (1.12), фоном
         threading.Thread(target=seed_fast_history, args=(arena, mkt, hour, [c for c in feed if c in arena.all_coins]),
                          daemon=True).start()
+    if any(getattr(b, "tf_min", 0) for b in eng.bots):   # 04.12: быстрые рукава основного (cta15 кошелька) — тоже
+        threading.Thread(target=seed_fast_history, args=(eng, mkt, hour, [c for c in feed if c in eng.cfg.coins
+                                                                         or c == "BTC"]), daemon=True).start()
     panel_note = f"🏟 Арена: монеты без свечей на Coinbase пропущены: {', '.join(dead)}" if dead else ""
     # 01.12: прогон после перезапуска — с самой ранней сохранённой минуты двух счетов, но каждому счёту только
     # свечи после его собственного сохранения (иначе счёт с более свежим state.json исполнил бы те же минуты второй раз)
@@ -976,7 +979,8 @@ def main() -> None:
     else:
         panel.send(start_msg)
     from tradebot.crypto.panel import RELEASE
-    panel.release_intro(RELEASE)
+    if acct_reset.pending(cfg.state_dir) is None:   # 04.12: письмо о выпуске — после обнуления, с цифрами нового счёта
+        panel.release_intro(RELEASE)
     if reset_msg:
         print(reset_msg, flush=True)
         panel.digest(reset_msg, "обнуление счетов")

@@ -149,7 +149,8 @@ def replay(folder, start_ts: int, variant: dict, warm_h: int = WARM_H, end_ts: i
         g_sum = g_n = 0
         # 04.12 (ступени плеча 100→200→300%, условия аудитора): худший день, наибольшая валовая и чистая доля,
         # удар BTC −10% (чистая длинная/короткая позиция × 10%) и OM-сценарий (крупнейшая позиция −90%, стоп не сработал)
-        x = {"gross_max": 0.0, "net_max": 0.0, "btc10": 0.0, "om": 0.0, "worst_day": 0.0}
+        x = {"gross_max": 0.0, "net_max": 0.0, "btc10": 0.0, "om": 0.0, "worst_day": 0.0, "om_bc": 0.0,
+             "om_coin": "", "om_bc_coin": ""}
         day_k, day_v0 = None, eq0
         for t in live:
             for c in e.all_coins:
@@ -174,6 +175,20 @@ def replay(folder, start_ts: int, variant: dict, warm_h: int = WARM_H, end_ts: i
                 x["net_max"] = max(x["net_max"], abs(net) / v)
                 x["btc10"] = max(x["btc10"], abs(net) / v * 0.10)
                 x["om"] = max(x["om"], big / v * 0.90)
+                # 04.12 аудитор: OM-сценарий реалистичен только для монет уровня B/C (riskdial.tier)
+                try:
+                    from . import riskdial
+                    bc = [(abs(n), c) for c, n in by.items() if riskdial.tier(e, c) != "A"]
+                except Exception:  # noqa: BLE001
+                    bc = []
+                if bc:
+                    nb, cb = max(bc)
+                    if nb / v * 0.90 > x["om_bc"]:
+                        x["om_bc"], x["om_bc_coin"] = nb / v * 0.90, cb
+                if by:
+                    nb, cb = max((abs(n), c) for c, n in by.items())
+                    if nb / v * 0.90 >= x["om"] - 1e-12:
+                        x["om_coin"] = cb
             k = int(t // 86400)
             if day_k is None:
                 day_k = k
@@ -189,7 +204,7 @@ def replay(folder, start_ts: int, variant: dict, warm_h: int = WARM_H, end_ts: i
                 "trades": sum(s.wins + s.losses for s in e.account.sleeves.values()),
                 "util": round(g_sum / g_n, 4) if g_n else 0.0,
                 "fees": round(sum(s.fees for s in e.account.sleeves.values()), 2),
-                **{k2: round(v2, 4) for k2, v2 in x.items()}}
+                **{k2: (round(v2, 4) if isinstance(v2, float) else v2) for k2, v2 in x.items()}}
     finally:
         brain.NET_CAP = saved
         for k, v in env_saved.items():

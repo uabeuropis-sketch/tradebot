@@ -88,6 +88,15 @@ def due(state_dir, now: float | None = None, value: str | None = None) -> str | 
     return tag
 
 
+def pending(state_dir, value: str | None = None) -> str | None:
+    """Метка обнуления, которое назначено, но ещё не начато (время могло и не прийти). Иначе None.
+    04.12: письмо о выпуске ждёт обнуления, чтобы уйти с цифрами нового счёта."""
+    got = parse(os.getenv(ENV, "") if value is None else value)
+    if got is None or marker(state_dir, got[0]).exists():
+        return None
+    return got[0]
+
+
 def _mirrors(eng) -> list:
     m = getattr(eng, "mirror", None)
     if m is None:

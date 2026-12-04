@@ -30,7 +30,7 @@ DD_STOP = 0.20
 OPEN_RISK = 0.30
 SHARE = 0.50
 NET_DELTA = 0.25
-COOL_S = 12 * 3600
+COOL_S = __import__("tradebot.crypto.pauses", fromlist=["x"]).after_stop_s()   # 04.12: было 12 ч
 HEAD = ["time_utc", "id", "bot", "under", "verdict", "units", "risk", "mult", "regime", "iv", "rv", "reasons", "plan"]
 
 

@@ -29,10 +29,13 @@ EXPORT_FILES = ("journal.csv", "decisions.csv", "state.json",
 EXPORT_FILES += ("altdata.json", "execq.csv")
 EXPORT_FILES += ("checkup_inbox.csv",)   # 04.12 папка чекапа: тихие тревоги надзора
 EXPORT_FILES += ("launch_watch.json",)   # 04.12 минутный сторож запуска модели
+# 04.12 капсула «фандинг и базис» (tradebot-carry): состояние книги, сделки, проверка демо Bybit
+EXPORT_FILES += ("carry/status.json", "carry/trades.csv", "carry/probe.json")
 # 04.12 отдел опционов (tradebot/options): счёт, рынок, решения мозга, сделки, проверка доступности бирж
 EXPORT_FILES += ("options/status.json", "options/market.json", "options/decisions.csv", "options/trades.csv",
                  "options/probe.json", "options/events.log", "options/bybit.json", "options/bybit_orders.csv")
 EXPORT_FILES += ("hunt.json", "hunt_trades.csv")   # 04.12 разведка трендов и охотники лонг/шорт (папка арены)
+EXPORT_FILES += ("events/events.json", "events/trades.csv", "events/calib.csv")   # 04.12 капсула событий Kalshi
 EXPORT_FILES += ("venues.json", "mirror_alpaca_only.json", "mirror_alpaca_only_orders.csv")   # 04.12 монеты «только Alpaca» в крипто-книге
 # 03.12 (Д-1в): вечерний разбор «прогноз → факт» ИИ-критика
 EXPORT_FILES += ("critic_daily.md",)
@@ -253,7 +256,7 @@ def build(state_dir: Path, out_dir: Path, env_file: Path, log_text: str | None =
         (dst / "stocks").mkdir(exist_ok=True)
         # 01.12: решения мозга, планы, тени и база сделок с разборами — как у крипты (общий каркас, docs/MARKETS_RU.md)
         for name in ("state.json", "trades.csv", "decisions.csv", "plans.json", "shadows.csv",
-                     "tradedb/index.csv", "tradedb/lessons.csv"):
+                     "tradedb/index.csv", "tradedb/lessons.csv", "epoch.json"):
             src = stocks / name
             if src.exists() and _put(dst / "stocks" / name, scrub(src.read_text(errors="replace"), secrets), name):
                 written.append(f"latest/stocks/{name}")

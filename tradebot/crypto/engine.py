@@ -274,10 +274,24 @@ class Engine:
         tid = ("А-" if hasattr(self, "arena_names") else "") + str(n)
         closing = kind in ("закрыта", "частично закрыта")
         side = "лонг" if (f["before_qty"] if closing else f["after_qty"] or f["qty"]) > 0 else "шорт"
-        row = [tid, datetime.fromtimestamp(self.now or 0, timezone.utc).isoformat(timespec="seconds"), f["bot"], f["coin"],
-               kind, side, f"{abs(f['qty']) * f['price']:.2f}", f"{f['price']:.8g}",
+        when = datetime.fromtimestamp(self.now or 0, timezone.utc).isoformat(timespec="seconds")
+        usd, fee_row, flip_row = abs(f["qty"]) * f["price"], f["fee"], None
+        if closing and f["after_qty"] and (f["after_qty"] > 0) != (f["before_qty"] > 0):
+            # 04.12 (Т ревизии А-311096): переворот — одна заявка закрыла старую позицию и открыла новую. Раньше
+            # строка «закрыта» несла объём ВСЕЙ заявки, и ревизия пересчитывала итог по чужому объёму (пыль-лонг
+            # на 0,03$ → «+1,22$»). Теперь закрытие — своим объёмом и своей долей комиссии, остаток — строка «открыта».
+            share = abs(f["before_qty"]) / abs(f["qty"]) if f["qty"] else 1.0
+            usd, fee_row = abs(f["before_qty"]) * f["price"], f["fee"] * share
+            dec2 = self.brain.last_decision.get((f["bot"], f["coin"]))
+            flip_row = [None, when, f["bot"], f["coin"], "открыта", "лонг" if f["after_qty"] > 0 else "шорт",
+                        f"{abs(f['after_qty']) * f['price']:.2f}", f"{f['price']:.8g}", f"{f['after_avg']:.8g}", "0.00",
+                        f"{f['fee'] - fee_row:.4f}", f["reason"], dec2["full"] if dec2 else brain_full]
+        row = [tid, when, f["bot"], f["coin"],
+               kind, side, f"{usd:.2f}", f"{f['price']:.8g}",
                f"{(f['before_avg'] if closing else f['after_avg']):.8g}",
-               f"{(f['pnl'] - f['fee']) if closing else 0:.2f}", f"{f['fee']:.4f}", f["reason"], brain_full]
+               f"{(f['pnl'] - fee_row) if closing else 0:.2f}", f"{fee_row:.4f}", f["reason"], brain_full]
+        if flip_row:
+            flip_row[0] = ("А-" if hasattr(self, "arena_names") else "") + str(self._trade_no())
         try:
             path = self.cfg.state_dir / "trades.csv"
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -287,6 +301,8 @@ class Engine:
                 if new:
                     w.writerow(self.TRADES_HEADER)
                 w.writerow(row)
+                if flip_row:
+                    w.writerow(flip_row)
             if self.__dict__.get("_fills_idx") is not None:     # строка уже в файле — и в памяти для разборов
                 self._fills_add(self._fills_idx, dict(zip(self.TRADES_HEADER, row)))
         except OSError as e:
@@ -314,6 +330,8 @@ class Engine:
             lr[f["bot"]] = lr.get(f["bot"], 0) + 1 if f["pnl"] - f["fee"] < 0 else 0
             self.closed_n = getattr(self, "closed_n", 0) + 1   # 01.12: урок и испытание — на каждой закрытой сделке
         les = self._tradedb(f, tid) if kind == "закрыта" else None
+        if flip_row and self.__dict__.get("_fills_idx") is not None:   # новая позиция — после записи закрытой в базу
+            self._fills_add(self._fills_idx, dict(zip(self.TRADES_HEADER, flip_row)))
         if self.trade_alerts == "off" or (self.trade_alerts == "close" and not closing):
             return
         text = f"№{tid} " + fill_text(f, self.names.get(f["bot"], f["bot"]), brain_short, self.prices.get(f["coin"]))
@@ -577,7 +595,7 @@ class Engine:
             fs = os.getenv("GRID_FIRST_STEP", "0")
             bots = [GridBot(cfg.grid_coins, step=float(os.getenv("GRID_STEP", "0.02")), stop=float(os.getenv("GRID_STOP", "0")),
                             levels=int(os.getenv("GRID_LEVELS", "10")), first_step=None if fs == "step" else float(fs)),
-                    TrendBot(cfg.trend_coins, be_atr=float(os.getenv("TREND_BE_ATR", "0"))),
+                    TrendBot.speed_from_env(TrendBot(cfg.trend_coins, be_atr=float(os.getenv("TREND_BE_ATR", "0")))),
                     BreakoutBot(cfg.coins)]
             for b in bots:
                 b.desk = 0                                   # слушают отдел режима рынка
@@ -638,7 +656,7 @@ class Engine:
         return [LadderBot(cfg.coins, two_sided=ts),
                 GridBot(cfg.coins, two_sided=ts and os.getenv("CRYPTO_GRID_SHORT", "on") != "off",
                         stop=float(os.getenv("GRID_STOP", "0"))),
-                BreakoutBot(cfg.coins, two_sided=ts), TrendBot(cfg.trend_coins, be_atr=float(os.getenv("TREND_BE_ATR", "0")))]
+                BreakoutBot(cfg.coins, two_sided=ts), TrendBot.speed_from_env(TrendBot(cfg.trend_coins, be_atr=float(os.getenv("TREND_BE_ATR", "0"))))]
 
     def _school_init(self) -> None:
         """03.12 учебный кошелёк (toolkit.py, решение Станислава): доля SCHOOL_SHARE основного демо-счёта, свои рукава
@@ -678,8 +696,15 @@ class Engine:
                 self._room_memo = (rev, room)
         ok = (not self.paused and not self.stale and room
               and (bot is None or bot not in self.bot_paused)
+              and (bot is None or not bot.startswith("sch_") or self._school_has_share(bot))
               and (coin is None or self.blocked.get(coin, 0) <= self.now))
         return Ctx(self.account, self.prices, self.mult, ok, self.now)
+
+    def _school_has_share(self, bot: str) -> bool:
+        """04.12 чекап 06:30 NY (58 из 58 отказов, 29 — «учебный рукав без доли»): рукав кошелька без капитала не
+        шлёт заявок, которые мозг заведомо отклонит; выходы и стопы работают как прежде (can_open — только входы)."""
+        sl = self.account.sleeves.get(bot)
+        return sl is None or sl.capital > 1e-9
 
     # ---------- данные ----------
     def seed_history(self, coin: str, hourly: list[Bar]) -> None:
@@ -733,6 +758,12 @@ class Engine:
                 self._room_memo = None
             self._loss_cap(coin, bar)
             self._trail(coin, bar)
+            if getattr(self, "v2", False) and getattr(self, "arena_names", None) is None:
+                try:                              # 04.12 сетка в шоке: жизнь лота, быстрый выход, шаг шире
+                    from . import regime_book
+                    regime_book.shock_keeper(self, coin, bar, seconds)
+                except Exception as e:  # noqa: BLE001 — не мешает торговле
+                    print(f"shock keeper error: {type(e).__name__}: {e}", flush=True)
             if getattr(self, "pilot", None) is not None:
                 try:
                     self.pilot.on_bar(self, coin, bar)
@@ -1161,7 +1192,9 @@ class Engine:
             sl[b].capital -= g * mv / pool
         for b, t in take.items():
             sl[b].capital += t * mv / need
-        if changed or mv >= 0.02 * total:
+        # 04.12 Т-784 (С1): при «mv ≥ 2%» сообщение повторялось каждый раз, когда закрытие сделки освобождало капитал
+        # (4 раза за час одно и то же). В группу — только смена режима; перелив внутри режима — тихо, это штатная работа.
+        if changed:
             from .regime_book import REGIME_NAMES
             self.events.append(f"📚 Книга режимов: рынок — {REGIME_NAMES[key]}. ${mv:,.0f} свободного капитала "
                                "переехало к подходящим стратегиям: " + ", ".join(
@@ -1348,6 +1381,11 @@ class Engine:
 
     def end_of_slice(self, hours: float) -> None:
         with self.lock:
+            try:                                 # 04.12 таргет загрузки портфеля (loadtarget.py), раз в проход
+                from . import loadtarget
+                loadtarget.tick(self)
+            except Exception as e:  # noqa: BLE001
+                print(f"loadtarget error: {type(e).__name__}: {e}", flush=True)
             self._hour_now = self.hour_tick()
             run_v2 = self._hour_now
             if getattr(self, "v2", False) and self.desk.t is not None:

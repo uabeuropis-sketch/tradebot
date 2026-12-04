@@ -326,6 +326,7 @@ def test_standby_idle_bot_trades_market_side_and_flips(tmp_path, monkeypatch):
     monkeypatch.setenv("REGIME_BOOK", "off")       # проверяем другой механизм; книга режимов — test_regime_book
     import tradebot.crypto.arena as ar
     monkeypatch.setattr(ar, "STANDBY_COINS", ["BTC", "ETH"])
+    monkeypatch.setattr(ar, "STANDBY_MAX_COIN", 99)          # лимит «одна ставка» — свой тест
     c = CryptoConfig(coins=["BTC", "ETH"], trend_coins=["BTC", "ETH"], state_dir=tmp_path)
     e = ArenaEngine(c, persist=False, bots=["flush", "coin"])
     flush = next(b for b in e.bots if b.name == "flush")
@@ -355,6 +356,7 @@ def test_standby_survives_restart_and_returns_coin(tmp_path, monkeypatch):
     monkeypatch.setenv("REGIME_BOOK", "off")       # проверяем другой механизм; книга режимов — test_regime_book
     import tradebot.crypto.arena as ar
     monkeypatch.setattr(ar, "STANDBY_COINS", ["BTC"])
+    monkeypatch.setattr(ar, "STANDBY_MAX_COIN", 99)          # лимит «одна ставка» — свой тест
     c = CryptoConfig(coins=["BTC", "ETH"], trend_coins=["BTC", "ETH"], state_dir=tmp_path)
     e = ArenaEngine(c, bots=["flush", "coin"])
     next(b for b in e.bots if b.name == "flush").on_hour = lambda *a, **k: None
@@ -607,3 +609,36 @@ def test_grid_edge_side_by_place_in_range():
     i_high = max(range(200, 300), key=lambda i: bars[i].close)
     assert g._range_side(bars[:i_low + 1], "SOL") == 1
     assert g._range_side(bars[:i_high + 1], "SOL") == -1
+
+
+def test_standby_one_bet_cap_and_reentry_after_stop(tmp_path, monkeypatch):
+    """04.12 (разбор суток): дежурство — одна ставка на монету. Не больше STANDBY_MAX_COIN дежурных позиций на монету
+    на всю арену, первым место получает бот с меньшим числом сделок (двойники набирают выборку). После стопа дежурства
+    в ту же сторону — не таймер, а подтверждение хода: цена снова за входом выбитой позиции (и после перезапуска)."""
+    monkeypatch.setenv("REGIME_BOOK", "off")
+    import tradebot.crypto.arena as ar
+    monkeypatch.setattr(ar, "STANDBY_COINS", ["BTC"])
+    monkeypatch.setattr(ar, "STANDBY_MAX_COIN", 2)
+    c = CryptoConfig(coins=["BTC", "ETH"], trend_coins=["BTC", "ETH"], state_dir=tmp_path)
+    names = ["flush", "flush3", "flush6"]
+    e = ArenaEngine(c, bots=names + ["coin"])
+    for b in e.bots:
+        if b.name in names:
+            b.on_hour = lambda *a, **k: None
+    e.account.sleeves["flush"].wins = 50                       # старая копия с выборкой — в очередь последней
+    bars = {"BTC": _trend(1500, 60_000, 1500), "ETH": _trend(1500, 3_000, 1500)}
+    run(e, bars, 1400, 1403)                                   # коротко: до безубытка дежурства (+3%) не дойти
+    on_duty = [n for n in names if "BTC" in e.standby.get(n, {})]
+    assert sorted(on_duty) == ["flush3", "flush6"]             # третий в запасе: одна ставка — один лимит
+    sb = e.standby["flush3"]["BTC"]
+    low = sb["stop"] * 0.99
+    e.on_bar("BTC", Bar(int(e.now) + 60, sb["stop"] * 1.001, sb["stop"] * 1.001, low, low), 60)
+    assert "BTC" not in e.standby.get("flush3", {}) and e.sb_cool.get("BTC", {}).get("d") == 1
+    left = sum(1 for n in names if "BTC" in e.standby.get(n, {}))
+    e._standby_hour()
+    assert sum(1 for n in names if "BTC" in e.standby.get(n, {})) == left   # цена ниже входа — лонг не повторяем
+    e.save()
+    e2 = ArenaEngine(c, bots=names + ["coin"])
+    assert e2.load() and e2.sb_cool.get("BTC") == e.sb_cool["BTC"]
+    e.prices["BTC"] = sb["entry"] * 1.002                      # ход подтвердился: цена снова выше входа
+    assert e._sb_room("BTC", 1) and "BTC" not in e.sb_cool     # место снова открыто, условие снято

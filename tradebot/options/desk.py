@@ -133,11 +133,31 @@ class OptionsDesk:
             for u in self.markets:
                 for bot in self.bots:
                     self.try_entry(bot, u, now)
+        self.adopt(now)
         self.write_status(now)
         self.save()
         if self.events:
             self.notify("\n".join(self.events))
             self.events = []
+
+    def adopt(self, now: float) -> None:
+        """Повтор на демо Bybit позиций, открытых до включения моста или пропущенных из-за сбоя: раз в час на позицию,
+        только если до экспирации больше 2 суток (короткую гамму в последние дни не догоняем)."""
+        if not self.mirror or now < float(os.getenv("OPT_ADOPT_FROM", "0") or 0):
+            return
+        tried = self.__dict__.setdefault("_adopt_tried", {})
+        for pid, p in list(self.book.pos.items()):
+            if p.venue == "alpaca" or pid in self.mirror.legs or now - tried.get(pid, 0) < 3600:
+                continue
+            if p.exp - now < 2 * 86400:
+                continue
+            tried[pid] = now
+            try:
+                note = self.mirror.open(p)
+            except Exception as e:  # noqa: BLE001 — мост не должен ронять отдел
+                note = f"демо Bybit: сбой {type(e).__name__}: {str(e)[:80]}"
+            if note:
+                self._event(f"🔁 Опционы · {pid} {p.under}: догоняю на демо Bybit — {note}")
 
     def manage(self, now: float) -> list[tuple[str, str]]:
         rolls = []

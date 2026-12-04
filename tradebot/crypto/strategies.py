@@ -10,6 +10,7 @@ import math
 import os
 from dataclasses import dataclass
 
+from . import pauses
 from .market import Bar
 
 
@@ -94,7 +95,8 @@ class Bot:
             if w:
                 return w / toolkit.slots()
         eq = ctx.account.sleeves[self.name].equity(ctx.prices)
-        return max(eq, 0.0) / len(self.coins)
+        # 04.12 таргет загрузки (loadtarget.py): рукав, который торгует, считает размер от капитала × load_k
+        return max(eq, 0.0) * self.load_k / len(self.coins)
 
     def on_bar(self, coin: str, bar: Bar, ctx: Ctx) -> None: ...
 
@@ -117,6 +119,7 @@ class Bot:
         return self.mkt_override or market_regime(hist, ma_hours)
     scen_risk: bool = False                # слушает сценарный риск-офис (scenarios.py): размер и действия, только арена
     situ_react: bool = False               # применяет реакцию из книги ситуаций (situations.py), только арена
+    load_k: float = 1.0                    # 04.12 множитель капитала от таргета загрузки (loadtarget.py), 1 — выкл
     vol_size: float = 0.0                  # размер от волатильности: дневное колебание позиции ≤ доли счёта (0 — выкл)
     # 03.12 Б-3 (план «до фондов»): паритет риска как у CTA (Man AHL, Winton, «черепахи»). Размер позиции обратно
     # пропорционален дневной волатильности монеты: спокойная монета — крупнее, бешеная — мельче, каждая позиция несёт
@@ -242,8 +245,10 @@ class GridBot(Bot):
     только когда все лоты закрыты, поэтому сетка не держит лонг и шорт одновременно."""
     name = "grid"
 
-    def __init__(self, coins, step=0.02, levels=25, two_sided=True, stop=0.0, cooldown_h=48, side=0, first_step=None):
+    def __init__(self, coins, step=0.02, levels=25, two_sided=True, stop=0.0, cooldown_h=None, side=0, first_step=None):
         super().__init__(coins)
+        # 04.12 (Станислав: «где ждём необоснованно — переписывай»): пауза монеты после стопа сетки — pauses.AFTER_STOP_S ≤ 1 мин (было 48 ч)
+        cooldown_h = pauses.after_stop_s() / 3600 if cooldown_h is None else min(cooldown_h, pauses.after_stop_s() / 3600)
         self.step, self.levels, self.two_sided = step, levels, two_sided
         # 02.12 загрузка основного (0,02x): первый лот — на каком отступе от цены. None — как раньше, через шаг;
         # 0 — сразу у рынка, как у маркетмейкеров: сетка всегда держит стартовый лот и усредняет от него шагами.
@@ -428,9 +433,36 @@ class BreakoutBot(Bot):
         super().__init__(coins)
         self.n_in, self.n_out, self.two_sided = n_in, n_out, two_sided
 
+    # 04.12 правило 12. Как у фондов («черепахи», CTA): вход целиком на пробое канала. Наша скорость: пробой видим
+    # в ту же минуту, а закрепление за уровнем — на закрытии часа. Наш гибрид — вход частями: доля BRK_STARTER на
+    # минутном пробое, остаток — на закрытии часа, если цена закрепилась за уровнем; ложный пробой стоит долю риска.
+    # 0 — выкл (как было).
+    @staticmethod
+    def _starter() -> float:
+        try:
+            return min(max(float(os.getenv("BRK_STARTER", "0") or 0), 0.0), 0.9)
+        except ValueError:
+            return 0.0
+
+    def _confirm_add(self, coin, hist, ctx):
+        s = self.st[coin]
+        ad = s.pop("add", None)
+        if not ad or not hist:
+            return
+        acc = ctx.account
+        q = acc.sleeves[self.name].pos(coin).qty
+        c = hist[-1].close
+        if not q or (q > 0) != (ad["d"] > 0) or not ctx.can_open or (c - ad["lvl"]) * ad["d"] <= 0:
+            return                                    # пробой не закрепился за час — остаёмся пробной долей
+        usd, rs = self._cap_by_stop(ctx, c, ad.get("stop"), ad["usd"])
+        if usd > 1:
+            acc.fill(self.name, coin, ad["d"] * usd / c, c, False,
+                     f"пробой: добор — час закрылся за уровнем {ad['lvl']:.6g} (закрепление){rs}", edge=ad.get("edge", 0.0))
+
     def on_hour(self, coin, hist, ctx):
         s = self.st[coin]
         self._vp_update(coin, hist)
+        self._confirm_add(coin, hist, ctx)
         if len(hist) >= self.n_in:
             s["hh"] = max(b.high for b in hist[-self.n_in:])
             s["ll"] = min(b.low for b in hist[-self.n_out:])
@@ -479,10 +511,15 @@ class BreakoutBot(Bot):
             usd, rs = self._risk_usd(ctx, px, s.get("ll"), self.alloc(ctx) * ctx.mult * k)
             usd, rs2 = self._cap_by_stop(ctx, px, s.get("ll"), usd)
             vp += rs + rs2
+            st = self._starter()
             if usd > 1:
-                acc.fill(self.name, coin, usd / px, px, False,
-                         f"пробой: цена {px:.6g} выше максимума 5 дней {s['hh']:.6g}{vp}",
+                acc.fill(self.name, coin, usd * (st or 1.0) / px, px, False,
+                         f"пробой: цена {px:.6g} выше максимума 5 дней {s['hh']:.6g}{vp}"
+                         + (f"; пробная доля {st:.0%}, добор на закреплении часа" if st else ""),
                          edge=max(s["hh"] - s["ll"], 0.0) / px)
+                if st and acc.last_filled:
+                    s["add"] = {"d": 1, "lvl": s["hh"], "usd": usd * (1 - st), "stop": s.get("ll"),
+                                "edge": max(s["hh"] - s["ll"], 0.0) / px}
                 s["hh"] = float("inf")  # не входим повторно до пересчёта на закрытии часа
         elif q == 0 and ctx.can_open and reg < 0 and bar.low < s.get("ll5", 0.0):
             px = min(s["ll5"], bar.open)
@@ -490,22 +527,29 @@ class BreakoutBot(Bot):
             usd, rs = self._risk_usd(ctx, px, s.get("hh2"), self.alloc(ctx) * ctx.mult * k)
             usd, rs2 = self._cap_by_stop(ctx, px, s.get("hh2"), usd)
             vp += rs + rs2
+            st = self._starter()
             if usd > 1:
-                acc.fill(self.name, coin, -usd / px, px, False,
-                         f"пробой вниз: цена {px:.6g} ниже минимума 5 дней {s['ll5']:.6g}, шорт{vp}",
+                acc.fill(self.name, coin, -usd * (st or 1.0) / px, px, False,
+                         f"пробой вниз: цена {px:.6g} ниже минимума 5 дней {s['ll5']:.6g}, шорт{vp}"
+                         + (f"; пробная доля {st:.0%}, добор на закреплении часа" if st else ""),
                          edge=max(s["hh2"] - s["ll5"], 0.0) / px)
+                if st and acc.last_filled:
+                    s["add"] = {"d": -1, "lvl": s["ll5"], "usd": usd * (1 - st), "stop": s.get("hh2"),
+                                "edge": max(s["hh2"] - s["ll5"], 0.0) / px}
                 s["ll5"] = 0.0
 
 
 class LadderBot(Bot):
     """Безопасная лесенка: изолированно по монете, ≤5 доборов ×1.3 через 2.5%, тейк +0.8% от средней,
-    стоп 6% ниже последнего добора, пауза монеты 48ч после стопа, вход только выше 50-дневной средней,
+    стоп 6% ниже последнего добора, пауза монеты ≤1 мин после стопа (было 48 ч), вход только выше 50-дневной средней,
     общий номинал ≤ 3×equity×(плечо), дневной лимит потерь полки −5%."""
     name = "ladder"
 
     def __init__(self, coins, base=0.15, step=0.025, mult=1.3, nmax=5, tp=0.008, stop=0.06,
-                 exp_cap=3.0, day_limit=0.05, cooldown_h=48, ma_hours=1200, two_sided=True, add_brake=0.0):
+                 exp_cap=3.0, day_limit=0.05, cooldown_h=None, ma_hours=1200, two_sided=True, add_brake=0.0):
         super().__init__(coins)
+        # 04.12: пауза монеты после стопа лесенки — pauses.AFTER_STOP_S ≤ 1 мин (было 48 ч)
+        cooldown_h = pauses.after_stop_s() / 3600 if cooldown_h is None else min(cooldown_h, pauses.after_stop_s() / 3600)
         # 1.12 (арена): «тормоз доборов» — если монета за 4 часа ушла против позиции больше add_brake средних часовых
         # диапазонов, 4 часа не добираем в импульс (30.11 лесенка добирала шорты PEPE/DOGE в рост и взяла стопы). 0 = выкл.
         self.add_brake = add_brake
@@ -718,13 +762,12 @@ class TrendBot(Bot):
         if len(hist) >= 73:                       # Mercury 2.0: ширина рынка за 3 дня по всем монетам бота
             self.__dict__.setdefault("_r3", {})[coin] = hist[-1].close / hist[-73].close - 1
         if (hist[-1].t + 3600) % 14400:
-            return  # пересчитываем только на закрытии 4-часовой свечи
-        bars4 = []
-        for i in range(len(hist) - 1, -1, -1):
-            if hist[i].t % 14400 == 0 and i + 4 <= len(hist):
-                chunk = hist[i:i + 4]
-                bars4.append((max(b.high for b in chunk), min(b.low for b in chunk), chunk[-1].close))
-        bars4.reverse()
+            if self._early_frac():
+                self._early_hour(coin, hist, ctx)
+            if self.retry_1h:
+                self._retry_hour(coin, hist, ctx)
+            return  # полный пересчёт только на закрытии 4-часовой свечи
+        bars4 = self._bars4(hist)
         if len(bars4) < self.slow * 3:
             return
         closes = [b[2] for b in bars4[-self.slow * 6:]]
@@ -752,6 +795,22 @@ class TrendBot(Bot):
         s = self.st[coin]
         acc = ctx.account
         px = hist[-1].close
+        ear = s.pop("early", None)
+        if ear:
+            q = acc.sleeves[self.name].pos(coin).qty
+            if ear["sig"] == sig and s.get("sig") != sig and q and (q > 0) == (sig > 0):
+                # правило 12: пробная позиция взята за 1–3 ч до закрытия 4ч свечи, сигнал подтвердился — добор
+                s.update(sig=sig, stopped=False, atr=atr, sig_px=px)
+                s.pop("lim", None)
+                s.pop("estop", None)                  # подтвердилось: вся позиция со стопом тренда
+                self._enter(coin, hist, ctx, sig, atr, px, bars4, add=True)
+                return
+            s.pop("estop", None)
+            if ear["sig"] != sig and q and (q > 0) == (ear["sig"] > 0):
+                acc.close(self.name, coin, px, "тренд: ранний вход не подтвердился на закрытии 4ч свечи — выходим")
+                s.pop("entry", None)
+                s.pop("cstop", None)
+                s.pop("peak", None)
         if s.get("sig") != sig:
             acc.close(self.name, coin, px, "trend reversal")
             s.pop("lim", None)
@@ -781,7 +840,130 @@ class TrendBot(Bot):
         d, t = trendstrength.score(hist)
         return d == sig and t >= trendstrength._f("TS_T", trendstrength.TS_T)
 
-    def _enter(self, coin, hist, ctx, sig, atr, px, bars4, retry=False):
+    # 04.12 правило 12 «каждая стратегия — наш гибрид». Как у фондов (AHL, Winton): тренд по закрытию 4ч свечи,
+    # позиция целиком. Что даёт наша скорость: сигнал EMA видно с каждым часом формирующейся свечи, мы не ждём её
+    # закрытия. Наш гибрид — вход частями: пробная доля TREND_EARLY (0,5 = половина) на часовом закрытии, как только
+    # формирующаяся 4ч свеча развернула EMA и держит разворот TREND_EARLY_HOURS часов подряд; добор остатка на
+    # закрытии 4ч свечи, если разворот подтвердился, иначе пробная доля закрывается (убыток — доля от риска).
+    # Стоп прежний (2 ATR 4ч, золотой ≥3 диапазонов) — урок 01–03.12: скорость тренда не в узком стопе, а в раннем входе.
+    # 0 — выкл (как было).
+    early_frac: float = 0.0                            # основной — из TREND_EARLY (speed_from_env), арена — своё
+    retry_1h: bool = False                             # основной — из TREND_RETRY_1H, арена — своё
+
+    early_stop_h: float | None = None                  # узкий стоп пробной доли, часовых диапазонов (None — из env)
+
+    def _early_stop_h(self) -> float:
+        v = self.early_stop_h
+        if v is None:
+            v = os.getenv("TREND_EARLY_STOP_H", "0") or 0
+        try:
+            return max(float(v), 0.0)
+        except ValueError:
+            return 0.0
+
+    def _early_frac(self) -> float:
+        try:
+            return min(max(float(self.early_frac or 0.0), 0.0), 0.9)
+        except (TypeError, ValueError):
+            return 0.0
+
+    @staticmethod
+    def speed_from_env(bot):
+        """Основной счёт (engine): настройки скорости тренда из settings.env. Копии арены задают свои атрибутами."""
+        try:
+            bot.early_frac = float(os.getenv("TREND_EARLY", "0") or 0)
+        except ValueError:
+            bot.early_frac = 0.0
+        bot.retry_1h = os.getenv("TREND_RETRY_1H", "off").strip().lower() in ("on", "1", "yes")
+        return bot
+
+    @staticmethod
+    def _bars4(hist, partial: bool = False):
+        bars4 = []
+        for i in range(len(hist) - 1, -1, -1):
+            if hist[i].t % 14400 == 0 and (i + 4 <= len(hist) or (partial and not bars4)):
+                chunk = hist[i:i + 4]
+                bars4.append((max(b.high for b in chunk), min(b.low for b in chunk), chunk[-1].close))
+        bars4.reverse()
+        return bars4
+
+    def _retry_hour(self, coin, hist, ctx):
+        """Правило 12: несостоявшийся вход (мозг отказал, пауза, дневной стоп) повторяем каждый час, а не раз в 4 ч,
+        пока сигнал жив и цена не ушла от цены сигнала дальше 1 ATR (не догоняем). Вход по рынку не форсируем —
+        обычный путь _enter (лимитка или рынок по силе хода)."""
+        s = self.st[coin]
+        sig, atr = s.get("sig"), s.get("atr")
+        if (not sig or not atr or not ctx.can_open or s.get("stopped") or s.get("early") or "lim" in s
+                or "entry" in s or ctx.account.sleeves[self.name].pos(coin).qty):
+            return
+        if self.desk is not None and self.desk not in (0, sig) and not self._own_trend(hist, sig):
+            return
+        if self.desk == 0:
+            return                                    # боковик: правила входа сложнее (rmode) — только на 4ч закрытии
+        px = hist[-1].close
+        if abs(px - s.get("sig_px", px)) > atr:
+            return
+        b4 = self._bars4(hist)
+        if len(b4) >= 2:
+            self._enter(coin, hist, ctx, sig, atr, px, b4, retry=True)
+
+    def _early_hour(self, coin, hist, ctx):
+        s = self.st[coin]
+        old = s.get("sig")
+        if not old or s.get("early") or not ctx.can_open:
+            s.pop("eh", None) if old is None else None
+            return
+        b4 = self._bars4(hist, partial=True)
+        if len(b4) < self.slow * 3:
+            return
+        closes = [b[2] for b in b4[-self.slow * 6:]]
+        prov = 1 if self._ema(closes, self.fast) > self._ema(closes, self.slow) else -1
+        if prov == old:
+            s.pop("eh", None)
+            return
+        s["eh"] = s.get("eh", 0) + 1                # часов подряд разворот держится
+        try:
+            need = int(os.getenv("TREND_EARLY_HOURS", "1") or 1)
+        except ValueError:
+            need = 1
+        if s["eh"] < need:
+            return
+        acc = ctx.account
+        if acc.sleeves[self.name].pos(coin).qty:      # старая позиция ещё жива (её ведёт стоп) — не переворачиваемся
+            return
+        if self.desk is not None and self.desk != prov and not self._own_trend(hist, prov):
+            return                                    # против режима рынка пробную долю не берём (закон)
+        atr = sum(h - l for h, l, _ in b4[-self.atr_n:]) / self.atr_n
+        px = hist[-1].close
+        k, vp = self._vp(coin)
+        usd = self.alloc(ctx) * ctx.mult * k
+        usd, rs = self._cap_by_stop(ctx, px, px - prov * self.stop_atr * atr, usd)
+        usd *= self._early_frac()                     # доля от полного размера (после потолка риска стопа)
+        if usd <= 1:
+            return
+        acc.fill(self.name, coin, prov * usd / px, px, False,
+                 f"тренд, ранний вход (наш гибрид): формирующаяся 4ч свеча развернула EMA{self.fast}/{self.slow} "
+                 f"{s['eh']} ч подряд, пробная доля {self._early_frac():.0%}, добор на подтверждении; "
+                 f"стоп {self.stop_atr:g} ATR = {self.stop_atr * atr:.6g}{vp}{rs}", edge=self.stop_atr * atr / px)
+        if acc.last_filled:
+            p = acc.sleeves[self.name].pos(coin)
+            s.update(early={"sig": prov, "t": hist[-1].t}, entry=p.avg or px, atr=atr, stopped=False)
+            s.pop("estop", None)
+            k1 = self._early_stop_h()
+            if k1 and len(hist) >= 15:
+                # 04.12 пункт 1 аудитора: у пробной доли — узкий стоп по часовому диапазону (≈ 2–3 пятнадцатиминутных),
+                # ложный разворот режется за минуты; размер прежний (от широкого стопа), значит риск пробной доли меньше.
+                a1 = sum(b.high - b.low for b in hist[-14:]) / 14
+                e = s["entry"] - prov * k1 * a1
+                wide = s["entry"] - prov * self.stop_atr * atr
+                if (e - wide) * prov > 0:
+                    s["estop"] = e
+            s.pop("cstop", None)
+            s.pop("peak", None)
+            s.pop("be", None)
+            s.pop("part", None)
+
+    def _enter(self, coin, hist, ctx, sig, atr, px, bars4, retry=False, add=False):
         s = self.st[coin]
         acc = ctx.account
         if True:
@@ -790,11 +972,23 @@ class TrendBot(Bot):
                 usd = self.alloc(ctx) * ctx.mult * k
                 usd, rs = self._cap_by_stop(ctx, px, px - sig * self.stop_atr * atr, usd)
                 vp += rs
+                if add:                               # добор до полного размера, не сверх него
+                    have = abs(acc.sleeves[self.name].pos(coin).qty) * px
+                    usd = max(usd - have, 0.0)
                 if usd > 1:
                     why = (f"тренд: EMA{self.fast} {'выше' if sig > 0 else 'ниже'} EMA{self.slow} на 4ч, "
                            f"{'лонг' if sig > 0 else 'шорт'}, стоп {self.stop_atr:g} ATR = {self.stop_atr * atr:.6g}{vp}")
                     if retry:
                         why += "; повтор входа: в момент сигнала вход не состоялся"
+                    if add:
+                        # добор после пробной доли — по рынку сразу (ход уже идёт), стоп от средней цены позиции
+                        acc.fill(self.name, coin, sig * usd / px, px, False,
+                                 why + "; добор после раннего входа: разворот подтвердился на закрытии 4ч свечи",
+                                 edge=self.stop_atr * atr / px)
+                        p = acc.sleeves[self.name].pos(coin)
+                        if p.qty:
+                            s["entry"] = p.avg or px
+                        return
                     edge = self.stop_atr * atr / px
                     move = (bars4[-1][2] - bars4[-2][2]) * sig if len(bars4) > 1 else 0.0
                     if move >= self.strong_atr * atr:
@@ -832,6 +1026,8 @@ class TrendBot(Bot):
             return None
         if s.get("be"):
             return s["entry"] * (1.002 if qty > 0 else 0.998)
+        if s.get("early") and s.get("estop"):
+            return s["estop"]
         if s.get("cstop"):
             return s["cstop"]
         d = self.stop_atr * s["atr"]
@@ -869,6 +1065,8 @@ class TrendBot(Bot):
                 q = acc.sleeves[self.name].pos(coin).qty
                 if not q:
                     return
+        if s.get("early") and s.get("estop"):
+            stop = s["estop"]                         # пробная доля: узкий стоп до подтверждения
         if s.get("part"):
             stop = s["entry"] * (1.002 if q > 0 else 0.998)
         if self.chand_atr:

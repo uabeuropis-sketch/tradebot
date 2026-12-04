@@ -513,3 +513,45 @@ def test_promoted_mean_reversion_opens_both_sides_in_any_regime(monkeypatch):
         assert toolkit.sides("sch_flush", key) == [-1, 1]
     assert toolkit.sides("sch_trend_cap", "down") == [-1]
     assert toolkit.sides("sch_grid_short", "down") == [-1]      # каталожная шорт-сетка не меняется
+
+
+def test_pair_legs_are_judged_together_by_var_ceilings(tmp_path, monkeypatch):
+    """04.12 аудитор 16:55 NY: в 21:00 UTC sch_pairs попросил ноги $222–334, но первая нога (шорт BTC) несла всю бету
+    и упёрлась в «дневной риск учебного кошелька $54 из $45», а гасящая её лонг-нога до проверки не дошла. Класс: проверка
+    риска по одной ноге у нейтральной книги. Ноги одного пересмотра судятся вместе (riskdial.pair_extras): пара, у
+    которой VaR вместе не выше остатка, проходит; одиночная направленная заявка режется как раньше."""
+    from tradebot.crypto import riskdial
+    monkeypatch.setenv("RISK_CORE_MODE", "var")
+    e = _main(tmp_path, monkeypatch)
+    px = e.prices
+    a = [c for c in e.cfg.coins if riskdial.tier(e, c) == "A"]
+    gate, e.account.gate = e.account.gate, None
+    e.account.fill("sch_rally_short", a[0], -500 / px[a[0]], px[a[0]], True, "тест")   # кошелёк уже в шорт
+    e.account.gate = gate
+    bot = next(b for b in e.bots if b.name == "sch_pairs_rev")
+    school = {b for b in e.account.sleeves if riskdial._school(b)}
+    now, _ = riskdial.var_risk(e, None, school)
+    monkeypatch.setenv("SCHOOL_VAR_SHARE", str((now + 1.0) / riskdial.core_cap_usd(e)))   # почти полон
+    c1, c2 = a[1], a[0]
+    one = (c1, -1, 6.0, 300.0)
+    ok_alone, why = riskdial.wallet_var_room(e, "sch_pairs_rev", *one)
+    assert ok_alone < 6.0 and "учебного кошелька" in why      # одна нога-шорт — режется
+    bot.plan_legs = {c1: (-300.0, 0.02), c2: (300.0, 0.02)}   # пересмотр: шорт c1 + лонг c2 гасит бету кошелька
+    try:
+        ok_pair, why2 = riskdial.wallet_var_room(e, "sch_pairs_rev", *one)
+        assert ok_pair == 6.0, why2                           # пара вместе VaR не повышает — проходит целиком
+        okc, _ = riskdial.core_room(e, "sch_pairs_rev", *one)
+        assert okc == 6.0
+    finally:
+        bot.plan_legs = {}
+    # направленный рукав не получает «пару» из чужого плана
+    ok_dir, _ = riskdial.wallet_var_room(e, "sch_retest_short", *one)
+    assert ok_dir < 6.0
+    # книга, что открывает ноги по одной (relval: want), судится так же — по своим ногам без позиции
+    rv = next(b for b in e.bots if b.name == "sch_relval")
+    old, rv.want = getattr(rv, "want", {}), {c1: -1, c2: 1}
+    try:
+        ok_rv, why3 = riskdial.wallet_var_room(e, "sch_relval", *one)
+        assert ok_rv == 6.0, why3
+    finally:
+        rv.want = old

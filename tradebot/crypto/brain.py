@@ -146,6 +146,7 @@ class Brain:
         if abs(open_part) < 1e-12:
             return qty
         self._cuts, self._cut_notes = [], []     # 02.12: какие урезания хотели сработать (для сверки с итогом)
+        self._hard_q = None
         from . import rights
         if rights.enabled() and p.qty * open_part >= 0:
             # 04.12 право мозга «boost»: размер нового входа ×1…×1,5; дальше режут все лимиты как обычно
@@ -154,6 +155,7 @@ class Brain:
         approved, verdict, why = self._directed(bot, coin, approved, verdict, why, p.qty != 0)
         approved, verdict, why = self._learned(bot, coin, approved, verdict, why)
         approved, verdict, why = self._advised(bot, coin, open_part, price, approved, verdict, why)
+        approved, why = self._cut_floor(approved, verdict, why)
         self._log(bot, coin, open_part, price, approved, verdict, why, reason)
         if approved:
             self.opens.setdefault(bot, deque()).append(e.now)
@@ -178,6 +180,21 @@ class Brain:
                     print(f"fan error: {type(ex).__name__}: {ex}", flush=True)
         return close_part + approved
 
+    def _cut_floor(self, approved, verdict, why):
+        """04.12 (ветка «Упростить и ускорить»): мягкие урезания не перемножаются. Раньше Р-17 ×0,5, ученик ×0,5,
+        директива ×0,5 и решение мозга ×0,5 шли цепочкой — 45 из 163 урезаний с 02.12 кончились на ×0,25 и меньше.
+        Как у фондов — один множитель риска на сделку: работает самое сильное урезание, но не меньше CUT_FLOOR (0,5)
+        от размера, который пропустили жёсткие лимиты (риск, размер сделки, монета, перекос, стоп-кран). Отказы
+        (законы, против рынка, дневной стоп) пол не трогает: там размер 0."""
+        hq = getattr(self, "_hard_q", None)
+        floor = float(os.getenv("CUT_FLOOR", "0.5"))
+        if not approved or verdict != "урезано" or not hq or floor <= 0 or (approved > 0) != (hq > 0):
+            return approved, why
+        if abs(approved) >= floor * abs(hq) - 1e-12:
+            return approved, why
+        new = floor * hq
+        return new, why + f"; урезания не перемножаются: итог ×{floor:g} от разрешённого лимитами"
+
     def _directed(self, bot, coin, q, verdict, why, adding: bool):
         """Директивы Центра (directives.py): мозг читает их перед каждым решением; только урезают или отказывают.
         03.12: при MAIN_HARD_ONLY директивы ИИ-мозга на основном — совет: пишутся в обоснование, вход не меняют."""
@@ -187,7 +204,8 @@ class Brain:
         try:
             from . import directives
             q2, notes, refuse = directives.get(self.eng).apply(self.eng.now or 0, bot, coin, q, adding,
-                                                               advise_ai=getattr(self.eng, "hard_only", False))
+                                                               advise_ai=getattr(self.eng, "hard_only", False),
+                                                               regime=directives.regime_of(self.eng))
         except Exception as ex:  # noqa: BLE001 — директивы не должны мешать торговле
             print(f"directives error: {type(ex).__name__}: {ex}", flush=True)
             return q, verdict, why
@@ -689,13 +707,17 @@ class Brain:
         stw = stretch_why(e, bot, coin, q)
         if stw:
             return 0.0, "отклонено", stw
+        # 04.12: мягкие урезания (всплеск, Р-17, календарь) раньше выходили из проверки досрочно — и заявка
+        # проходила мимо законов ниже (против рынка, С-5, Т-2, конфликт, дневной стоп Р-7, лимиты и риск Р-9).
+        # Теперь это ещё один лимит размера в общем списке: работает самый строгий, проверки идут до конца.
+        soft_caps: dict = {}
         vs = self.vol_spike() if not hasattr(e, "arena_names") else 0.0
         if vs >= float(os.getenv("VOL_SPIKE_X", "3")):
-            return q * 0.5, "урезано", (f"всплеск волатильности: час BTC в {vs:.1f} раза шире среднего за сутки — "
-                                        "размер вдвое, пока рынок не успокоится")
+            soft_caps[(f"всплеск волатильности: час BTC в {vs:.1f} раза шире среднего за сутки — "
+                       "размер вдвое, пока рынок не успокоится")] = 0.5
         sg = self.scen_guard() if not hasattr(e, "arena_names") else None
         if sg:
-            return q * 0.5, "урезано", sg
+            soft_caps[sg] = 0.5
         if not hasattr(e, "arena_names"):
             from . import events
             ev = events.window(float(getattr(e, "now", 0) or 0))
@@ -703,8 +725,8 @@ class Brain:
                 # 02.12 Станислав: «из-за календаря не становиться на паузу, работать с оглядкой» — без отказа,
                 # меньший размер нового входа в окне новости; открытые позиции, стопы и выходы не трогаются
                 when = f"через {ev['min']} мин" if ev["min"] > 0 else f"{-ev['min']} мин назад"
-                return q * ev["mult"], "урезано", (f"календарь: {ev['name']} {when} — вход {ev['mult']:.0%} размера, "
-                                                   "не пауза; после окна обычный размер")
+                soft_caps[(f"календарь: {ev['name']} {when} — вход {ev['mult']:.0%} размера, "
+                           "не пауза; после окна обычный размер")] = ev["mult"]
         bside, bwhy = self._btc_side(coin)
         if bside and (q > 0) != (bside > 0) and self._range_exempt(bot):
             bside = 0           # 02.12 копии *_range: возврат к среднему в боковике работает от обоих краёв (см. ниже)
@@ -904,6 +926,10 @@ class Brain:
         caps.update(fastmode.caps(e, bot, coin, usd, price, soft))
         if risk_k < 1:
             caps["риск бота до золотых стопов (стоп не ближе 1,5 часового диапазона)"] = usd * risk_k
+        hard_room = min(min(caps.values()), usd)
+        self._hard_q = sign * max(hard_room, 0.0) / price    # 04.12: размер по жёстким лимитам — пол для урезаний
+        for k_, m_ in soft_caps.items():
+            caps[k_] = usd * m_
         name, room = min(caps.items(), key=lambda kv: kv[1])
         if soft and room >= MIN_ORDER_USD:
             fastmode.note(e, bot, coin, sign * min(room, usd) / price, price, soft[0][0], soft[0][1])

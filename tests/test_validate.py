@@ -78,3 +78,18 @@ def test_parallel_changes_in_different_strategies_ok(tmp_path, monkeypatch):
     c = v.check(t + 4 * 3600, reg)
     assert not c["ok"] and "A и C" in c["detail"]
     assert v.check(t + 30 * 3600, reg)["ok"]                                     # прошло 24 ч — спокойно
+
+
+def test_registry_rule_rows_have_scope():
+    """04.12, вызов №532: строки без bot сравнивались со всеми — акции STOCKPOOL «конфликтовали» с крипто NOCONFLICT."""
+    import csv
+    for r in csv.DictReader(open(v.REGISTRY, newline="")):
+        if r.get("kind") == "правило" and (r.get("decision") or "").startswith("влито"):
+            assert (r.get("bot") or "").strip(), f"{r['id']}: не указана стратегия (колонка bot)"
+
+
+def test_stocks_and_crypto_changes_do_not_conflict(tmp_path):
+    reg = tmp_path / "e.csv"
+    v.record({"date": "2027-01-15T00:00", "id": "A", "kind": "правило", "decision": "влито", "bot": "основной"}, reg)
+    v.record({"date": "2027-01-15T07:00", "id": "B", "kind": "правило", "decision": "влито", "bot": "акции"}, reg)
+    assert "эффект не разделить" not in v.check(v._ts("2027-01-15T08:00"))["detail"]

@@ -1047,6 +1047,22 @@ def d_standby_one_bet(tmp):
                                                         "после стопа — по подтверждению хода, без таймера")
 
 
+def d_calm_atr(tmp):
+    """04.12 (вечерний разбор): копия trend_brain_calm не входит в бурный час (ATR часа выше порога)."""
+    from .arena import ArenaEngine
+    from .market import Bar
+    t0, rng = 1_796_000_400, 0.03
+    e = ArenaEngine(CryptoConfig(coins=["BTC", "ETH"], trend_coins=["BTC", "ETH"], state_dir=tmp), persist=False,
+                    bots=["trend_brain_calm"])
+    for c, p in (("BTC", 60_000.0), ("ETH", 3000.0)):
+        e.seed_history(c, [Bar(t0 + i * 3600, p, p * (1 + rng / 2), p * (1 - rng / 2), p) for i in range(60)])
+    e.prices, e.now = {"BTC": 60_000.0, "ETH": 3000.0}, t0 + 60 * 3600
+    e.day_start_equity = e.account.equity(e.prices)
+    got = e.brain.review("trend_brain_calm", "ETH", 100 / 3000.0, 3000.0, True, "учебная тревога")
+    return ("fail", f"ATR часа 3%, а копия вошла на {got * 3000:.0f}$") if got else \
+        ("ok", "бурный час (ATR 3%) — копия trend_brain_calm не входит")
+
+
 def d_fan(tmp):
     """01.12 Станислав «уклон в живой рынок»: каждый реальный вход разворачивает веер теневых вариантов."""
     from .fan import _on
@@ -1432,6 +1448,8 @@ SIGNALS = [
      "не пускать входы, капитал — подходящим стратегиям", d_regime_book),
     ("бот арены простаивает, потому что его выключил мозг", "Арена (дежурство)",
      "не дежурить мимо книги режимов и плана мозга", d_standby_book),
+    ("бурный час: ATR часа монеты выше 1,2%", "Арена (копия trend_brain_calm)",
+     "новых входов нет, выходы как обычно", d_calm_atr),
     ("копии арены ловят один и тот же стоп дежурства по кругу", "Арена (дежурство)",
      "одна ставка на монету, после стопа — только по подтверждению хода", d_standby_one_bet),
     ("добор против сильного хода монеты", "Мозг (все счета)", "не усредняться", d_add_against),

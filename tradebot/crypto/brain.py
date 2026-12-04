@@ -933,6 +933,13 @@ class Brain:
             room_sc = scenarios.max_order_usd(sc, coin, sign, price, base, sl.pos(coin).qty) if sc else None
             if room_sc is not None:
                 caps["сценарии: худшие 5% дороже 1% счёта"] = room_sc
+        if bobj is not None and getattr(bobj, "calm_atr", 0):
+            # 04.12 гипотеза ученика (trend_brain: при ATR часа >1,2% 47 сделок −140$, ниже — 44 сделки +681$; минус
+            # в обеих половинах выборки): копия не входит в бурный час. Только новые входы — выходы не трогаем.
+            from .tradedb import _atr_pct
+            a_h = _atr_pct(list(e.hist.get(coin, []))[-30:], int(e.now or 0))
+            if a_h and a_h > bobj.calm_atr:
+                caps[f"спокойный рынок: ATR часа {a_h:.2%} выше {bobj.calm_atr:.1%}"] = 0.0
         if bobj is not None and (getattr(bobj, "vol_size", 0) or getattr(bobj, "corr_units", 0)):
             # риск-офис для заявок (1.12, только арена): размер от волатильности и лимит на связанные монеты
             from . import scenarios

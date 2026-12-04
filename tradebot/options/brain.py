@@ -192,6 +192,9 @@ class Gate:
         if m.clean < CLEAN_MIN:
             return no(f"котировки рваные: чистых {m.clean:.0%} < {CLEAN_MIN:.0%} — жду чистую цену")
         rs.append(f"✔ котировки чистые {m.clean:.0%}")
+        if plan.bot == "opt_cal" and m.regime in ("down", "up"):
+            mult *= 0.5
+            rs.append(f"½ календарь в тренде ({m.regime}): цена уходит от страйка — размер вдвое (04.12: SOL −$443 и −$265)")
         if plan.bot == "opt_ic" and m.regime != "range":
             mult *= 0.5
             rs.append(f"½ кондор вне боковика ({m.regime}): IV дорогая, продаём премию малым размером")

@@ -1,0 +1,65 @@
+{
+ "time_utc": "2026-12-04 12:35",
+ "equity": 9998.0,
+ "capital": 10000.0,
+ "pnl_pct": -0.02,
+ "peak_dd_pct": -0.04,
+ "half": false,
+ "paused": false,
+ "positions": 1,
+ "by_sleeve": {
+  "cash": 1,
+  "disp": 0
+ },
+ "gross_pct": 23.6,
+ "net_beta_pct": -0.0,
+ "funding_usd": 0.0,
+ "fees_usd": 1.5,
+ "trades": 1,
+ "universe": 62,
+ "top_funding": [
+  [
+   "FIGHT",
+   192.9
+  ],
+  [
+   "RIVER",
+   92.2
+  ],
+  [
+   "BTW",
+   36.9
+  ],
+  [
+   "XMR",
+   35.5
+  ],
+  [
+   "CRCL",
+   30.3
+  ]
+ ],
+ "bottom_funding": [
+  [
+   "STRK",
+   -54.6
+  ],
+  [
+   "WLFI",
+   -59.9
+  ],
+  [
+   "STABLE",
+   -516.1
+  ],
+  [
+   "BIGTIME",
+   -3485.8
+  ],
+  [
+   "EVAA",
+   -4744.0
+  ]
+ ],
+ "error": ""
+}

@@ -1,1 +1,1 @@
-{"n": 3, "skips": 0, "cuts": 3, "saved_usd": 0.01, "cost_usd": 0.02, "pending": 25, "by": {"против рынка": {"n": 3, "net_usd": -0.01}}, "net_usd": -0.01, "mode": "auto", "muted": []}
+{"n": 18, "skips": 0, "cuts": 18, "saved_usd": 0.34, "cost_usd": 7.42, "pending": 32, "by": {"против рынка": {"n": 9, "net_usd": -5.06}, "поздно": {"n": 7, "net_usd": -0.82}, "толпа": {"n": 1, "net_usd": -1.47}, "серия": {"n": 1, "net_usd": 0.26}}, "net_usd": -7.08, "mode": "auto", "muted": []}

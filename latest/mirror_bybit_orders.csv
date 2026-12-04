@@ -1043,3 +1043,19 @@ time_utc,client_order_id,symbol,side,position_side,qty,note
 2026-12-04T11:01:07,mrc-8590-BNB-sch.in.half.na,BNBUSDT,SELL,SHORT,0.05,отправлен лимиткой maker 499.58
 2026-12-04T11:01:07,mrc-8591-BTC-sch.in.half.na,BTCUSDT,SELL,SHORT,0.000319612,пропуск: меньше минимума биржи, остаток копится
 2026-12-04T11:01:28,mrc-8592-BNB-sch.part.brain.na,BNBUSDT,BUY,SHORT,0.02,отправлен (закрытие 1% позиции биржи)
+2026-12-04T12:01:05,mrc-8680-BNB-trd.in.half.na,BNBUSDT,SELL,SHORT,0.9,отправлен лимиткой maker 499.79
+2026-12-04T12:01:08,mrc-8681-PEPE-cta.in.half.na,1000PEPEUSDT,SELL,SHORT,13000,отправлен по рынку: лимитки maker отклонены биржей (цена шла через уровень)
+2026-12-04T12:01:10,mrc-8682-SOL-cta.in.half.na,SOLUSDT,SELL,SHORT,0.6,отправлен лимиткой maker 66.54 (попытка 2)
+2026-12-04T12:07:01,mrc-8683-SKY-grd.in.half.na,SKYUSDT,SELL,SHORT,101.144,пропуск: меньше минимума биржи, остаток копится
+2026-12-04T12:14:03,mrc-8769-BTC-sch.in.half.na,BTCUSDT,SELL,SHORT,0.000774832,пропуск: меньше минимума биржи, остаток копится
+2026-12-04T12:14:06,mrc-8770-ETH-sch.in.half.na,ETHUSDT,SELL,SHORT,0.02,отправлен по рынку: лимитки maker отклонены биржей (цена шла через уровень)
+2026-12-04T12:15:05,mrc-8771-SKY-sch.in.half.na,SKYUSDT,SELL,SHORT,840,отправлен лимиткой maker 0.04737 (попытка 3)
+2026-12-04T12:16:05,mrc-8772-BNB-sch.in.half.na,BNBUSDT,SELL,SHORT,0.34,отправлен лимиткой maker 500.73 (попытка 3)
+2026-12-04T12:23:04,mrc-8853-BTC-sch.out.sl.na,BTCUSDT,BUY,SHORT,0.007,отправлен (закрытие 70% позиции биржи)
+2026-12-04T12:23:06,mrc-8854-DOGE-sch.in.half.na,DOGEUSDT,SELL,SHORT,710,отправлен лимиткой maker 0.05592 (попытка 2)
+2026-12-04T12:23:09,mrc-8855-PEPE-sch.in.half.na,1000PEPEUSDT,SELL,SHORT,12100,отправлен лимиткой maker 0.003263 (попытка 3)
+2026-12-04T12:25:03,mrc-8856-BNB-sch.out.sl.na,BNBUSDT,BUY,SHORT,0.79,отправлен (закрытие 28% позиции биржи)
+2026-12-04T12:25:04,mrc-8857-SEI-sch.in.half.na,SEIUSDT,SELL,SHORT,584,отправлен лимиткой maker 0.03399
+2026-12-04T12:26:05,mrc-8858-BNB-sch.in.half.na,BNBUSDT,SELL,SHORT,0.03,отправлен лимиткой maker 505.15 (попытка 2)
+2026-12-04T12:26:05,mrc-8857-SEI-sch.in.half.na-mkt,SEIUSDT,SELL,SHORT,584,лимитка не исполнилась — остаток по рынку
+2026-12-04T12:31:04,mrc-8859-SKY-sch.in.half.na,SKYUSDT,SELL,SHORT,390,отправлен лимиткой maker 0.04793

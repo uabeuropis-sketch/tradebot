@@ -1,0 +1,54 @@
+{
+ "time_utc": "2026-12-04 12:33",
+ "base": "https://api-demo.bybit.com",
+ "public": {
+  "ok": true,
+  "perps": 830
+ },
+ "wallet": {
+  "ok": true,
+  "equity": 113543.13716466,
+  "coins": [
+   "USDC",
+   "BTC",
+   "ETH",
+   "USDT"
+  ]
+ },
+ "spot_instruments": {
+  "ok": true,
+  "n": 493
+ },
+ "usdc_perps": {
+  "ok": true,
+  "usdc_perps": 68,
+  "sample": [
+   "1000BONKPERP",
+   "1000NEIROCTOPERP",
+   "1000PEPEPERP",
+   "AAVEPERP",
+   "AEVOPERP",
+   "ARBPERP",
+   "ASTERPERP",
+   "AVNTPERP"
+  ],
+  "dated_futures": [
+   "BTCUSDT-11DEC26",
+   "BTCUSDT-18DEC26",
+   "BTCUSDT-24SEP27",
+   "BTCUSDT-25DEC26",
+   "BTCUSDT-25JUN27",
+   "BTCUSDT-26FEB27",
+   "BTCUSDT-26MAR27",
+   "BTCUSDT-29JAN27",
+   "DOGEUSDT-11DEC26",
+   "DOGEUSDT-18DEC26"
+  ]
+ },
+ "spot_order": {
+  "ok": true,
+  "buy_id": "2362664841015201024",
+  "btc_after": 1.00020819,
+  "sell_id": "2362664860787150080"
+ }
+}

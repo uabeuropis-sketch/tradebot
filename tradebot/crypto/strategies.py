@@ -173,6 +173,24 @@ class Bot:
         return r, (f"; размер по стопу: риск {self.risk_stop:.1%} рукава при стопе {dist:.1%} от цены "
                    f"(×{r / usd:.2f} к обычному, как у «черепах»)") if usd > 0 else ""
 
+    # 04.12 пул ботов (разбор «трендовые шорты в падении 6 из 6 в минус»): размер тренда/пробоя считался от доли
+    # монеты × плечо, а не от стопа. Стоп бота 2 ATR(4ч) ≈ 5% цены давал риск 1,5–3% капитала бота, а золотой стоп
+    # (2% бота / число позиций) срабатывал на трети пути до стопа — внутри обычного отскока. Как у «черепах» и CTA
+    # (AHL, Winton): размер = бюджет риска / расстояние до стопа, тогда стоп стратегии и есть предел убытка, а в бурном
+    # рынке позиция сама мельче. Только уменьшает размер. 0 — выкл.
+    stop_budget: float = 0.0
+
+    def _cap_by_stop(self, ctx, px: float, stop: float | None, usd: float) -> tuple[float, str]:
+        if not self.stop_budget or not stop or px <= 0 or abs(px - stop) <= 0:
+            return usd, ""
+        eq = max(ctx.account.sleeves[self.name].equity(ctx.prices), 0.0)
+        dist = abs(px - stop) / px
+        cap = self.stop_budget * eq / dist
+        if cap >= usd:
+            return usd, ""
+        return cap, (f"; размер по стопу: убыток на стопе ≤{self.stop_budget:.1%} капитала бота при стопе {dist:.1%} "
+                     f"(×{cap / usd:.2f} к обычному, как у «черепах»)") if usd > 0 else ""
+
     def _fast_regime(self, hist, coin=None) -> int:
         """Режим монеты по быстрой средней; если вся корзина с BTC во главе повернула — режим рынка главнее."""
         ma, sl = self.reg_fast
@@ -459,7 +477,8 @@ class BreakoutBot(Bot):
             px = max(s["hh"], bar.open)
             k, vp = self._vp(coin)
             usd, rs = self._risk_usd(ctx, px, s.get("ll"), self.alloc(ctx) * ctx.mult * k)
-            vp += rs
+            usd, rs2 = self._cap_by_stop(ctx, px, s.get("ll"), usd)
+            vp += rs + rs2
             if usd > 1:
                 acc.fill(self.name, coin, usd / px, px, False,
                          f"пробой: цена {px:.6g} выше максимума 5 дней {s['hh']:.6g}{vp}",
@@ -469,7 +488,8 @@ class BreakoutBot(Bot):
             px = min(s["ll5"], bar.open)
             k, vp = self._vp(coin)
             usd, rs = self._risk_usd(ctx, px, s.get("hh2"), self.alloc(ctx) * ctx.mult * k)
-            vp += rs
+            usd, rs2 = self._cap_by_stop(ctx, px, s.get("hh2"), usd)
+            vp += rs + rs2
             if usd > 1:
                 acc.fill(self.name, coin, -usd / px, px, False,
                          f"пробой вниз: цена {px:.6g} ниже минимума 5 дней {s['ll5']:.6g}, шорт{vp}",
@@ -768,6 +788,8 @@ class TrendBot(Bot):
             if ctx.can_open:
                 k, vp = self._vp(coin)
                 usd = self.alloc(ctx) * ctx.mult * k
+                usd, rs = self._cap_by_stop(ctx, px, px - sig * self.stop_atr * atr, usd)
+                vp += rs
                 if usd > 1:
                     why = (f"тренд: EMA{self.fast} {'выше' if sig > 0 else 'ниже'} EMA{self.slow} на 4ч, "
                            f"{'лонг' if sig > 0 else 'шорт'}, стоп {self.stop_atr:g} ATR = {self.stop_atr * atr:.6g}{vp}")

@@ -98,3 +98,17 @@ def test_shock_on_12h_crash_even_when_range_inflates(monkeypatch):
     d2 = RegimeDesk()
     d2.update({"BTC": h}, ["BTC"])
     assert d2.shock_until == 0
+
+
+def test_trend_size_capped_by_stop_budget():
+    """04.12: размер тренда от стопа — убыток на стопе 2 ATR ≤ stop_budget капитала бота."""
+    from tradebot.crypto.strategies import Ctx, TrendBot
+    bot, acc = TrendBot(["X", "Y"]), _acc("trend")
+    ctx = Ctx(acc, {"X": 100.0}, 3.0, True, 0)
+    usd, why = bot._cap_by_stop(ctx, 100.0, 95.0, 15000.0)
+    assert usd == 15000.0 and why == ""                       # выключено
+    bot.stop_budget = 0.005
+    usd, why = bot._cap_by_stop(ctx, 100.0, 95.0, 15000.0)
+    assert abs(usd - 1000.0) < 1e-6 and "черепах" in why        # 0,5% × $10 000 / 5%
+    usd, _ = bot._cap_by_stop(ctx, 100.0, 95.0, 500.0)
+    assert usd == 500.0                                         # только уменьшает

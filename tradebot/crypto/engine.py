@@ -128,6 +128,10 @@ class Engine:
             # (основной: 53 тейка +$93, 2 стопа лесенки −$275); сценарный риск-офис закрывает такие позиции раньше стопа.
             # Только ужесточение (закрыть/урезать, вход не увеличивает). MAIN_BRAIN_EXIT= (пусто) — как было.
             gated |= {x.strip() for x in os.getenv("MAIN_BRAIN_EXIT", "").split(",") if x.strip()}
+            for b in self.bots:                # 04.12 пул ботов: размер тренда/пробоя от стопа (Bot.stop_budget)
+                sb = float(os.getenv(f"MAIN_STOP_BUDGET_{b.name.upper()}", "0") or 0)
+                if sb > 0 and b.name in ("trend", "breakout"):
+                    b.stop_budget = sb
             for b in self.bots:
                 if b.name in gated:
                     b.learn_gate = b.risk_gate = b.scen_risk = b.situ_react = True

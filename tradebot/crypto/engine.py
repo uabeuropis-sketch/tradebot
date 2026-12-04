@@ -1869,7 +1869,10 @@ class Engine:
                 "strategy": self.strategy, "desk": self.desk.to_dict(), "v2_migrated": self.v2_migrated,
                 "dstop": [self.dstop_day, self.dstop_eq],
                 "fast": [self.fast_n, self.fast_side, self.mkt, self.mkt_why, self.fast_cut], "lent": self.lent,
-                "book_key": getattr(self, "book_key", ""), "school_st": getattr(self, "school_st", None)}
+                "book_key": getattr(self, "book_key", ""), "school_st": getattr(self, "school_st", None),
+                # 04.12 (Т-794): память «о переливе уже сказано» переживает перезапуск службы (обновления каждые 10 мин)
+                "reflow_said": {"|".join(k): v for k, v in (self.__dict__.get("_reflow_said") or {}).items()},
+                "reflow_prev": getattr(self, "_reflow_prev", None)}
 
     def save(self):
         d = self.cfg.state_dir
@@ -1911,6 +1914,9 @@ class Engine:
         self.last_rebalance = d.get("last_rebalance")
         self.lent = float(d.get("lent") or 0.0)
         self.book_key = d.get("book_key") or ""
+        self._reflow_said = {tuple(k.split("|")) if k else (): v for k, v in (d.get("reflow_said") or {}).items()}
+        if d.get("reflow_prev") is not None:
+            self._reflow_prev = d["reflow_prev"]
         self.day_start_equity = d.get("day_start_equity", self.cfg.paper_capital)
         ws = d.get("week_start")
         self.week_start = tuple(ws) if ws else None

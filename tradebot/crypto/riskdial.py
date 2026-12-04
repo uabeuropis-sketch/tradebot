@@ -472,13 +472,15 @@ def core_cap_on(eng) -> bool:
     return _is_main(eng) and os.getenv("RISK_CORE_CAP", "on").lower() not in ("off", "0", "")
 
 
-def _core_positions(eng, extra: tuple | None = None) -> dict:
+def _core_positions(eng, extra: tuple | None = None, bots: set | None = None) -> dict:
     """{монета: [риск лонгов до стопов $, риск шортов $, чистые доллары]} по всем рукавам счёта — ядро и учебный
     кошелёк (аудитор 04.12: закон −3% на весь счёт) — плюс заявка extra."""
     from . import pilot
     px = eng.prices or {}
     out: dict = {}
     for b, sl in eng.account.sleeves.items():
+        if bots is not None and b not in bots:
+            continue
         bobj = _bot_obj(eng, b) if _school(b) else None       # учебный кошелёк — до ближайшего защитного стопа
         for c, p in sl.positions.items():
             q = getattr(p, "qty", 0) or 0
@@ -559,10 +561,12 @@ def _hour_rets(eng, coin: str, n: int) -> list[float]:
     return out
 
 
-def var_risk(eng, extra: tuple | None = None) -> tuple[float, str]:
-    """(дневной риск книги $, как посчитан): max(VaR 99% сутки по часовым доходностям за RISK_VAR_DAYS дней, стресс BTC ±10%)."""
+def var_risk(eng, extra: tuple | None = None, bots: set | None = None) -> tuple[float, str]:
+    """(дневной риск книги $, как посчитан): max(VaR 99% сутки по часовым доходностям за RISK_VAR_DAYS дней, стресс BTC ±10%,
+    гэп −30% крупнейшей B/C). bots — только эти рукава (VaR капсулы для ветки загрузки тем же методом); законом остаётся
+    core_room по всей книге счёта, а не сумма капсул."""
     from . import scenarios
-    rows = _core_positions(eng, extra)
+    rows = _core_positions(eng, extra, bots)
     n = int(_f("RISK_VAR_DAYS", 14, 3, 30) * 24)
     series = {c: _hour_rets(eng, c, n) for c, r in rows.items() if abs(r[2]) > 1e-9}
     m = min((len(v) for v in series.values()), default=0)
@@ -577,7 +581,7 @@ def var_risk(eng, extra: tuple | None = None) -> tuple[float, str]:
     gap = max((abs(r[2]) for c, r in rows.items() if tier(eng, c) in ("B", "C")), default=0.0) \
         * _f("RISK_GAP_SHOCK", 0.30, 0.1, 0.5)                    # аудитор: гэп −30% по крупнейшей монете B/C
     eff = max(var or 0.0, stress, gap)
-    if var is None:                                  # нет истории — не легче суммы стопов с хеджами
+    if var is None and bots is None:                 # нет истории — не легче суммы стопов с хеджами
         eff = max(eff, core_risk(eng, extra)[0])
     how = (f"дневной риск книги ${eff:.0f}: VaR 99% " + (f"${var:.0f}" if var is not None else "—")
            + f", стресс BTC ±10% ${stress:.0f}, гэп −30% крупнейшей B/C ${gap:.0f}")

@@ -69,7 +69,7 @@ REJECT_SHARE, REJECT_MIN = 0.9, int(os.getenv("OVERSIGHT_REJECT_MIN", "8"))   # 
 AUTOPAUSE_H = float(os.getenv("BRAIN_AUTOPAUSE_H", "12"))   # срок автопаузы мозга: потом снимается сама
 
 
-LAG_MIN = float(os.getenv("OVERSIGHT_DEPLOY_LAG_MIN", "75"))   # 02.12: обновление раз в час в :45 — ждать до 75 мин норма
+LAG_MIN = float(os.getenv("OVERSIGHT_DEPLOY_LAG_MIN", "45"))   # 04.12: проверка обновлений каждые 10 мин + тесты до 20 мин + запас
 
 
 def deploy_lag(now: float, path: Path | None = None) -> list[tuple]:

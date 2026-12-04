@@ -261,6 +261,20 @@ def risk_report(eng, bot: str, coin: str, sign: int, qty: float, price: float, k
                 out["worst5_usd"] = scenarios._tail(pnl)
     except Exception as e:  # noqa: BLE001
         print(f"advisor scenarios error: {type(e).__name__}: {e}", flush=True)
+    try:
+        # 04.12 риск-офис (stopcheck.py): где встанет золотой стоп этой позиции и сколько риска съедят издержки
+        from . import pilot, stopcheck
+        q1 = eng.account.sleeves[bot].pos(coin).qty + qty
+        g = pilot.golden_stop(eng, bot, q1, price, None, coin) if q1 and price else None
+        if g is not None and price:
+            d = abs(price - g) / price
+            if d > 0:
+                dr = stopcheck.day_range((getattr(eng, "hist", None) or {}).get(coin))
+                out["stop_dist"] = d
+                out["stop_in_day"] = d / dr if dr else None
+                out["cost_share"] = stopcheck.COST_RT / d
+    except Exception as e:  # noqa: BLE001
+        print(f"advisor stopcheck error: {type(e).__name__}: {e}", flush=True)
     return out
 
 
@@ -272,6 +286,10 @@ def risk_text(rep: dict) -> str:
         parts.append("заявка против движения")
     if rep["worst5"] is not None:
         parts.append(f"худшие 5% за сутки {rep['worst5']:+.2%} счёта")
+    if rep.get("stop_dist"):
+        di = rep.get("stop_in_day")
+        parts.append(f"стоп {rep['stop_dist']:.1%} от входа" + (f" ({di:.2f} суточного размаха)" if di else "")
+                     + f", издержки {rep['cost_share']:.0%} риска")
     return "риск: " + ("; ".join(parts) if parts else "данных нет")
 
 

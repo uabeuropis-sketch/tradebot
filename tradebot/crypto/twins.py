@@ -147,6 +147,10 @@ def replay(folder, start_ts: int, variant: dict, warm_h: int = WARM_H, end_ts: i
         eq0 = e.account.equity(e.prices)
         pk, dd, v = eq0, 0.0, eq0
         g_sum = g_n = 0
+        # 04.12 (ступени плеча 100→200→300%, условия аудитора): худший день, наибольшая валовая и чистая доля,
+        # удар BTC −10% (чистая длинная/короткая позиция × 10%) и OM-сценарий (крупнейшая позиция −90%, стоп не сработал)
+        x = {"gross_max": 0.0, "net_max": 0.0, "btc10": 0.0, "om": 0.0, "worst_day": 0.0}
+        day_k, day_v0 = None, eq0
         for t in live:
             for c in e.all_coins:
                 e.on_bar(c, data[c][t], 3600)
@@ -154,8 +158,28 @@ def replay(folder, start_ts: int, variant: dict, warm_h: int = WARM_H, end_ts: i
             e.events.clear()
             v = e.account.equity(e.prices)
             if v > 0:                                   # доля депозита в сделках (норма 90%, без плеча)
-                g_sum += e.account.notional(e.prices) / v
+                gr = e.account.notional(e.prices) / v
+                g_sum += gr
                 g_n += 1
+                net, big = 0.0, 0.0
+                by = {}
+                for sl in e.account.sleeves.values():
+                    for c, ps in sl.positions.items():
+                        if ps.qty and c in e.prices:
+                            by[c] = by.get(c, 0.0) + ps.qty * e.prices[c]
+                for c, n in by.items():
+                    net += n
+                    big = max(big, abs(n))
+                x["gross_max"] = max(x["gross_max"], gr)
+                x["net_max"] = max(x["net_max"], abs(net) / v)
+                x["btc10"] = max(x["btc10"], abs(net) / v * 0.10)
+                x["om"] = max(x["om"], big / v * 0.90)
+            k = int(t // 86400)
+            if day_k is None:
+                day_k = k
+            if k != day_k:
+                x["worst_day"] = min(x["worst_day"], v / day_v0 - 1) if day_v0 > 0 else x["worst_day"]
+                day_k, day_v0 = k, v
             pk = max(pk, v)
             dd = min(dd, v / pk - 1)
         days = len(live) / 24
@@ -163,7 +187,9 @@ def replay(folder, start_ts: int, variant: dict, warm_h: int = WARM_H, end_ts: i
                 "month": (max(v, 1.0) / eq0) ** (30.4 / max(days, 1.0)) - 1,
                 "bots": {b: round(s.realized - s.fees, 2) for b, s in e.account.sleeves.items()},
                 "trades": sum(s.wins + s.losses for s in e.account.sleeves.values()),
-                "util": round(g_sum / g_n, 4) if g_n else 0.0}
+                "util": round(g_sum / g_n, 4) if g_n else 0.0,
+                "fees": round(sum(s.fees for s in e.account.sleeves.values()), 2),
+                **{k2: round(v2, 4) for k2, v2 in x.items()}}
     finally:
         brain.NET_CAP = saved
         for k, v in env_saved.items():

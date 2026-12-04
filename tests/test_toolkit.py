@@ -329,3 +329,16 @@ def test_one_wallet_sleeve_takes_at_most_half_of_wallet_risk(tmp_path, monkeypat
     monkeypatch.setenv("SCHOOL_SLEEVE_SHARE", "1")
     _, mine1 = pilot.wallet_room(e, "sch_rally_short", -1, cap)
     assert abs(mine1 - (cap - r)) < 1e-6
+
+
+def test_low_since_not_before_account_reset(tmp_path, monkeypatch):
+    """04.12 Д-68/Д-79: «59% уже 40 ч» — отсчёт простоя шёл со старого счёта (02.12). Не раньше сброса (epoch.cut)."""
+    import json
+    from tradebot.crypto import promises, utilization
+    e = _main(tmp_path, monkeypatch)
+    reset = e.now - 3 * 3600
+    (tmp_path / "reset_x.json").write_text(json.dumps({"phase": "done", "t_begin": reset}))
+    (tmp_path / "utilization.json").write_text(json.dumps({"low_since": e.now - 40 * 3600}))
+    assert utilization._low_since(e, tmp_path, {"low_since": e.now - 40 * 3600}) == reset
+    assert utilization._low_since(e, tmp_path, {"low_since": e.now - 3600}) == e.now - 3600
+    assert "срок" in promises._eta("Д-68") and promises._eta("Д-1") == ""

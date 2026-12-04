@@ -129,6 +129,21 @@ def exposure(eng, risk_usd: float | None = None) -> dict:
             "margin_pct": round(margin / eq, 4), "risk_pct": round(risk_usd / eq, 4)}
 
 
+def _low_since(eng, folder, prev: dict) -> float:
+    """С какого момента загрузка ниже нормы. 04.12 (Д-68/Д-79 «59% уже 40 ч»): отсчёт не раньше сброса счёта —
+    простой старого счёта до обнуления новому не засчитываем (как сделки: epoch.cut)."""
+    since = float(prev.get("low_since") or eng.now or 0)
+    try:
+        from . import epoch
+        sd = getattr(getattr(eng, "cfg", None), "state_dir", None) or folder
+        c = epoch.cut(sd) if sd else 0.0
+        if c and since < c <= (eng.now or c):
+            since = c
+    except Exception:  # noqa: BLE001 — отсчёт простоя не должен ломать снимок
+        pass
+    return since
+
+
 def snapshot(eng, folder: Path | None) -> dict:
     p = eng.prices or {}
     eq = eng.account.equity(p) or 1.0
@@ -161,7 +176,7 @@ def snapshot(eng, folder: Path | None) -> dict:
     out = {"t": eng.now, "gross": round(gross, 4), "gross1": round(gross1, 4), "measure": measure(),
            "use": round(use, 4), "risk_use": round(risk_use, 4), "risk_usd": round(used, 2),
            "risk_budget_usd": round(budget, 2), "bots": bots,
-           "low_since": (prev.get("low_since") or eng.now) if low else None,
+           "low_since": _low_since(eng, folder, prev) if low else None,
            "why": [f"{k} ×{v}" for k, v in why.most_common(5)],
            "paused": bool(getattr(eng, "paused", None)) or bool(getattr(eng, "brake_level", 0))}
     out["exposure"] = exposure(eng, used)

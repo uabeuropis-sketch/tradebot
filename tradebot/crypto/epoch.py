@@ -22,6 +22,10 @@ from datetime import datetime
 from pathlib import Path
 
 DEFAULT = "2026-12-01T07:00:00+00:00"
+# 04.12 правило проекта №9 (Станислав): «Эпоха 04.12: запреты и наказания считают только сделки после сброса 04.12
+# 01:00 NY, знания из прошлого остаются». Граница общая для ВСЕХ книг (основной, арена, кошелёк): арену не обнуляли,
+# и её С-5 судил ботов по 7 дням старых сделок — 15 680 отказов из 39 673 за 7 ч после сброса (разбор 04.12 15:30 NY).
+GLOBAL_DEFAULT = "2026-12-04T06:00:00+00:00"
 
 
 def main_since() -> float:
@@ -29,6 +33,14 @@ def main_since() -> float:
         return datetime.fromisoformat(os.getenv("MAIN_EPOCH_UTC", DEFAULT)).timestamp()
     except ValueError:
         return datetime.fromisoformat(DEFAULT).timestamp()
+
+
+def global_since() -> float:
+    """Общая эпоха наказаний для всех книг (EPOCH_UTC, по умолчанию 04.12 01:00 NY)."""
+    try:
+        return datetime.fromisoformat(os.getenv("EPOCH_UTC", GLOBAL_DEFAULT)).timestamp()
+    except ValueError:
+        return datetime.fromisoformat(GLOBAL_DEFAULT).timestamp()
 
 
 def main_since_iso() -> str:
@@ -52,6 +64,10 @@ def reset_ts(state_dir) -> float:
     return best
 
 
-def cut(state_dir, main: bool = False) -> float:
-    """Единая граница «новый счёт»: сделки раньше неё не судят ботов (запреты, отсев, штрафы, наклон долей)."""
-    return max(reset_ts(state_dir), main_since() if main else 0.0)
+def cut(state_dir, main: bool = False, live: bool = True) -> float:
+    """Единая граница «новый счёт»: сделки раньше неё не судят ботов (запреты, отсев, штрафы, наклон долей).
+    Любая книга — не раньше общей эпохи (правило №9); основной — ещё и не раньше MAIN_EPOCH_UTC и своего сброса.
+    Всё, что наказывает по итогам сделок, берёт границу только отсюда (сторож tests/test_epoch_cut.py).
+    live=False — прогон на истории (replay, history_gate): там своё время, общая эпоха не режет прошлое.
+    """
+    return max(reset_ts(state_dir), global_since() if live else 0.0, main_since() if main else 0.0)

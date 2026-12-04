@@ -1217,8 +1217,17 @@ def main() -> None:
                     panel.alert("\n".join(pm), rest="archive")
             except Exception as e:  # noqa: BLE001 — пульс не мешает торговле
                 print(f"pulse error: {type(e).__name__}: {e}", flush=True)
+            launch = []
+            try:                               # 04.12 минутный сторож запуска модели: отклонение — вызов Центра сразу
+                from tradebot.crypto import launchwatch
+                if getattr(eng, "launch_watch", None) is None:
+                    eng.launch_watch = launchwatch.LaunchWatch(cfg.state_dir)
+                with eng.lock:
+                    launch = eng.launch_watch.step(eng, time.time(), getattr(eng, "pulse", None))
+            except Exception as e:  # noqa: BLE001 — сторож не мешает торговле
+                print(f"launchwatch error: {type(e).__name__}: {e}", flush=True)
             with eng.lock:
-                look = eng.lookout.extra(eng, time.time())
+                look = eng.lookout.extra(eng, time.time()) + launch
             # 01.12 «мозг в моменте»: новая сделка или новая беда дозора — надзор в ту же минуту, иначе раз в 5 минут
             pulse = (getattr(eng, "fills_n", 0) + getattr(arena, "fills_n", 0),
                      tuple(sorted(oversight._key(t) for _, _, t in look)))

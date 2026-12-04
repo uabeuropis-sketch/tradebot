@@ -303,3 +303,14 @@ def test_book_risk_own_limit_per_bot(monkeypatch):
     assert pilot.book_risk(None, "trend") == 0.02
     monkeypatch.setenv("GOLDEN_BOOK_RISK_BREAKOUT", "0.09")
     assert pilot.book_risk(None, "breakout") == pilot.BOOK_RISK_MAX == 0.04
+
+
+def test_min_atr_per_family_env(tmp_path, monkeypatch):
+    """04.12 общая модель (docs/MODEL_RU.md): своя ширина стопа у семьи — GOLDEN_MIN_ATR_<ОСНОВА>; атрибут копии главнее."""
+    e, bot, coin, px = _grid(tmp_path)
+    base = pilot.gold_floor(e, coin, "grid")
+    monkeypatch.setenv("GOLDEN_MIN_ATR_GRID", str(pilot.GOLD_MIN_ATR * 1.5))
+    assert abs(pilot.gold_floor(e, coin, "grid") - 1.5 * base) < 1e-9 * max(1.0, base)
+    assert pilot.gold_floor(e, coin) == base                  # без бота — общая ширина
+    bot.gold_min_atr = pilot.GOLD_MIN_ATR * 2
+    assert abs(pilot.gold_floor(e, coin, "grid") - 2 * base) < 1e-9 * max(1.0, base)

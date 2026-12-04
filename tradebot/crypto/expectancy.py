@@ -40,22 +40,17 @@ def _ts(s: str) -> float:
 
 
 def reset_ts(state_dir: Path) -> float:
-    """Время последнего завершённого сброса счёта (reset_<метка>.json, фаза done), 0 — сбросов не было."""
-    import json
-    best = 0.0
-    for p in Path(state_dir).glob("reset_*.json"):
-        try:
-            d = json.loads(p.read_text())
-        except (OSError, ValueError):
-            continue
-        if not isinstance(d, dict) or d.get("phase") != "done":
-            continue
-        t = float(d.get("t_begin") or d.get("t_done") or 0)
-        best = max(best, t)
-    return best
+    """Время последнего сброса счёта — единая граница в epoch.py."""
+    from . import epoch
+    return epoch.reset_ts(state_dir)
 
 
-def stats(state_dir: Path, now: float, hours: float = HOURS, by_side: bool = False) -> dict:
+def _cut(eng) -> float:
+    from . import epoch
+    return epoch.cut(eng.cfg.state_dir, main=not hasattr(eng, "arena_names") and bool(getattr(eng, "persist", False)))
+
+
+def stats(state_dir: Path, now: float, hours: float = HOURS, by_side: bool = False, cut: float | None = None) -> dict:
     """{бот: {n, win, avg_win, avg_loss, exp, total}} по закрытиям за hours; by_side — ключ (бот, сторона)."""
     out: dict[str, list[float]] = {}
     try:
@@ -63,7 +58,7 @@ def stats(state_dir: Path, now: float, hours: float = HOURS, by_side: bool = Fal
             rows = deque(csv.DictReader(fh), maxlen=50000)
     except OSError:
         return {}
-    since = max(now - hours * 3600, reset_ts(state_dir))          # 04.12 Ц-68: сделки старого счёта не судят новый
+    since = max(now - hours * 3600, reset_ts(state_dir) if cut is None else cut)          # 04.12 Ц-68: сделки старого счёта не судят новый
     # 02.12: после SIGKILL позиция закрывалась в журнале второй раз сразу после перезапуска (в счёте — одно, последнее
     # закрытие); у строк разные номера, позицию узнаём по боту, монете, стороне и средней цене входа. Из двух закрытий
     # одной позиции в пределах REPEAT_S считаем последнее; закрытия дальше по времени — разные сделки (лесенка).
@@ -110,7 +105,7 @@ def line(bot: str, s: dict, name: str | None = None) -> str:
 def cull(eng, book: str, now: float, st: dict | None = None) -> list[str]:
     """Выключить директивой ботов с ожиданием < 0 на ≥ MIN_N сделках. Возвращает строки «кого и почему»."""
     from . import directives
-    st = st if st is not None else stats(eng.cfg.state_dir, now, by_side=True)
+    st = st if st is not None else stats(eng.cfg.state_dir, now, by_side=True, cut=_cut(eng))
     bk = directives.get(eng)
     names = getattr(eng, "names", {}) or {}
     out = _lift_pre_reset(eng, bk, st, now, names)
@@ -135,7 +130,7 @@ def cull(eng, book: str, now: float, st: dict | None = None) -> list[str]:
 
 def _lift_pre_reset(eng, bk, st: dict, now: float, names: dict) -> list[str]:
     """Снять директивы отсева, выданные по сделкам до сброса счёта: новый счёт их не подтверждает (04.12 Ц-68)."""
-    rt = reset_ts(eng.cfg.state_dir)
+    rt = _cut(eng)
     if not rt:
         return []
     out = []
@@ -156,7 +151,7 @@ def _lift_pre_reset(eng, bk, st: dict, now: float, names: dict) -> list[str]:
 
 def report(eng, book: str, now: float, top: int = 5) -> str:
     """Блок для отчёта: четыре цифры по каждому боту (основной — все, арена — худшие и лучшие)."""
-    st = stats(eng.cfg.state_dir, now)
+    st = stats(eng.cfg.state_dir, now, cut=_cut(eng))
     if not st:
         return f"📊 {book}: закрытых сделок за сутки нет"
     names = getattr(eng, "names", {}) or {}

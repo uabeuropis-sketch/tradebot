@@ -73,8 +73,9 @@ def test_pair_stop_and_leg_stop_close_both_legs():
     assert _legs(b, acc)[0] > 0
     b._step(-4.1, _ctx(acc, 1))                               # ушло на 4 шага — стоп пары
     assert not b.book and _legs(b, acc) == (0.0, 0.0)
+    assert b.cool_until - _ctx(acc, 1).now <= 60              # пауза после стопа ≤ 1 мин (паузы недопустимы, 04.12)
     b._step(-1.5, _ctx(acc, 2))
-    assert b.book                                             # пауза после стопа ≤ 1 мин (закон 03.12, pauses.py)
+    assert b.book                                             # через час сигнал снова в работе
     stop = b.st["ETH"]["stop"]
     ctx = _ctx(acc, 27)
     b.on_bar("ETH", Bar(ctx.now, stop * 1.01, stop * 1.01, stop * 0.98, stop * 0.99), ctx)

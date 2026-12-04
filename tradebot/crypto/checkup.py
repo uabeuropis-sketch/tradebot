@@ -71,12 +71,12 @@ DUST_GUARD_UTC = "2026-12-04T17:39:40+00:00"
 
 
 def _dust_before_guard(r: dict) -> bool:
-    from .paper import MIN_OPEN_USD
     try:
         usd = abs(float(r.get("usd") or 0))
     except ValueError:
         return False
-    return usd < max(MIN_OPEN_USD, 0.01) and (r.get("time_utc") or "") < DUST_GUARD_UTC
+    # только пустая заявка ($0,00) — по ней мозгу нечего решать; вход на $1+ без решения остаётся красным всегда
+    return usd < 0.005 and (r.get("time_utc") or "") < DUST_GUARD_UTC
 
 
 def check_leverage(state_dir: Path) -> dict:

@@ -577,7 +577,7 @@ class Engine:
             fs = os.getenv("GRID_FIRST_STEP", "0")
             bots = [GridBot(cfg.grid_coins, step=float(os.getenv("GRID_STEP", "0.02")), stop=float(os.getenv("GRID_STOP", "0")),
                             levels=int(os.getenv("GRID_LEVELS", "10")), first_step=None if fs == "step" else float(fs)),
-                    TrendBot(cfg.trend_coins, be_atr=float(os.getenv("TREND_BE_ATR", "0"))),
+                    TrendBot.speed_from_env(TrendBot(cfg.trend_coins, be_atr=float(os.getenv("TREND_BE_ATR", "0")))),
                     BreakoutBot(cfg.coins)]
             for b in bots:
                 b.desk = 0                                   # слушают отдел режима рынка
@@ -638,7 +638,7 @@ class Engine:
         return [LadderBot(cfg.coins, two_sided=ts),
                 GridBot(cfg.coins, two_sided=ts and os.getenv("CRYPTO_GRID_SHORT", "on") != "off",
                         stop=float(os.getenv("GRID_STOP", "0"))),
-                BreakoutBot(cfg.coins, two_sided=ts), TrendBot(cfg.trend_coins, be_atr=float(os.getenv("TREND_BE_ATR", "0")))]
+                BreakoutBot(cfg.coins, two_sided=ts), TrendBot.speed_from_env(TrendBot(cfg.trend_coins, be_atr=float(os.getenv("TREND_BE_ATR", "0"))))]
 
     def _school_init(self) -> None:
         """03.12 учебный кошелёк (toolkit.py, решение Станислава): доля SCHOOL_SHARE основного демо-счёта, свои рукава

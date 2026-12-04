@@ -109,6 +109,9 @@
   меняешь коммитом в `main`, сервер применяет сам через ≤10 мин. Секреты и предохранители денег — только .env (`tradebot/repo_settings.py`).
   Изменения торговли там по `docs/STRATEGY_PROCESS_RU.md`; «да» Станислава — только если ослабляют законы риска (04.12).
   Службы/таймеры из `deploy/` ставит помощник root (`deploy/tradebot-apply-units`, белый список). Ключи: `tradebot-key` на сервере.
+- Капсула «фандинг и базис» (04.12, docs/CARRY_RU.md): `carrydesk.py` + служба `scripts/run_carry.py` /
+  `deploy/tradebot-carry.service` (`CARRY_DESK`): кэрри спот лонг + перп шорт на ценах и фандинге Bybit, свой бюджет,
+  ядро её не ждёт, в Telegram — только стоп-кран; разброс фандинга выключен (история `scripts/carry_proof.py`, CI carry-proof).
 - Отдел опционов (04.12, docs/OPTIONS_RU.md): `tradebot/options/` — цепочки Deribit/Bybit/Alpaca (`chain.py`, греки `bs.py`), мозг-клон
   (`brain.py`, решения ОП-Р-N, законы те же), база стратегий с правилами выхода (`strategies.py`: спреды, кондор, стрэддл, календарь),
   бумажный счёт конструкций (`book.py`), отдел (`desk.py`), проверка бирж (`probe.py`); служба `scripts/run_options.py` +

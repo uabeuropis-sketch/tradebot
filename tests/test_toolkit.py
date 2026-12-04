@@ -284,3 +284,61 @@ def test_book_full_mutes_orders_until_risk_frees(tmp_path, monkeypatch):
     e._book_full = {"trend": (5.0, e.now - 601)}        # 10 минут прошло
     r[0] = 5.0
     assert e._ctx("trend", c).can_open is True
+
+
+def test_neutral_wallet_risk_counts_net_pair_not_legs(tmp_path, monkeypatch):
+    """04.12 аудитор: лимит кошелька тот же, но пара relval считается по чистому риску (max лонгов/шортов), а не сумме ног;
+    relval и pairs_rev в кошельке включены и в падении/шоке."""
+    from tradebot.crypto import pilot
+    e = _main(tmp_path, monkeypatch)
+    assert {"down", "shock"} <= toolkit.spec("sch_relval")["regimes"]
+    assert {"down", "shock"} <= toolkit.spec("sch_pairs_rev")["regimes"]
+    c1, c2 = e.cfg.coins[0], e.cfg.coins[1]
+    p = e.prices
+    e.account.fill("sch_relval", c1, 300 / p[c1], p[c1], True, "тест")
+    e.account.fill("sch_relval", c2, -300 / p[c2], p[c2], True, "тест")
+    lo, sh = pilot.open_risk(e, "sch_relval", 1), pilot.open_risk(e, "sch_relval", -1)
+    assert lo > 0 and sh > 0
+    cap = 10_000.0
+    used, room = pilot.wallet_room(e, "sch_relval", 1, cap)
+    assert abs(used - max(lo, sh)) < 1e-6                     # не lo + sh
+    # направленный рукав видит чистый риск пары
+    used2, room2 = pilot.wallet_room(e, "sch_grid_short", -1, cap)
+    assert abs(used2 - max(lo, sh)) < 1e-6 and abs(room2 - min(cap - used2, 0.5 * cap)) < 1e-6
+    # кошелёк исчерпан: нога, выравнивающая пару, место ещё получает (до равенства сторон)
+    tight = max(lo, sh)
+    _, r_lo = pilot.wallet_room(e, "sch_relval", 1, tight)
+    _, r_sh = pilot.wallet_room(e, "sch_relval", -1, tight)
+    assert abs(max(0.0, r_lo) - max(0.0, sh - lo)) < 1e-6 and abs(max(0.0, r_sh) - max(0.0, lo - sh)) < 1e-6
+
+
+def test_one_wallet_sleeve_takes_at_most_half_of_wallet_risk(tmp_path, monkeypatch):
+    """04.12 вызовы №616/617: sch_rally_short держал весь риск кошелька ($81 из $80) — охотникам места не было.
+    Рукав берёт ≤ SCHOOL_SLEEVE_SHARE (50%) риска кошелька, остальное место — другим рукавам; общий потолок тот же."""
+    from tradebot.crypto import pilot
+    e = _main(tmp_path, monkeypatch)
+    c = e.cfg.coins[0]
+    px = e.prices[c]
+    e.account.fill("sch_rally_short", c, -300 / px, px, True, "тест")
+    r = pilot.open_risk(e, "sch_rally_short")
+    cap = 1.5 * r                                    # рукав уже выше половины
+    _, mine = pilot.wallet_room(e, "sch_rally_short", -1, cap)
+    _, other = pilot.wallet_room(e, "sch_relval", -1, cap)
+    assert mine < 0 and abs(mine - (0.5 * cap - r)) < 1e-6
+    assert abs(other - (cap - r)) < 1e-6 and other > 0
+    monkeypatch.setenv("SCHOOL_SLEEVE_SHARE", "1")
+    _, mine1 = pilot.wallet_room(e, "sch_rally_short", -1, cap)
+    assert abs(mine1 - (cap - r)) < 1e-6
+
+
+def test_low_since_not_before_account_reset(tmp_path, monkeypatch):
+    """04.12 Д-68/Д-79: «59% уже 40 ч» — отсчёт простоя шёл со старого счёта (02.12). Не раньше сброса (epoch.cut)."""
+    import json
+    from tradebot.crypto import promises, utilization
+    e = _main(tmp_path, monkeypatch)
+    reset = e.now - 3 * 3600
+    (tmp_path / "reset_x.json").write_text(json.dumps({"phase": "done", "t_begin": reset}))
+    (tmp_path / "utilization.json").write_text(json.dumps({"low_since": e.now - 40 * 3600}))
+    assert utilization._low_since(e, tmp_path, {"low_since": e.now - 40 * 3600}) == reset
+    assert utilization._low_since(e, tmp_path, {"low_since": e.now - 3600}) == e.now - 3600
+    assert "срок" in promises._eta("Д-68") and promises._eta("Д-1") == ""

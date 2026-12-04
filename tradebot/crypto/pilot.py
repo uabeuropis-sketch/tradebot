@@ -298,6 +298,40 @@ def open_risk(eng, bot: str, side: int = 0) -> float:
     return r
 
 
+def wallet_room(eng, bot: str, side: int, cap_w: float) -> tuple[float, float]:
+    """04.12 аудитор: риск учебного кошелька до стопов. Нейтральная книга (пары, relval, сила против слабости)
+    считается по ЧИСТОМУ риску пары — max(риск лонгов, риск шортов), а не сумме ног: ноги гасят друг друга.
+    Возвращает (занято $, сколько риска ещё можно добавить заявкой стороны side рукава bot). Лимит кошелька тот же."""
+    from . import toolkit
+    from .codex import is_neutral
+    used, mine = 0.0, None
+    try:
+        share = max(0.0, min(1.0, float(os.getenv("SCHOOL_SLEEVE_SHARE", "0.5") or 0.5)))
+    except ValueError:
+        share = 0.5
+    for b_ in eng.account.sleeves:
+        if not toolkit.is_school(b_):
+            continue
+        if is_neutral(b_):
+            lo, sh = open_risk(eng, b_, 1), open_risk(eng, b_, -1)
+            r = max(lo, sh)
+            if b_ == bot:
+                mine = (r, lo if side > 0 else sh, sh if side > 0 else lo)
+        else:
+            r = open_risk(eng, b_)
+            if b_ == bot:
+                mine = (r, r, 0.0)
+        used += r
+    if mine is None:
+        return used, cap_w - used
+    r, own, opp = mine
+    # 04.12 вызовы №616/617: один рукав (sch_grid_short) занял весь риск кошелька — как в ядре, рукав берёт не больше
+    # SCHOOL_SLEEVE_SHARE (50%) риска кошелька, остальное место — рукавам с сигналом. Общий потолок тот же.
+    # чистый риск после заявки = max(own + x, opp): нога в сторону меньшей стороны до её выравнивания места не берёт
+    lim = min(cap_w - (used - r), share * cap_w if share > 0 else cap_w)
+    return used, max(lim - own, opp - own)
+
+
 def side_cap() -> float:
     """03.12 карточка Станислава «CTA 15%, осторожно»: общий риск ВСЕХ позиций ядра основного одной стороны (все шорты
     или все лонги) до стопов — не больше CORE_SIDE_RISK счёта. В падении монеты ходят вместе, 10 шортов — одна ставка
@@ -370,11 +404,11 @@ def risk_room(eng, bot: str, coin: str, q: float, price: float) -> tuple[float, 
             print(f"riskdial pool error: {type(e_).__name__}: {e_}", flush=True)
     if w:                                     # и общий риск всех учебных рукавов — не больше SCHOOL_BOOK_RISK кошелька
         cap_w = toolkit.book_risk() * w
-        used_w = sum(open_risk(eng, b_) for b_ in eng.account.sleeves if toolkit.is_school(b_))
-        if cap_w - used_w < room:
-            room = cap_w - used_w
+        used_w, room_w = wallet_room(eng, bot, 1 if q > 0 else -1, cap_w)
+        if room_w < room:
+            room = room_w
             why = (f"риск учебного кошелька до стопов ${used_w:.0f} из ${cap_w:.0f} "
-                   f"({toolkit.book_risk():.0%} кошелька)")
+                   f"({toolkit.book_risk():.0%} кошелька, один рукав ≤ половины; пары — по чистому риску)")
     elif side_cap() > 0 and getattr(eng, "arena_names", None) is None:
         sd = 1 if q > 0 else -1
         acc_eq = eng.account.equity(eng.prices or {coin: price})

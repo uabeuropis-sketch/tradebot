@@ -126,7 +126,9 @@ def test_orphan_neutral_leg_closed_after_grace(monkeypatch):
 def test_school_catalog_has_neutral_books():
     for i in ("relval", "pairs_rev", "strong_weak", "alts_btc"):
         assert toolkit.BY_ID[i]["neutral"] and toolkit.BY_ID[i]["status"] == "school"
-    assert toolkit.BY_ID["relval"]["regimes"] == {"range"}      # история 04.12: в тренде теряет и отнимает долю у тренда
+    # история 04.12: в тренде теряет и отнимает долю у тренда (ядро — только боковик); кошелёк — ещё падение и шок
+    assert toolkit.BY_ID["relval"]["regimes"] == {"range", "down", "shock"}
+    assert "up" not in toolkit.BY_ID["pairs_rev"]["regimes"] and "shock" in toolkit.BY_ID["pairs_rev"]["regimes"]
 
 
 def test_beta_cap_15pct_cuts_new_entries_same_side_only(monkeypatch):

@@ -90,3 +90,98 @@ def test_partial_mirror_never_tracks_capital_against_whole_book(tmp_path):
     full._refresh_equity(force=True)
     full.set_ref_equity(10_060)
     assert "gap_pct" in full.stat["track"]
+
+
+def test_shared_account_other_desk_money_is_not_mirror_gap(tmp_path):
+    """05.12 (разрыв Bybit −$62): отдел опционов торгует на том же демо-счёте. Его премии, комиссии и переоценка —
+    не ошибка зеркала: сверка меряет капитал биржи минус ход денег других отделов с той же отправной точки."""
+    class M(AutoScale):
+        auto, name, sd = True, "bybit", tmp_path
+
+        def __init__(self):
+            self.stat = {}
+            self.eq, self.opt_cash, self.opt_val = 10_000.0, 0.0, 0.0
+
+        def _exchange_equity(self):
+            return self.eq
+
+        def _foreign_equity(self, since):
+            return self.opt_cash + self.opt_val
+    m = M()
+    m.set_ref_equity(10_000)
+    m._refresh_equity(force=True)
+    m.rebase_tracking()
+    # опционы: купили колл за $60 (поток −60), стоит $15 по mark; перпы зеркала заработали ровно как бумага (+$20)
+    m.opt_cash, m.opt_val = -60.0, 15.0
+    m.eq = 10_000 + 20 - 60 + 15
+    m.ex_eq_t = 0
+    m.set_ref_equity(10_020)
+    m._refresh_equity(force=True)
+    assert not m.stat["track"]["alarm"] and abs(m.stat["track"]["gap_usd"]) < 0.01, m.stat["track"]
+    assert m.stat["equity_foreign"] == -45.0
+    # без учёта чужих денег тот же счёт дал бы ложный разрыв
+    m._foreign_equity = lambda since: 0.0
+    m.ex_eq_t = 0
+    m._refresh_equity(force=True)
+    assert m.stat["track"]["gap_usd"] < -40
+
+
+def test_bybit_foreign_equity_reads_options_flow_and_value(tmp_path):
+    from tradebot.crypto.bybit_mirror import BybitDemoMirror
+    m = BybitDemoMirror(tmp_path, "k", "s", session=object())
+    calls = []
+
+    def req(method, path, params=None):
+        calls.append((path, dict(params or {})))
+        if path == "/v5/position/list":
+            assert params["category"] == "option"
+            return {"list": [{"side": "Buy", "size": "0.03", "markPrice": "400"},
+                             {"side": "Sell", "size": "1", "markPrice": "20"}]}
+        if path == "/v5/account/transaction-log":
+            assert params["category"] == "option" and params["startTime"] == 1_000_000
+            if not params.get("cursor"):
+                return {"list": [{"change": "-12.6"}, {"change": "-0.3"}], "nextPageCursor": "c2"}
+            return {"list": [{"change": "21.8"}], "nextPageCursor": ""}
+        raise AssertionError(path)
+    m._req = req
+    v = m._foreign_equity(1_000.0)
+    assert abs(v - (0.03 * 400 - 20 - 12.6 - 0.3 + 21.8)) < 1e-9
+
+
+def test_gap_compares_paper_and_exchange_of_same_moment(tmp_path):
+    """05.12 (вызов №634): биржа опрашивается раз в 10 мин, бумага — раз в минуту. Бумага выросла за 6 минут, а
+    биржа ещё не переопрошена — это не разрыв: сверка берёт бумагу на момент последнего опроса биржи."""
+    class M(AutoScale):
+        auto, name, sd = True, "bybit", tmp_path
+
+        def __init__(self):
+            self.stat = {}
+
+        def _exchange_equity(self):
+            return 10_000.0
+    m = M()
+    m.set_ref_equity(10_000)
+    m._refresh_equity(force=True)
+    m.rebase_tracking()
+    m.set_ref_equity(10_040)                         # рынок сдвинулся, биржу ещё не опрашивали
+    assert abs(m.stat["track"]["gap_usd"]) < 0.01, m.stat["track"]
+    m._exchange_equity = lambda: 10_040.0
+    m.ex_eq_t = 0
+    m._refresh_equity(force=True)                    # опрос биржи — та же пара времени
+    assert abs(m.stat["track"]["gap_usd"]) < 0.01
+
+
+def test_bybit_gap_breakdown_by_coin(tmp_path):
+    """05.12: разрыв раскладывается по монетам — оценка (mark против цены бумаги) и состав (объём не тот)."""
+    from tradebot.crypto.bybit_mirror import BybitDemoMirror
+    m = BybitDemoMirror(tmp_path, "k", "s", session=object())
+    want = {("SOLUSDT", "SHORT"): (8.0, 60.0), ("ETHUSDT", "SHORT"): (0.3, 1500.0)}
+    pos = [{"symbol": "SOLUSDT", "side": "Sell", "size": "8", "markPrice": "61", "avgPrice": "62.2",
+            "unrealisedPnl": "9.6"},
+           {"symbol": "ETHUSDT", "side": "Sell", "size": "0.2", "markPrice": "1500", "avgPrice": "1530",
+            "unrealisedPnl": "6"}]
+    m._coins_breakdown(want, pos)
+    g = m.stat["gap_parts"]
+    assert g["valuation_usd"] == -8.0          # шорт SOL: mark на $1 выше цены бумаги — биржа видит на $8 меньше
+    assert abs(g["size_usd"] - 150.0) < 1e-9   # на бирже шорт ETH на $150 меньше бумаги (×масштаб)
+    assert m.stat["coins"]["SOLUSDT S"]["ex_avg"] == 62.2

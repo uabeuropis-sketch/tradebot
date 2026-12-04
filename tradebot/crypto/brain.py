@@ -158,9 +158,8 @@ class Brain:
         if rights.enabled() and p.qty * open_part >= 0:
             # 04.12 право мозга «boost»: размер нового входа ×1…×1,5; дальше режут все лимиты как обычно
             open_part *= rights.boost_for(e, bot)
-        if p.qty * open_part >= 0:
-            from . import regime_book            # 04.12 закон «нет плохих ботов»: сетка в общем шоке — лот ×0,5
-            open_part *= regime_book.shock_lot(e, bot)
+        # 04.12 единая модель: лот сетки в шоке (regime_book.shock_lot) — теперь край в общем списке лимитов
+        # (_check_open), а не множитель до проверки: раньше он перемножался со стоп-краном и просадкой (×0,5 × ×0,5).
         self._conv = (1.0, "")
         try:                                     # 04.12 слой 2 динамичных лимитов (riskdial.py): размер от уверенности
             from . import riskdial
@@ -184,6 +183,13 @@ class Brain:
                 from . import pessimist
                 q2, pw = pessimist.check(e, self, bot, coin, approved, price, p)
                 if pw:
+                    # 04.12 единая модель: пессимист — советник, он меняет размер, но не ниже пола CUT_FLOOR от
+                    # разрешённого законами (урезания не перемножаются; советник не отказывает — owners.py)
+                    hq = getattr(self, "_hard_q", None)
+                    fl = float(os.getenv("CUT_FLOOR", "0.5"))
+                    if hq and fl > 0 and (hq > 0) == (approved > 0) and abs(q2) < fl * abs(hq):
+                        q2 = min(abs(approved), fl * abs(hq)) * (1 if approved > 0 else -1)
+                        pw += f"; урезания не перемножаются: итог ×{fl:g} от разрешённого лимитами"
                     approved, verdict = q2, ("урезано" if q2 else "отклонено")
                     why = (why + "; " if why else "") + pw
             except Exception as ex:  # noqa: BLE001
@@ -1037,6 +1043,10 @@ class Brain:
             # 03.12 учебный кошелёк: стратегия против рынка (лонг после капитуляции) — только малым размером и с пометкой
             caps["ПРОТИВ РЫНКА (учебный кошелёк): размер ×" + os.getenv("SCHOOL_AGAINST_SIZE", "0.5")] = \
                 usd * float(os.getenv("SCHOOL_AGAINST_SIZE", "0.5"))
+        from . import regime_book as _rb         # 04.12 «нет плохих ботов»: сетка в общем шоке — лот ×0,5 (край, не множитель)
+        lot_k = _rb.shock_lot(e, bot)
+        if lot_k < 1:
+            caps[f"шок: лот сетки ×{lot_k:g} (книга режимов)"] = usd * lot_k
         from . import continuity                 # 01.12 Mercury 2.0: Центр молчит при открытом С1 — входы вдвое
         if continuity.mult(e) < 1:
             caps["автопилот: Центр молчит при инциденте С1"] = usd * continuity.mult(e)

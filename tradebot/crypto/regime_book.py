@@ -161,21 +161,13 @@ def main_weights(key: str, e=None) -> dict:
         else:
             out = {b: v * (1 - n) for b, v in out.items()}
         out["relval"] = n
+    base = dict(out)                         # 04.12 единая модель: доли книги до наклонов — точка отсчёта общего предела
     if e is not None and getattr(e, "arena_names", None) is None:
         from . import booktilt               # Б-2: доли по свежей результативности (BOOK_PERF=on только по карточке)
         out = booktilt.apply(out)
     # Г-3 после booktilt (порядок согласован с веткой капитала): книга → CTA → результативность → уверенность → перелив
     if e is not None and key in ("up", "down"):
         out = confidence(out, e)
-    if e is not None and getattr(e, "arena_names", None) is None and reflow_on():
-        br = getattr(e, "brain", None)
-        try:
-            bl = br.blocked() if br is not None else {}
-        except Exception as ex:  # noqa: BLE001 — перелив не должен ломать книгу
-            print(f"reflow error: {type(ex).__name__}: {ex}", flush=True)
-            bl = {}
-        idl = {b: v for b, v in idle(out, e).items() if b not in bl}
-        out = reflow(out, {**idl, **bl}, keep={b: IDLE_KEEP for b in idl})
     if e is not None and getattr(e, "arena_names", None) is None:
         from . import rights                 # 04.12 право мозга «share»: доли ×0,5…×2, рамки 5–50%
         if rights.enabled():
@@ -184,6 +176,22 @@ def main_weights(key: str, e=None) -> dict:
         if kbselect.main_enabled():
             core = {b: v for b, v in out.items() if not b.startswith("sch_")}
             out = {**out, **kbselect.main_tilt(e, core)}
+    if e is not None and getattr(e, "arena_names", None) is None:
+        # 04.12 единая модель (docs/TRADING_MODEL_RU.md): наклоны долей — результативность (booktilt), уверенность
+        # режима, право мозга, отборщик базы — это голоса ОДНОГО распределителя, а не цепочка: вместе не больше
+        # ×TILT_MIN…×TILT_MAX от доли книги режимов (как риск-бюджет пода у мультистратов: ×0,5…×1,5 за пересмотр).
+        out = clamp_tilt(base, out)
+        if reflow_on():
+            # перелив — мандат (стратегию не пускают или она простаивает): после наклонов, чтобы наклон не вернул
+            # капитал заблокированной стратегии
+            br = getattr(e, "brain", None)
+            try:
+                bl = br.blocked() if br is not None else {}
+            except Exception as ex:  # noqa: BLE001 — перелив не должен ломать книгу
+                print(f"reflow error: {type(ex).__name__}: {ex}", flush=True)
+                bl = {}
+            idl = {b: v for b, v in idle(out, e).items() if b not in bl}
+            out = reflow(out, {**idl, **bl}, keep={b: IDLE_KEEP for b in idl})
     if e is not None:
         # 03.12 учебный кошелёк (toolkit.py): мозг выбрал стратегии под рынок — им доля SCHOOL_SHARE, ядру остальное.
         # Ни одна не подходит — вся доля у ядра (депозит не стоит). Рукава кошелька вне выбора — 0 (доводят позиции).
@@ -199,6 +207,36 @@ def main_weights(key: str, e=None) -> dict:
 
 
 DIRECTED = ("trend", "breakout", "cta")
+TILT_MIN = float(os.getenv("TILT_MIN", "0.5"))
+TILT_MAX = float(os.getenv("TILT_MAX", "1.5"))
+
+
+def clamp_tilt(base: dict, out: dict) -> dict:
+    """Общий предел наклонов долей ядра: каждая стратегия — в ×TILT_MIN…×TILT_MAX от доли книги режимов, сумма ядра та
+    же, ни одна не больше 50% (закон #282). Стратегия, которой книга дала 0 или наклон дал 0 (мандат), остаётся с 0.
+    Рукава кошелька не трогаем (их доли — toolkit)."""
+    core = [b for b in out if not b.startswith("sch_") and base.get(b, 0) > 0 and out.get(b, 0) > 0]
+    if len(core) < 2:
+        return out
+    lo = {b: base[b] * TILT_MIN for b in core}
+    hi = {b: max(min(base[b] * TILT_MAX, CAP), base[b]) for b in core}   # долю самой книги предел не режет
+    if all(lo[b] - 1e-12 <= out[b] <= hi[b] + 1e-12 for b in core):
+        return out                           # наклоны в коридоре — ничего не меняем
+    tot = sum(out[b] for b in core)
+    w = {b: min(max(out[b], lo[b]), hi[b]) for b in core}
+    for _ in range(20):                      # сумма ядра прежняя: недостающее/лишнее — тем, у кого есть место в коридоре
+        gap = tot - sum(w.values())
+        if abs(gap) <= 1e-12:
+            break
+        free = [b for b in core if (hi[b] - w[b] > 1e-12 if gap > 0 else w[b] - lo[b] > 1e-12)]
+        if not free:
+            break
+        fs = sum(w[b] for b in free) or 1.0
+        for b in free:
+            w[b] = min(max(w[b] + gap * w[b] / fs, lo[b]), hi[b])
+    res = dict(out)
+    res.update(w)
+    return res
 
 
 def conf_mode() -> str:

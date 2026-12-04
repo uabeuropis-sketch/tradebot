@@ -327,7 +327,7 @@ def laws_at(hist: dict | None, coin: str, bot: str, sgn: int, t_in: int) -> list
         return []
     from . import codex
     fam = codex.family(str(bot).split("·")[0])
-    if fam in codex.MARKET_NEUTRAL or fam in codex.CONTROL:
+    if codex.is_neutral(str(bot).split("·")[0]) or fam in codex.CONTROL:
         return []
     cut = lambda bs: [b for b in (bs or []) if b.t + 3600 <= t_in]  # noqa: E731 — только закрытые до входа часы
     h, btc = cut(hist.get(coin)), cut(hist.get("BTC"))

@@ -28,6 +28,10 @@ REVENGE_MIN = float(os.getenv("CODEX_REVENGE_MIN", "60"))    # пауза пос
 BOT_DAY_LOSS = float(os.getenv("CODEX_BOT_DAY_LOSS", "0.02"))  # Р-9: бот −2% за сутки — новые входы до завтра
 
 MARKET_NEUTRAL = ("pairs", "hedge", "relval", "carry", "basis")      # рыночно-нейтральные книги: направление рынка им не закон
+# 04.12 (Станислав: «мы идём одной ставкой»): книги «сила против слабости» и «альты против BTC» тоже держат обе
+# стороны, но их имена не начинаются с семьи из MARKET_NEUTRAL — мозг резал им лонг-ноги «против рынка» и «план:
+# только шорт», и нейтральная книга становилась ещё одним шортом рынка. Проверять только через is_neutral().
+NEUTRAL_NAMES = ("strong_weak", "alts_btc")
 CONTROL = ("coin",)                      # «монетка» — случайный контроль для сравнения, законы направления не к ней
 TREND_FAMILY = ("trend", "pyramid")      # следуют за трендом: входят только по тренду монеты
 MEAN_REV = ("grid", "ladder", "dca")      # возврат к среднему: против слабого тренда можно, против сильного — нет
@@ -97,6 +101,17 @@ def _off(law: str) -> bool:
 def family(bot: str) -> str:
     p = bot.split("_")
     return p[1] if p[0] in ("orig", "v1") and len(p) > 1 else p[0]
+
+
+def is_neutral(bot: str) -> bool:
+    """Рыночно-нейтральная книга (лонг сильных + шорт слабых, пары, страховка, кэрри): арена, учебный кошелёк
+    (sch_*), копии с суффиксами и метками «·v1»."""
+    b = str(bot or "").split("·")[0]
+    if b.startswith("sch_"):
+        b = b[4:]
+    if family(b) in MARKET_NEUTRAL:
+        return True
+    return any(b == n or b.startswith(n + "_") for n in NEUTRAL_NAMES)
 
 
 def side_of(bars, ma_h: int = MA_H, back: int = BACK_H) -> int:
@@ -234,7 +249,7 @@ def check(brain, bot: str, coin: str, q: float, price: float) -> tuple[str, str]
             return "С-5", (f"ожидание отрицательное: за {EXP_DAYS:g} дн. {n} закрытий дали {net:+,.0f}$ после комиссий "
                            f"(средний плюс {aw:+,.2f}$, средний минус {al:+,.2f}$) — мелкие тейки не покрывают стопы, "
                            "новых входов нет, пока минус не уйдёт из окна")
-    if fam in MARKET_NEUTRAL or fam in CONTROL:
+    if is_neutral(bot) or fam in CONTROL:
         return None
     from . import toolkit
     if toolkit.against(bot):      # 03.12: учебный кошелёк — «против рынка» и нейтральные по паспорту (toolkit.CATALOG):

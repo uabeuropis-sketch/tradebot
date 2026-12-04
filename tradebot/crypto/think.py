@@ -273,7 +273,7 @@ def dossier(eng, bot: str, coin: str) -> str:
             h = eb.hint(base)
             if h:
                 out.append("эффективность: " + h)
-            rows = sorted((g for g in eb.last.values() if g.get("coin") == coin and g.get("base") in (bot, base)),
+            rows = sorted((g for g in eb.rows() if g.get("coin") == coin and g.get("base") in (bot, base)),
                           key=lambda g: g.get("t", 0))[-3:]
             for g in rows:
                 out.append(f"прошлая сделка {g.get('bot')} {g.get('side')} {coin}: {g.get('pnl', 0):+.0f}$, «{g.get('verdict')}»,"

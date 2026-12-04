@@ -532,6 +532,31 @@ def insight_loop(ins) -> None:
 CHART_BURST = int(os.getenv("CHART_BURST", "4"))
 
 
+_CHARTS_T: threading.Thread | None = None
+
+
+def send_charts_bg(panel, engines) -> bool:
+    """04.12 (Станислав: «задержки — починить процессами»): картинки и карточки рисуются и уходят в Телеграм
+    в своём потоке, цикл цен их не ждёт (замер speed.json: этап «тревоги и графики» 5–30 с в начале часа).
+    Предыдущая пачка ещё уходит — новые задания ждут в e.charts до следующего цикла. CHARTS_BG=off — по-старому."""
+    global _CHARTS_T
+    if os.getenv("CHARTS_BG", "on").lower() in ("off", "0", "no", "false"):
+        send_charts(panel, engines)
+        return False
+    if _CHARTS_T is not None and _CHARTS_T.is_alive():
+        return False
+
+    def run():
+        try:
+            send_charts(panel, engines)
+        except Exception as ex:  # noqa: BLE001 — картинки не мешают торговле
+            print(f"charts thread error: {type(ex).__name__}: {ex}", flush=True)
+
+    _CHARTS_T = threading.Thread(target=run, name="charts", daemon=True)
+    _CHARTS_T.start()
+    return True
+
+
 def send_charts(panel, engines) -> None:
     """Картинки закрытых сделок (В-2) и отчёты-карточки. Не нарисовалось или Телеграм не принял — уходит текстом.
     Если закрылось сразу много (пауза бота, массовый выход), картинками идут CHART_BURST самых крупных по итогу,
@@ -877,6 +902,8 @@ def main() -> None:
                 eng.hist.setdefault(c, [])
                 eng.cur.setdefault(c, None)
     feed = sorted(set(eng.all_coins) | set(arena.all_coins if arena else []))   # у арены монет больше
+    from tradebot.crypto import regime_book as _rb
+    _extra = set(_rb.shock_extra_coins())        # 04.12: запасные инструменты сетки основного в шоке (золото, валюта)
     dead = []
     # 03.12 скорость: история ~50 монет при запуске шла запросами по очереди (~15–25 с простоя после каждого
     # обновления). Теперь — параллельно (сеть, не процессор), обработка — в прежнем порядке и с прежними правилами.
@@ -1145,7 +1172,7 @@ def main() -> None:
                     watchdog.note_error("цены: монета не успела")
                     continue
                 if isinstance(new_bars, Exception):     # сбой одной монеты арены не останавливает остальные
-                    if c in eng.all_coins:
+                    if c in eng.all_coins and c not in _extra:   # 04.12: запасной сетки в шоке — как монета арены
                         raise new_bars
                     watchdog.note_error("цены арены")
                     continue
@@ -1234,7 +1261,7 @@ def main() -> None:
         if held and (time.time() - sent_at >= 60 or any(x.startswith(("🛑", "🆘")) for x in ev)):
             panel.alert("\n\n".join(held))       # стоп мозга и беда — сразу; тревоги — Центру, сделки — в группу
             held, sent_at = [], time.time()
-        send_charts(panel, [eng] + ([arena] if arena else []))
+        send_charts_bg(panel, [eng] + ([arena] if arena else []))
         marks.append(("тревоги и графики", time.time()))
         try:                                   # дежурный по данным и сбоям: раз в час, тревога только при смене
             msg = eng.watchdog.tick([eng, ra])

@@ -172,3 +172,18 @@ def test_tightening_copy_trades_in_main_wallet(tmp_path, monkeypatch):
     b = next(b for b in e.bots if b.name == "sch_grid_cap")
     assert getattr(b, "loss_cap", None) == 0.01
     assert "sch_grid_cap" in toolkit.choose(e, "range")
+
+
+def test_wallet_counter_rebases_after_account_reset(tmp_path, monkeypatch):
+    """04.12: после сброса счёта счётчик рукава меньше базы — база обнуляется, сделок в кошельке не бывает меньше нуля."""
+    e = _main(tmp_path, monkeypatch)
+    sl = e.account.sleeves["sch_rally_short"]
+    sl.realized, sl.wins, sl.losses = 10.0, 14, 14
+    pipeline.run(tmp_path, e.now, e, promote=False)        # база 28 сделок
+    sl.realized, sl.wins, sl.losses = -30.0, 5, 10          # после сброса: 15 новых сделок в минусе
+    st, _ = pipeline.run(tmp_path, e.now + 3600, e, promote=False)
+    w = st["wallet"]["sch_rally_short"]
+    assert w["n"] == 15 and w["total"] < 0                  # было −13 сделок и +$
+    sl.realized, sl.wins, sl.losses = -200.0, 10, 25        # 35 сделок после сброса, минус — снимается
+    st, _ = pipeline.run(tmp_path, e.now + 7200, e, promote=False)
+    assert "sch_rally_short" in st["dropped"]

@@ -104,7 +104,8 @@ def test_books_enter_as_maker_with_stop_and_exit_on_stop(tmp_path):
     h.tick(NOW + 360)
     assert "RUNUSDT" not in long_book.pos and long_book.losses == 1
     rows = (tmp_path / "hunt_trades.csv").read_text().splitlines()
-    assert len(rows) == 2 and "СТОП" in rows[1]
+    rows = [x for x in rows[1:] if ",hunt_long," in x]                         # двойник hunt_long_tp пишет свою строку
+    assert len(rows) == 1 and "СТОП" in rows[0]
     v = json.loads((tmp_path / "hunt.json").read_text())
     assert v["books"]["hunt_long"]["losses"] == 1
     assert "Разведка трендов" in hunt.text(tmp_path)
@@ -245,3 +246,35 @@ def test_scam_risk_flag_cuts_size_not_entry(tmp_path):
     assert c["scam"] == 1 and "команда держит 70%" in c["why"]
     assert c["size"] == hunt.tier(c["score"])[1] * 0.5
     assert "RUNUSDT" in h.books["hunt_long"].orders                     # вход есть, размер урезан
+
+
+def test_candidate_has_structure_swing(tmp_path):
+    h = hunt.Hunt(tmp_path, FakeApi(_flat_then_run(1), {}))
+    h.tick(NOW)
+    c = h.cands[0]
+    assert c["d"] == 1 and c["swing"] < c["close"]                   # лонг: стоп под минимумом 6 свечей
+
+
+def test_twin_takes_half_at_1r_main_book_gives_back(tmp_path):
+    """04.12: 19 из 39 сделок дошли до +1R, но закрылись около 0. Двойник берёт половину на +1R — итог в плюсе."""
+    api = FakeApi(_flat_then_run(1), {})
+    h = hunt.Hunt(tmp_path, api)
+    h.tick(NOW)
+    main, twin = h.books["hunt_long"], h.books["hunt_long_tp"]
+    assert "RUNUSDT" in main.orders and "RUNUSDT" in twin.orders
+    px = main.orders["RUNUSDT"]["px"]
+    api.m1 = {"RUNUSDT": [{"t": int(NOW) + 60, "o": px, "h": px * 1.001, "l": px * 0.999, "c": px, "v": 1}]}
+    h.tick(NOW + 180)
+    p = twin.pos["RUNUSDT"]
+    r = p["entry"] - p["stop0"]
+    up = p["entry"] + 1.1 * r
+    api.m1 = {"RUNUSDT": [{"t": int(NOW) + 240, "o": px, "h": up, "l": px, "c": up, "v": 1}]}      # дошли до +1,1R
+    h.tick(NOW + 360)
+    assert twin.pos["RUNUSDT"].get("part", 0) > 0 and twin.pos["RUNUSDT"]["stop"] >= p["entry"]
+    assert "part" not in main.pos["RUNUSDT"]
+    down = p["entry"] * 0.99
+    api.m1 = {"RUNUSDT": [{"t": int(NOW) + 420, "o": up, "h": up, "l": down, "c": down, "v": 1}]}  # откат за вход
+    h.tick(NOW + 540)
+    rows = [x.split(",") for x in (tmp_path / "hunt_trades.csv").read_text().splitlines()[1:]]
+    res = {x[1]: float(x[9]) for x in rows}
+    assert res["hunt_long_tp"] > 0.4 and res["hunt_long"] < 0.1                 # двойник +~0,5R, основная ~0

@@ -30,12 +30,14 @@ EXPORT_FILES += ("altdata.json", "execq.csv")
 EXPORT_FILES += ("checkup_inbox.csv",)   # 04.12 папка чекапа: тихие тревоги надзора
 EXPORT_FILES += ("launch_watch.json",)   # 04.12 минутный сторож запуска модели
 # 04.12 капсула «фандинг и базис» (tradebot-carry): состояние книги, сделки, проверка демо Bybit
-EXPORT_FILES += ("carry/status.json", "carry/trades.csv", "carry/probe.json")
+EXPORT_FILES += ("carry/status.json", "carry/trades.csv", "carry/probe.json",
+                 "carry/exec.json", "carry/exec_orders.csv")
 # 04.12 отдел опционов (tradebot/options): счёт, рынок, решения мозга, сделки, проверка доступности бирж
 EXPORT_FILES += ("options/status.json", "options/market.json", "options/decisions.csv", "options/trades.csv",
                  "options/probe.json", "options/events.log", "options/bybit.json", "options/bybit_orders.csv")
 EXPORT_FILES += ("hunt.json", "hunt_trades.csv")   # 04.12 разведка трендов и охотники лонг/шорт (папка арены)
 EXPORT_FILES += ("events/events.json", "events/trades.csv", "events/calib.csv")   # 04.12 капсула событий Kalshi
+EXPORT_FILES += ("kb/scam_cache.json",)   # 04.12 скам-фильтр: флаги токеномики (scamguard), проверка, что кэш живой
 EXPORT_FILES += ("venues.json", "mirror_alpaca_only.json", "mirror_alpaca_only_orders.csv")   # 04.12 монеты «только Alpaca» в крипто-книге
 # 03.12 (Д-1в): вечерний разбор «прогноз → факт» ИИ-критика
 EXPORT_FILES += ("critic_daily.md",)

@@ -342,6 +342,27 @@ def test_reflow_message_not_repeated_when_set_flaps(tmp_path, monkeypatch):
     assert sum(x.startswith("🔀 Перелив доли") for x in e.events) == 3
 
 
+def test_reflow_message_not_repeated_after_restart(tmp_path, monkeypatch):
+    """04.12 (Т-794): служба перезапускается при каждом обновлении (раз в 10 мин), память «уже сказано» жила только
+    в памяти процесса — то же сообщение уходило после каждого перезапуска. Теперь память в state.json."""
+    monkeypatch.setenv("BOOK_REFLOW", "on")
+    monkeypatch.setattr(regime_book, "on", lambda: True)
+    monkeypatch.setattr(regime_book, "reflow_on", lambda: True)
+    e = _main(tmp_path, monkeypatch)
+    monkeypatch.setattr(e.brain, "blocked", lambda: {"grid": "книга режимов"})
+    e.events = []
+    e._reflow_check()
+    assert sum(x.startswith("🔀 Перелив доли") for x in e.events) == 1
+    e.save()
+    e2 = _main(tmp_path, monkeypatch)
+    assert e2.load()
+    monkeypatch.setattr(e2.brain, "blocked", lambda: {"grid": "книга режимов"})
+    e2.events = []
+    e2.now += 600
+    e2._reflow_check()
+    assert not [x for x in e2.events if x.startswith("🔀 Перелив")]   # после перезапуска молчит
+
+
 def test_shock_grid_works_on_calm_coins_only(tmp_path, monkeypatch):
     """04.12 «нет плохих ботов»: шок у BTC — сетка работает на монетах в своём боковике, монету в ходе не трогает."""
     from tradebot.crypto.market import Bar
@@ -362,11 +383,12 @@ def test_shock_grid_works_on_calm_coins_only(tmp_path, monkeypatch):
     assert regime_book.coin_calm(e, calm) and not regime_book.coin_calm(e, hot)
     plan = regime_book.make_plan(e)["bots"]["grid"]
     assert plan["on"] and calm in plan["coins"] and hot not in plan["coins"] and plan["sides"] == [-1, 1]
-    assert "книга режимов" in regime_book.refuse(e, "grid", hot, -1.0)
+    why_hot = regime_book.refuse(e, "grid", hot, -1.0)
+    assert why_hot.startswith(f"шок у BTC: {hot} — ") and "книга режимов" not in why_hot   # причина по монете
     assert regime_book.shock_lot(e, "grid") == 0.5 and regime_book.shock_lot(e, "trend") == 1.0
     monkeypatch.setattr(regime_book, "btc_corr", lambda e_, c: 0.9)   # ходит вместе с BTC — не берём
     p2 = regime_book.make_plan(e)["bots"]["grid"]
-    assert not p2["on"] and "нет места под мандат" in p2["why"]
+    assert not p2["on"] and "нет места под мандат" in p2["why"] and "связь с BTC 0.90" in p2["why"]
     monkeypatch.setenv("GRID_SHOCK_COIN", "off")
     assert not regime_book.make_plan(e)["bots"]["grid"]["on"] and regime_book.shock_lot(e, "grid") == 1.0
 
@@ -393,7 +415,11 @@ def test_shock_fuse_turns_grid_off_until_shock_ends(tmp_path, monkeypatch):
     assert "отставшая монета догоняет" in why
     p = regime_book.make_plan(e)["bots"]["grid"]
     assert not p["on"] and "предохранитель" in p["why"] and regime_book.shock_lot(e, "grid") == 1.0
-    e.desk.shock_until = e.now + 7200                             # новый шок — новая мерка
+    e.now += 3 * 3600                                             # шок сняли рано (PR 439), через 3 ч — снова шок
+    e.desk.shock_until = e.now + 7200
+    assert "предохранитель" in regime_book.shock_fuse(e)          # тот же обвал: память о минусе не обнуляется
+    e.now += 13 * 3600                                            # новый шок через 13 ч — новая мерка
+    e.desk.shock_until = e.now + 7200
     assert regime_book.shock_fuse(e) == ""
 
 
@@ -458,3 +484,108 @@ def test_book_message_only_on_regime_change(tmp_path, monkeypatch):
     e.account.sleeves["grid"].capital += 0.1 * sum(s.equity(p) for s in e.account.sleeves.values())   # освободился капитал
     e._book_alloc()
     assert sum(x.startswith("📚 Книга режимов") for x in e.events) == 1
+
+
+def test_main_grid_in_shock_takes_calm_extra_instruments(tmp_path, monkeypatch):
+    """04.12 аудитор (закон №2): все 20 альтов сетки основного в шоке связаны с BTC — мозг даёт ей спокойные
+    запасные инструменты (золото, валюта Bybit) со своим шагом; вне шока они уходят; отказ называет причину по монете."""
+    from tradebot.crypto import drills
+    from tradebot.crypto.market import Bar
+    monkeypatch.setenv("GRID_SHOCK_EXTRA", "XAU,EURUSD")
+    e = _main(tmp_path, monkeypatch)
+    g = next(b for b in e.bots if b.name == "grid")
+    for c in ("XAU", "EURUSD"):
+        e.all_coins.append(c)
+        e.seed_history(c, drills._bars(200))
+        e.prices[c] = e.hist[c][-1].close
+    e.desk.state = -1
+    e.desk.shock_until = e.now + 3600
+    monkeypatch.setattr(e.brain, "_run_atr", lambda c: 0.5)
+    monkeypatch.setattr(regime_book, "btc_corr", lambda e_, c: 0.2 if c in ("XAU", "EURUSD") else 0.82)
+    assert regime_book.shock_extra_coins() == ["XAU", "EURUSD"]
+    assert "XAU" not in e.desk_coins()                            # режим крипты меряем только по крипте
+    plan = regime_book.make_plan(e)["bots"]["grid"]
+    assert plan["on"] and set(plan["coins"]) == {"XAU", "EURUSD"}
+    alt = g.coins[0]
+    assert regime_book.refuse(e, "grid", alt, 1.0) == (f"шок у BTC: {alt} — связь с BTC 0.82; сетка в шоке работает "
+                                                        f"только на монетах в своём боковике и без связи с BTC")
+    regime_book.shock_keeper(e, "XAU", Bar(e.now, 1, 1, 1, 1), 60)
+    assert "XAU" in g.coins and "EURUSD" in g.coins and 0.003 <= g.coin_step["XAU"] < g.step
+    assert regime_book.refuse(e, "grid", "XAU", 1.0) == ""
+    e.desk.shock_until = 0                                        # шок снят — запасные без позиции уходят
+    e.now += 60
+    regime_book.shock_keeper(e, "XAU", Bar(e.now, 1, 1, 1, 1), 60)
+    assert "XAU" not in g.coins and "XAU" not in g.coin_step
+
+
+def test_shock_extra_is_main_only_and_tradfi_only(monkeypatch):
+    monkeypatch.setenv("GRID_SHOCK_EXTRA", "XAU,QQQ,SOL")
+    monkeypatch.setenv("TRADFI_COINS", "XAU,CL")
+    assert regime_book.shock_extra_coins() == ["XAU"]             # только включённый TradFi; крипту и индексы не берём
+    monkeypatch.setenv("ARENA_TRADFI", "off")
+    assert regime_book.shock_extra_coins() == []
+
+
+def _ny_ts(y, mo, d, h, mi):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    return datetime(y, mo, d, h, mi, tzinfo=ZoneInfo("America/New_York")).timestamp()
+
+
+def test_tradfi_hours_weekend_and_daily_pause():
+    from tradebot.crypto import tradfi
+    fri = (2026, 12, 4)                                           # пятница
+    assert tradfi.base_open("XAU", _ny_ts(*fri, 15, 0)) and not tradfi.base_open("XAU", _ny_ts(*fri, 16, 30))
+    assert not tradfi.base_open("EURUSD", _ny_ts(2026, 12, 5, 12, 0))          # суббота
+    assert not tradfi.base_open("CL", _ny_ts(2026, 12, 6, 18, 15))             # вс до 18:30
+    assert tradfi.base_open("CL", _ny_ts(2026, 12, 6, 18, 45))
+    assert not tradfi.base_open("CL", _ny_ts(2026, 12, 9, 17, 30))             # ежедневная пауза
+    assert tradfi.base_open("BTC", _ny_ts(2026, 12, 5, 12, 0))                 # крипта всегда
+    assert tradfi.lot_window("XAU", _ny_ts(2026, 12, 9, 12, 0)) == ""
+    assert tradfi.lot_window("XAU", _ny_ts(*fri, 15, 30))         # лот проживёт час — за пятничное закрытие нельзя
+    assert tradfi.gap_depth("XAU") == 0.05 and tradfi.gap_depth("EURUSD") == 0.03 and tradfi.gap_depth("CL") == 0.10
+
+
+def test_grid_extra_refused_friday_after_close_and_flat_before_close(tmp_path, monkeypatch):
+    """Аудитор 04.12: пятница 16:30 NY → вход XAU отклонён; к 16:00 лоты запасных в ноль."""
+    from tradebot.crypto import drills
+    from tradebot.crypto.market import Bar
+    monkeypatch.setenv("GRID_SHOCK_EXTRA", "XAU")
+    e = _main(tmp_path, monkeypatch)
+    g = next(b for b in e.bots if b.name == "grid")
+    e.all_coins.append("XAU")
+    e.seed_history("XAU", drills._bars(200))
+    e.prices["XAU"] = e.hist["XAU"][-1].close
+    e.desk.state = -1
+    monkeypatch.setattr(e.brain, "_run_atr", lambda c: 0.5)
+    monkeypatch.setattr(regime_book, "btc_corr", lambda e_, c: 0.1)
+    e.now = _ny_ts(2026, 12, 4, 16, 30)
+    e.desk.shock_until = e.now + 3600
+    why = regime_book.refuse(e, "grid", "XAU", 1.0)
+    assert why.startswith("шок у BTC: XAU — базовый рынок XAU закрыт")
+    assert "XAU" not in regime_book.make_plan(e)["bots"]["grid"]["coins"]
+    e.now = _ny_ts(2026, 12, 2, 12, 0)                            # среда, рынок открыт — можно
+    e.desk.shock_until = e.now + 3600
+    e.brain_plan = None
+    assert regime_book.refuse(e, "grid", "XAU", 1.0) == ""
+    regime_book.shock_keeper(e, "XAU", Bar(e.now, 1, 1, 1, 1), 60)
+    assert "XAU" in g.coins
+    e.account.gate = None
+    px = e.prices["XAU"]
+    e.account.fill("grid", "XAU", 100 / px, px, True, "лот в шоке")
+    e.now = _ny_ts(2026, 12, 4, 15, 56)                           # пятница, до закрытия 4 мин
+    e.desk.shock_until = e.now + 3600
+    regime_book.shock_keeper(e, "XAU", Bar(e.now, px, px, px, px), 60)
+    assert not e.account.sleeves["grid"].pos("XAU").qty          # лоты в ноль до выходных
+
+
+def test_gap_stress_tradfi_weekend_scenario(tmp_path, monkeypatch):
+    from tradebot.crypto import drills, scamguard
+    e = _main(tmp_path, monkeypatch)
+    e.all_coins.append("XAU")
+    e.seed_history("XAU", drills._bars(200))
+    e.prices["XAU"] = e.hist["XAU"][-1].close
+    room, why = scamguard.gap_cap(e, "XAU", 1)
+    eq = e.account.equity(e.prices)
+    assert "обвал −5%" in why and "гэп выходных TradFi" in why
+    assert abs(room - scamguard.budget() * eq / 0.05 * 0.85) < 1

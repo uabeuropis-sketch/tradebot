@@ -75,6 +75,10 @@ class Engine:
             for b in self.bots:
                 b.learn_gate = b.risk_gate = True
         self.all_coins = sorted(set(cfg.coins) | set(cfg.trend_coins) | ({c for b in self.bots for c in b.coins} if self.v2 else set()))
+        if self.v2 and persist and not hasattr(self, "arena_names"):
+            # 04.12 (аудитор): запасные инструменты сетки основного на время шока — свечи идут всегда, торгуют только в шоке
+            from . import regime_book
+            self.all_coins = sorted(set(self.all_coins) | set(regime_book.shock_extra_coins()))
         self.hist: dict[str, list[Bar]] = {c: [] for c in self.all_coins}
         self.cur: dict[str, Bar | None] = {c: None for c in self.all_coins}
         self.prices: dict[str, float] = {}
@@ -650,6 +654,7 @@ class Engine:
                 from .toolkit import coins_default as _cd
                 rb = arena.RelValBot(_cd(cfg), risk=float(os.getenv("CORE_NEUTRAL_RISK", "0.005")))
                 rb.name, rb.family = "relval", "neutral"
+                rb.shared = True                    # общий счёт: ноги — только на монеты без встречных позиций
                 arena.ARENA_NAMES.setdefault("relval", "Относительная стоимость (ядро)")
                 bots.append(rb)
             return bots
@@ -698,6 +703,7 @@ class Engine:
               and (bot is None or bot not in self.bot_paused)
               and (bot is None or not bot.startswith("sch_") or self._school_has_share(bot))
               and (bot is None or bot.startswith("sch_") or not self._core_book_off(bot, coin))
+              and (bot is None or not self._book_full_now(bot))
               and (coin is None or self.blocked.get(coin, 0) <= self.now))
         return Ctx(self.account, self.prices, self.mult, ok, self.now)
 
@@ -706,6 +712,25 @@ class Engine:
         шлёт заявок, которые мозг заведомо отклонит; выходы и стопы работают как прежде (can_open — только входы)."""
         sl = self.account.sleeves.get(bot)
         return sl is None or sl.capital > 1e-9
+
+    BOOK_FULL_S = 600
+
+    def _book_full_now(self, bot: str) -> bool:
+        """04.12 Р-22: мозг ответил «нет места для риска» — книга бота исчерпана. До освобождения риска (выход, стоп)
+        или 10 минут (растёт капитал, меняется лимит счёта) бот новых заявок не шлёт; выходы работают."""
+        bf = self.__dict__.get("_book_full")
+        if not bf or bot not in bf:
+            return False
+        r0, t0 = bf[bot]
+        try:
+            from .pilot import open_risk
+            if (self.now or 0) - t0 >= self.BOOK_FULL_S or open_risk(self, bot) < r0 - 1e-6:
+                del bf[bot]
+                return False
+        except Exception:  # noqa: BLE001
+            del bf[bot]
+            return False
+        return True
 
     def _core_book_off(self, bot: str, coin: str | None) -> bool:
         """04.12 чекап 07:20 NY (grid: «книга режимов» ×30 за полчаса, 0 одобрено): бот ядра, которого книга режимов
@@ -1021,7 +1046,7 @@ class Engine:
         src = getattr(main, "desk", None) if main is not None and getattr(main, "v2", False) else None
         if src is None or src.t is None:
             fresh = self.desk.t is None
-            self.desk.update(self._closed_hist(), self.all_coins)
+            self.desk.update(self._closed_hist(), self.desk_coins())
             if fresh and self.desk.t is not None:
                 d = self.desk
                 d.state = 1 if d.score >= d.up_th else (-1 if d.score <= -d.up_th else 0)
@@ -1061,8 +1086,13 @@ class Engine:
                 ts = {c: [x.t for x in h] for c, h in H.items()}
                 for t in missed[:-1]:
                     sub = {c: h[:bisect.bisect_right(ts[c], t)] for c, h in H.items()}
-                    changed = d.update(sub, self.all_coins) or changed
-        return d.update(H, self.all_coins, ext=self._desk_ext()) or changed
+                    changed = d.update(sub, self.desk_coins()) or changed
+        return d.update(H, self.desk_coins(), ext=self._desk_ext()) or changed
+
+    def desk_coins(self) -> list[str]:
+        """Монеты для отдела режима крипты: только крипта (золото, валюта, нефть — свой режим, ширину крипты не меняют)."""
+        from . import tradfi
+        return [c for c in self.all_coins if tradfi.market_of(c) == "crypto"]
 
     def _desk_ext(self) -> dict | None:
         """Г-2: последний снимок деривативов (insight.d: DVOL, фандинг, открытый интерес) для широкого режима.
@@ -1849,7 +1879,10 @@ class Engine:
                 "strategy": self.strategy, "desk": self.desk.to_dict(), "v2_migrated": self.v2_migrated,
                 "dstop": [self.dstop_day, self.dstop_eq],
                 "fast": [self.fast_n, self.fast_side, self.mkt, self.mkt_why, self.fast_cut], "lent": self.lent,
-                "book_key": getattr(self, "book_key", ""), "school_st": getattr(self, "school_st", None)}
+                "book_key": getattr(self, "book_key", ""), "school_st": getattr(self, "school_st", None),
+                # 04.12 (Т-794): память «о переливе уже сказано» переживает перезапуск службы (обновления каждые 10 мин)
+                "reflow_said": {"|".join(k): v for k, v in (self.__dict__.get("_reflow_said") or {}).items()},
+                "reflow_prev": getattr(self, "_reflow_prev", None)}
 
     def save(self):
         d = self.cfg.state_dir
@@ -1891,6 +1924,9 @@ class Engine:
         self.last_rebalance = d.get("last_rebalance")
         self.lent = float(d.get("lent") or 0.0)
         self.book_key = d.get("book_key") or ""
+        self._reflow_said = {tuple(k.split("|")) if k else (): v for k, v in (d.get("reflow_said") or {}).items()}
+        if d.get("reflow_prev") is not None:
+            self._reflow_prev = d["reflow_prev"]
         self.day_start_equity = d.get("day_start_equity", self.cfg.paper_capital)
         ws = d.get("week_start")
         self.week_start = tuple(ws) if ws else None

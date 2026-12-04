@@ -562,6 +562,12 @@ class PairsBot(RiskBot):
             t0 = [s.get("t0") for s in self.st.values() if s and s.get("t0")]
             if t0:
                 self.last_rebal = max(t0) // 3600
+        if self.last_rebal is not None and hour - self.last_rebal < self.every:
+            # 04.12 аудитор (правило №11): пустая книга (не открылась, ноги ниже порога, мозг отказал, остались одни
+            # пылинки) пересмотр не ждёт сутки (every_h) — пробует снова через час. Пыль живой ногой не считается.
+            from .paper import is_live
+            if not any(is_live(p, ctx.prices.get(c) or p.avg) for c, p in ctx.account.sleeves[self.name].positions.items()):
+                self.last_rebal = hour - self.every
         if len(hist) > self.lookback and hist[-1 - self.lookback].close > 0:
             self.score[coin] = (hour, hist[-1].close / hist[-1 - self.lookback].close - 1)
         if self.beta_neutral and len(hist) > self.lookback:
@@ -651,7 +657,6 @@ class PairsBot(RiskBot):
         lg_ok, sh_ok = [c for c in want if want[c] > 0], [c for c in want if want[c] < 0]
         seq = [c for pair in zip(lg_ok, sh_ok) for c in pair] + lg_ok[len(sh_ok):] + sh_ok[len(lg_ok):]
         what = "сильнейшие в лонг, слабейшие в шорт" if self.mode > 0 else "отставшие в лонг, ушедшие вперёд в шорт"
-        opened = 0
         for c in seq:
             d = want[c]
             if sl.pos(c).qty or c not in self.st:
@@ -666,11 +671,6 @@ class PairsBot(RiskBot):
                             f"вторая сторона книги гасит общий ход рынка", edge=self.stop)
             if acc.last_filled:
                 self.st[c] = {"d": d, "entry": fill, "stop": fill * (1 - d * self.stop), "t0": ctx.now}
-                opened += 1
-        if not opened and not any(p.qty for p in sl.positions.values()):
-            # 04.12 аудитор (правило №11): книга не открылась (ноги ниже порога или мозг отказал) — пересмотр не ждёт
-            # сутки (every_h), а повторяется через час: иначе одна неудача держит рукав пустым 24 ч
-            self.last_rebal = hour - self.every + 1
 
     def on_bar(self, coin, bar, ctx):
         s = self.st[coin]

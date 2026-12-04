@@ -272,3 +272,34 @@ def test_main_trend_gates_like_arena_twin(tmp_path, monkeypatch):
     assert t.learn_gate and t.risk_gate and t.scen_risk and t.situ_react
     g = next(b for b in e.bots if b.name == "grid")
     assert not g.scen_risk and not g.situ_react
+
+
+def test_core_neutral_sleeve_takes_not_from_trend(monkeypatch):
+    """04.12 рыночно-нейтральный рукав ядра (relval): доля CORE_NEUTRAL_SHARE берётся у сетки/лесенки/пробоя/CTA,
+    тренд ядра не трогаем (история: кошелёк нейтральных за счёт тренда стоил −1,6%/мес); потолок 20%."""
+    for k in ("CORE_NEUTRAL_SHARE", "CORE_NEUTRAL_SHARE_UP", "CORE_NEUTRAL_SHARE_DOWN", "CORE_NEUTRAL_SHARE_RANGE",
+              "CORE_NEUTRAL_FROM"):
+        monkeypatch.delenv(k, raising=False)
+    base = regime_book.main_weights("down")
+    assert "relval" not in base
+    monkeypatch.setenv("CORE_NEUTRAL_SHARE", "0.10")
+    w = regime_book.main_weights("down")
+    assert abs(w["relval"] - 0.10) < 1e-9
+    assert abs(w["trend"] - base["trend"]) < 1e-9
+    assert abs(sum(w.values()) - sum(base.values())) < 1e-9
+    monkeypatch.setenv("CORE_NEUTRAL_SHARE", "0.9")
+    assert regime_book.core_neutral("up") == 0.2
+    monkeypatch.setenv("CORE_NEUTRAL_SHARE", "0")
+    monkeypatch.setenv("CORE_NEUTRAL_SHARE_RANGE", "0.10")
+    assert regime_book.main_weights("up")["relval"] == 0.0
+    assert abs(regime_book.main_weights("range")["relval"] - 0.10) < 1e-9
+
+
+def test_core_neutral_bot_is_neutral_and_sees_btc(tmp_path, monkeypatch):
+    """Рукав relval ядра: семья neutral (потолок беты factor.room его не режет), монеты основного + BTC."""
+    from tradebot.crypto import codex
+    monkeypatch.setenv("CORE_NEUTRAL_SHARE", "0.10")
+    e = _main(tmp_path, monkeypatch)
+    rb = next(b for b in e.bots if b.name == "relval")
+    assert rb.family == "neutral" and "BTC" in rb.coins and codex.is_neutral("relval")
+    assert e.target_w["relval"] > 0

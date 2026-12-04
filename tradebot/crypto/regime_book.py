@@ -118,6 +118,21 @@ def core_cta(key: str = "") -> float:
         return 0.0
 
 
+def core_neutral(key: str = "") -> float:
+    """04.12 (полномочие Станислава 23:40 NY, шкала «рыночно-нейтральный источник в ядре»): доля рукава
+    «относительная стоимость» (relval: лонг сильных к BTC + шорт слабых, ставка на рынок ≈ 0) в ядре основного.
+    CORE_NEUTRAL_SHARE, своя доля режима — CORE_NEUTRAL_SHARE_UP/_DOWN/_RANGE; 0 — выключен; не больше 0,2."""
+    v = os.getenv(f"CORE_NEUTRAL_SHARE_{key.upper()}") if key else None
+    try:
+        return max(0.0, min(0.2, float((v if v not in (None, "") else os.getenv("CORE_NEUTRAL_SHARE", "0")) or 0)))
+    except ValueError:
+        return 0.0
+
+
+def core_neutral_any() -> float:
+    return max(core_neutral(k) for k in ("", "up", "down", "range"))
+
+
 def main_weights(key: str, e=None) -> dict:
     w = dict(MAIN_W.get(key) or MAIN_W["up"])
     for b in w:
@@ -133,6 +148,19 @@ def main_weights(key: str, e=None) -> dict:
         c = C if key in ("up", "down") else 0.0
         out = {b: v * (1 - c) for b, v in out.items()}
         out["cta"] = c
+    if core_neutral_any() > 0:
+        # 04.12 рыночно-нейтральный рукав ядра: доля N режима за счёт остальных пропорционально (во всех режимах,
+        # семья «neutral» входит и в шоке; 0 в режиме — деньги у остальных)
+        # доноры — CORE_NEUTRAL_FROM (по умолчанию все, кроме тренда: просьба ветки диверсификации 04.12 — нейтральный
+        # рукав не отбирает долю у тренда ядра, на истории это стоило −1,6%/мес); донора нет — пропорционально всем
+        n = core_neutral(key)
+        don = [b.strip() for b in os.getenv("CORE_NEUTRAL_FROM", "grid,ladder,breakout,cta").split(",") if b.strip()]
+        pool = sum(out.get(b, 0.0) for b in don)
+        if pool > n:
+            out = {b: (v - n * v / pool if b in don else v) for b, v in out.items()}
+        else:
+            out = {b: v * (1 - n) for b, v in out.items()}
+        out["relval"] = n
     if e is not None and getattr(e, "arena_names", None) is None:
         from . import booktilt               # Б-2: доли по свежей результативности (BOOK_PERF=on только по карточке)
         out = booktilt.apply(out)

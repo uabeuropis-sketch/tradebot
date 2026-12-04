@@ -1,6 +1,6 @@
 # Сервер: версия и настройки
 
-- Стоит версия: 5946eb0bdafc; отклонённых версий: 21
+- Стоит версия: f93650858018; отклонённых версий: 21
 - Службы и таймеры из репозитория ставятся сами: да
 - Команда замены ключей tradebot-key: есть
 
@@ -43,8 +43,9 @@
   DESK_CONFIRM_H = 6
   GOLDEN_BOOK_GATE = on
   GOLDEN_BOOK_RISK = 0.02
+  GOLDEN_MIN_ATR = 3
   GOLDEN_PAUSE_H = 0.0167
-  GOLDEN_RISK = 0.01
+  GOLDEN_RISK = 0.02
   GOLDEN_RISK_GRID = 0.01
   GRID_BREADTH_FLIP = on
   GRID_DESK_CLOSE = on
@@ -61,11 +62,13 @@
   OVERSIGHT_SILENCE_H = 4
   PROFIT_LOCK_MAIN = off
   SCHOOL = on
+  SCHOOL_BOOK_RISK = 0.03
   SCHOOL_DD_PAUSE_H = 0.0167
   SCHOOL_SHARE = 0.20
   STOCKS_ALPACA_ACCOUNT = new100k
   TELEGRAM_GROUP_CHAT_ID = -5316192564
   TELEGRAM_PARTNER_CHAT_IDS = 293180331
+  UTIL_MEASURE = gross
   UTIL_MIN = 0.9
   WS_BYBIT = on
 

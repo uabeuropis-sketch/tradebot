@@ -1,94 +1,94 @@
 {
- "t": 1796346352,
+ "t": 1796352628,
  "etf": {},
  "liq": {
   "BTC": {
-   "long": 254112.33587000007,
-   "short": 72807.78249999999,
+   "long": 355014.58533,
+   "short": 0.0,
    "n": 100,
    "full": false
   },
   "ETH": {
-   "long": 135160.19219999996,
-   "short": 273496.03967,
+   "long": 564296.75575,
+   "short": 197.24810000000002,
    "n": 100,
    "full": false
   },
   "SOL": {
-   "long": 0.0,
-   "short": 15572.429,
-   "n": 8,
+   "long": 42058.884699999995,
+   "short": 0.0,
+   "n": 31,
    "full": true
   },
   "DOGE": {
-   "long": 9.7002,
-   "short": 16862.9496,
-   "n": 4,
+   "long": 49823.9251,
+   "short": 0.0,
+   "n": 12,
    "full": true
   },
   "XRP": {
-   "long": 0.0,
-   "short": 2520.6245999999996,
-   "n": 12,
+   "long": 15371.219000000001,
+   "short": 0.0,
+   "n": 13,
    "full": true
   }
  },
  "pos": {
   "BNB": {
-   "long_ratio": 0.7268,
-   "oi_chg_24h": 0.01885
+   "long_ratio": 0.7285,
+   "oi_chg_24h": 0.01708
   },
   "BTC": {
-   "long_ratio": 0.7653,
-   "oi_chg_24h": 0.04061
+   "long_ratio": 0.7657,
+   "oi_chg_24h": 0.05394
   },
   "DOGE": {
-   "long_ratio": 0.7837,
-   "oi_chg_24h": -0.08832
+   "long_ratio": 0.7844,
+   "oi_chg_24h": -0.0944
   },
   "ETH": {
-   "long_ratio": 0.778,
-   "oi_chg_24h": -0.02994
+   "long_ratio": 0.7772,
+   "oi_chg_24h": -0.03201
   },
   "INJ": {
-   "long_ratio": 0.6331,
-   "oi_chg_24h": -0.00443
+   "long_ratio": 0.6299,
+   "oi_chg_24h": -0.01604
   },
   "NEAR": {
-   "long_ratio": 0.661,
-   "oi_chg_24h": -0.07619
+   "long_ratio": 0.6614,
+   "oi_chg_24h": -0.07084
   },
   "PEPE": {
-   "long_ratio": 0.7787,
-   "oi_chg_24h": -0.00988
+   "long_ratio": 0.7794,
+   "oi_chg_24h": -0.01504
   },
   "SEI": {
-   "long_ratio": 0.7346,
-   "oi_chg_24h": -0.03482
+   "long_ratio": 0.7315,
+   "oi_chg_24h": -0.0245
   },
   "SKY": {
-   "long_ratio": 0.5818,
-   "oi_chg_24h": -0.12359
+   "long_ratio": 0.5883,
+   "oi_chg_24h": -0.11548
   },
   "SOL": {
-   "long_ratio": 0.8006,
-   "oi_chg_24h": 0.01752
+   "long_ratio": 0.8003,
+   "oi_chg_24h": 0.01268
   },
   "ZEC": {
-   "long_ratio": 0.608,
-   "oi_chg_24h": -0.09406
+   "long_ratio": 0.603,
+   "oi_chg_24h": -0.09531
   }
  },
  "wallets": {
   "by_coin": {
    "BTC": {
-    "net_usd": -15654149,
+    "net_usd": -15308805,
     "long": 0,
     "short": 1,
     "bias": -1.0
    },
    "ETH": {
-    "net_usd": -33803,
+    "net_usd": -33331,
     "long": 0,
     "short": 1,
     "bias": -1.0
@@ -99,8 +99,8 @@
  },
  "macro": {
   "dxy": {
-   "value": 105.143,
-   "chg_1d": 0.00289,
+   "value": 105.055,
+   "chg_1d": 0.00205,
    "src": "yahoo"
   },
   "us10y": {
@@ -124,22 +124,22 @@
    "src": "yahoo"
   },
   "gold": {
-   "value": 3765.8,
-   "chg_1d": 0.02345,
+   "value": 3734.6,
+   "chg_1d": 0.01497,
    "src": "yahoo"
   }
  },
  "event": {
-  "hours": 12.4,
+  "hours": 10.7,
   "name": "США: занятость (NFP, ноябрь)"
  },
  "sources": {
   "ok": {
-   "macro": 1796346352,
-   "ctval": 1796346355,
-   "liq": 1796346355,
-   "ratio": 1796346361,
-   "wallets": 1796346361
+   "macro": 1796352630,
+   "ctval": 1796352634,
+   "liq": 1796352634,
+   "ratio": 1796352640,
+   "wallets": 1796352641
   },
   "fail": {
    "etf": "HTTPError: 403 Client Error: Forbidden for url: https://farside.co.uk/eth/"

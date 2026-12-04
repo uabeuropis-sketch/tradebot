@@ -34,61 +34,78 @@
    "why": "набирает выборку: 0 из 30 сделок"
   },
   {
-   "bot": "sch_rally_short",
-   "status": "",
+   "bot": "cta",
+   "status": "боевая (10%/15% в падении)",
    "trades": 0,
    "avg": null,
-   "verdict": "без паспорта",
-   "why": "стратегии нет в config/passports.csv"
+   "verdict": "держать",
+   "why": "набирает выборку: 0 из 30 сделок"
+  },
+  {
+   "bot": "sch_rally_short",
+   "status": "учебная",
+   "trades": 0,
+   "avg": null,
+   "verdict": "держать",
+   "why": "набирает выборку: 0 из 30 сделок"
   },
   {
    "bot": "sch_grid_short",
-   "status": "",
+   "status": "учебная (пауза мозга после 11 убытков подряд)",
    "trades": 0,
    "avg": null,
-   "verdict": "без паспорта",
-   "why": "стратегии нет в config/passports.csv"
+   "verdict": "держать",
+   "why": "набирает выборку: 0 из 30 сделок"
   },
   {
    "bot": "sch_strong_weak",
-   "status": "",
+   "status": "учебная",
    "trades": 0,
    "avg": null,
-   "verdict": "без паспорта",
-   "why": "стратегии нет в config/passports.csv"
+   "verdict": "держать",
+   "why": "набирает выборку: 0 из 30 сделок"
   },
   {
    "bot": "sch_retest_short",
-   "status": "",
+   "status": "учебная",
    "trades": 0,
    "avg": null,
-   "verdict": "без паспорта",
-   "why": "стратегии нет в config/passports.csv"
+   "verdict": "держать",
+   "why": "набирает выборку: 0 из 30 сделок"
   },
   {
    "bot": "sch_alts_btc",
-   "status": "",
+   "status": "учебная",
    "trades": 0,
    "avg": null,
-   "verdict": "без паспорта",
-   "why": "стратегии нет в config/passports.csv"
+   "verdict": "держать",
+   "why": "набирает выборку: 0 из 30 сделок"
   },
   {
    "bot": "sch_capit_bounce",
-   "status": "",
+   "status": "2026-12-03",
    "trades": 0,
    "avg": null,
-   "verdict": "без паспорта",
-   "why": "стратегии нет в config/passports.csv"
+   "verdict": "держать",
+   "why": "набирает выборку: 0 из 30 сделок"
+  },
+  {
+   "bot": "sch_cta_trend",
+   "status": "учебная",
+   "trades": 0,
+   "avg": null,
+   "verdict": "держать",
+   "why": "набирает выборку: 0 из 30 сделок"
+  },
+  {
+   "bot": "sch_dca_nochase",
+   "status": "учебная",
+   "trades": 0,
+   "avg": null,
+   "verdict": "держать",
+   "why": "набирает выборку: 0 из 30 сделок"
   }
  ],
  "retire": [],
- "no_passport": [
-  "sch_rally_short",
-  "sch_grid_short",
-  "sch_strong_weak",
-  "sch_retest_short",
-  "sch_alts_btc",
-  "sch_capit_bounce"
- ]
+ "no_passport": []
 }

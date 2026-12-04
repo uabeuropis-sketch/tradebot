@@ -708,3 +708,14 @@ time_utc,client_order_id,symbol,side,position_side,qty,note
 2026-12-03T22:30:24,mrc-5404-INJ-sch.out.risk.na,INJUSDT,BUY,SHORT,24.2,отправлен (закрытие 100% позиции биржи)
 2026-12-03T22:30:24,mrc-5405-NEAR-sch.out.risk.na,NEARUSDT,BUY,SHORT,44.8,отправлен (закрытие 100% позиции биржи)
 2026-12-03T22:30:24,mrc-5406-BTC-sch.out.risk.na,BTCUSDT,BUY,SHORT,0.004,отправлен (закрытие 100% позиции биржи)
+2026-12-04T00:01:09,mrc-5756-BNB-cta.in.half.na,BNBUSDT,SELL,SHORT,0.62,отправлен
+2026-12-04T00:01:09,mrc-5757-BNB-sch.in.half.na,BNBUSDT,SELL,SHORT,1.11,отправлен
+2026-12-04T00:01:09,mrc-5758-BNB-sch.in.half.na,BNBUSDT,SELL,SHORT,0.45,отправлен
+2026-12-04T00:01:09,mrc-5759-BTC-sch.in.half.na,BTCUSDT,SELL,SHORT,0.003,отправлен
+2026-12-04T00:01:09,mrc-5760-DOGE-cta.in.half.na,DOGEUSDT,SELL,SHORT,5002,отправлен
+2026-12-04T00:01:10,mrc-5761-DOGE-sch.in.half.na,DOGEUSDT,SELL,SHORT,3637,отправлен
+2026-12-04T00:01:10,mrc-5762-ETH-cta.in.half.na,ETHUSDT,SELL,SHORT,0.17,отправлен
+2026-12-04T00:01:10,mrc-5763-ETH-sch.in.half.na,ETHUSDT,SELL,SHORT,0.33,отправлен
+2026-12-04T00:01:10,mrc-5764-ETH-sch.in.half.na,ETHUSDT,SELL,SHORT,0.31,отправлен
+2026-12-04T00:01:10,mrc-5765-PEPE-cta.in.half.na,1000PEPEUSDT,SELL,SHORT,67600,отправлен
+2026-12-04T00:01:11,mrc-5766-SEI-cta.in.half.na,SEIUSDT,SELL,SHORT,6677,отправлен

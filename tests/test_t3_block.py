@@ -31,3 +31,25 @@ def test_blocks_chasing_trend_short(monkeypatch):
 def test_small_move_passes(monkeypatch):
     monkeypatch.setenv("CODEX_T3_BLOCK", "5")
     assert t3_block_why(_eng(-0.02), "trend", "ETH", -1) == ""
+
+
+def test_stretch_blocks_far_from_mean(monkeypatch):
+    from tradebot.crypto.brain import stretch_why
+    monkeypatch.setenv("CODEX_STRETCH_ATR", "2")
+    e = _eng(-1.0)                          # цена на ~11 пунктов ниже средней за сутки при диапазоне ~1.5
+    assert "далеко от средней" in stretch_why(e, "trend", "ETH", -1)
+    assert "далеко от средней" in stretch_why(e, "cta", "ETH", -1)
+    assert stretch_why(e, "breakout", "ETH", -1) == ""
+    assert stretch_why(e, "grid", "ETH", -1) == ""
+    assert stretch_why(e, "trend", "ETH", +1) == ""
+    monkeypatch.setenv("CODEX_STRETCH_ATR", "0")
+    assert stretch_why(e, "trend", "ETH", -1) == ""
+
+
+def test_cta_only_with_extra(monkeypatch):
+    monkeypatch.setenv("CODEX_T3_BLOCK", "5")
+    monkeypatch.delenv("CODEX_T3_EXTRA", raising=False)
+    e = _eng(-1.0)
+    assert t3_block_why(e, "cta", "ETH", -1) == ""
+    monkeypatch.setenv("CODEX_T3_EXTRA", "cta")
+    assert "Т-3 жёсткий" in t3_block_why(e, "cta", "ETH", -1)

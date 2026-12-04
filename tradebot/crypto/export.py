@@ -253,7 +253,7 @@ def build(state_dir: Path, out_dir: Path, env_file: Path, log_text: str | None =
         (dst / "stocks").mkdir(exist_ok=True)
         # 01.12: решения мозга, планы, тени и база сделок с разборами — как у крипты (общий каркас, docs/MARKETS_RU.md)
         for name in ("state.json", "trades.csv", "decisions.csv", "plans.json", "shadows.csv",
-                     "tradedb/index.csv", "tradedb/lessons.csv"):
+                     "tradedb/index.csv", "tradedb/lessons.csv", "epoch.json"):
             src = stocks / name
             if src.exists() and _put(dst / "stocks" / name, scrub(src.read_text(errors="replace"), secrets), name):
                 written.append(f"latest/stocks/{name}")

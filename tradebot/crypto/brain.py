@@ -203,6 +203,7 @@ class Brain:
         except Exception as ex:  # noqa: BLE001 — справка не должна мешать торговле
             print(f"dossier error: {type(ex).__name__}: {ex}", flush=True)
         from .pilot import atr_of
+        self._last_laws = list(laws)            # 04.12: законы и главы учебника тоже сдают экзамен вкладом (advisor.score_money)
         d = dc.decide({"laws": laws, "cap_half": cap, "time_stop": tstop,"bot": bot, "coin": coin, "side": side, "price": price, "atr": atr_of(e, coin),
                        "usd": abs(approved or q) * price, "votes": vs, "learn": learn, "risk": risk or {}, "eff": eff,
                        "directives": getattr(self, "_dir_notes", []),
@@ -350,7 +351,10 @@ class Brain:
             if getattr(self, "_cut_notes", None):
                 full += ". " + "; ".join(self._cut_notes)
                 self.last_decision[(bot, coin)]["full"] = full
-            adv.note(did, verdict, learn, risk, vs, cuts=list(getattr(self, "_cuts", None) or []), advisory=av)
+            adv.note(did, verdict, learn, risk, vs, cuts=list(getattr(self, "_cuts", None) or []), advisory=av,
+                     laws=list(getattr(self, "_last_laws", None) or []), why=why,
+                     asked=abs(q) * price, approved=abs(approved or 0) * price)   # 04.12: честная мерка в $
+            self._last_laws = None
             adv.record(bot, coin, q, price, approved, verdict, why, learn, applied, risk, did, full)
         except Exception as ex:  # noqa: BLE001 — справка не должна мешать торговле
             print(f"advisor error: {type(ex).__name__}: {ex}", flush=True)

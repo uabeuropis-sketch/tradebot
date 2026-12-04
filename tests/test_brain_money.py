@@ -1,0 +1,57 @@
+"""04.12 честная мерка мозга: урезания в $ против той же сделки полным размером, голоса — по наклону итога."""
+from datetime import datetime, timezone
+
+from tradebot.crypto import advisor as a
+from tradebot.crypto.decide import _w
+
+
+def test_cut_that_wins_small_and_loses_big_is_useful():
+    # как Т-3 на основном 01–03.12: урезанные сделки чаще в плюсе, но проигрывают крупно — старая мерка «ошибка 75%»
+    t = a.Trust(None)
+    for pnl in (5, 5, 5, -30):
+        a.check(t, {"verdict": "урезано", "why": "решение мозга: «войти половиной» — Т-3 не догонять: SOL",
+                    "asked": 1000, "approved": 500}, pnl)
+    assert t.p("урезания мозга") < 0.5                    # старая мерка: «ошибается»
+    sh, _ = t.share("урезания $")
+    assert sh > 0.5 and t.edge("урезания $: мозг: Т-3 не догонять")[0] > 0   # в деньгах — сберегло
+
+
+def test_voice_that_says_yes_to_everything_gets_no_credit_or_blame():
+    t = a.Trust(None)
+    for i in range(40):
+        p = -0.02 if i % 2 else 0.01                      # рынок плохой и хороший вперемешку
+        good = 1 if p > 0 else -1                         # этот голос угадывает
+        a.check(t, {"verdict": "одобрено", "votes": [("всегда за", 1, ""), ("умный", good, ""), ("вредный", -good, "")]},
+                p * 1000, p)
+    assert _w(t, "всегда за") == 1.0                      # нет информации — вес обычный, рынок ему не в вину
+    assert _w(t, "умный") == 1.5 and _w(t, "вредный") == 0.0   # вредный молчит, но не переворачивается
+
+
+def test_law_silent_counts_as_abstain():
+    t = a.Trust(None)
+    for i in range(40):
+        law = [("закон Т-9", -1, "")] if i % 2 else []
+        p = -0.02 if i % 2 else 0.01                      # закон звучит именно на плохих сделках
+        a.check(t, {"verdict": "одобрено", "votes": [("x", 0, "")], "laws": law}, p * 1000, p)
+    assert _w(t, "закон Т-9") == 1.5
+
+
+def test_seed_from_tradedb(tmp_path):
+    (tmp_path / "tradedb").mkdir()
+    rows = ["id,close_utc,bot,pnl,pnl_pct,brain_in"]
+    for i in range(30):
+        p = 0.01 if i % 2 else -0.02
+        v = "за" if p > 0 else "против"
+        rows.append(f'{i + 1},2026-12-03T{i % 24:02d}:00:00+00:00,grid,{p * 500},{p},'
+                    f'"решение М-0312-{i:04d}-grid-ETH: одобрено.\n     • режим рынка: {v} — x\n     • критик: за — y"')
+    (tmp_path / "tradedb" / "index.csv").write_text("\n".join(rows) + "\n")
+    t = a.Trust(None)
+    assert a.seed(t, tmp_path, now=datetime(2026, 12, 4, tzinfo=timezone.utc)) == 30
+    assert _w(t, "режим рынка") == 1.5 and _w(t, "критик") == 1.0
+    assert "режим рынка" in a.skill_map(t)
+
+
+def test_cut_kinds():
+    assert a.cut_kinds("риск-офис (Р-17): худшие 5%; директива Центра: размер вдвое") == [
+        "риск-офис: сценарии", "директива Центра"]
+    assert a.cut_kinds("что-то новое") == ["другое"]

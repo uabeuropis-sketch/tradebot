@@ -86,6 +86,9 @@ class RiskBot(Bot):
         usd = self.size_usd(ctx, px, stop_px)
         if usd <= 5:
             return False
+        from .codex import neutral_min_leg
+        if usd < neutral_min_leg(self.name):      # 04.12: мелкая нога нейтральной пары — не шлём (комиссии)
+            return False
         acc = ctx.account
         fill = acc.fill(self.name, coin, d * usd / px, px, maker,
                         f"{why}; стоп {stop_px:.6g}, {_take_text(px, take_px)}, риск {self.risk * 100:g}% счёта",
@@ -628,6 +631,9 @@ class PairsBot(RiskBot):
                 continue
             px = ctx.prices[c]
             leg = legs[c]
+            from .codex import neutral_min_leg
+            if leg < neutral_min_leg(self.name):   # 04.12: ноги $4–40 отдавали всё комиссиям — такую книгу не открываем
+                break
             fill = acc.fill(self.name, c, d * leg / px, px, False,
                             f"пары ({what}): {c} {fresh[c]:+.1%} за {self.lookback // 24} дн; стоп {self.stop:.0%} от входа; "
                             f"вторая сторона книги гасит общий ход рынка", edge=self.stop)

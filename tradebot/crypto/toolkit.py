@@ -432,10 +432,11 @@ def weights(e, key: str | None = None) -> dict:
     # 04.12 (Станислав: «мы идём одной ставкой»): при флаге «одна ставка» (factor.one_bet) нейтральным книгам можно дать
     # больший вес — DIVERSIFY_BOOST, по умолчанию 1 (выключено). Проверка на истории 04.12: вес нейтральных 1,0 вместо 0,5
     # забирал долю у ядра и стоил тренду на свежем окне −$680 (−1,6%/мес к main); с весом 0,5 — 0,00. «Против рынка» — 0,5.
-    boost = 1.0
+    boost, one = 1.0, False
     try:
         from . import factor
         if factor.one_bet(e):
+            one = True
             boost = float(os.getenv("DIVERSIFY_BOOST", "1") or 1)
     except Exception:  # noqa: BLE001 — замер не мешает кошельку
         pass
@@ -454,7 +455,11 @@ def weights(e, key: str | None = None) -> dict:
         # 04.12 размер по доказательству — абсолютный: рукав книги получает S × вес × размер (×0,25 / ×0,5 / ×1 /
         # ×1,25), без растяжки до полной доли; неиспользованное уходит ядру. Сумма ≤ S.
         k = len(getattr(e, "_kb_select", {}).get("picks") or []) or 1
-        raw = {n: S * (v / k if _sel(e, n) is not None else 0.05 * v) for n, v in w.items()}
+        # 04.12 аудитор (neutral_share 0, бета 91% от валовой): при флаге «одна ставка» нейтральные книги кошелька
+        # (пары, relval) получают долю как выбранные полками, даже если полки их не советуют. Без этого отборщик
+        # давал им 5% веса — $1,5 капитала, can_open закрыт, книга оставалась одним шортом. Сумма кошелька ≤ S.
+        raw = {n: S * (v / k if (_sel(e, n) is not None or (one and (spec(n) or {}).get("neutral"))) else 0.05 * v)
+               for n, v in w.items()}
         cut = min(1.0, S / (sum(raw.values()) or 1.0))
         return {n: v * cut * (0.25 + 0.75 * busy(e, n)) for n, v in raw.items()}
     tot = sum(w.values())

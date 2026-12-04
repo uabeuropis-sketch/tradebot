@@ -1028,12 +1028,21 @@ class Brain:
         for k_, m_ in soft_caps.items():
             caps[k_] = usd * m_
         name, room = min(caps.items(), key=lambda kv: kv[1])
-        if soft and room >= MIN_ORDER_USD:
+        mo = MIN_ORDER_USD
+        if not hasattr(e, "arena_names"):
+            from .codex import neutral_min_leg
+            nm = neutral_min_leg(bot)
+            if nm > mo:
+                mo = nm
+                if min(room, usd) < nm:    # 04.12: нога нейтральной пары меньше минимума — комиссии съедают
+                    return 0.0, "отклонено", (f"нога нейтральной пары ${min(room, usd):,.0f} < ${nm:,.0f}: "
+                                              f"комиссии съедят доход, рукав не торгует (край «{name}»)")
+        if soft and room >= mo:
             fastmode.note(e, bot, coin, sign * min(room, usd) / price, price, soft[0][0], soft[0][1])
         if room >= usd:
             return q, "одобрено", (f"в пределах всех лимитов: ${usd:,.0f}, ближе всего к краю «{name}» — "
                                    f"запас ${room - usd:,.0f}")
-        if room < MIN_ORDER_USD:
+        if room < mo:
             return 0.0, "отклонено", f"нет места: {name}"
         return sign * room / price, "урезано", f"{name}: ${usd:,.0f} → ${room:,.0f}"
 

@@ -684,6 +684,12 @@ class Engine:
                     self.fan.on_bar(self, coin, bar)
                 except Exception as e:  # noqa: BLE001 — веер вариантов не мешает торговле
                     print(f"fan error: {type(e).__name__}: {e}", flush=True)
+            if coin == "BTC":                     # 04.12 нейтральная книга не держит голую ногу (factor.orphans)
+                try:
+                    from . import factor
+                    factor.orphans(self)
+                except Exception as e:  # noqa: BLE001 — защита не мешает торговле
+                    print(f"factor error: {type(e).__name__}: {e}", flush=True)
             hb = self.cur[coin]
             hstart = bar.t - bar.t % 3600
             if hb is not None and hb.t != hstart:   # пропущены минуты на стыке часов: закрываем прошлый час

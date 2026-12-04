@@ -30,6 +30,7 @@ DD_STOP = 0.20
 OPEN_RISK = 0.30
 SHARE = 0.50
 NET_DELTA = 0.25
+CLEAN_MIN = float(__import__("os").getenv("OPT_CLEAN_MIN", "0.7"))
 COOL_S = __import__("tradebot.crypto.pauses", fromlist=["x"]).after_stop_s()   # 04.12: было 12 ч
 HEAD = ["time_utc", "id", "bot", "under", "verdict", "units", "risk", "mult", "regime", "iv", "rv", "reasons", "plan"]
 
@@ -49,6 +50,7 @@ class Market:
     ret1: float = 0.0
     ret7: float = 0.0
     regime: str = "range"
+    clean: float = 1.0                 # доля чистых котировок у рабочих опционов (bid>0, ask≥bid, спред ≤ ½ цены)
     why: list = field(default_factory=list)
 
     def ivrv(self) -> float | None:
@@ -80,6 +82,10 @@ def market(under: str, ch: list, closes: list[float], now: float) -> Market:
     m = Market(under, venue)
     m.px = ch[0].und if ch else (closes[-1] if closes else 0.0)
     m.rv7, m.rv30 = _rv(closes, 7, year), _rv(closes, 30, year)
+    work = [o for o in ch if 0.08 <= abs(o.delta or 0) <= 0.6 and 2 <= o.dte(now) <= 45]
+    if work:
+        ok = [o for o in work if o.bid > 0 and o.ask >= o.bid and o.ask - o.bid <= 0.5 * (o.bid + o.ask) / 2]
+        m.clean = len(ok) / len(work)
     e14 = C.pick_exp(ch, now, 7, 30, 14)
     if e14:
         m.iv = C.atm_iv(ch, e14)
@@ -116,7 +122,7 @@ def market(under: str, ch: list, closes: list[float], now: float) -> Market:
 def vol_ok(bot: str, m: Market) -> tuple[bool, str]:
     k = m.ivrv()
     if bot in SHORT_VOL:
-        need = 1.1 if bot == "opt_ic" else 1.0
+        need = (1.1 if m.regime == "range" else 1.2) if bot == "opt_ic" else 1.0
         if k is None:
             return False, "нет IV/RV — продавать волатильность вслепую не буду"
         return (k >= need, f"IV/RV {k:.2f} {'≥' if k >= need else '<'} {need}")
@@ -182,7 +188,13 @@ class Gate:
         rs.append("✔ " + why)
         key = f"{plan.bot}|{m.under}"
         if self.cool.get(key, 0) > now:
-            return no(f"остывание после стопа ещё {(self.cool[key] - now) / 3600:.1f} ч")
+            return no(f"остывание после стопа ещё {self.cool[key] - now:.0f} с")
+        if m.clean < CLEAN_MIN:
+            return no(f"котировки рваные: чистых {m.clean:.0%} < {CLEAN_MIN:.0%} — жду чистую цену")
+        rs.append(f"✔ котировки чистые {m.clean:.0%}")
+        if plan.bot == "opt_ic" and m.regime != "range":
+            mult *= 0.5
+            rs.append(f"½ кондор вне боковика ({m.regime}): IV дорогая, продаём премию малым размером")
         if any(p.bot == plan.bot and p.under == m.under for p in book.pos.values()):
             return no("у бота уже есть позиция на этом базовом")
         if len(recent) >= 3 and all(x < 0 for x in recent[-3:]):

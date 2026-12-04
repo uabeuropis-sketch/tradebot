@@ -737,7 +737,7 @@ class RatioGridBot(PairsBot):
             dev = -d * z                                   # насколько отношение ещё против нас (в шагах)
             hours = (ctx.now - self.book["t0"]) / 3600
             if dev >= self.stop_z:
-                self.cool_until = pauses.until(ctx.now)          # 04.12: было сутки после стопа пары (паузы недопустимы)
+                self.cool_until = pauses.until(ctx.now)
                 return self._close_all(ctx, f"ETH/BTC: СТОП пары — отношение ушло на {dev:.1f} шага от средней")
             if hours >= self.max_h:
                 return self._close_all(ctx, f"ETH/BTC: стоп по времени {self.max_h} ч — отношение не вернулось")
@@ -796,7 +796,7 @@ class RatioGridBot(PairsBot):
         stop = s.get("stop")
         if stop and ((bar.low <= stop) if q > 0 else (bar.high >= stop)):
             px = min(stop, bar.open) if q > 0 else max(stop, bar.open)
-            self.cool_until = pauses.until(ctx.now)          # 04.12: было сутки после стопа пары (паузы недопустимы)
+            self.cool_until = pauses.until(ctx.now)
             self._close_all(ctx, f"ETH/BTC: СТОП ноги {coin} ({self.leg_stop:.0%} от входа) — закрыты обе ноги",
                             px={coin: px})
 

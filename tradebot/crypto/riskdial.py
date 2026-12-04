@@ -542,6 +542,48 @@ def core_risk(eng, extra: tuple | None = None) -> tuple[float, float, str]:
     return eff, gross, how
 
 
+
+# ---------------- режим «VaR + стресс» для общего потолка (04.12, на выбор Станислава) ----------------
+# Как у фондов: дневной риск книги = max(VaR 99% на сутки по живой волатильности и связям, стресс BTC ∓10% через бету).
+# Плюс гэп −30% по крупнейшей монете уровня B/C (условие аудитора). Станислав выбрал этот способ на карточке 04.12:
+# RISK_CORE_MODE=var; stops — сумма стопов с учётом хеджей (остаётся в dial для отчёта). Закон сделки 1% и тормоз дня −3% те же.
+VAR99_Z = 2.33
+
+
+def _hour_rets(eng, coin: str, n: int) -> list[float]:
+    h = list((getattr(eng, "hist", None) or {}).get(coin) or [])[-(n + 1):]
+    out = []
+    for a, b in zip(h, h[1:]):
+        pa, pb = getattr(a, "close", 0) or 0, getattr(b, "close", 0) or 0
+        out.append(pb / pa - 1 if pa > 0 else 0.0)
+    return out
+
+
+def var_risk(eng, extra: tuple | None = None) -> tuple[float, str]:
+    """(дневной риск книги $, как посчитан): max(VaR 99% сутки по часовым доходностям за RISK_VAR_DAYS дней, стресс BTC ±10%)."""
+    from . import scenarios
+    rows = _core_positions(eng, extra)
+    n = int(_f("RISK_VAR_DAYS", 14, 3, 30) * 24)
+    series = {c: _hour_rets(eng, c, n) for c, r in rows.items() if abs(r[2]) > 1e-9}
+    m = min((len(v) for v in series.values()), default=0)
+    var = None
+    if series and m >= 24:
+        pnl = [sum(rows[c][2] * series[c][-m:][t] for c in series) for t in range(m)]
+        mu = sum(pnl) / m
+        sd = math.sqrt(sum((x - mu) ** 2 for x in pnl) / m)
+        var = VAR99_Z * sd * math.sqrt(24)
+    bnet = sum(r[2] * (scenarios.beta(eng, c) or 1.0) for c, r in rows.items())
+    stress = abs(bnet) * _f("RISK_STRESS_BTC", 0.10, 0.05, 0.30)
+    gap = max((abs(r[2]) for c, r in rows.items() if tier(eng, c) in ("B", "C")), default=0.0) \
+        * _f("RISK_GAP_SHOCK", 0.30, 0.1, 0.5)                    # аудитор: гэп −30% по крупнейшей монете B/C
+    eff = max(var or 0.0, stress, gap)
+    if var is None:                                  # нет истории — не легче суммы стопов с хеджами
+        eff = max(eff, core_risk(eng, extra)[0])
+    how = (f"дневной риск книги ${eff:.0f}: VaR 99% " + (f"${var:.0f}" if var is not None else "—")
+           + f", стресс BTC ±10% ${stress:.0f}, гэп −30% крупнейшей B/C ${gap:.0f}")
+    return eff, how
+
+
 def core_cap_usd(eng) -> float:
     acc = eng.account.equity(eng.prices or {})
     return max(0.0, _f("RISK_CORE_CAP", DAY_LAW, 0.0, DAY_LAW) * acc + min(0.0, _day(eng)) * acc)
@@ -553,19 +595,90 @@ def core_room(eng, bot: str, coin: str, sign: int, add_risk: float, usd: float) 
     if not core_cap_on(eng) or add_risk <= 0:
         return add_risk, ""
     cap = core_cap_usd(eng)
-    now, gross, how = core_risk(eng)
-    after, _, _ = core_risk(eng, (coin, sign, add_risk, usd))
+    if os.getenv("RISK_CORE_MODE", "stops").lower() == "var":
+        now, how = var_risk(eng)
+        after, _ = var_risk(eng, (coin, sign, add_risk, usd))
+    else:
+        now, gross, how = core_risk(eng)
+        after, _, _ = core_risk(eng, (coin, sign, add_risk, usd))
     if after <= now + 1e-9:
         STATS["core"]["хедж: не ограничен"] += 1
         return add_risk, ""
     free = cap - now
     if free <= 0:
         STATS["core"]["нет места"] += 1
-        return 0.0, f"общий риск ядра до стопов {how}, потолок ${cap:.0f} (−3% день минус убыток дня)"
+        return 0.0, f"общий риск счёта: {how}, потолок ${cap:.0f} (−3% день минус убыток дня)"
     k = min(1.0, free / (after - now))
     if k < 1:
         STATS["core"]["урезано"] += 1
-    return add_risk * k, (f"общий риск ядра до стопов {how}, потолок ${cap:.0f}" if k < 1 else "")
+    return add_risk * k, (f"общий риск счёта: {how}, потолок ${cap:.0f}" if k < 1 else "")
+
+
+
+# ---------------- экспозиция и залог счёта (04.12, рамки демо-крипты, вариант A) ----------------
+# Станислав 04.12 (карточка через координатора): валовая до 400–500%, чистая (лонг − шорт) ≤ 100% счёта, залог ≤ 50% счёта,
+# плечо до 10x на монетах уровня A и 3–4x на мелких, стоп минимум в 3 раза ближе ликвидации. Законы 1%/−3%/−20% те же.
+# Как у prime-брокера: залог позиции = объём / плечо монеты; плечо = min(плечо уровня, 1 / (3 × расстояние до стопа +
+# поддержка)) — тогда ликвидация всегда ≥ 3× дальше стопа, а залог честно растёт у широких стопов.
+MAINT = 0.005
+
+
+def lev_of(eng, coin: str, stop_frac: float) -> float:
+    t = tier(eng, coin)
+    cap = {"A": _f("RISK_LEV_A", 10.0, 1.0, 10.0), "B": _f("RISK_LEV_B", 5.0, 1.0, 10.0),
+           "C": _f("RISK_LEV_C", 3.0, 1.0, 4.0)}[t]
+    if stop_frac > 0:
+        cap = min(cap, 1.0 / (3.0 * stop_frac + MAINT))
+    return max(1.0, cap)
+
+
+def exposure(eng) -> dict:
+    """Валовая, чистая экспозиция и залог всего основного счёта (ядро и учебный кошелёк), $ и доли счёта."""
+    from . import pilot
+    px = eng.prices or {}
+    gross = net = margin = 0.0
+    for b, sl in eng.account.sleeves.items():
+        for c, p in sl.positions.items():
+            q = getattr(p, "qty", 0) or 0
+            if abs(q) <= 1e-12:
+                continue
+            n = q * (px.get(c) or p.avg or 0)
+            g = pilot.golden_stop(eng, b, q, p.avg, pilot.plan_budget(eng, b, c), c)
+            d = abs(p.avg - g) / p.avg if (g is not None and p.avg) else 0.02
+            gross, net, margin = gross + abs(n), net + n, margin + abs(n) / lev_of(eng, c, d)
+    acc = max(eng.account.equity(px), 1e-9)
+    return {"gross": gross, "net": net, "margin": margin, "acc": acc,
+            "gross_pct": gross / acc, "net_pct": net / acc, "margin_pct": margin / acc}
+
+
+def expo_on(eng) -> bool:
+    return _is_main(eng) and os.getenv("RISK_EXPO", "on").lower() not in ("off", "0", "")
+
+
+def exposure_cap(eng, bot: str, coin: str, sign: int, usd: float, price: float) -> tuple[float, str] | None:
+    """Потолок объёма заявки в $ по чистой экспозиции и залогу счёта; None — не ограничивает."""
+    if not expo_on(eng) or usd <= 0 or not price:
+        return None
+    from . import pilot
+    x = exposure(eng)
+    acc = x["acc"]
+    net_max, mar_max = _f("RISK_NET_MAX", 1.0, 0.0, 1.0) * acc, _f("RISK_MARGIN_MAX", 0.5, 0.0, 0.5) * acc
+    by_net = net_max - sign * x["net"]                          # встречная заявка уменьшает |чистую| — место шире
+    fl = pilot.gold_floor(eng, coin, bot)
+    d = (fl / price) if fl > 0 else 0.02
+    lev = lev_of(eng, coin, d)
+    by_mar = (mar_max - x["margin"]) * lev
+    out = []
+    if by_net < usd:
+        out.append((max(0.0, by_net), f"чистая экспозиция счёта {x['net_pct']:+.0%} (потолок ±{net_max / acc:.0%})"))
+    if by_mar < usd:
+        out.append((max(0.0, by_mar), f"залог счёта {x['margin_pct']:.0%} (потолок {mar_max / acc:.0%}, "
+                                      f"плечо {coin} {lev:.1f}x: ликвидация ≥3× дальше стопа)"))
+    if not out:
+        return None
+    cap, why = min(out)
+    STATS["core"]["экспозиция: " + why.split(" (")[0].split(" счёта")[0]] += 1
+    return cap, why
 
 
 def snapshot(eng) -> dict:
@@ -586,9 +699,16 @@ def snapshot(eng) -> dict:
                            "over": round(max(0.0, -allow), 2), "over_bots": _over_bots(eng)}
             if core_cap_on(eng):
                 eff, gross, how = core_risk(eng)
+                if os.getenv("RISK_CORE_MODE", "stops").lower() == "var":
+                    vr, vhow = var_risk(eng)
+                    out["core"].update({"day_risk": round(vr, 2), "day_risk_how": vhow})
                 out["core"].update({"open_net": round(eff, 2), "open_gross": round(gross, 2),
                                     "open_cap": round(core_cap_usd(eng), 2), "open_how": how,
                                     "cap_hits": dict(STATS["core"])})
+            if expo_on(eng):
+                x = exposure(eng)
+                out["core"].update({"gross_pct": round(x["gross_pct"], 3), "net_pct": round(x["net_pct"], 3),
+                                    "margin_pct": round(x["margin_pct"], 3)})
     except Exception:  # noqa: BLE001
         pass
     return out

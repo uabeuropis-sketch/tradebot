@@ -320,6 +320,11 @@ def test_desk_adopts_open_positions_on_bybit_once_per_hour(tmp_path):
     q = d.book.open("opt_pcs", "opt_pcs", [(o, s * 1.0) for o, s in plan.legs], plan.risk_unit, NOW)
     d.adopt(q.exp - 86400)                                   # меньше 2 суток до экспирации — не догоняем
     assert q.id not in d.mirror.calls
+    d.mirror.open = lambda p: "демо Bybit: нет опциона X — не повторяю"
+    d.mirror.save = lambda: None
+    r = d.book.open("opt_pcs", "opt_pcs", [(o, s * 1.0) for o, s in plan.legs], plan.risk_unit, NOW)
+    d.adopt(NOW + 7200)
+    assert d.mirror.legs[r.id] == []                         # нет такой ноги на Bybit — не долбим каждые 10 минут
 
 
 def test_condor_outside_range_half_size_and_dirty_quotes_block(tmp_path):

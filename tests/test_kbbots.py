@@ -81,11 +81,13 @@ def test_our_bots_are_our_strategies_and_liq_snap_buys_cascade():
     from tradebot.crypto.kbbots import LiqSnapBot
     ours = {s["id"]: s for s in OURS}
     arena = {k for k in KB_BOTS if k in ours}
-    assert len(arena) == 12 and all(ours[k]["status"] in ("arena", "refuted") for k in arena)
+    assert len(arena) == 12 and all(ours[k]["status"] in ("arena", "reserve") for k in arena)
     # 04.12: опровергнутые на истории сняты с арены по умолчанию, в базе — статус «refuted»
     from tradebot.crypto.arena import RETIRED_DEFAULT
     from tradebot.kb.ours import REFUTED
-    assert REFUTED and all(k in RETIRED_DEFAULT.split(",") and ours[k]["status"] == "refuted" for k in REFUTED)
+    assert REFUTED and all(k in RETIRED_DEFAULT.split(",") and ours[k]["status"] == "reserve" for k in REFUTED)
+    from tradebot.kb.ours import RESERVE
+    assert set(RESERVE) == REFUTED and all("вернуть" in ours[k]["off"] for k in REFUTED)
     from tradebot.kb.priority import level
     assert all(level(k)[0] == 5 for k in REFUTED) and level("grid_to_trend")[0] == 4
     h = walk(100, 7)

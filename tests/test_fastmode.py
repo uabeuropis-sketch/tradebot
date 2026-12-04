@@ -134,3 +134,14 @@ def test_pulse_brake_reads_brain_rows_and_load_is_not_sev1():
     txt = "🫀 Пульс мозга: Т4 загрузка капитала — в рынке 3%, 🔴 красная зона; держит входы: grid: закон С-5 ×2"
     assert alertq.severity(txt) == "С2"
     assert alertq.severity("🛑 ТОРМОЗ бота grid") == "С1"
+
+
+def test_fifth_loss_blocks_fully_like_law_p4(tmp_path, monkeypatch):
+    """Т-661 (04.12): «Зеркальная сетка в шорт» дошла до 11 убытков подряд — учебная ставка шла до 10-го.
+    Договорённость (закон П-4): на 5-м убытке входы перекрыты полностью, без учебной ставки."""
+    monkeypatch.setenv("BRAIN_MODE", "fast")
+    monkeypatch.delenv("FAST_HARD_STREAK", raising=False)
+    a, bot = _arena_in_cooldown(tmp_path)
+    a.loss_run = {bot: 5}
+    q, _, why = a.brain._check_open(bot, "SOL", 1.0, 100.0, False)
+    assert q == 0 and "даже учебной ставки нет" in why

@@ -277,3 +277,36 @@ def ran_today(arena_dir: Path, now: float | None = None) -> bool:
         return json.loads((Path(arena_dir) / "exam" / "latest.json").read_text()).get("day") == day
     except (OSError, ValueError):
         return False
+
+
+# ---------- 04.12: экзамен в службе отдела развития (tradebot-lab), а не в процессе ботов ----------
+# Т-673: экзамен шёл подпроцессом службы ботов в 4:00 UTC, а самообновление перезапускает её каждые 10 мин —
+# прогон убивался на середине, «прогон не удался» уходил в группу 4 раза за час. Служба tradebot-lab
+# (таймер 02/08/14/20 UTC, своя память) самообновлением не перезапускается.
+
+def nightly(state_dir: Path) -> str | None:
+    """Прогон экзамена раз в сутки (из scripts/lab.py). Отчёт — в arena/exam/report.md; уже был сегодня — None."""
+    arena = Path(state_dir) / "arena"
+    if ran_today(arena):
+        return None
+    fetched = fetch(Path(state_dir))
+    res = run(Path(state_dir))
+    out = text(res, load_history(arena))
+    d = arena / "exam"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "report.md").write_text(out)
+    return f"{fetched}\n{out}"
+
+
+def news(arena_dir: Path) -> str | None:
+    """Новый отчёт экзамена для группы — один раз (метка sent.txt = время отчёта)."""
+    d = Path(arena_dir) / "exam"
+    try:
+        st = str((d / "report.md").stat().st_mtime)
+        if (d / "sent.txt").exists() and (d / "sent.txt").read_text() == st:
+            return None
+        msg = (d / "report.md").read_text()
+        (d / "sent.txt").write_text(st)
+        return msg
+    except OSError:
+        return None

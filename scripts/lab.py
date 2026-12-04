@@ -102,3 +102,11 @@ if os.getenv("LAB_TRAINER", "on").lower() not in ("off", "no", "0"):
         print(f"Тренажёр на истории: {len(hist)} размеченных сделок базовых ботов", file=sys.__stdout__)
     except Exception as e:  # noqa: BLE001
         print(f"Тренажёр на истории не прошёл: {type(e).__name__}: {e}", file=sys.__stdout__)
+if os.getenv("EXAM", "on").lower() not in ("off", "no", "0"):
+    try:                              # 04.12 (Т-673): экзамен на кризисах — здесь, а не в процессе ботов (его перезапускает обновление)
+        from tradebot.crypto import exam as _exam  # noqa: E402
+        r = _exam.nightly(CryptoConfig().state_dir)
+        if r:
+            print(r, file=sys.__stdout__)
+    except Exception as e:  # noqa: BLE001
+        print(f"🎓 Экзамен ботов не прошёл: {type(e).__name__}: {e}", file=sys.__stdout__)

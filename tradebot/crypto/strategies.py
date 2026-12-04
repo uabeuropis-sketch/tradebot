@@ -179,6 +179,9 @@ class Bot:
         reg = market_regime(hist, ma, sl)
         if self.breadth_key is None or coin is None:
             return reg
+        from . import tradfi                      # 04.12: золото, нефть, валюта — свой режим, в ширину крипты не голосуют
+        if tradfi.is_tradfi(coin):
+            return reg
         BREADTH.setdefault(self.breadth_key, {"coins": {}, "btc": 0})["coins"][coin] = reg
         return market_signal(self.breadth_key) or reg
 

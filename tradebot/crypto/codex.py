@@ -99,6 +99,15 @@ def _off(law: str) -> bool:
     return law in {x.strip() for x in os.getenv("CODEX_OFF", "").split(",") if x.strip()}
 
 
+NO_C5 = "_noc5"    # 04.12: копии арены без С-5 (двойник на 7 дней, сравнение в $ с контролем)
+
+
+def no_c5(bot: str) -> bool:
+    """Копия арены, которой С-5 не применяется. Основной счёт и учебный кошелёк такими не бывают."""
+    b = str(bot or "").split("·")[0]
+    return b.endswith(NO_C5) and not b.startswith("sch_")
+
+
 def family(bot: str) -> str:
     p = bot.split("_")
     return p[1] if p[0] in ("orig", "v1") and len(p) > 1 else p[0]
@@ -272,7 +281,7 @@ def check(brain, bot: str, coin: str, q: float, price: float) -> tuple[str, str]
             return "П-1", (f"без мести рынку: {coin} {word} только что закрыт в убыток, "
                            f"повторный вход не раньше чем через {int((until - now) // 60) + 1} мин")
     # С-5: положительное ожидание с учётом комиссий (контроль-«монетка» — мерило, его не трогаем)
-    if not _off("С-5") and fam not in CONTROL:
+    if not _off("С-5") and fam not in CONTROL and not no_c5(bot):
         n, net, aw, al = expectancy(e, bot)
         # 04.12 Станислав: «нет плохих ботов, есть плохое назначение». Судим бота в ТЕКУЩЕМ режиме рынка: в режиме,
         # где он доказал плюс (≥ EXP_MIN_N закрытий), он работает и при общем минусе; где доказал минус — стоит.

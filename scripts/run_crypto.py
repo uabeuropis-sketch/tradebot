@@ -1008,6 +1008,10 @@ def main() -> None:
                 msg = _lab.news(CryptoConfig().state_dir / "arena")
                 if msg:
                     panel.send(msg[:3500])
+                from tradebot.crypto import exam as _exam
+                msg = _exam.news(CryptoConfig().state_dir / "arena")     # 04.12 (Т-673): итог экзамена из tradebot-lab
+                if msg:
+                    panel.send(msg[:3500])
             except Exception as e:  # noqa: BLE001
                 print(f"lab news error: {type(e).__name__}: {e}", flush=True)
         if (os.getenv("LAB", "on").lower() not in ("off", "no", "0", "timer") and lab_day != today.tm_yday
@@ -1018,8 +1022,8 @@ def main() -> None:
             # своей службой deploy/tradebot-lab.timer, здесь не запускается вовсе.
             lab_day = today.tm_yday             # отдел развития: раз в сутки ночью
             threading.Thread(target=lab_run, args=(panel,), daemon=True).start()
-        if (os.getenv("EXAM", "on").lower() not in ("off", "no", "0") 
-                and today.tm_hour == exam_hour and exam_day != today.tm_yday):
+        if (os.getenv("EXAM", "on").lower() not in ("off", "no", "0") and os.getenv("LAB", "on").lower() != "timer"
+                and today.tm_hour == exam_hour and exam_day != today.tm_yday):   # при LAB=timer экзамен — в tradebot-lab (Т-673)
             exam_day = today.tm_yday            # экзамен на кризисах истории — каждую ночь (03.12, было воскресенье)
             threading.Thread(target=exam_run, args=(panel,), daemon=True).start()
         if (os.getenv("WEEK_LESSON", "on").lower() not in ("off", "no", "0") 

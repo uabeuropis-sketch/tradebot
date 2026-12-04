@@ -33,6 +33,7 @@ def test_launch_call_is_red_and_step_returns_calls(tmp_path, monkeypatch):
     assert oversight.severity(f"{lw.PREFIX}: загрузка: в сделках 15% денег") == "red"
     w = lw.LaunchWatch(tmp_path)
     w.score_t = 1e18                                  # балл не считаем в тесте
+    w.born = 0.0                                      # процесс давно жив (прогрев после перезапуска позади)
     monkeypatch.setattr(lw.LaunchWatch, "snapshot", lambda self, eng, now, pulse=None: {"gross1": 0.1, "equity": 1})
     calls = w.step(SimpleNamespace(), T0 + 3000)
     assert calls and calls[0][0] == "call" and calls[0][2].startswith(lw.PREFIX)
@@ -60,6 +61,35 @@ def test_launch_announce_once_after_ten_checks(tmp_path, monkeypatch):
     assert w2.announced
 
 
+def test_rejects_with_full_risk_budget_are_not_a_deviation():
+    """04.12 вызов №574: мозг отклонил 164 из 194 заявок, риск-бюджет занят на 95% — отказы законны."""
+    from tradebot.crypto import launchwatch as lw
+    s = {"asked_30m": 194, "rejected_30m": 164, "risk_use": 0.95}
+    assert not any("отклонил" in d for d in lw.deviations(s, 0))
+    s["risk_use"] = 0.4
+    assert any("отклонил" in d for d in lw.deviations(s, 0))
+
+
+def test_price_jump_check_is_not_a_service_failure():
+    """04.12 вызов №575: «BLESS: скачок больше 30% за час — проверить свечу» — не сбой службы."""
+    from types import SimpleNamespace
+    from tradebot.crypto.launchwatch import LaunchWatch
+    eng = SimpleNamespace(watchdog=SimpleNamespace(open={"a": "основной: BLESS: скачок больше 30% за час (4 раз)",
+                                                         "b": "биржа не отвечает"}), brain=None, account=None,
+                          prices={})
+    s = LaunchWatch(None).snapshot(eng, 0)
+    assert s["errors"] == ["биржа не отвечает"]
+
+
+def test_util_call_key_stable_across_reasons():
+    """04.12 вызовы №578–580: загрузка с разными причинами звонила каждую минуту — ключ беды один."""
+    from tradebot.crypto import launchwatch as lw
+    from tradebot.crypto.oversight import _key
+    a = lw.deviations({"gross1": 0.17, "risk_use": 0.8, "why": "grid: нет места ×116"}, 10 ** 10)
+    b = lw.deviations({"gross1": 0.11, "risk_use": 0.58, "why": "sch_grid_short: пауза ×15"}, 10 ** 10)
+    assert _key(f"{lw.PREFIX}: {a[0]}") == _key(f"{lw.PREFIX}: {b[0]}")
+
+
 def test_launch_norm_by_risk_budget(monkeypatch):
     """04.12 06:26 UTC решение Станислава: загрузка 100% = 100% риск-бюджета; доллары — вторая цифра."""
     monkeypatch.setenv("UTIL_MEASURE", "risk")
@@ -68,3 +98,13 @@ def test_launch_norm_by_risk_budget(monkeypatch):
     low = {"gross1": 0.2, "risk_use": 0.4, "equity": 10000}
     d = lw.deviations(low, T0 + 3600)
     assert d and "риск-бюджет занят на 40%" in d[0]
+
+
+def test_no_util_call_right_after_restart(tmp_path, monkeypatch):
+    """04.12 вызов №593: сразу после перезапуска установкой «риск-бюджет 0%, в сделках 0%» — не беда."""
+    import time as _t
+    from tradebot.crypto import launchwatch as lw
+    w = lw.LaunchWatch(tmp_path)
+    monkeypatch.setattr(lw, "active", lambda now, score: True)
+    monkeypatch.setattr(w, "snapshot", lambda eng, now, pulse=None: {"gross1": 0.0, "risk_use": 0.0})
+    assert not any("загрузка" in c[2] for c in w.step(None, _t.time() + 10 ** 6))

@@ -41,3 +41,14 @@ def test_regime_fresh_counts_closed_candle():
     assert r.c_regime_fresh(d(1.9), 2)[0] == 2
     assert r.c_regime_fresh(d(2.6), 2)[0] == 1
     assert r.c_regime_fresh(d(3.5), 2)[0] == 0
+
+
+def test_ai_budget_follows_think_budget(tmp_path, monkeypatch):
+    # 04.12: лимит ИИ поднят до $10 (#387), а балл судил по зашитым $4
+    (tmp_path / "think.json").write_text(json.dumps({"spent": 6.0}))
+    d = r.read_dir(tmp_path)
+    monkeypatch.setenv("THINK_BUDGET_USD", "10")
+    assert r.c_ai_budget(d, 1)[0] == 1
+    monkeypatch.setenv("THINK_BUDGET_USD", "4")
+    got, fact = r.c_ai_budget(d, 1)
+    assert got == 0 and "из $4" in fact

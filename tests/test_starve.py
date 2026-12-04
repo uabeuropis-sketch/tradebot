@@ -47,3 +47,14 @@ def test_reject_by_design_is_watch():
     assert oversight.reject_level("мозг отклонил 28 из 28 заявок за час — причины: нет места для риска ×21", "call") == "watch"
     r2 = "мозг отклонил 12 из 12 заявок за час — причины: директива Центра Ц-74 ×5, закон Т-2 ×5, нельзя поставить стоп ×1"
     assert oversight.reject_level(r2, "call") == "call"
+
+
+def test_opposing_position_law_is_by_design_not_a_call():
+    """№623/№627: бот без входов из-за закона Д-66 «встречную позицию не открываю» — устройство, а не сбой: тихо.
+    Сторож класса «законный отказ зовёт Центра»: текст отказа мозга о встречной позиции всегда в BY_DESIGN."""
+    import re
+    from pathlib import Path
+    src = (Path(__file__).resolve().parents[1] / "tradebot/crypto/brain.py").read_text()
+    assert re.search(r"встречную позицию не открываю", src)
+    assert oversight.starve_level("конфликт: другие боты держат шорт по SKY, встречную позицию не открываю") == "watch"
+    assert oversight.starve_level("закон Т-2: против рынка") == "call"

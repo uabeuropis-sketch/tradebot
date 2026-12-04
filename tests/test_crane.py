@@ -187,3 +187,26 @@ def test_dust_capsule_no_false_minus_100(tmp_path):
     sl.capital, sl.realized = total, 0.0                  # капсуле вернули деньги — пик от них, без ложной просадки
     e.crane.tick(e)
     assert e.crane.level.get("grid", 0) == 0 and e.crane.peak["grid"] == pytest.approx(total)
+
+
+def test_school_arm_drawdown_vs_wallet_share_not_bookkeeping_capital(tmp_path, monkeypatch):
+    """04.12 выбор Станислава (Т-850): рукав кошелька с капиталом $16 и минусом $1,4 — не «−8,6%», база — доля кошелька."""
+    monkeypatch.setenv("CRANE_DUST_USD", "0")
+    monkeypatch.setenv("SCHOOL", "on")
+    monkeypatch.setenv("MAIN_STRATEGY", "v2")
+    e = main_engine(tmp_path)
+    arm = next(b.name for b in e.bots if b.name.startswith("sch_"))
+    sl = e.account.sleeves[arm]
+    sl.capital = 16.22
+    sl.positions["SOL"] = type(sl.pos("SOL"))(qty=0.0, avg=0.0)
+    e.crane.tick(e)
+    sl.realized -= 1.4                                    # −8,6% от $16 — раньше ложный С1
+    ev = e.crane.tick(e)
+    assert e.crane.mult(arm) == 1.0 and not any(arm in x for x in ev)
+    from tradebot.crypto import toolkit
+    base = toolkit.wallet(e.account, e.prices) * 0.125
+    sl.capital += base                                    # книга дала капитал — кран сдвигает пик на перевод
+    e.crane.tick(e)
+    sl.realized -= 0.06 * base                            # настоящий убыток 6% доли кошелька — вдвое
+    e.crane.tick(e)
+    assert e.crane.mult(arm) == 0.5

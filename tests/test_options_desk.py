@@ -343,3 +343,12 @@ def test_condor_outside_range_half_size_and_dirty_quotes_block(tmp_path):
     m.clean = 1.0
     g.stopped("opt_ic", "BTC", NOW)                          # после стопа — пауза не дольше минуты
     assert g.cool["opt_ic|BTC"] - NOW <= 60
+
+
+def test_calendar_half_size_in_trend():
+    ch = synth_chain(ivs=None)
+    m = B.market("BTC", ch, closes(), NOW)
+    m.iv_front, m.iv_back, m.regime = 0.9, 0.7, "down"
+    plan = build("opt_cal", ch, NOW, m)
+    v = B.Gate(None).decide(plan, m, Book(100000.0), NOW, [])
+    assert v.ok and v.mult == 0.5

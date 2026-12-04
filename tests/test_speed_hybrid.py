@@ -94,3 +94,18 @@ def test_arena_speed_twins_and_main_from_env(monkeypatch):
     assert TrendBot.speed_from_env(TrendBot(["X"]))._early_frac() == 0.5
     assert arena.ARENA_BOTS["trend_early"](["BTC"])._early_frac() == 0.5
     assert arena.ARENA_BOTS["trend_retry1h"](["BTC"]).retry_1h is True
+
+
+def test_trend_early_starter_narrow_stop_then_wide_after_confirm(monkeypatch):
+    monkeypatch.setenv("TREND_EARLY_STOP_H", "1.5")
+    bot, acc, hist, ctx = _setup(monkeypatch)
+    hist[-15:-1] = [Bar(b.t, b.close, b.close + 1, b.close - 1, b.close) for b in hist[-15:-1]]   # часовой диапазон 2
+    bot.on_hour("X", hist, ctx)
+    s = bot.st["X"]
+    assert abs(s["estop"] - (s["entry"] - 1.5 * (13 * 2.0 + 200.0) / 14)) < 1e-6
+    assert bot.guard_stop("X", 1.0) == s["estop"]
+    bot.on_bar("X", Bar(641 * 3600 + 60, 300, 300, s["estop"] - 0.1, s["estop"] - 0.1), ctx)   # узкий стоп сработал
+    assert acc.sleeves["trend"].pos("X").qty == 0
+    hist += [Bar((641 + i) * 3600, 300, 301, 299, 300) for i in range(3)]
+    bot.on_hour("X", hist, ctx)                                   # подтверждение: полный вход, стоп широкий
+    assert acc.sleeves["trend"].pos("X").qty > 0 and "estop" not in s

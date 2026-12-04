@@ -795,8 +795,10 @@ class TrendBot(Bot):
                 # правило 12: пробная позиция взята за 1–3 ч до закрытия 4ч свечи, сигнал подтвердился — добор
                 s.update(sig=sig, stopped=False, atr=atr, sig_px=px)
                 s.pop("lim", None)
+                s.pop("estop", None)                  # подтвердилось: вся позиция со стопом тренда
                 self._enter(coin, hist, ctx, sig, atr, px, bars4, add=True)
                 return
+            s.pop("estop", None)
             if ear["sig"] != sig and q and (q > 0) == (ear["sig"] > 0):
                 acc.close(self.name, coin, px, "тренд: ранний вход не подтвердился на закрытии 4ч свечи — выходим")
                 s.pop("entry", None)
@@ -840,6 +842,17 @@ class TrendBot(Bot):
     # 0 — выкл (как было).
     early_frac: float = 0.0                            # основной — из TREND_EARLY (speed_from_env), арена — своё
     retry_1h: bool = False                             # основной — из TREND_RETRY_1H, арена — своё
+
+    early_stop_h: float | None = None                  # узкий стоп пробной доли, часовых диапазонов (None — из env)
+
+    def _early_stop_h(self) -> float:
+        v = self.early_stop_h
+        if v is None:
+            v = os.getenv("TREND_EARLY_STOP_H", "0") or 0
+        try:
+            return max(float(v), 0.0)
+        except ValueError:
+            return 0.0
 
     def _early_frac(self) -> float:
         try:
@@ -928,6 +941,16 @@ class TrendBot(Bot):
         if acc.last_filled:
             p = acc.sleeves[self.name].pos(coin)
             s.update(early={"sig": prov, "t": hist[-1].t}, entry=p.avg or px, atr=atr, stopped=False)
+            s.pop("estop", None)
+            k1 = self._early_stop_h()
+            if k1 and len(hist) >= 15:
+                # 04.12 пункт 1 аудитора: у пробной доли — узкий стоп по часовому диапазону (≈ 2–3 пятнадцатиминутных),
+                # ложный разворот режется за минуты; размер прежний (от широкого стопа), значит риск пробной доли меньше.
+                a1 = sum(b.high - b.low for b in hist[-14:]) / 14
+                e = s["entry"] - prov * k1 * a1
+                wide = s["entry"] - prov * self.stop_atr * atr
+                if (e - wide) * prov > 0:
+                    s["estop"] = e
             s.pop("cstop", None)
             s.pop("peak", None)
             s.pop("be", None)
@@ -996,6 +1019,8 @@ class TrendBot(Bot):
             return None
         if s.get("be"):
             return s["entry"] * (1.002 if qty > 0 else 0.998)
+        if s.get("early") and s.get("estop"):
+            return s["estop"]
         if s.get("cstop"):
             return s["cstop"]
         d = self.stop_atr * s["atr"]
@@ -1033,6 +1058,8 @@ class TrendBot(Bot):
                 q = acc.sleeves[self.name].pos(coin).qty
                 if not q:
                     return
+        if s.get("early") and s.get("estop"):
+            stop = s["estop"]                         # пробная доля: узкий стоп до подтверждения
         if s.get("part"):
             stop = s["entry"] * (1.002 if q > 0 else 0.998)
         if self.chand_atr:

@@ -72,7 +72,8 @@ def test_budget_priority_trade_over_mechanics(monkeypatch):
     assert critic.is_trade(["tradebot/crypto/strategies.py"], 20)
     assert critic.is_trade(["config/settings.env"], 1)
     assert not critic.is_trade(["tradebot/crypto/export.py"], 40)
-    assert critic.is_trade(["tradebot/crypto/export.py"], critic.BIG_LINES)
+    assert not critic.is_trade(["tradebot/crypto/arena.py", "tradebot/crypto/bear.py"], 500)   # арена — не ядро
+    assert critic.is_trade(["tradebot/stocks/pilots.py"])
 
 
 def test_last_head_from_marks(monkeypatch):

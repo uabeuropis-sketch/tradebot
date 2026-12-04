@@ -27,7 +27,9 @@ Claude-сессия; критик — отдельный вызов модели
     потом Claude (пропуск с пометкой);
   • 04.12 порядок трат: повторный пуш — только новые изменения с последней проверенной головы (метка head);
     механика — не больше CRITIC_MECH_SHARE (50%) бюджета суток, остаток — резерв правкам торговли;
-    правка торговли без бюджета — красная проверка «не вливать без ручной проверки», а не тихий пропуск;
+    правило ядра без бюджета — красная проверка «не вливать без ручной проверки», а не тихий пропуск;
+    арена, учебный кошелёк и механика без бюджета — серый пропуск, вливаются с зелёными тестами и историей
+    (правило Станислава 04.12);
   • польза: метка critic-value в каждом комментарии; scripts/critic_value.py считает за неделю «реальных проблем
     на $» — замечание, после которого автор доработал PR.
 
@@ -56,12 +58,15 @@ BIG_LINES = int(os.getenv("CRITIC_BIG_LINES", "150"))
 # пуш проверяется только по новым изменениям с последней проверенной головы; механика берёт не больше MECH_SHARE
 # бюджета суток, остаток — резерв правкам торговли; правка торговли без бюджета — красная проверка, а не тихий пропуск.
 MECH_SHARE = float(os.getenv("CRITIC_MECH_SHARE", "0.5"))
-TRADE_HINTS = ("tradebot/crypto/strategies.py", "tradebot/crypto/bear.py", "tradebot/crypto/toolkit.py",
-               "tradebot/crypto/regime_desk.py", "tradebot/crypto/booktilt.py", "tradebot/crypto/allocator.py",
-               "tradebot/stocks/")
+# 04.12 правило Станислава («Да конечно», 03:20 UTC): без бюджета критика правки арены, учебного кошелька и механики
+# с зелёными тестами и историей вливаются сами; ждут критика или Станислава только правила торговли ядра
+# (основной счёт крипты и счёт акций) — эти файлы.
 RISK_FILES = ("config/settings.env", "tradebot/crypto/regime_book.py", "tradebot/crypto/brain.py",
               "tradebot/crypto/crane.py", "tradebot/crypto/pilot.py", "tradebot/crypto/riskoffice.py",
               "tradebot/risk.py", "tradebot/crypto/engine.py", "tradebot/crypto/budget.py", "tradebot/crypto/codex.py")
+CORE_FILES = RISK_FILES + ("tradebot/crypto/strategies.py", "tradebot/crypto/regime_desk.py",
+                           "tradebot/crypto/booktilt.py", "scripts/run_crypto.py")
+CORE_PREFIXES = ("tradebot/stocks/",)
 LIVE_FILES = ["latest/summary.md", "latest/regime_accuracy.json", "latest/checkup.json", "latest/efficiency.json",
               "latest/book_perf.json", "latest/settings.md"]
 LAWS_DOCS = ["docs/CODEX_RU.md", "docs/STRATEGY_PROCESS_RU.md"]
@@ -304,9 +309,10 @@ def render(r: dict, pr: str, cost: float) -> str:
     return "\n".join(lines)
 
 
-def is_trade(files: list[str], n_code: int) -> bool:
-    """Правка торговли (приоритет бюджета): файлы риска, книги, стратегий, настроек — или крупная."""
-    return n_code >= BIG_LINES or any(f in RISK_FILES or f.startswith(TRADE_HINTS) for f in files)
+def is_trade(files: list[str], n_code: int = 0) -> bool:
+    """Правило торговли ядра (приоритет бюджета и красная проверка без него): основной счёт и акции.
+    Арена, учебный кошелёк, отчёты и механика — нет, сколько бы строк ни было."""
+    return any(f in CORE_FILES or f.startswith(CORE_PREFIXES) for f in files)
 
 
 def last_head(repo: str, pr: str) -> str:
@@ -396,13 +402,13 @@ def main() -> int:
         return 0
     if not ok:
         if trade:
-            md = (head_md + f"## 🔴 Правка торговли НЕ проверена ИИ: бюджет суток ${DAY_USD:g} исчерпан "
+            md = (head_md + f"## 🔴 Правило торговли ядра НЕ проверено ИИ: бюджет суток ${DAY_USD:g} исчерпан "
                   f"(потрачено ${spent:.2f}). Не вливать без ручной проверки Центра — или перезапустить проверку "
                   "после 00:00 UTC (Re-run в Actions).\n\n" + value_mark(0.0, {}, [], "бюджет-торговля"))
         else:
-            md = (head_md + f"## ⚪ ИИ-критик пропущен: механика, её доля бюджета ${DAY_USD * MECH_SHARE:g} исчерпана "
-                  "(остаток — резерв правкам торговли). Проверка кодом пройдена.\n\n"
-                  + value_mark(0.0, {}, [], "бюджет"))
+            md = (head_md + f"## ⚪ ИИ-критик пропущен: арена/механика, её доля бюджета ${DAY_USD * MECH_SHARE:g} "
+                  "исчерпана (остаток — резерв правилам ядра). По правилу 04.12 с зелёными тестами и историей "
+                  "вливается без критика и без Станислава.\n\n" + value_mark(0.0, {}, [], "бюджет"))
         dest.write_text(md, encoding="utf-8")
         print(md)
         return 1 if (hard or trade) else 0

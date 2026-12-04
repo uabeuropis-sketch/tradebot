@@ -308,6 +308,7 @@ class CtaTrendBot(BearBot):
         super().__init__(coins)
         self.looks, self.stop_d, self.risk, self.side = looks, stop_d, risk, side
         self.need = need        # 2/3 — все три горизонта согласны; 1/3 — большинство (в рынке почти всегда, как у CTA)
+        self.long_only: set = set()   # 04.12: монеты, которые исполняются на Alpaca (спот, шорта нет) — venues.py
 
     def _signal(self, hist):
         c = hist[-1].close
@@ -339,6 +340,8 @@ class CtaTrendBot(BearBot):
         d = self.side or (1 if sig > 0 else -1)        # side=0 — ядро: лонг и шорт, как у CTA
         if not a or sig * d < self.need - 1e-9:
             return
+        if d < 0 and coin in getattr(self, "long_only", ()):
+            return                                      # монета «только Alpaca»: в шорт её там не продать
         stop = b.close - d * self.stop_d * a
         take = b.close * (1 + d * 0.9)                  # цели нет: тренд держим до разворота (формально далеко)
         s["sig"] = (d, stop, take, f"тренд CTA: {'шорт' if d < 0 else 'лонг'}, ансамбль 7/20/50 дн {sig:+.2f}, "

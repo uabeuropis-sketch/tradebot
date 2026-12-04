@@ -604,7 +604,12 @@ class Engine:
                 # 03.12 карточка Станислава «Рукав 10% в ядро»: тренд CTA по всем монетам, лонг и шорт (ГИПОТЕЗА)
                 from . import arena                         # bear.py и arena.py импортируют друг друга: arena первой
                 from .bear import CtaTrendBot
-                cb = CtaTrendBot(list(cfg.coins), side=0, risk=0.01)
+                from . import venues
+                alp = [c for c in venues.alpaca_only(cfg.state_dir) if c not in cfg.coins]
+                # 04.12 Станислав: монеты, которых нет на Bybit, но есть на Alpaca, — в ту же крипто-книгу (один кейс):
+                # общий риск-бюджет и потолок беты, исполнение на Alpaca, только лонг (venues.py)
+                cb = CtaTrendBot(list(cfg.coins) + alp, side=0, risk=0.01)
+                cb.long_only = set(alp)
                 cb.name, cb.family = "cta", "trend"
                 arena.ARENA_NAMES.setdefault("cta", "Тренд CTA (ядро)")
                 bots.append(cb)

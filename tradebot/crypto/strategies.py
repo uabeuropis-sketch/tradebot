@@ -40,6 +40,15 @@ def market_regime(hist: list[Bar], ma_hours: int = 1200, slope_hours: int = 168,
     return 0
 
 
+def _same_market(rs: dict, coins, coin: str) -> dict:
+    """Рейтинг силы для нейтральных сторон (сетка/лесенка в боковике) — только монеты того же рынка, что coin:
+    крипта с криптой, металлы с металлами, валюта с валютой. Иначе золото на фоне альтов «слабое» и уходит в шорт
+    по движению крипты (корень 04.12, сторож tests/test_tradfi_regime.py)."""
+    from . import tradfi
+    mk = tradfi.market_of(coin)
+    return {c: v for c, v in rs.items() if c in coins and tradfi.market_of(c) == mk}
+
+
 # 1.12.2026 (арена, «адаптивный портфель»): ширина рынка. Боты одной скорости пишут сюда режим каждой своей монеты,
 # страховщик — режим BTC. «Рынок повернул» = BTC и не меньше BREADTH_SHARE монет корзины в одну сторону одновременно.
 BREADTH: dict = {}
@@ -305,7 +314,7 @@ class GridBot(Bot):
             if not hasattr(self, "_rs"):
                 self._rs = {}
             self._rs[coin] = hist[-1].close / hist[-73].close - 1
-            rs = {c: v for c, v in self._rs.items() if c in self.coins}
+            rs = _same_market(self._rs, self.coins, coin)   # 04.12: рейтинг силы только внутри своего рынка
             if len(rs) >= 2:
                 order = sorted(rs, key=lambda c: rs[c], reverse=True)
                 i, n = order.index(coin), len(order)
@@ -588,7 +597,7 @@ class LadderBot(Bot):
             if not hasattr(self, "_rs"):
                 self._rs = {}
             self._rs[coin] = hist[-1].close / hist[-73].close - 1
-            rs = {c: v for c, v in self._rs.items() if c in self.coins}
+            rs = _same_market(self._rs, self.coins, coin)   # 04.12: рейтинг силы только внутри своего рынка
             if len(rs) >= 2:
                 order = sorted(rs, key=lambda c: rs[c], reverse=True)
                 i, n = order.index(coin), len(order)

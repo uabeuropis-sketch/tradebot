@@ -54,12 +54,12 @@ def rsi2(closes: list[float]) -> float:
     return 100.0 if dn == 0 else 100 - 100 / (1 + up / dn)
 
 
-def free_side(ctx, me: str, coin: str, side: int) -> bool:
+def free_side(ctx, me: str, coin: str, side: int, shared: bool = False) -> bool:
     """04.12: монету можно взять в сторону side — другие рукава счёта не держат её во встречную сторону. Иначе мозг
     отклонит ногу («конфликт», Д-66) и нейтральная книга останется однобокой (03.12 sch_strong_weak: лонг NEAR —
     у ядра шорт NEAR). Нейтральная книга сама берёт следующую по рейтингу монету. Только рукава учебного кошелька
     (sch_*) — они на общем счёте основного; на арене у каждого бота свой счёт, встречные позиции там не мешают."""
-    if not str(me).startswith("sch_"):
+    if not (shared or str(me).startswith("sch_")):     # shared — рукав ядра основного (общий счёт), 04.12
         return True
     acc = getattr(ctx, "account", None)
     sl = getattr(acc, "sleeves", None) or {}

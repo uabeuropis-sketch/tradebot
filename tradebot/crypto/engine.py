@@ -654,6 +654,7 @@ class Engine:
                 from .toolkit import coins_default as _cd
                 rb = arena.RelValBot(_cd(cfg), risk=float(os.getenv("CORE_NEUTRAL_RISK", "0.005")))
                 rb.name, rb.family = "relval", "neutral"
+                rb.shared = True                    # общий счёт: ноги — только на монеты без встречных позиций
                 arena.ARENA_NAMES.setdefault("relval", "Относительная стоимость (ядро)")
                 bots.append(rb)
             return bots

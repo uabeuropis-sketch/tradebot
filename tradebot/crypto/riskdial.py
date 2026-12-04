@@ -735,12 +735,60 @@ def exposure_cap(eng, bot: str, coin: str, sign: int, usd: float, price: float) 
     return cap, why
 
 
+
+# ---------------- единый владелец беты к BTC и валовой экспозиции (04.12, карта конфликтов аудитора) ----------------
+# Корень: потолки жили в 4 местах с разными числами — factor.py (15/25/50% в коде, 30% в settings.env), kb/select.py
+# (15/25/50% в отчёте), арена (бета ≤ 1 у двойников *_beta) и скрытый 1,25 × плечо валовой в engine._ctx и brain.limits.
+# Теперь числа живут только здесь, остальные места их читают (тест-контракт tests/test_riskdial.py::test_single_owner_*).
+# Числа по умолчанию — прежние из кода (15/25/50%, 1,25 × плечо), на сервере settings.env ставит 30% везде (Станислав
+# 04.12 08:18: «зависимость от BTC до 30%»); жёсткий верх 50% и 1,25 × плечо — законы не ослаблены.
+BETA_HARD_MAX = 0.50          # Станислав 04.12: «максимум 50%» — выше не поднимается никакой настройкой
+BETA_TWIN_MAX = 1.0           # двойники арены *_beta: бета книги рукава ≤ 1 капитала рукава
+GROSS_MULT = 1.25             # валовая всех позиций ≤ 1,25 × плечо × счёт (при 4x — 500%, рамка варианта A)
+
+
+def beta_caps() -> dict:
+    """Потолок чистой беты книги основного к BTC (доля счёта) по силе рынка BTC: weak / neutral / strong."""
+    lo = _f("BETA_CAP_EQ", 0.15, 0.0, BETA_HARD_MAX)
+    return {"weak": lo, "neutral": max(lo, _f("BETA_CAP_MID", 0.25, 0.0, BETA_HARD_MAX)),
+            "strong": max(lo, _f("BETA_CAP_TREND", 0.50, 0.0, BETA_HARD_MAX))}
+
+
+def beta_cap(eng, side: int = 0) -> float:
+    """Потолок для входа в сторону side (+1 лонг-бета, −1 шорт-бета, 0 — для отчёта). Против хода BTC — всегда weak."""
+    from . import factor
+    c = beta_caps()
+    k, d = factor._btc(eng)
+    if k == "weak" or not d or (side and side != d):
+        return round(c["weak"], 4)
+    return round(c["strong"] if k == "strong" else c["neutral"], 4)
+
+
+def beta_target(cap: float) -> float:
+    """Цель беты: выше неё вход в ту же сторону — вдвое (BETA_TARGET_EQ, не выше потолка)."""
+    return min(_f("BETA_TARGET_EQ", cap, 0.0, BETA_HARD_MAX), cap)
+
+
+def twin_beta_cap_usd(bobj, base: float) -> float:
+    """Потолок беты рукава двойника арены (`beta_cap` в параметрах стратегии), не выше BETA_TWIN_MAX."""
+    return min(float(getattr(bobj, "beta_cap", 0) or 0), BETA_TWIN_MAX) * max(base, 0.0)
+
+
+def gross_cap_usd(eng, eq: float) -> float:
+    """Валовая экспозиция всех позиций счёта, $ (бывший скрытый 1,25 × плечо в engine._ctx и brain.limits)."""
+    return _f("RISK_GROSS_MULT", GROSS_MULT, 0.0, GROSS_MULT) * float(getattr(eng, "mult", 1.0) or 1.0) * max(eq, 0.0)
+
+
 def snapshot(eng) -> dict:
     """Для utilization.json / heartbeat: сколько раз сработал каждый слой с запуска процесса."""
     out = {"pool": dict(STATS["pool"]), "conv": dict(STATS["conv"]), "dd": dict(STATS["dd"]),
            "modes": {"RISK_POOL": os.getenv("RISK_POOL", "off"), "RISK_CONV": os.getenv("RISK_CONV", "off"),
                      "RISK_DD": os.getenv("RISK_DD", "off")},
            "last": list(STATS["last"])[-5:]}
+    try:
+        out["caps"] = {"beta": beta_caps(), "gross_mult": _f("RISK_GROSS_MULT", GROSS_MULT, 0.0, GROSS_MULT)}
+    except Exception:  # noqa: BLE001
+        pass
     try:
         if _is_main(eng):
             b, u, l, s = _core_budget(eng)

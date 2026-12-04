@@ -697,7 +697,8 @@ class Engine:
             room = memo[1]
         else:
             eq = self.account.equity(self.prices) if self.prices else self.cfg.paper_capital
-            room = self.account.notional(self.prices) < 1.25 * self.mult * max(eq, 0)
+            from . import riskdial                 # 04.12 владелец валовой — riskdial (было скрытое 1,25 × плечо)
+            room = self.account.notional(self.prices) < riskdial.gross_cap_usd(self, eq)
             if memo is not None:
                 self._room_memo = (rev, room)
         ok = (not self.paused and not self.stale and room

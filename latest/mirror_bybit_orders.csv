@@ -1234,3 +1234,75 @@ time_utc,client_order_id,symbol,side,position_side,qty,note
 2026-12-04T16:33:08,mrc-10729-BNB-sch.out.tp.na,BNBUSDT,BUY,SHORT,0.03,отправлен по рынку: лимитки maker отклонены биржей (цена шла через уровень) (закрытие 1% позиции биржи)
 2026-12-04T16:34:06,mrc-10730-BNB-sch.out.tp.na,BNBUSDT,BUY,SHORT,0.15,отправлен лимиткой maker 495.71 (попытка 2) (закрытие 6% позиции биржи)
 2026-12-04T16:35:06,mrc-10731-ZEC-grd.out.step.na,ZECUSDT,BUY,SHORT,0.01,отправлен лимиткой maker 888.67 (попытка 2) (закрытие 100% позиции биржи)
+2026-12-04T16:45:06,mrc-10732-PEPE-sch.in.half.na,1000PEPEUSDT,SELL,SHORT,7400,отправлен лимиткой maker 0.003193
+2026-12-04T16:45:21,mrc-10733-PEPE-sch.part.brain.na,1000PEPEUSDT,BUY,SHORT,2900,отправлен (закрытие 11% позиции биржи)
+2026-12-04T16:46:07,mrc-10734-DOGE-sch.in.half.na,DOGEUSDT,SELL,SHORT,277,отправлен лимиткой maker 0.05492 (попытка 3)
+2026-12-04T16:48:21,mrc-10735-SOL-cta.out.brain.na,SOLUSDT,BUY,SHORT,0.9,отправлен (закрытие 82% позиции биржи)
+2026-12-04T16:50:16,mrc-10736-BNB-cta.out.brain.na,BNBUSDT,BUY,SHORT,0.14,отправлен (закрытие 6% позиции биржи)
+2026-12-04T16:50:25,mrc-10737-BNB-sch.out.brain.na,BNBUSDT,BUY,SHORT,0.1,отправлен (закрытие 4% позиции биржи)
+2026-12-04T16:50:30,mrc-10738-BNB-sch.out.brain.na,BNBUSDT,BUY,SHORT,0.19,отправлен (закрытие 8% позиции биржи)
+2026-12-04T16:50:40,mrc-10739-BNB-sch.out.brain.na,BNBUSDT,BUY,SHORT,0.96,отправлен (закрытие 46% позиции биржи)
+2026-12-04T16:51:05,mrc-10740-NEAR-sch.in.half.na,NEARUSDT,SELL,SHORT,12.2,отправлен лимиткой maker 3.223
+2026-12-04T16:52:10,mrc-10740-NEAR-sch.in.half.na-mkt,NEARUSDT,SELL,SHORT,12.2,лимитка не исполнилась — остаток по рынку
+2026-12-04T16:56:16,mrc-10804-BNB-trd.out.brain.na,BNBUSDT,BUY,SHORT,0.4,отправлен (закрытие 36% позиции биржи)
+2026-12-04T16:57:02,mrc-10805-OP-grd.in.half.na,OPUSDT,SELL,SHORT,575.2,отправлен лимиткой maker 0.07094
+2026-12-04T16:58:02,mrc-10806-ARB-grd.add.half.na,ARBUSDT,SELL,SHORT,330.3,отправлен лимиткой maker 0.12327
+2026-12-04T16:58:04,mrc-10807-NEAR-grd.in.half.na,NEARUSDT,SELL,SHORT,8.4,отправлен лимиткой maker 3.245 (попытка 2)
+2026-12-04T16:59:06,mrc-10806-ARB-grd.add.half.na-mkt,ARBUSDT,SELL,SHORT,330.3,лимитка не исполнилась — остаток по рынку
+2026-12-04T16:59:06,mrc-10807-NEAR-grd.in.half.na--mkt,NEARUSDT,SELL,SHORT,8.4,лимитка не исполнилась — остаток по рынку
+2026-12-04T17:00:01,mrc-10808-NEAR-sch.in.half.na,NEARUSDT,SELL,SHORT,0.0299697,пропуск: меньше минимума биржи, остаток копится
+2026-12-04T17:00:01,mrc-10809-DOGE-sch.in.half.na,DOGEUSDT,SELL,SHORT,2.49978,пропуск: меньше минимума биржи, остаток копится
+2026-12-04T17:00:01,mrc-10810-ETH-sch.in.half.na,ETHUSDT,SELL,SHORT,8.83648e-05,пропуск: меньше минимума биржи, остаток копится
+2026-12-04T17:00:01,mrc-10811-INJ-sch.in.na.na,INJUSDT,BUY,LONG,1.71507e-16,пропуск: меньше минимума биржи, остаток копится
+2026-12-04T17:00:01,mrc-10812-BTC-sch.in.na.na,BTCUSDT,SELL,SHORT,2.07598e-20,пропуск: меньше минимума биржи, остаток копится
+2026-12-04T17:00:01,mrc-10813-SEI-sch.in.na.na,SEIUSDT,SELL,SHORT,3.20297e-14,пропуск: меньше минимума биржи, остаток копится
+2026-12-04T17:00:01,mrc-10814-BNB-sch.in.na.na,BNBUSDT,SELL,SHORT,2.12367e-18,пропуск: меньше минимума биржи, остаток копится
+2026-12-04T17:01:05,mrc-10815-BNB-cta.in.half.na,BNBUSDT,SELL,SHORT,0.11,отправлен по рынку: лимитки maker отклонены биржей (цена шла через уровень)
+2026-12-04T17:01:06,mrc-10816-BNB-sch.in.half.na,BNBUSDT,SELL,SHORT,0.08,отправлен лимиткой maker 496.32
+2026-12-04T17:01:09,mrc-10817-BNB-sch.in.half.na,BNBUSDT,SELL,SHORT,0.04,отправлен по рынку: лимитки maker отклонены биржей (цена шла через уровень)
+2026-12-04T17:01:09,mrc-10818-BTC-sch.in.half.na,BTCUSDT,SELL,SHORT,0.000307987,пропуск: меньше минимума биржи, остаток копится
+2026-12-04T17:01:10,mrc-10819-DOGE-sch.in.half.na,DOGEUSDT,SELL,SHORT,551,отправлен лимиткой maker 0.05497
+2026-12-04T17:01:13,mrc-10820-ETH-sch.in.half.na,ETHUSDT,SELL,SHORT,0.01,отправлен по рынку: лимитки maker отклонены биржей (цена шла через уровень)
+2026-12-04T17:01:14,mrc-10821-ETH-sch.in.half.na,ETHUSDT,SELL,SHORT,0.08,отправлен лимиткой maker 1555.8
+2026-12-04T17:01:15,mrc-10822-PEPE-sch.in.half.na,1000PEPEUSDT,SELL,SHORT,7900,отправлен лимиткой maker 0.003207
+2026-12-04T17:01:15,mrc-10823-PEPE-sch.in.half.na,1000PEPEUSDT,SELL,SHORT,13900,отправлен лимиткой maker 0.003207
+2026-12-04T17:01:16,mrc-10824-SKY-cta.in.half.na,SKYUSDT,SELL,SHORT,1190,отправлен лимиткой maker 0.04607
+2026-12-04T17:02:11,mrc-10816-BNB-sch.in.half.na-mkt,BNBUSDT,SELL,SHORT,0.08,лимитка не исполнилась — остаток по рынку
+2026-12-04T17:02:16,mrc-10821-ETH-sch.in.half.na-mkt,ETHUSDT,SELL,SHORT,0.08,лимитка не исполнилась — остаток по рынку
+2026-12-04T17:02:16,mrc-10822-PEPE-sch.in.half.na-mkt,1000PEPEUSDT,SELL,SHORT,7900,лимитка не исполнилась — остаток по рынку
+2026-12-04T17:02:21,mrc-10823-PEPE-sch.in.half.na-mkt,1000PEPEUSDT,SELL,SHORT,13900,лимитка не исполнилась — остаток по рынку
+2026-12-04T17:02:21,mrc-10824-SKY-cta.in.half.na-mkt,SKYUSDT,SELL,SHORT,1190,лимитка не исполнилась — остаток по рынку
+2026-12-04T17:03:11,sync-INJUSDT-L-1796403791,INJUSDT,BUY,LONG,3.42873e-16,пропуск: меньше минимума биржи, остаток копится
+2026-12-04T17:03:11,sync-INJUSDT-L-1796403791,INJUSDT,SYNC,LONG,1.71366e-16,догон: на бирже 0, нужно 1.71366e-16
+2026-12-04T17:06:16,sync-INJUSDT-L-1796403976,INJUSDT,BUY,LONG,5.14222e-16,пропуск: меньше минимума биржи, остаток копится
+2026-12-04T17:06:16,sync-INJUSDT-L-1796403976,INJUSDT,SYNC,LONG,1.71349e-16,догон: на бирже 0, нужно 1.71349e-16
+2026-12-04T17:08:01,mrc-10825-BNB-brk.in.half.na,BNBUSDT,SELL,SHORT,0.3,отправлен
+2026-12-04T17:09:21,sync-INJUSDT-L-1796404161,INJUSDT,BUY,LONG,6.85553e-16,пропуск: меньше минимума биржи, остаток копится
+2026-12-04T17:09:21,sync-INJUSDT-L-1796404161,INJUSDT,SYNC,LONG,1.71331e-16,догон: на бирже 0, нужно 1.71331e-16
+2026-12-04T17:12:04,mrc-10826-ZEC-grd.in.half.na,ZECUSDT,SELL,SHORT,0.04,отправлен по рынку: лимитки maker отклонены биржей (цена шла через уровень)
+2026-12-04T17:12:41,sync-INJUSDT-L-1796404361,INJUSDT,BUY,LONG,1.71441e-16,пропуск: меньше минимума биржи, остаток копится
+2026-12-04T17:12:41,sync-INJUSDT-L-1796404361,INJUSDT,SYNC,LONG,1.71441e-16,догон: на бирже 0, нужно 1.71441e-16
+2026-12-04T17:13:17,mrc-11207-ETH-sch.out.brain.na,ETHUSDT,BUY,SHORT,0.03,отправлен (закрытие 6% позиции биржи)
+2026-12-04T17:14:02,mrc-11208-ETH-sch.in.half.na,ETHUSDT,SELL,SHORT,0.01,отправлен лимиткой maker 1555.51
+2026-12-04T17:14:11,mrc-11209-BTC-trd.out.brain.na,BTCUSDT,BUY,SHORT,0.002,отправлен (закрытие 41% позиции биржи)
+2026-12-04T17:15:46,sync-INJUSDT-L-1796404546,INJUSDT,BUY,LONG,3.4292e-16,пропуск: меньше минимума биржи, остаток копится
+2026-12-04T17:15:46,sync-INJUSDT-L-1796404546,INJUSDT,SYNC,LONG,1.71479e-16,догон: на бирже 0, нужно 1.71479e-16
+2026-12-04T17:16:01,mrc-11210-SEI-sch.in.half.na,SEIUSDT,SELL,SHORT,107.222,пропуск: меньше минимума биржи, остаток копится
+2026-12-04T17:17:01,mrc-11211-SKY-brk.in.half.na,SKYUSDT,SELL,SHORT,1440,отправлен
+2026-12-04T17:18:51,sync-INJUSDT-L-1796404731,INJUSDT,BUY,LONG,5.14198e-16,пропуск: меньше минимума биржи, остаток копится
+2026-12-04T17:18:51,sync-INJUSDT-L-1796404731,INJUSDT,SYNC,LONG,1.71278e-16,догон: на бирже 0, нужно 1.71278e-16
+2026-12-04T17:21:56,sync-INJUSDT-L-1796404916,INJUSDT,BUY,LONG,6.85559e-16,пропуск: меньше минимума биржи, остаток копится
+2026-12-04T17:21:56,sync-INJUSDT-L-1796404916,INJUSDT,SYNC,LONG,1.71361e-16,догон: на бирже 0, нужно 1.71361e-16
+2026-12-04T17:23:03,sync-INJUSDT-L-1796404983,INJUSDT,BUY,LONG,1.71473e-16,пропуск: меньше минимума биржи, остаток копится
+2026-12-04T17:23:03,sync-INJUSDT-L-1796404983,INJUSDT,SYNC,LONG,1.71473e-16,догон: на бирже 0, нужно 1.71473e-16
+2026-12-04T17:26:11,sync-INJUSDT-L-1796405171,INJUSDT,BUY,LONG,3.42864e-16,пропуск: меньше минимума биржи, остаток копится
+2026-12-04T17:26:11,sync-INJUSDT-L-1796405171,INJUSDT,SYNC,LONG,1.71391e-16,догон: на бирже 0, нужно 1.71391e-16
+2026-12-04T17:29:21,sync-INJUSDT-L-1796405361,INJUSDT,BUY,LONG,5.14327e-16,пропуск: меньше минимума биржи, остаток копится
+2026-12-04T17:29:21,sync-INJUSDT-L-1796405361,INJUSDT,SYNC,LONG,1.71462e-16,догон: на бирже 0, нужно 1.71462e-16
+2026-12-04T17:32:26,sync-INJUSDT-L-1796405546,INJUSDT,BUY,LONG,6.85621e-16,пропуск: меньше минимума биржи, остаток копится
+2026-12-04T17:32:26,sync-INJUSDT-L-1796405546,INJUSDT,SYNC,LONG,1.71294e-16,догон: на бирже 0, нужно 1.71294e-16
+2026-12-04T17:34:02,mrc-11275-ALGO-grd.in.half.na,ALGOUSDT,SELL,SHORT,441.3,отправлен лимиткой maker 0.09596
+2026-12-04T17:34:22,mrc-11276-ALGO-grd.part.brain.na,ALGOUSDT,BUY,SHORT,0,пропуск: на бирже нет позиции этой стороны
+2026-12-04T17:35:07,mrc-11275-ALGO-grd.in.half.na-mkt,ALGOUSDT,SELL,SHORT,441.3,лимитка не исполнилась — остаток по рынку
+2026-12-04T17:35:31,sync-INJUSDT-L-1796405731,INJUSDT,BUY,LONG,8.57148e-16,пропуск: меньше минимума биржи, остаток копится
+2026-12-04T17:35:31,sync-INJUSDT-L-1796405731,INJUSDT,SYNC,LONG,1.71528e-16,догон: на бирже 0, нужно 1.71528e-16

@@ -1,6 +1,6 @@
 # Сервер: версия и настройки
 
-- Стоит версия: 41faf825a7ce; отклонённых версий: 23
+- Стоит версия: ca610d0e5109; отклонённых версий: 23
 - Службы и таймеры из репозитория ставятся сами: да
 - Команда замены ключей tradebot-key: есть
 
@@ -55,6 +55,7 @@
   CRYPTO_GRID_COINS = SOL,DOGE,PEPE,ETH,BNB,XRP,ADA,LINK,AVAX,SUI,SKY,ZEC,SEI,INJ,ICP,ALGO,NEAR,OP,TIA,ARB
   CRYPTO_NO_CONFLICT = on
   DESK_CONFIRM_H = 6
+  DESK_SWEEP = on
   EVENTS = on
   EVENTS_CAPITAL = 2000
   GOLDEN_BOOK_GATE = on
@@ -78,6 +79,7 @@
   KB_SELECT_MAIN = on
   KB_SENSE = on
   LAB = timer
+  LADDER_DESK_CLOSE = on
   LOAD_K_MAX = 2
   LOAD_TARGET = 1.0
   MAIN_BRAIN_EXIT = ladder

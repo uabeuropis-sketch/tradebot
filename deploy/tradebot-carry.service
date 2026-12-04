@@ -1,0 +1,18 @@
+[Unit]
+Description=tradebot: капсула фандинга и базиса (демо/бумага) отдельной службой — свой бюджет, ядро её не ждёт
+After=network-online.target tradebot-crypto.service
+Wants=network-online.target
+
+[Service]
+User=bot
+WorkingDirectory=/home/bot/tradebot
+ExecStart=/home/bot/tradebot/.venv/bin/python scripts/run_carry.py
+Restart=always
+RestartSec=20
+MemoryMax=400M
+Nice=10
+Environment=PYTHONUNBUFFERED=1
+TimeoutStopSec=60
+
+[Install]
+WantedBy=multi-user.target

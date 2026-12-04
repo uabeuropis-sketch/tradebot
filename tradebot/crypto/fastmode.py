@@ -16,7 +16,7 @@
 Где действует:
   * арена и учебный кошелёк (sch_*) — сразу (постоянное «да» Станислава: арена, учебный кошелёк, мозг);
   * ядро основного счёта — только BRAIN_FAST_MAIN=on (правило торговли основного — карточкой).
-Предохранители: серия убытков ≥ FAST_HARD_STREAK (по умолчанию 2× порога паузы, 10) — снова полный отказ;
+Предохранители: серия убытков ≥ FAST_HARD_STREAK (по умолчанию = порогу паузы, 5: закон П-4, Т-661 04.12; было 10) — полный отказ;
 учебная ставка не крупнее FAST_MAX_USD_SHARE (2%) счёта бота. Каждая учебная ставка — строка fast_bets.csv
 (что было бы отказом и почему) — по ней разбор в конце сделки и чекап Центра видят, учит ли быстрый режим или жжёт.
 """
@@ -55,9 +55,9 @@ def size() -> float:
 
 def hard_streak() -> int:
     try:
-        return int(os.getenv("FAST_HARD_STREAK", "0")) or 2 * int(os.getenv("OVERSIGHT_COOLDOWN_STREAK", "5"))
+        return int(os.getenv("FAST_HARD_STREAK", "0")) or int(os.getenv("OVERSIGHT_COOLDOWN_STREAK", "5"))
     except ValueError:
-        return 10
+        return 5
 
 
 def applies(eng, bot: str) -> bool:

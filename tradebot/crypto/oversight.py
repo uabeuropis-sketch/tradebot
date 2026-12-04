@@ -185,8 +185,10 @@ STARVE_MIN = 3
 
 
 def starve_level(why: str) -> str:
-    """04.12 №570: бот без входов из-за «нет капитала» (распределитель дал рукаву 0) — не сбой, тихо; иначе вызов."""
-    return "watch" if "нет капитала" in why else "call"
+    """04.12 №570: бот без входов из-за «нет капитала» (распределитель дал рукаву 0) — не сбой, тихо.
+    04.12 №438/№571: «закон С-5: ожидание отрицательное» — закон держит убыточную стратегию, как задумано; снимает её
+    конвейер на комитете, Центру звонить не о чем — тихо. Иначе вызов."""
+    return "watch" if ("нет капитала" in why or "закон С-5" in why) else "call"
 
 
 def starved(path: Path, now: float, hours: float) -> dict:
@@ -350,8 +352,10 @@ class Oversight:
         for bot, (n, s, last) in sorted(streaks.items(), key=lambda kv: -kv[1][0]):
             if names is not None and bot not in names and bot not in eng.account.sleeves:
                 continue
-            stale = n < COOLDOWN_STREAK and now - (_ts(last) or now) > STREAK_CALL_FRESH_H * 3600
-            if c_lvl and n >= c_lvl and not stale:   # 04.12 (вызов №378 висел 11 ч): короткая серия без новых убытков 2 ч — наблюдение
+            # 04.12 (вызов №378 висел 11 ч, №463 — 6 ч): серия без новых убытков дольше STREAK_CALL_FRESH_H — наблюдение.
+            # Длинная серия тоже: пауза мозга уже стоит (ниже, _cooldown), новых убытков нет — звонить не о чем.
+            stale = now - (_ts(last) or now) > STREAK_CALL_FRESH_H * 3600
+            if c_lvl and n >= c_lvl and not stale:
                 add("call", f"«{nm(bot)}» {n} убыточных сделок подряд (убыток ${-s:,.0f})")
             elif n >= w_lvl:
                 long_ones.append(f"{nm(bot)} ×{n}")

@@ -162,7 +162,7 @@ SHELF_LINKS: dict[str, list[str]] = {
 
 # Боты арены (crypto/kbbots.py, имя бота = id): статус «arena», отборщик kb/select.py берёт их в учебный кошелёк.
 BOTS = {"liq_snap", "news_confirm", "squeeze_ride", "stop_hunt_reclaim", "grid_to_trend", "btc_lead_alts",
-        "session_handoff", "weekend_grid_thin"}
+        "session_handoff", "weekend_grid_thin", "whale_follow", "basis_snap"}
 for _s in OURS:
     if _s["id"] in BOTS:
         _s["status"] = "arena"
@@ -177,7 +177,7 @@ MECHANISMS = {"regime_switch_fast": "regime_desk.py + regime_book.py + turnshado
 NEEDS = {
     "liq_snap": "бот на часовых свечах есть; ликвидации раз в минуту ускорят вход",
     "funding_clock": "бот не сделан: фандинг в архиве раз в час, время расчёта бирж в коде не ведётся",
-    "news_confirm": "бот по свече-событию есть; ленты новостей нет — ИИ-классификация не подключена",
+    "news_confirm": "бот по свече-событию есть; ИИ-лента новостей (RSS + классификация в think.py) — план 05–06.12",
     "squeeze_ride": "бот есть (фандинг crowd.py вживую, сжатие — на истории)",
     "stop_hunt_reclaim": "бот есть",
     "regime_switch_fast": "отдел режима есть; правило «половина сразу» — карточкой в ядро",
@@ -186,10 +186,10 @@ NEEDS = {
     "shadow_fan_promote": "fan.py и deputy.py работают — это описание уже действующего механизма",
     "grid_to_trend": "бот есть (4 ч)",
     "btc_lead_alts": "бот есть (часовые свечи; 5 мин ускорят)",
-    "whale_follow": "кошельки раз в ночь (wallets.py) — нужен опрос раз в минуту",
-    "unlock_front": "календарь разблокировок — не подключён",
+    "whale_follow": "бот есть: снимок топ-100 кошельков раз в час (kb_wallets.json, PR #350); раз в минуту — ускорит",
+    "unlock_front": "календарь разблокировок: бесплатного надёжного источника нет (Tokenomist/CryptoRank — платный ключ), нужен выбор Станислава",
     "session_handoff": "бот есть (часовые свечи)",
     "weekend_grid_thin": "бот есть (возврат к средней, половинный риск)",
-    "listing_fade_fast": "лента листингов — не подключена",
-    "basis_snap": "спот и перп одной биржи раз в минуту — нужен поток",
+    "listing_fade_fast": "лента листингов: публичные объявления Bybit (/v5/announcements) — план 05.12",
+    "basis_snap": "бот есть: премия перпа Hyperliquid раз в час (crowd.py), одна нога; спот-нога и минутный поток — не подключены",
 }

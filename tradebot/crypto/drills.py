@@ -1385,7 +1385,28 @@ def d_arena_crowd(tmp):
                                       else "пять копий могут поставить на одно и то же")
 
 
+def d_tracking_gap(tmp):
+    """Учение сверки «решение → исполнение» (04.12): биржа разошлась с бумагой больше порога — вызов Центра."""
+    from . import oversight
+    from .tracking import Tracking
+
+    class _M:
+        name = "bybit"
+        stat: dict = {}
+    m = _M()
+    tr = Tracking(tmp, "bybit")
+    t0 = 1_800_000_000.0
+    tr.update(10_000, 10_000, t0)
+    m.stat = {"track": tr.update(9_900, 10_050, t0 + 3600), "tca": {"shortfall_top": {"BNBUSDT": 3.1}}}
+    calls = [x for x in oversight.extra_from(None, None, [m]) if x[0] == "call"]
+    ok = len(calls) == 1 and "BNBUSDT" in calls[0][2] and "разрыв" in calls[0][2]
+    return ("ok" if ok else "fail"), ("разрыв бумага → биржа 1,5% — вызов Центра с монетами-виновницами" if ok
+                                      else f"вызова нет: {calls}")
+
+
 SIGNALS = [
+    ("биржа разошлась с бумагой (решение → исполнение)", "Центр (исполнение)",
+     "вызов с монетами-виновницами, разбор класса причины", d_tracking_gap),
     ("выключатель /kill", "Риск-офис", "закрыть всё, включая биржи, и не пускать входы", d_kill_switch),
     ("риск портфеля на сутки хуже −2,5% счёта (сценарии)", "Мозг (основной) по риск-офису",
      "новые входы вдвое, пока риск не вернётся выше −2%", d_scen_guard),

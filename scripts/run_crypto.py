@@ -1364,7 +1364,7 @@ def main() -> None:
             hot, ran_at = pulse != last_pulse, eng.oversight.last
             msg = eng.oversight.tick([(eng, "основной"), (ra, "арена")], time.time(),
                                      every=oversight.REACT_S if hot else oversight.EVERY_S,
-                                     extra=oversight.extra_from(eng.watchdog, eng.riskoffice) + look
+                                     extra=oversight.extra_from(eng.watchdog, eng.riskoffice, acct_reset._mirrors(eng)) + look
                                      + (sum(brainproc.read_calls(cfg.state_dir).values(), []) if dele else
                                         getattr(eng, "growth_calls", []) + getattr(eng, "checkup_calls", []))
                                      + [c[:3] for c in getattr(eng, "inquest_calls", [])]

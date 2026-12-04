@@ -105,7 +105,7 @@ def test_repair_fixes_false_best_moment_and_lesson(tmp_path):
         w.writerow(["id", "stage", "tags", "lesson"])
         w.writerow(["4", "сразу", "упустили_безубыток;против_рынка", "была в плюсе"])
     res = audit.repair(tmp_path, T0 + 6 * H)
-    assert res["основной"] == {"mfe": 1, "tags": 1, "phantom": 0, "lost": 0}
+    assert res["основной"] == {"mfe": 1, "tags": 1, "phantom": 0, "lost": 0, "flip": 0}
     p = next(d.glob("*/*.json"))
     assert json.loads(p.read_text())["inside"]["mfe_pct"] < 0.001
     with (d / "lessons.csv").open() as fh:
@@ -151,3 +151,30 @@ def test_records_is_lazy(tmp_path):
     import types
     from tradebot.crypto import audit
     assert isinstance(audit.records(tmp_path, 0), types.GeneratorType)
+
+
+def test_flip_row_before_fix_is_legacy_and_repair_reruns(tmp_path, monkeypatch):
+    """04.12 (А-311096): переворот до починки #431 писался одной строкой «закрыта» с объёмом всей заявки —
+    деньги верные, строка нет. Такая запись — унаследованная; ремонт её метит, чтобы ревизия перезапустилась."""
+    monkeypatch.setattr(audit, "FIX_UTC", "2000-01-01")
+    monkeypatch.setattr(audit, "FLIP_FIX_UTC", "2100-01-01")
+    fills, hist = _ladder()
+    flip = [dict(fills[-1], id="9", action="закрыта", usd="33.00", avg_entry="80", result_usd="-0.01", fee="0.01")]
+    rec = tradedb.build("9", "ladder", "ladder", "X", flip, hist, T0 + 5 * H)
+    tradedb.save(tmp_path, rec)
+    res = audit.run(tmp_path, T0 + 6 * H)
+    assert res["books"]["основной"]["mismatch"] == 0 and res["books"]["основной"]["legacy"] == 1
+    fx = audit.repair(tmp_path, T0 + 6 * H)
+    assert fx["основной"]["flip"] == 1
+    monkeypatch.setattr(audit, "FLIP_FIX_UTC", "2000-01-01")     # после починки: метка в записи держит её унаследованной
+    assert audit.run(tmp_path, T0 + 6 * H)["books"]["основной"]["mismatch"] == 0
+    assert audit.repair(tmp_path, T0 + 6 * H)["основной"]["flip"] == 0
+
+
+def test_flip_signature_after_fix_still_red(tmp_path, monkeypatch):
+    monkeypatch.setattr(audit, "FIX_UTC", "2000-01-01")
+    monkeypatch.setattr(audit, "FLIP_FIX_UTC", "2000-01-01")
+    fills, hist = _ladder()
+    flip = [dict(fills[-1], id="9", action="закрыта", usd="33.00", avg_entry="80", result_usd="-0.01", fee="0.01")]
+    tradedb.save(tmp_path, tradedb.build("9", "ladder", "ladder", "X", flip, hist, T0 + 5 * H))
+    assert audit.run(tmp_path, T0 + 6 * H)["books"]["основной"]["mismatch"] == 1

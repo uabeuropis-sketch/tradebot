@@ -41,6 +41,16 @@ OPENING = ("открыта", "добор")
 # переворота строки старой позиции шли в паспорт новой (engine._fills_add). Позиции, открытые до починки, несут
 # старые пропуски — их расхождения считаем отдельно («унаследованные»), чекап краснеет только от новых.
 FIX_UTC = "2026-12-04T00:00:00+00:00"
+# 04.12 (#431): переворот одной заявкой писался в trades.csv одной строкой «закрыта» с объёмом ВСЕЙ заявки (пыль-лонг
+# $0,03 + новый шорт $33 → «закрыта лонг $33», А-311096). Деньги в счёте верные, неверна только строка базы. Записи
+# до починки с этим отпечатком (одно закрытие без входа) — унаследованные, а не новая ошибка.
+FLIP_FIX_UTC = "2026-12-04T12:00:00+00:00"
+
+
+def flip_legacy(rec: dict) -> bool:
+    fills = rec.get("fills") or []
+    return (bool(rec.get("flip_legacy")) or (str(rec.get("close_utc") or "") < FLIP_FIX_UTC and len(fills) == 1
+            and fills[0].get("action") == "закрыта"))
 DUST_USD = 0.05         # строка-пыль ($0.00 в trades.csv): средняя у остатка округлений не сверяется
 
 
@@ -157,7 +167,7 @@ def check(rec: dict, lesson: dict | None = None) -> dict:
         if "хороший_выход" in tags and r["net"] < 0:
             probs.append("урок «хороший выход», а с учётом всех комиссий сделка в минусе")
     return {"id": rec.get("id"), "bot": rec.get("bot"), "coin": rec.get("coin"), "close_utc": rec.get("close_utc"),
-            "legacy": bool(probs) and "" < str(rec.get("open_utc") or "") < FIX_UTC,
+            "legacy": bool(probs) and ("" < str(rec.get("open_utc") or "") < FIX_UTC or flip_legacy(rec)),
             "net": round(r["net"], 2), "best": r["best"], "worst": r["worst"], "problems": probs,
             "kind": err_kind(rec.get("bot", ""), rec.get("reason_out", "")),
             "process": (lesson or {}).get("process", ""), "tags": (lesson or {}).get("tags", "")}
@@ -211,7 +221,7 @@ def repair(state_dir: Path, now: float | None = None, days: float = 2.0, lock=No
     out = {}
     for book, d in (("основной", sd), ("арена", sd / "arena")):
         tdir = d / "tradedb"
-        fixed, untag = {}, set()
+        fixed, untag, flips = {}, set(), set()
         # 02.12: в памяти держим только путь и ключ записи, саму запись читаем по одной (было: все записи арены
         # за 2 дня разом, +250 МБ на каждом перезапуске → OOM на сервере 1 ГБ → снова перезапуск).
         metas = []
@@ -272,6 +282,13 @@ def repair(state_dir: Path, now: float | None = None, days: float = 2.0, lock=No
             if rec.get("phantom"):
                 continue
             r = recompute(rec)
+            if not rec.get("flip_legacy") and flip_legacy(rec) and abs(r["net"] - _f(rec.get("pnl"))) > 0.05:
+                rec["flip_legacy"] = True           # метка, чтобы ревизия перезапустилась и увидела запись унаследованной
+                flips.add(str(rec.get("id")))
+                try:
+                    p.write_text(json.dumps(rec, ensure_ascii=False))
+                except OSError:
+                    pass
             ins = rec.get("inside") or {}
             mfe = ins.get("mfe_pct")
             if r["best"] is not None and r["best"] <= 0.001:
@@ -306,7 +323,8 @@ def repair(state_dir: Path, now: float | None = None, days: float = 2.0, lock=No
                     row["lesson"] = (row.get("lesson") or "") + " [метка снята ревизией: сделка не была в плюсе]"
             with guard:
                 _rewrite(tdir / "lessons.csv", lambda row: row.get("id") in untag or None, fix_tags)
-        out[book] = {"mfe": len(fixed), "tags": n_tag, "phantom": len(phantom), "lost": len(relost)}
+        out[book] = {"mfe": len(fixed), "tags": n_tag, "phantom": len(phantom), "lost": len(relost),
+                     "flip": len(flips)}
     return out
 
 
@@ -415,7 +433,7 @@ def check_result(state_dir: Path, now: float) -> dict:
     det = f"сделок {n}, ревизия {age:.0f} ч назад"
     leg = sum(b.get("legacy", 0) for b in res.get("books", {}).values())
     if leg:
-        det += f"; унаследованных расхождений (позиции открыты до починки 03.12) {leg}"
+        det += f"; унаследованных расхождений (записи до починок 03–04.12) {leg}"
     if bad:
         det += "; расхождения: " + "; ".join(
             f"{bk} {b['mismatch']} (" + ", ".join(f"{e['id']}: {e['problems'][0]}" for e in b["examples"][:2]) + ")"

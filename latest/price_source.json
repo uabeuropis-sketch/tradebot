@@ -1,10 +1,215 @@
 {
- "primary": 40,
+ "primary": 80,
  "backup": 0,
  "no_symbol": [],
  "errors": 0,
  "last_error": "",
  "source": "bybit",
- "compare": {},
- "t": 1796379837
+ "compare": {
+  "AAVE": {
+   "n": 1,
+   "avg_bp": 11.15,
+   "max_bp": 11.15,
+   "miss": 0
+  },
+  "ADA": {
+   "n": 1,
+   "avg_bp": 7.17,
+   "max_bp": 7.17,
+   "miss": 0
+  },
+  "ALGO": {
+   "n": 1,
+   "avg_bp": 0.96,
+   "max_bp": 0.96,
+   "miss": 0
+  },
+  "APE": {
+   "n": 1,
+   "avg_bp": 20.5,
+   "max_bp": 20.5,
+   "miss": 0
+  },
+  "ARB": {
+   "n": 1,
+   "avg_bp": 6.67,
+   "max_bp": 6.67,
+   "miss": 0
+  },
+  "BIGTIME": {
+   "n": 1,
+   "avg_bp": 464.15,
+   "max_bp": 464.15,
+   "miss": 0
+  },
+  "BNB": {
+   "n": 1,
+   "avg_bp": 4.76,
+   "max_bp": 4.76,
+   "miss": 0
+  },
+  "BTC": {
+   "n": 1,
+   "avg_bp": 16.04,
+   "max_bp": 16.04,
+   "miss": 0
+  },
+  "CRV": {
+   "n": 0,
+   "avg_bp": null,
+   "max_bp": 0.0,
+   "miss": 1
+  },
+  "DOGE": {
+   "n": 1,
+   "avg_bp": 5.38,
+   "max_bp": 5.38,
+   "miss": 0
+  },
+  "AVAX": {
+   "n": 1,
+   "avg_bp": 1.63,
+   "max_bp": 1.63,
+   "miss": 0
+  },
+  "DOT": {
+   "n": 1,
+   "avg_bp": 3.33,
+   "max_bp": 3.33,
+   "miss": 0
+  },
+  "ENA": {
+   "n": 1,
+   "avg_bp": 5.09,
+   "max_bp": 5.09,
+   "miss": 0
+  },
+  "ETH": {
+   "n": 1,
+   "avg_bp": 11.58,
+   "max_bp": 11.58,
+   "miss": 0
+  },
+  "FIGHT": {
+   "n": 1,
+   "avg_bp": 12.87,
+   "max_bp": 12.87,
+   "miss": 0
+  },
+  "HYPE": {
+   "n": 1,
+   "avg_bp": 7.87,
+   "max_bp": 7.87,
+   "miss": 0
+  },
+  "ICP": {
+   "n": 1,
+   "avg_bp": 7.05,
+   "max_bp": 7.05,
+   "miss": 0
+  },
+  "LINK": {
+   "n": 1,
+   "avg_bp": 9.37,
+   "max_bp": 9.37,
+   "miss": 0
+  },
+  "LTC": {
+   "n": 1,
+   "avg_bp": 10.12,
+   "max_bp": 10.12,
+   "miss": 0
+  },
+  "NEAR": {
+   "n": 1,
+   "avg_bp": 10.3,
+   "max_bp": 10.3,
+   "miss": 0
+  },
+  "OP": {
+   "n": 1,
+   "avg_bp": 20.61,
+   "max_bp": 20.61,
+   "miss": 0
+  },
+  "SEI": {
+   "n": 1,
+   "avg_bp": 2.95,
+   "max_bp": 2.95,
+   "miss": 0
+  },
+  "SKY": {
+   "n": 0,
+   "avg_bp": null,
+   "max_bp": 0.0,
+   "miss": 1
+  },
+  "SOL": {
+   "n": 1,
+   "avg_bp": 11.8,
+   "max_bp": 11.8,
+   "miss": 0
+  },
+  "PEPE": {
+   "n": 1,
+   "avg_bp": 24.62,
+   "max_bp": 24.62,
+   "miss": 0
+  },
+  "TIA": {
+   "n": 1,
+   "avg_bp": 0.0,
+   "max_bp": 0.0,
+   "miss": 0
+  },
+  "UNI": {
+   "n": 1,
+   "avg_bp": 8.37,
+   "max_bp": 8.37,
+   "miss": 0
+  },
+  "STRK": {
+   "n": 1,
+   "avg_bp": 11.9,
+   "max_bp": 11.9,
+   "miss": 0
+  },
+  "WLD": {
+   "n": 1,
+   "avg_bp": 4.36,
+   "max_bp": 4.36,
+   "miss": 0
+  },
+  "SUI": {
+   "n": 1,
+   "avg_bp": 0.0,
+   "max_bp": 0.0,
+   "miss": 0
+  },
+  "XRP": {
+   "n": 1,
+   "avg_bp": 10.93,
+   "max_bp": 10.93,
+   "miss": 0
+  },
+  "ZEC": {
+   "n": 1,
+   "avg_bp": 5.08,
+   "max_bp": 5.08,
+   "miss": 0
+  },
+  "ZRO": {
+   "n": 1,
+   "avg_bp": 2.27,
+   "max_bp": 2.27,
+   "miss": 0
+  },
+  "WLFI": {
+   "n": 0,
+   "avg_bp": null,
+   "max_bp": 0.0,
+   "miss": 1
+  }
+ },
+ "t": 1796380498
 }

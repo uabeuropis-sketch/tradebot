@@ -1032,3 +1032,6 @@ time_utc,client_order_id,symbol,side,position_side,qty,note
 2026-12-04T10:02:02,mrc-8539-ALGO-grd.part.step.na,ALGOUSDT,BUY,SHORT,288.3,отправлен лимиткой maker 0.10187 (закрытие 43% позиции биржи)
 2026-12-04T10:21:17,mrc-8584-BNB-cta.out.brain.na,BNBUSDT,BUY,SHORT,0.18,отправлен (закрытие 21% позиции биржи)
 2026-12-04T10:21:32,mrc-8585-BTC-sch.out.brain.na,BTCUSDT,BUY,SHORT,0.000311755,пропуск: доля меньше шага биржи
+2026-12-04T10:26:23,sync-GRAMUSDT-S-1796379983,GRAMUSDT,SELL,SHORT,48.5,отправлен
+2026-12-04T10:26:23,sync-GRAMUSDT-S-1796379983,GRAMUSDT,SYNC,SHORT,48.5272,догон: на бирже 0, нужно 48.5272
+2026-12-04T10:27:03,mrc-8586-GRAM-sch.out.sl.na,GRAMUSDT,BUY,SHORT,48.5,отправлен (закрытие 100% позиции биржи)

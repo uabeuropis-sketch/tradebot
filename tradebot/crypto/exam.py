@@ -255,7 +255,12 @@ def text(res: dict, history: list[dict] | None = None, names: dict | None = None
     else:
         lines.append("")
         lines.append("Это первый экзамен: с ним будем сравнивать каждое воскресенье.")
-    lines.append("Основной портфель заморожен до 28.12, поэтому меняются только боты арены и копии совета.")
+    from .council import main_frozen
+    frozen = main_frozen()                 # 04.12: заморозка Р-5 снята 01.12 — не писать устаревшее «до 28.12»
+    if frozen:
+        lines.append(f"Основной портфель заморожен до {frozen}, поэтому меняются только боты арены и копии совета.")
+    else:
+        lines.append("Основной портфель не заморожен: правки основного — через совет, карточку и проверку на истории.")
     return "\n".join(lines)
 
 

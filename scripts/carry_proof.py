@@ -157,6 +157,7 @@ def metrics(ret: pd.Series, btc: pd.Series, gross: pd.Series | None = None, trad
             "sharpe": round(float(ret.mean() * PER_YEAR / sd), 2) if sd > 0 else 0.0,
             "max_dd_pct": round(100 * dd, 2), "beta_btc": round(beta, 3),
             "months_up_pct": round(100 * float((m > 0).mean()), 0) if len(m) else 0,
+            "worst_month_pct": round(100 * float(m.min()), 2) if len(m) else 0.0,
             "gross_avg": round(float(gross.mean()), 2) if gross is not None else None,
             "in_market_pct": round(100 * float((gross > 0.01).mean()), 0) if gross is not None else None,
             "trades": int(trades)}
@@ -331,6 +332,7 @@ def run(S, P, F) -> dict:
                  "coins": int(P.notna().any().sum()), "results": {}}
     # фон: средний фандинг по монетам, годовых
     out["funding_ann_median_pct"] = round(float((F.mean() * 3 * 365).median() * 100), 1)
+    out["neg_funding_share_pct"] = round(float((F < 0).sum().sum() / max(F.notna().sum().sum(), 1) * 100), 1)
     out["funding_ann_btc_by_year"] = {str(y): round(float(g.mean() * 3 * 365 * 100), 1)
                                       for y, g in F["BTC"].groupby(F.index.year)} if "BTC" in F else {}
     variants = []
@@ -345,6 +347,8 @@ def run(S, P, F) -> dict:
             row = metrics(ret, btc, gross, n_in)
             row["is"] = metrics(ret[ret.index < half], btc[btc.index < half])["ann_pct"]
             row["oos"] = metrics(ret[ret.index >= half], btc[btc.index >= half])["ann_pct"]
+            last90 = ret[ret.index >= ret.index[-1] - pd.Timedelta(days=90)]
+            row["last90_pct"] = round(float((1 + last90.fillna(0)).prod() - 1) * 100, 2)
             row["carry_part_ann_pct"] = round(float(c_only.mean() * PER_YEAR * 100), 2)
             row["by_year"] = {str(y): round(float((1 + g.fillna(0)).prod() - 1) * 100, 1)
                               for y, g in ret.groupby(ret.index.year)}
@@ -355,13 +359,13 @@ def run(S, P, F) -> dict:
 
 def table(res: dict) -> str:
     lines = [f"Период {res['period']}, монет {res['coins']}, раздел IS/OOS {res['split']}. "
-             f"Медианный фандинг монет {res['funding_ann_median_pct']}% годовых; BTC по годам: "
+             f"Медианный фандинг монет {res['funding_ann_median_pct']}% годовых, отрицательных расчётов {res['neg_funding_share_pct']}%; BTC по годам: "
              + ", ".join(f"{y}: {v}%" for y, v in res.get("funding_ann_btc_by_year", {}).items()),
              "",
-             "| подход / комиссии | % год | %/мес | IS | OOS | Шарп | просадка | бета BTC | фандинг % год | в рынке | экспозиция | входов |",
-             "|---|---|---|---|---|---|---|---|---|---|---|---|"]
+             "| подход / комиссии | % год | %/мес | IS | OOS | 90 дн % | худший мес % | Шарп | просадка | бета BTC | фандинг % год | в рынке | экспозиция | входов |",
+             "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for k, r in res["results"].items():
-        lines.append(f"| {k} | {r['ann_pct']} | {r['month_pct']} | {r['is']} | {r['oos']} | {r['sharpe']} | "
+        lines.append(f"| {k} | {r['ann_pct']} | {r['month_pct']} | {r['is']} | {r['oos']} | {r['last90_pct']} | {r['worst_month_pct']} | {r['sharpe']} | "
                      f"{r['max_dd_pct']} | {r['beta_btc']} | {r['carry_part_ann_pct']} | {r['in_market_pct']}% | "
                      f"{r['gross_avg']} | {r['trades']} |")
     return "\n".join(lines)

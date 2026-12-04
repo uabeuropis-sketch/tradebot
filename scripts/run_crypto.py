@@ -1224,6 +1224,9 @@ def main() -> None:
                     eng.launch_watch = launchwatch.LaunchWatch(cfg.state_dir)
                 with eng.lock:
                     launch = eng.launch_watch.step(eng, time.time(), getattr(eng, "pulse", None))
+                ann = eng.launch_watch.pop_announce()
+                if ann:
+                    panel.send(ann)
             except Exception as e:  # noqa: BLE001 — сторож не мешает торговле
                 print(f"launchwatch error: {type(e).__name__}: {e}", flush=True)
             with eng.lock:

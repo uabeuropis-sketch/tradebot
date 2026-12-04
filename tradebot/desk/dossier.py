@@ -52,7 +52,7 @@ def load() -> dict[str, dict]:
 
 def base_name(bot: str) -> str:
     b = str(bot).split("·")[0]
-    return re.sub(r"^(orig|v1|c)_", "", b)
+    return re.sub(r"^(orig|v1|c|sch)_", "", b)
 
 
 def find(bot: str) -> dict | None:

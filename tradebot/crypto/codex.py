@@ -90,6 +90,7 @@ LAWS = [
 NEAR_MA = float(os.getenv("CODEX_NEAR_MA", "0.002"))     # BTC в ±0.2% от средней — рынок ровный: в разборах это шум
 EXP_DAYS = float(os.getenv("CODEX_EXP_DAYS", "7"))       # С-5: окно ожидания
 EXP_MIN_N = int(os.getenv("CODEX_EXP_MIN_N", "20"))      # С-5: меньше закрытий — судить рано
+REGIME_EXP = os.getenv("CODEX_EXP_BY_REGIME", "on").lower() not in ("off", "no", "0")   # 04.12: С-5 по режиму рынка
 
 
 def _off(law: str) -> bool:
@@ -152,10 +153,36 @@ def on_close(eng, f: dict) -> None:
         book = eng.__dict__.setdefault("codex_day", {})
         d, v = book.get(f["bot"], ("", 0.0))
         book[f["bot"]] = (_day(now), (v if d == _day(now) else 0.0) + pnl)
-        exp.setdefault(f["bot"], []).append((now, pnl))
+        exp.setdefault(f["bot"], []).append((now, pnl, _key(eng)))
     if pnl < 0 and abs(f.get("after_qty", 0.0)) < 1e-12:
         side = 1 if f["before_qty"] > 0 else -1
         eng.__dict__.setdefault("codex_cool", {})[(f["bot"], f["coin"], side)] = now + REVENGE_MIN * 60
+
+
+def _key(eng) -> str:
+    """Режим рынка сейчас (up/down/range/shock) — метка закрытия для С-5 по режиму. Нет отдела режима — ''."""
+    try:
+        from . import regime_book
+        return regime_book.regime(eng) or ""
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def _regime_hours(eng) -> dict:
+    """Час → режим из <state_dir>/regime_log.csv (час, режим −1/0/1, счёт, цена) — метки закрытий после перезапуска."""
+    sd = getattr(getattr(eng, "cfg", None), "state_dir", None)
+    out = {}
+    try:
+        import csv
+        with open(Path(sd) / "regime_log.csv", encoding="utf-8") as fh:
+            for r in csv.reader(fh):
+                try:
+                    out[int(float(r[0]) // 3600)] = {"1": "up", "-1": "down"}.get(r[1].strip(), "range")
+                except (ValueError, IndexError):
+                    continue
+    except (OSError, TypeError):
+        pass
+    return out
 
 
 def _exp_book(eng) -> dict:
@@ -165,6 +192,7 @@ def _exp_book(eng) -> dict:
         return book
     book = eng.__dict__["codex_exp"] = {}
     path = getattr(getattr(eng, "account", None), "journal", None)
+    keys = _regime_hours(eng)
     try:
         import csv
         now = float(getattr(eng, "now", 0) or 0) or datetime.now(timezone.utc).timestamp()
@@ -179,7 +207,7 @@ def _exp_book(eng) -> dict:
                 t = datetime.fromisoformat(r["time_utc"]).timestamp()
                 net = pnl - float(r.get("fee") or 0)
                 if now - t <= EXP_DAYS * 86400:
-                    book.setdefault(r["bot"], []).append((t, net))
+                    book.setdefault(r["bot"], []).append((t, net, keys.get(int(t // 3600), "")))
                 if seed_day and _day(t) == _day(now):
                     d, v = day.get(r["bot"], ("", 0.0))
                     day[r["bot"]] = (_day(now), v + net)
@@ -207,15 +235,16 @@ def exp_since(eng, bot: str) -> float:
     return 0.0
 
 
-def expectancy(eng, bot: str) -> tuple[int, float, float, float]:
-    """С-5 за окно EXP_DAYS: (закрытий, итог $, средний плюс $, средний минус $)."""
+def expectancy(eng, bot: str, key: str | None = None) -> tuple[int, float, float, float]:
+    """С-5 за окно EXP_DAYS: (закрытий, итог $, средний плюс $, средний минус $). key — только закрытия в этом режиме."""
     now = float(getattr(eng, "now", 0) or 0)
     since = exp_since(eng, bot)
     rows = _exp_book(eng).get(bot, [])
     rows[:] = [x for x in rows if now - x[0] <= EXP_DAYS * 86400 and x[0] >= since]
-    w = [p for _, p in rows if p > 0]
-    lo = [p for _, p in rows if p <= 0]
-    return len(rows), sum(p for _, p in rows), (sum(w) / len(w) if w else 0.0), (sum(lo) / len(lo) if lo else 0.0)
+    rr = [x for x in rows if key is None or (len(x) > 2 and x[2] == key)]
+    w = [x[1] for x in rr if x[1] > 0]
+    lo = [x[1] for x in rr if x[1] <= 0]
+    return len(rr), sum(x[1] for x in rr), (sum(w) / len(w) if w else 0.0), (sum(lo) / len(lo) if lo else 0.0)
 
 
 def check(brain, bot: str, coin: str, q: float, price: float) -> tuple[str, str] | None:
@@ -245,8 +274,16 @@ def check(brain, bot: str, coin: str, q: float, price: float) -> tuple[str, str]
     # С-5: положительное ожидание с учётом комиссий (контроль-«монетка» — мерило, его не трогаем)
     if not _off("С-5") and fam not in CONTROL:
         n, net, aw, al = expectancy(e, bot)
+        # 04.12 Станислав: «нет плохих ботов, есть плохое назначение». Судим бота в ТЕКУЩЕМ режиме рынка: в режиме,
+        # где он доказал плюс (≥ EXP_MIN_N закрытий), он работает и при общем минусе; где доказал минус — стоит.
+        # Мало сделок в этом режиме — общий итог, как раньше (строже не стало, слабее только там, где доказан плюс).
+        key = _key(e)
+        rn, rnet, raw, ral = expectancy(e, bot, key) if key and REGIME_EXP else (0, 0.0, 0.0, 0.0)
+        if rn >= EXP_MIN_N:
+            n, net, aw, al = rn, rnet, raw, ral
         if n >= EXP_MIN_N and net < 0:
-            return "С-5", (f"ожидание отрицательное: за {EXP_DAYS:g} дн. {n} закрытий дали {net:+,.0f}$ после комиссий "
+            return "С-5", (f"ожидание отрицательное{f' в режиме «{key}»' if rn >= EXP_MIN_N else ''}: "
+                           f"за {EXP_DAYS:g} дн. {n} закрытий дали {net:+,.0f}$ после комиссий "
                            f"(средний плюс {aw:+,.2f}$, средний минус {al:+,.2f}$) — мелкие тейки не покрывают стопы, "
                            "новых входов нет, пока минус не уйдёт из окна")
     if is_neutral(bot) or fam in CONTROL:

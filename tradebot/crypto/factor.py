@@ -28,10 +28,12 @@ import os
 
 ONE_BET_SHARE = 0.8        # |бета| ≥ 80% денег в сделках — одна ставка на BTC
 ONE_BET_MIN_GROSS = 0.03   # и в сделках хотя бы 3% счёта (иначе это пыль, а не ставка)
-BETA_CAP_EQ = 0.3          # 04.12 04:00 UTC Станислав: «снизить долю биткоина до 30%, 30% максимум» — чистая бета книги ≤ 30% счёта
-BETA_CAP_FROM = 0.5        # 04.12 04:05 UTC «запускай всё, зарабатывать всем»: потолок входит плавно — с 50% до 30%
-BETA_CAP_START = 1_796_357_400   # 2026-12-04 04:10 UTC — старт сжатия
-BETA_CAP_DAYS = 7.0        # через 7 дней 30% при любом раскладе; раньше — по мере роста нейтральных книг
+BETA_CAP_EQ = 0.15         # 04.12 05:11 UTC Станислав: «зависимость от BTC максимально уменьшить… в остальных случаях
+                           # отвязываться в сторону сильных трендов» — обычный потолок чистой беты 15% счёта (было 30%)
+BETA_CAP_MID = 0.25        # 05:12 UTC уточнение: обычный направленный режим BTC (рост/падение, 2 голоса) — 25% в его сторону
+BETA_CAP_TREND = 0.5       # сильный рынок BTC (отдел режима: рост/падение с |счётом| ≥ BETA_STRONG_SCORE или шок) —
+                           # BTC торгуем как тренд: в сторону режима до 50% счёта, против режима — обычные 15%
+BETA_STRONG_SCORE = 3      # из 4 базовых голосов отдела режима (EMA 3 дня, EMA 10 дней, 50 дней, ширина рынка)
 SKIP_ORPHAN = ("hedge", "carry", "basis")     # страховка и кэрри однобоки по устройству (вторая нога виртуальная/на BTC)
 
 
@@ -104,24 +106,52 @@ def one_bet(eng, x: dict | None = None) -> bool:
             and x["beta_share"] >= _f("ONE_BET_SHARE", ONE_BET_SHARE))
 
 
-def cap_now(eng, x: dict | None = None) -> float:
-    """Потолок беты сейчас (доля счёта): с BETA_CAP_FROM (50%) линейно до BETA_CAP_EQ (30%) за BETA_CAP_DAYS дней от
-    BETA_CAP_START; раньше — по мере роста нейтральных книг: каждый % счёта в нейтральных книгах снимает % потолка."""
-    lo, hi = _f("BETA_CAP_EQ", BETA_CAP_EQ), max(_f("BETA_CAP_FROM", BETA_CAP_FROM), _f("BETA_CAP_EQ", BETA_CAP_EQ))
-    days = _f("BETA_CAP_DAYS", BETA_CAP_DAYS)
-    t = (float(getattr(eng, "now", 0) or 0) - _f("BETA_CAP_START", BETA_CAP_START)) / 86400
-    by_time = hi - (hi - lo) * min(max(t / days, 0.0), 1.0) if days > 0 else lo
+def _btc(eng) -> tuple[str, int]:
+    """Сила рынка BTC: (strong/neutral/weak, направление). Один источник с отборщиком мозга — kb.select.btc_state
+    (PR 345: ход за 72 ч ≥5% и EMA24/EMA72 в одну сторону — сильный, <2% или средние спорят — слабый). Пока его
+    нет в main — по отделу режима: боковик слабый, рост/падение — средний, ≥ BETA_STRONG_SCORE голосов или шок — сильный."""
     try:
-        x = x or exposure(eng)
-        by_neutral = hi - x["neutral_share"] * x["gross_pct"]
-    except Exception:  # noqa: BLE001
-        by_neutral = hi
-    return round(max(lo, min(by_time, by_neutral)), 4)
+        from tradebot.kb.select import btc_state
+    except ImportError:
+        btc_state = None
+    if btc_state is not None:
+        try:
+            st = btc_state(eng)
+            r = st.get("r72")
+            if r is not None:                     # без свечей BTC (мало истории) — отдел режима
+                return st.get("state", "neutral"), (1 if r > 0 else -1 if r < 0 else 0)
+        except Exception:  # noqa: BLE001 — замер не должен ломать торговлю
+            pass
+    d = getattr(eng, "desk", None)
+    st = int(getattr(d, "state", 0) or 0)
+    if not st:
+        return "weak", 0
+    sc = abs(int(getattr(d, "score", 0) or 0))
+    shock = float(getattr(d, "shock_until", 0) or 0) > float(getattr(eng, "now", 0) or 0)
+    return ("strong" if sc >= _f("BETA_STRONG_SCORE", BETA_STRONG_SCORE) or shock else "neutral"), st
+
+
+def strong(eng) -> int:
+    """+1 сильный рост BTC, −1 сильное падение, 0 — не сильный рынок."""
+    k, d = _btc(eng)
+    return d if k == "strong" else 0
+
+
+def cap_now(eng, x: dict | None = None, side: int = 0) -> float:
+    """Потолок чистой беты (доля счёта) для входа в сторону side (+1 лонг-бета, −1 шорт-бета, 0 — для отчёта).
+    Динамический (04.12 05:11–05:12 UTC, Станислав): слабый рынок BTC — BETA_CAP_EQ 15%; средний — BETA_CAP_MID 25%
+    в сторону BTC; сильный тренд — BETA_CAP_TREND 50% в его сторону. Против хода BTC — всегда 15%."""
+    lo = _f("BETA_CAP_EQ", BETA_CAP_EQ)
+    k, d = _btc(eng)
+    if k == "weak" or not d or (side and side != d):
+        return round(lo, 4)
+    cap = _f("BETA_CAP_TREND", BETA_CAP_TREND) if k == "strong" else _f("BETA_CAP_MID", BETA_CAP_MID)
+    return round(max(lo, cap), 4)
 
 
 def room(eng, coin: str, side: int, usd: float) -> tuple[str, float] | None:
     """Потолок зависимости основного счёта от BTC (04.12): чистая бета всей книги (Σ доллары × бета монеты, лонги минус
-    шорты, все рукава) не больше BETA_CAP_EQ счёта; выше BETA_TARGET_EQ вход в ту же сторону — вдвое. Вход, который
+    шорты, все рукава) не больше cap_now (боковик 15% счёта, режим 25%, сильный тренд BTC 50% — в сторону режима); выше BETA_TARGET_EQ вход в ту же сторону — вдвое. Вход, который
     бету уменьшает, и монеты почти без связи с BTC (бета < 0,1) потолок не трогает. Возвращает (причина, сколько $
     ещё можно) или None. Это ужесточение риска: выходы и стопы не трогает."""
     if os.getenv("BETA_CAP", "on").lower() in ("off", "no", "0") or usd <= 0:
@@ -135,7 +165,7 @@ def room(eng, coin: str, side: int, usd: float) -> tuple[str, float] | None:
         return None
     eq = x["equity"]
     cur = side * x["beta_usd"]                    # бета книги в сторону заявки
-    c = cap_now(eng, x)
+    c = cap_now(eng, x, side)
     cap = c * eq
     tgt = min(_f("BETA_TARGET_EQ", c), c) * eq    # BETA_TARGET_EQ < потолка — зона «вдвое» перед потолком
     left = max((cap - cur) / b, 0.0)
@@ -143,7 +173,9 @@ def room(eng, coin: str, side: int, usd: float) -> tuple[str, float] | None:
         return None
     where = f"чистая бета книги {x['beta_pct']:+.0%} счёта, с заявкой {(x['beta_usd'] + side * usd * b) / eq:+.0%}"
     if left < usd:
-        return f"зависимость от BTC: {where} — потолок {c:.0%} счёта (к 11.12 — {_f('BETA_CAP_EQ', BETA_CAP_EQ):.0%})", left
+        mode = ("сильный тренд BTC — торгуем его как тренд" if strong(eng) == side else
+                "направленный режим BTC" if c > _f("BETA_CAP_EQ", BETA_CAP_EQ) else "слабый рынок BTC или против режима")
+        return f"зависимость от BTC: {where} — потолок {c:.0%} счёта ({mode})", left
     return f"зависимость от BTC: {where} — выше цели {tgt / eq:.0%}, размер вдвое", min(left, usd * 0.5)
 
 

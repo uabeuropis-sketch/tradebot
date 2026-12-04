@@ -42,6 +42,7 @@ def test_lookout_calls_center_on_big_loss_once(tmp_path):
 def test_loss_cap_closes_position(tmp_path, monkeypatch):
     from tradebot.crypto import pilot
     monkeypatch.setattr(pilot, "GOLD_SLOTS", 1)      # проверяем потолок убытка бота, не золотой стоп
+    monkeypatch.setenv("BETA_CAP", "off")            # лонг $2000 = 20% счёта: потолок беты 15% (factor.room) урезал бы его
     e = Engine(CryptoConfig(state_dir=tmp_path), persist=False)
     bot = e.bots[0]
     coin = bot.coins[0]

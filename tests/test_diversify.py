@@ -129,42 +129,68 @@ def test_school_catalog_has_neutral_books():
     assert toolkit.BY_ID["relval"]["regimes"] == {"range"}      # история 04.12: в тренде теряет и отнимает долю у тренда
 
 
-def test_beta_cap_30pct_cuts_new_entries_same_side_only(monkeypatch):
+def test_beta_cap_15pct_cuts_new_entries_same_side_only(monkeypatch):
     monkeypatch.delenv("BETA_CAP", raising=False)
-    e, _ = _fake(now=factor.BETA_CAP_START + 8 * 86400)   # через 8 дней — потолок 30% в полную силу
-    assert factor.cap_now(e) == 0.3
-    why, room = factor.room(e, "BTC", -1, 100.0)  # шорты $300 при счёте $1000: бета −30% — у потолка
-    assert room == 0.0 and "потолок 30%" in why     # ещё шорт — нет места
-    assert factor.room(e, "BTC", +1, 100.0) is None # лонг бету уменьшает — потолок не трогает
-    e.account.sleeves["trend"].pos("SOL").qty = -0.5  # бета −15%: до потолка 30% — свободно, дальше — до края
-    assert factor.room(e, "BTC", -1, 100.0) is None
-    why, room = factor.room(e, "BTC", -1, 200.0)
-    assert room == 150.0 and "потолок 30%" in why
-    monkeypatch.setenv("BETA_TARGET_EQ", "0.2")       # зона «вдвое» перед потолком — по настройке
+    e, _ = _fake()
+    assert factor.cap_now(e) == 0.15                 # обычный рынок: 15%
+    e.account.sleeves["sch_strong_weak"].pos("ETH").qty = 0.0
+    e.account.sleeves["trend"].pos("SOL").qty = -1.5  # шорт: бета −15% — у потолка
     why, room = factor.room(e, "BTC", -1, 100.0)
-    assert room == 50.0 and "вдвое" in why
+    assert room == 0.0 and "потолок 15%" in why and "слабый рынок" in why
+    assert factor.room(e, "BTC", +1, 100.0) is None   # лонг бету уменьшает — потолок не трогает
+    e.account.sleeves["trend"].pos("SOL").qty = -0.75 # бета −7,5%: дальше — до края
+    assert factor.room(e, "BTC", -1, 50.0) is None
+    why, room = factor.room(e, "BTC", -1, 200.0)
+    assert room == 75.0 and "потолок 15%" in why
+    monkeypatch.setenv("BETA_TARGET_EQ", "0.1")       # зона «вдвое» перед потолком — по настройке
+    why, room = factor.room(e, "BTC", -1, 50.0)
+    assert room == 25.0 and "вдвое" in why
     monkeypatch.delenv("BETA_TARGET_EQ")
     monkeypatch.setenv("BETA_CAP", "off")
     assert factor.room(e, "BTC", -1, 1000.0) is None
 
 
-def test_beta_cap_glides_50_to_30_by_time_or_neutral_books():
-    e, _ = _fake(now=factor.BETA_CAP_START)
-    e.account.sleeves["sch_strong_weak"].pos("ETH").qty = 0.0   # нейтральных книг нет
-    assert factor.cap_now(e) == 0.5                              # старт: 50%
-    e.now = factor.BETA_CAP_START + 3.5 * 86400
-    assert factor.cap_now(e) == 0.4                              # полпути: 40%
-    e.now = factor.BETA_CAP_START + 30 * 86400
-    assert factor.cap_now(e) == 0.3                              # дальше не ниже 30%
-    e.now = factor.BETA_CAP_START
-    e.account.sleeves["sch_strong_weak"].pos("ETH").qty = -1.5   # нейтральные книги 15% счёта
-    assert abs(factor.cap_now(e) - 0.35) < 0.002                 # потолок сжимается раньше срока
+def test_beta_cap_dynamic_strong_btc_trend():
+    from types import SimpleNamespace
+    e, _ = _fake(now=1000)
+    e.account.sleeves["sch_strong_weak"].pos("ETH").qty = 0.0
+    e.desk = SimpleNamespace(state=0, score=1, shock_until=0)     # боковик — слабый рынок BTC: 15%
+    assert factor.cap_now(e, side=-1) == 0.15 and factor.cap_now(e, side=+1) == 0.15
+    e.desk = SimpleNamespace(state=-1, score=-2, shock_until=0)   # падение, обычной силы: 25% в его сторону
+    assert factor.strong(e) == 0 and factor.cap_now(e, side=-1) == 0.25 and factor.cap_now(e, side=+1) == 0.15
+    e.desk.score = -3                                              # сильное падение: шорт-бета до 50%
+    assert factor.strong(e) == -1
+    assert factor.cap_now(e, side=-1) == 0.5 and factor.cap_now(e, side=+1) == 0.15 and factor.cap_now(e) == 0.5
+    e.account.sleeves["trend"].pos("SOL").qty = -3.0               # бета −30%: шорт ещё можно, до −50%
+    assert factor.room(e, "BTC", -1, 100.0) is None
+    why, room = factor.room(e, "BTC", -1, 300.0)
+    assert room == 200.0 and "сильный тренд BTC" in why
+    e.desk.score, e.desk.shock_until = -2, 5000                    # шок в сторону режима — тоже сильный
+    assert factor.strong(e) == -1
+    e.desk.state = 0                                               # боковик — никогда не сильный
+    assert factor.strong(e) == 0
 
 
 def test_beta_in_utilization_line(tmp_path):
     import json
     from tradebot.crypto import utilization
     (tmp_path / "utilization.json").write_text(json.dumps({"use": 0.5, "measure": "gross", "risk_use": 0.1, "bots": {},
-        "beta": {"beta_usd": -300, "beta_pct": -0.45, "beta_share": 0.9, "neutral_share": 0.1, "gross_pct": 0.5, "cap": 0.3}}))
+        "beta": {"beta_usd": -300, "beta_pct": -0.45, "beta_share": 0.9, "neutral_share": 0.1, "gross_pct": 0.5, "cap": 0.15}}))
     s = utilization.line(tmp_path, "основной")
-    assert "бета к BTC -45% счёта (потолок ±30%, к 11.12 ±30%)" in s and "⚠️ бета" in s
+    assert "бета к BTC -45% счёта (потолок ±15%: слабый рынок BTC" in s and "⚠️ бета" in s
+
+
+def test_beta_cap_uses_selector_btc_state_when_present(monkeypatch):
+    import sys
+    import types
+    from types import SimpleNamespace
+    mod = types.ModuleType("tradebot.kb.select")
+    mod.btc_state = lambda e: {"state": "strong", "dir": -1, "r72": -0.06, "beta_cap": 0.5}
+    monkeypatch.setitem(sys.modules, "tradebot.kb.select", mod)
+    e, _ = _fake()
+    e.desk = SimpleNamespace(state=0, score=0, shock_until=0)     # отдел режима молчит — главный отборщик мозга
+    assert factor.cap_now(e, side=-1) == 0.5 and factor.cap_now(e, side=+1) == 0.15 and factor.strong(e) == -1
+    mod.btc_state = lambda e: {"state": "neutral", "dir": 0, "r72": 0.03, "beta_cap": 0.25}
+    assert factor.cap_now(e, side=+1) == 0.25 and factor.cap_now(e, side=-1) == 0.15
+    mod.btc_state = lambda e: {"state": "neutral", "dir": 0, "r72": None, "beta_cap": 0.25}   # нет свечей — отдел режима
+    assert factor.cap_now(e) == 0.15

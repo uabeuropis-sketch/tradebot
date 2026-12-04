@@ -412,7 +412,7 @@ def test_wallet_ceiling_is_share_of_account_var_one_owner(tmp_path, monkeypatch)
     k0, why0 = pilot.risk_room(e, "sch_retest_short", c2, q, px[c2])
     assert k0 < k_new and "VaR счёта" in why0
     # рукав не берёт больше SCHOOL_SLEEVE_SHARE доли кошелька
-    monkeypatch.setenv("SCHOOL_VAR_SHARE", "0.3")
+    monkeypatch.setenv("SCHOOL_VAR_SHARE", "0.15")
     sv, _ = riskdial.var_risk(e, None, {"sch_rally_short"})
     cap = riskdial.school_cap_usd(e)
     monkeypatch.setenv("SCHOOL_SLEEVE_SHARE", str(max(1e-6, 0.5 * sv / cap)))

@@ -95,8 +95,14 @@ def tier(score: float) -> tuple[str, float]:
         if score >= lo:
             return name, k
     return "", 0.0
-BOOKS = {"hunt_long": 1, "hunt_short": -1, "hunt_listing": -1}
-NAMES = {"hunt_long": "Охотник: лонг сильных трендов", "hunt_short": "Охотник: шорт сильных падений",
+BOOKS = {"hunt_long": 1, "hunt_short": -1, "hunt_listing": -1, "hunt_long_tp": 1, "hunt_short_tp": -1}
+# 04.12 двойники с частичной фиксацией (разбор 39 сделок книг: 19 из 39 дошли до +1R, но 15 из них закрыты около 0 —
+# безубыток на +1R отдавал всё обратно; средний R −0,4). Как у скальперов и CTA: на +1R закрыть половину, остаток —
+# безубыток и трейлинг как у основной книги. Сравнение основной и двойника — по одним и тем же сигналам.
+PARTIAL = {"hunt_long_tp", "hunt_short_tp"}
+PARTIAL_FRAC = 0.5
+NAMES = {"hunt_long_tp": "Охотник-двойник: лонг, половина на +1R", "hunt_short_tp": "Охотник-двойник: шорт, половина на +1R",
+         "hunt_long": "Охотник: лонг сильных трендов", "hunt_short": "Охотник: шорт сильных падений",
          "hunt_listing": "Наша: шорт выдоха после листинга"}
 # 04.12 kb/ours.py listing_fade_fast: новые перпы Bybit (launchTime из instruments-info, без ленты объявлений) —
 # от 15 минут до 7 дней на бирже, оборот ≥ $10 млн, спред ≤ 0,3%, не мемкоин (правило 7). Вход — первая нижняя вершина
@@ -503,6 +509,8 @@ class Hunt:
                     p = None                           # 04.12: 5-мин сигнал против 15-мин тренда — шум, не берём
                 if p and (best is None or p["score"] > best["score"]):
                     best = {**p, "tf": tf}
+                    w = bars[-6:]                      # 04.12 структура: экстремум 6 последних свечей — за ним стоп
+                    best["swing"] = max(x["h"] for x in w) if p["d"] < 0 else min(x["l"] for x in w)
             if best:
                 best["atr"] = max(best["atr"], a15)    # стоп не уже 15-мин волатильности
             p = best
@@ -626,6 +634,8 @@ class Hunt:
                     p["best"] = max(p["best"], x["h"]) if d > 0 else min(p["best"], x["l"])
                     r = abs(p["entry"] - p["stop0"])
                     gain = (p["best"] - p["entry"]) * d
+                    if gain >= r and b.name in PARTIAL and not p.get("part"):
+                        self._partial(b, sym, p["entry"] + d * r)     # +1R — половину в карман (двойник)
                     if gain >= r:                       # +1R — безубыток с комиссиями
                         be = p["entry"] * (1 + d * (FEE_MAKER + FEE_TAKER + SLIP_MIN))
                         p["stop"] = max(p["stop"], be) if d > 0 else min(p["stop"], be)
@@ -641,6 +651,14 @@ class Hunt:
                     self._close(b, sym, px, "стоп по времени", now)
             self._crane(b, now)
 
+    def _partial(self, b: Book, sym: str, px: float) -> None:
+        """Двойник: закрыть PARTIAL_FRAC позиции лимиткой на +1R (мейкер), итог копится в позиции до полного выхода."""
+        p = b.pos[sym]
+        q_ = p["qty"] * PARTIAL_FRAC
+        pnl = q_ * (px - p["entry"]) * p["d"] - q_ * px * FEE_MAKER
+        b.cash_pnl += pnl
+        p.update(qty0=p.get("qty0", p["qty"]), qty=p["qty"] - q_, part=round(p.get("part", 0.0) + pnl, 6))
+
     def _close(self, b: Book, sym: str, px: float, why: str, now: float) -> None:
         p = b.pos.pop(sym)
         q = self.quote.get(sym) or {}
@@ -648,7 +666,8 @@ class Hunt:
         fill = px * (1 - p["d"] * slip)                 # выход тейкером: хуже на проскальзывание
         pnl = p["qty"] * (fill - p["entry"]) * p["d"] - p["qty"] * fill * FEE_TAKER
         b.cash_pnl += pnl
-        risk0 = p["qty"] * abs(p["entry"] - p["stop0"])
+        pnl += p.get("part", 0.0)                       # двойник: половина, взятая на +1R, входит в итог сделки
+        risk0 = p.get("qty0", p["qty"]) * abs(p["entry"] - p["stop0"])
         if pnl > 0:
             b.wins += 1
         else:
@@ -657,7 +676,7 @@ class Hunt:
                 b.cool[sym] = now + COOL_S
         self._log({"time": time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(now)), "book": b.name, "coin": p["coin"],
                    "symbol": sym, "side": "long" if p["d"] > 0 else "short", "entry": p["entry"], "exit": round(fill, 8),
-                   "qty": p["qty"], "pnl": round(pnl, 2), "r": round(pnl / risk0, 2) if risk0 else 0,
+                   "qty": p.get("qty0", p["qty"]), "pnl": round(pnl, 2), "r": round(pnl / risk0, 2) if risk0 else 0,
                    "hold_min": round((now - p["t"]) / 60), "exit_why": why, "entry_why": p["why"]})
         self.events.append(f"{'✅' if pnl > 0 else '❌'} {NAMES[b.name]}: {p['coin']} {why}, {pnl:+.2f}$")
 

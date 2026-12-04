@@ -111,3 +111,43 @@ def test_no_reentry_right_after_stop(tmp_path, monkeypatch):
     b.on_bar(c, bar, e._ctx())
     assert not e.account.sleeves["sch_hunt_short"].pos(c).qty
     assert b.st[c]["cool_until"] >= e.now + hunt_wallet.COOL_S - 120
+
+
+def test_short_waits_for_pullback_and_stops_behind_structure(tmp_path, monkeypatch):
+    """04.12 чекап 07:00 NY: 4 из 7 стопов в первые 15 мин — вход на выдохе. Ждём отката, стоп за экстремумом."""
+    from tradebot.crypto.market import Bar
+    e = _main(tmp_path, monkeypatch)
+    b = next(x for x in e.bots if x.name == "sch_hunt_short")
+    c = [x for x in e.cfg.coins if x != "BTC"][0]
+    bar = e.hist[c][-1]
+    px, atr = bar.close, bar.close * 0.01
+    ad = arena_dir(e.cfg.state_dir)
+    ad.mkdir(parents=True, exist_ok=True)
+    (ad / "hunt.json").write_text(json.dumps({"t": e.now, "candidates": [
+        {"coin": c, "d": -1, "score": 4.0, "kind": "серия", "atr": atr, "close": px, "swing": px * 1.02,
+         "why": "серия", "t": e.now}]}))
+    hunt_wallet._CACHE["mt"] = 0
+    b.on_bar(c, Bar(bar.t + 60, px, px, px, px), e._ctx())                       # на закрытии сигнала — не входим
+    assert not e.account.sleeves["sch_hunt_short"].pos(c).qty and not b.st[c].get("seen")
+    up = px + 0.3 * atr                                                          # откат вверх к сигналу — входим
+    b.on_bar(c, Bar(bar.t + 120, px, up, px, up), e._ctx())
+    assert e.account.sleeves["sch_hunt_short"].pos(c).qty < 0
+    assert b.st[c]["stop"] >= px * 1.02 + 0.2 * atr - 1e-9                       # стоп за структурой
+
+
+def test_short_skips_when_structure_broken(tmp_path, monkeypatch):
+    from tradebot.crypto.market import Bar
+    e = _main(tmp_path, monkeypatch)
+    b = next(x for x in e.bots if x.name == "sch_hunt_short")
+    c = [x for x in e.cfg.coins if x != "BTC"][0]
+    bar = e.hist[c][-1]
+    px = bar.close
+    ad = arena_dir(e.cfg.state_dir)
+    ad.mkdir(parents=True, exist_ok=True)
+    (ad / "hunt.json").write_text(json.dumps({"t": e.now, "candidates": [
+        {"coin": c, "d": -1, "score": 4.0, "kind": "серия", "atr": px * 0.01, "close": px, "swing": px * 1.01,
+         "why": "серия", "t": e.now}]}))
+    hunt_wallet._CACHE["mt"] = 0
+    hi = px * 1.015
+    b.on_bar(c, Bar(bar.t + 60, px, hi, px, hi), e._ctx())                       # цена выше экстремума — тезис сломан
+    assert not e.account.sleeves["sch_hunt_short"].pos(c).qty and b.st[c].get("seen")

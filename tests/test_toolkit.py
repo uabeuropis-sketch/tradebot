@@ -420,3 +420,55 @@ def test_wallet_ceiling_is_share_of_account_var_one_owner(tmp_path, monkeypatch)
     assert ok == 0.0 and "рукава sch_rally_short" in why
     ok2, _ = riskdial.wallet_var_room(e, "sch_retest_short", c2, -1, 5.0, 200)
     assert ok2 > 0                                                 # другому рукаву место есть
+
+
+def test_wallet_pairs_size_from_wallet_and_net_book_risk(tmp_path, monkeypatch):
+    """04.12 (neutral_share 0 после PR 463): у sch_pairs_rev капитал рукава $6, ноги $0,19 — порог ноги их правильно
+    не пускал, и нейтраль молчала. Класс: нейтральная книга кошелька считала размер от капитала рукава и риск — по
+    сумме ног в бюджете $40. Теперь размер — от кошелька (как у всех учебных рукавов), при малом бюджете — меньше пар, но ноги
+    не меньше порога. Риск книги бота — по-прежнему сумма стопов ног (линия паузы бота Р-9)."""
+    from tradebot.crypto import pilot
+    from tradebot.crypto.codex import neutral_min_leg
+    e = _main(tmp_path, monkeypatch)
+    bot = next(b for b in e.bots if b.name == "sch_pairs_rev")
+    sl = e.account.sleeves[bot.name]
+    sl.capital = 6.5                                              # как на сервере
+    asks = []
+    orig = e.brain._log
+    e.brain._log = lambda *a: (asks.append((a[2], abs(a[2]) * a[3])), orig(*a))[1]
+    hour = int(e.now // 3600)
+    coins = [c for c in bot.st if c in e.prices]                  # все монеты книги пар (≥ 2k+2)
+    bot.score = {c: (hour, 0.01 * i) for i, c in enumerate(coins)}
+    bot.last_rebal = None
+    bot.k = 2                                                      # в тестовом наборе 6 монет (пересмотр ждёт 2k+2)
+    bot._rebalance(e._ctx(), hour)
+    assert asks, "книга пар кошелька не прислала ни одной ноги"
+    assert min(u for _, u in asks) >= neutral_min_leg(bot.name) - 1e-6
+    assert {1, -1} <= {1 if q > 0 else -1 for q, _ in asks}
+
+
+def test_every_wallet_sleeve_can_size_above_its_minimum(tmp_path, monkeypatch):
+    """04.12 аудитор (правило №11, «статичный стопор»): рукав кошелька, чей размер при типичном счёте $10 тыс. ниже
+    его же минимума (MIN_ORDER_USD, NEUTRAL_MIN_LEG), не откроется никогда. Сторож на каждый рукав кошелька."""
+    from tradebot.crypto.brain import MIN_ORDER_USD
+    from tradebot.crypto.codex import neutral_min_leg
+    e = _main(tmp_path, monkeypatch)
+    ctx = e._ctx()
+    w = toolkit.wallet(e.account, e.prices)
+    bad = []
+    for b in e.bots:
+        if not toolkit.is_school(b.name):
+            continue
+        c = next(iter(e.prices))
+        px = e.prices[c]
+        mn = max(MIN_ORDER_USD, neutral_min_leg(b.name))
+        if hasattr(b, "_legs"):
+            legs = b._legs({c: 1, next(x for x in e.prices if x != c): -1}, w, 1)
+            usd = min(legs.values())
+        elif hasattr(b, "size_usd"):
+            usd = b.size_usd(ctx, px, px * 0.98)       # стоп 2% — 3 часовых диапазона крупной монеты (~0,7%)
+        else:
+            usd = b.alloc(ctx) * ctx.mult
+        if usd < mn:
+            bad.append(f"{b.name}: ${usd:.0f} < ${mn:.0f}")
+    assert not bad, bad

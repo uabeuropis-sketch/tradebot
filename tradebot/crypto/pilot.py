@@ -407,6 +407,15 @@ def risk_room(eng, bot: str, coin: str, q: float, price: float) -> tuple[float, 
     # а объём — до того, при котором риск на мин. расстоянии влезает в место
     q_max = (before + room) / fl - abs(q0)
     k = min(1.0, max(0.0, q_max / abs(q)))
+    if not w and getattr(eng, "arena_names", None) is None:
+        # 04.12 аудитор: множитель загрузки (load_k) не поднимает риск одной сделки выше 1% счёта (Р-9)
+        from . import loadtarget
+        if loadtarget.k_of(eng, bot) > 1:
+            acc_eq = eng.account.equity(eng.prices or {coin: price})
+            k_tr = loadtarget.TRADE_RISK_MAX * acc_eq / (fl * abs(q))
+            if k_tr < k:
+                return max(0.0, k_tr), (f"риск сделки до стопа ≤ {loadtarget.TRADE_RISK_MAX:.0%} счёта "
+                                        f"(множитель загрузки ×{loadtarget.k_of(eng, bot):g})")
     return k, ("" if k >= 1 else why)
 
 

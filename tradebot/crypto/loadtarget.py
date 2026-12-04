@@ -15,6 +15,7 @@ from __future__ import annotations
 import os
 
 K_CEIL = 5.0
+TRADE_RISK_MAX = 0.01                # Р-9: риск одной сделки до стопа ≤1% счёта при любом множителе
 
 
 def _f(k: str, d: float) -> float:

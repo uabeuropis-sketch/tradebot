@@ -10,6 +10,7 @@ import math
 import os
 from dataclasses import dataclass
 
+from . import pauses
 from .market import Bar
 
 
@@ -242,8 +243,10 @@ class GridBot(Bot):
     только когда все лоты закрыты, поэтому сетка не держит лонг и шорт одновременно."""
     name = "grid"
 
-    def __init__(self, coins, step=0.02, levels=25, two_sided=True, stop=0.0, cooldown_h=48, side=0, first_step=None):
+    def __init__(self, coins, step=0.02, levels=25, two_sided=True, stop=0.0, cooldown_h=None, side=0, first_step=None):
         super().__init__(coins)
+        # 04.12 (Станислав: «где ждём необоснованно — переписывай»): пауза монеты после стопа сетки — pauses.AFTER_STOP_S ≤ 1 мин (было 48 ч)
+        cooldown_h = pauses.after_stop_s() / 3600 if cooldown_h is None else min(cooldown_h, pauses.after_stop_s() / 3600)
         self.step, self.levels, self.two_sided = step, levels, two_sided
         # 02.12 загрузка основного (0,02x): первый лот — на каком отступе от цены. None — как раньше, через шаг;
         # 0 — сразу у рынка, как у маркетмейкеров: сетка всегда держит стартовый лот и усредняет от него шагами.
@@ -499,13 +502,15 @@ class BreakoutBot(Bot):
 
 class LadderBot(Bot):
     """Безопасная лесенка: изолированно по монете, ≤5 доборов ×1.3 через 2.5%, тейк +0.8% от средней,
-    стоп 6% ниже последнего добора, пауза монеты 48ч после стопа, вход только выше 50-дневной средней,
+    стоп 6% ниже последнего добора, пауза монеты ≤1 мин после стопа (было 48 ч), вход только выше 50-дневной средней,
     общий номинал ≤ 3×equity×(плечо), дневной лимит потерь полки −5%."""
     name = "ladder"
 
     def __init__(self, coins, base=0.15, step=0.025, mult=1.3, nmax=5, tp=0.008, stop=0.06,
-                 exp_cap=3.0, day_limit=0.05, cooldown_h=48, ma_hours=1200, two_sided=True, add_brake=0.0):
+                 exp_cap=3.0, day_limit=0.05, cooldown_h=None, ma_hours=1200, two_sided=True, add_brake=0.0):
         super().__init__(coins)
+        # 04.12: пауза монеты после стопа лесенки — pauses.AFTER_STOP_S ≤ 1 мин (было 48 ч)
+        cooldown_h = pauses.after_stop_s() / 3600 if cooldown_h is None else min(cooldown_h, pauses.after_stop_s() / 3600)
         # 1.12 (арена): «тормоз доборов» — если монета за 4 часа ушла против позиции больше add_brake средних часовых
         # диапазонов, 4 часа не добираем в импульс (30.11 лесенка добирала шорты PEPE/DOGE в рост и взяла стопы). 0 = выкл.
         self.add_brake = add_brake

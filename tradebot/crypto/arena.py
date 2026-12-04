@@ -24,6 +24,7 @@ import os
 import time
 from dataclasses import replace
 
+from . import pauses
 from .config import CryptoConfig
 from .engine import NAMES, Engine
 from . import regime_book
@@ -241,7 +242,7 @@ class FastBreakoutBot(RiskBot):
 
     def on_stop(self, coin, ctx, losses):
         if losses >= self.max_losses:
-            self.st[coin]["cool_until"] = (ctx.now // 86400 + 1) * 86400
+            self.st[coin]["cool_until"] = pauses.until(ctx.now)   # 04.12: было «до конца суток»
 
     def on_bar(self, coin, bar, ctx):
         s = self.st[coin]
@@ -742,7 +743,7 @@ class CarryBot(Bot):
                          f"арбитраж фандинга: выход, фандинг за сутки {0 if avg24 is None else avg24:+.0%} годовых; "
                          f"получено ${b['got']:.2f}, комиссии ${b['fee_in'] + fee:.2f}")
                 del self.book[c]
-                self.cool[c] = ctx.now + 24 * 3600            # сутки не возвращаемся в монету после выхода
+                self.cool[c] = pauses.until(ctx.now)          # 04.12: было сутки; вход и так только по устойчивому фандингу
         if not ctx.can_open:
             return
         eq = max(sl.equity(ctx.prices), 0.0)
@@ -1010,7 +1011,7 @@ class EdgeBot(RiskBot):
             self.st[coin]["cool_until"] = ctx.now + 4 * 3600
 
     def on_stop(self, coin, ctx, losses):
-        self.st[coin]["cool_until"] = ctx.now + 12 * 3600
+        self.st[coin]["cool_until"] = pauses.until(ctx.now)   # 04.12: было 12 ч
 
 
 ARENA_BOTS = {"pyramid": PyramidBot, "fastbo": FastBreakoutBot, "dca": DCABot, "flush": FlushBot, "coin": CoinFlipBot,

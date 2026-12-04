@@ -19,6 +19,7 @@
 """
 from __future__ import annotations
 
+from . import pauses
 from .arena import ARENA_NAMES, RiskBot, atr4
 
 
@@ -92,8 +93,8 @@ class BearBot(RiskBot):
         self.enter(coin, d, px, stop, take, ctx, why)
 
     def on_stop(self, coin, ctx, losses):
-        if losses >= 2:                                         # два стопа подряд по монете — отдых сутки
-            self.st[coin]["cool_until"] = ctx.now + 24 * 3600
+        if losses >= 2:                                         # 04.12: было «отдых сутки», теперь ≤ 1 мин
+            self.st[coin]["cool_until"] = pauses.until(ctx.now)
 
 
 class RallyShortBot(BearBot):

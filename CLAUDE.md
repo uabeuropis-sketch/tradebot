@@ -14,6 +14,7 @@
    `ALPACA_PAPER=false` И `LIVE_TRADING_CONFIRMED=yes` в .env.
 2. Для акций (Alpaca): без плеча, без шортов, без опционов/фьючерсов.
    Исключение: бумажный счёт Alpaca, Станислав 29.11.2026 разрешил шорты и плечо (лимиты Alpaca 4x днём / 2x на ночь), см. docs/STOCKS_RU.md. Живые деньги — нет.
+   Опционы: Станислав 04.12.2026 разрешил на демо и бумаге (отдел опционов docs/OPTIONS_RU.md и «колесо» Alpaca), только с ограниченным риском. Живые деньги — нет.
    Для крипто-пакета `tradebot/crypto` Станислав 26.11.2026 разрешил фьючерсы, шорты и плечо до 4x (потолок в коде).
    Крипто сейчас только бумага: `CRYPTO_MODE=live` не запускается. Плечо на живых деньгах ступенями 2x → 3x → 4x, каждая по «да».
    Менять стратегию только по `docs/STRATEGY_PROCESS_RU.md`.
@@ -100,6 +101,10 @@
   меняешь коммитом в `main`, сервер применяет сам через ≤10 мин. Секреты и предохранители денег — только .env (`tradebot/repo_settings.py`).
   Изменения торговли там по `docs/STRATEGY_PROCESS_RU.md`; «да» Станислава — только если ослабляют законы риска (04.12).
   Службы/таймеры из `deploy/` ставит помощник root (`deploy/tradebot-apply-units`, белый список). Ключи: `tradebot-key` на сервере.
+- Отдел опционов (04.12, docs/OPTIONS_RU.md): `tradebot/options/` — цепочки Deribit/Bybit/Alpaca (`chain.py`, греки `bs.py`), мозг-клон
+  (`brain.py`, решения ОП-Р-N, законы те же), база стратегий с правилами выхода (`strategies.py`: спреды, кондор, стрэддл, календарь),
+  бумажный счёт конструкций (`book.py`), отдел (`desk.py`), проверка бирж (`probe.py`); служба `scripts/run_options.py` +
+  `deploy/tradebot-options.service` (`OPTIONS_DESK`). Только демо/бумага. «Колесо» Alpaca — `STOCK_OPTIONS=on`.
 - `scripts/run_crypto.py` — круглосуточный цикл крипто-ботов; `deploy/tradebot-crypto.service` — systemd
 - Арена отдельной службой (03.12, docs/ARENA_PROCESS_RU.md): `ARENA_PROC=on` — `scripts/run_arena.py` + `deploy/tradebot-arena.service`
   ведут арену, процесс ботов — только основной счёт (копия арены для отчётов `arenaproc.ArenaView`, рамки для арены — в `arena/brain_inbox/`).

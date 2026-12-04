@@ -1,9 +1,9 @@
 [Unit]
-Description=tradebot: проверка обновлений раз в час (в :45, вне выгрузки :00 и обхода :04)
+Description=tradebot: проверка обновлений каждые 10 мин (04.12 Станислав «не жди временных отрезков»; вне выгрузки :00 и обхода :04; ставит только если main изменился)
 
 [Timer]
 OnBootSec=10min
-OnCalendar=*-*-* *:45:00
+OnCalendar=*-*-* *:10,20,30,40,50:00
 RandomizedDelaySec=60
 Persistent=true
 

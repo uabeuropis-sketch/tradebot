@@ -342,3 +342,16 @@ def test_low_since_not_before_account_reset(tmp_path, monkeypatch):
     assert utilization._low_since(e, tmp_path, {"low_since": e.now - 40 * 3600}) == reset
     assert utilization._low_since(e, tmp_path, {"low_since": e.now - 3600}) == e.now - 3600
     assert "срок" in promises._eta("Д-68") and promises._eta("Д-1") == ""
+
+
+def test_fixed_side_grid_never_sends_long_lots_before_first_hour(tmp_path, monkeypatch):
+    """04.12 чекап 11:00 NY: sch_grid_short после перезапуска слал «сетка лонг» (×85 отказов) до первого on_hour."""
+    from tradebot.crypto.market import Bar
+    e = _main(tmp_path, monkeypatch)
+    g = next(b for b in e.bots if b.name == "sch_grid_short")
+    c = g.coins[0]
+    g.st[c] = {}
+    px = e.prices[c]
+    g.on_bar(c, Bar(e.now, px, px * 1.01, px * 0.95, px * 0.96), e._ctx("sch_grid_short"))
+    assert g.st[c]["want"] == -1 and g.st[c].get("side", -1) == -1
+    assert e.account.sleeves["sch_grid_short"].pos(c).qty <= 0

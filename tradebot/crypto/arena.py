@@ -1558,6 +1558,11 @@ ARENA_EXTRA_DEFAULT = ("XRP,ADA,AVAX,LINK,LTC,SUI,"            # с 28.11
                        # оборот от $6 млн в сутки. Каких нет на Coinbase — сервер пропустит при запуске.
                        # 03.12: TRX, XMR, KAS убраны — на Coinbase у них нет свечей (HTTPError при каждом запуске)
                        "QNT,SKY,PAXG,JASMY,COMP,GRT,STX,DASH,ZEC,POL,XTZ,HYPE,ONDO")
+# 04.12 (Станислав: «давай фьючерсы, золото и нефть»): не-крипто перпы Bybit — золото, серебро, нефть, валюта, индексы
+# (tradfi.py). Только арена; ARENA_TRADFI=off выключает.
+from . import tradfi as _tradfi  # noqa: E402
+if _tradfi.coins():
+    ARENA_EXTRA_DEFAULT += "," + ",".join(_tradfi.coins())
 
 
 # ---------- 01.12.2026 «Дежурство»: простаивающий бот не держит депозит без дела ----------

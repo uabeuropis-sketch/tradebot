@@ -133,6 +133,15 @@ def archive_block(state_dir: Path, now: float) -> str:
             + ", ".join(f"{a} ×{n}" for a, n in sorted(k.items(), key=lambda kv: -kv[1])[:10]) + ".")
 
 
+def _events_line(sd: Path) -> str:
+    """04.12: итог капсулы событий Kalshi — только файл events.json (служба отдельная, тревог нет)."""
+    try:
+        from tradebot.predict.desk import evening_text
+        return evening_text(sd)
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def build(eng, now: float | None = None) -> tuple[str, list[dict], list[dict]]:
     """Текст «Разбора дня» и строки сделок (для CSV), как diary.build."""
     from . import diary
@@ -144,7 +153,7 @@ def build(eng, now: float | None = None) -> tuple[str, list[dict], list[dict]]:
     body = body.split("\nВсе сделки дня с обоснованием входа")[0].rstrip()
     sd = Path(eng.cfg.state_dir)
     parts = [body, trades_block(sd, since), losses_block(sd, since.isoformat(timespec="seconds")),
-             shadows_block(eng, now), heads_block(eng, now), archive_block(sd, now),
+             shadows_block(eng, now), heads_block(eng, now), archive_block(sd, now), _events_line(sd),
              "Файлы ниже: все сделки дня с метками и обоснованием (CSV), страница дневника, кривая за 30 дней. "
              "Сделки по одной — в журнале: /diary, /find, /export 5 и кабинет TradersDiaries.", PLAN_NOTE]
     return "\n\n".join(p for p in parts if p), rows, st

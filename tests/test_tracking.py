@@ -100,27 +100,28 @@ def test_shared_account_other_desk_money_is_not_mirror_gap(tmp_path):
 
         def __init__(self):
             self.stat = {}
-            self.eq, self.opt_cash, self.opt_val = 10_000.0, 0.0, 0.0
+            self.eq, self.opt_cash, self.opt_val = 10_040.0, 0.0, 40.0   # опционы на $40 открыты ДО точки
 
         def _exchange_equity(self):
             return self.eq
 
-        def _foreign_equity(self, since):
-            return self.opt_cash + self.opt_val
+        def _foreign_parts(self, since):
+            return self.opt_cash, self.opt_val
     m = M()
     m.set_ref_equity(10_000)
     m._refresh_equity(force=True)
     m.rebase_tracking()
-    # опционы: купили колл за $60 (поток −60), стоит $15 по mark; перпы зеркала заработали ровно как бумага (+$20)
-    m.opt_cash, m.opt_val = -60.0, 15.0
-    m.eq = 10_000 + 20 - 60 + 15
+    # старые опционы подешевели $40 → $30, купили колл за $60 (поток −60), он стоит $15; перпы — ровно как бумага (+$20)
+    m.opt_cash, m.opt_val = -60.0, 30.0 + 15.0
+    m.eq = 10_040 + 20 - 10 - 60 + 15
     m.ex_eq_t = 0
     m.set_ref_equity(10_020)
     m._refresh_equity(force=True)
-    assert not m.stat["track"]["alarm"] and abs(m.stat["track"]["gap_usd"]) < 0.01, m.stat["track"]
-    assert m.stat["equity_foreign"] == -45.0
+    assert not m.stat["track"]["alarm"] and abs(m.stat["track"]["gap_usd"]) < 0.5, m.stat["track"]   # доли от базы с опционами
+    assert m.stat["equity_foreign"] == -55.0   # ход опционов, а не их стоимость: старые $40 уже сидели в точке
     # без учёта чужих денег тот же счёт дал бы ложный разрыв
-    m._foreign_equity = lambda since: 0.0
+    m._foreign_parts = lambda since: (0.0, 0.0)
+    m._tracker.base.pop("fv0", None)
     m.ex_eq_t = 0
     m._refresh_equity(force=True)
     assert m.stat["track"]["gap_usd"] < -40
@@ -144,8 +145,8 @@ def test_bybit_foreign_equity_reads_options_flow_and_value(tmp_path):
             return {"list": [{"change": "21.8"}], "nextPageCursor": ""}
         raise AssertionError(path)
     m._req = req
-    v = m._foreign_equity(1_000.0)
-    assert abs(v - (0.03 * 400 - 20 - 12.6 - 0.3 + 21.8)) < 1e-9
+    cash, val = m._foreign_parts(1_000.0)
+    assert abs(cash - (-12.6 - 0.3 + 21.8)) < 1e-9 and abs(val - (0.03 * 400 - 20)) < 1e-9
 
 
 def test_gap_compares_paper_and_exchange_of_same_moment(tmp_path):

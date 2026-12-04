@@ -1,5 +1,31 @@
 [
  {
+  "bot": "coin",
+  "feature": "BTC за сутки",
+  "value": "±2%",
+  "mult": 0.5,
+  "born": "2026-12-04",
+  "n": 30,
+  "avg_pct": -0.01838,
+  "t": -2.56,
+  "oos_n": 0,
+  "oos_pnl": 0,
+  "oos_gain": -0.0
+ },
+ {
+  "bot": "coin",
+  "feature": "режим",
+  "value": "падение",
+  "mult": 0.5,
+  "born": "2026-12-04",
+  "n": 32,
+  "avg_pct": -0.0265,
+  "t": -3.19,
+  "oos_n": 0,
+  "oos_pnl": 0,
+  "oos_gain": -0.0
+ },
+ {
   "bot": "fastbo",
   "feature": "BTC за сутки",
   "value": "±2%",
@@ -104,17 +130,56 @@
   "oos_gain": -0.0
  },
  {
+  "bot": "grid_long",
+  "feature": "режим",
+  "value": "неясно",
+  "mult": 0.5,
+  "born": "2026-12-04",
+  "n": 32,
+  "avg_pct": -0.05725,
+  "t": -4.22,
+  "oos_n": 0,
+  "oos_pnl": 0,
+  "oos_gain": -0.0
+ },
+ {
+  "bot": "ladder_brake15",
+  "feature": "волатильность",
+  "value": "высокая >1.2%/ч",
+  "mult": 0.5,
+  "born": "2026-12-04",
+  "n": 172,
+  "avg_pct": -0.00658,
+  "t": -5.88,
+  "oos_n": 0,
+  "oos_pnl": 0,
+  "oos_gain": -0.0
+ },
+ {
+  "bot": "ladder_brake3",
+  "feature": "волатильность",
+  "value": "высокая >1.2%/ч",
+  "mult": 0.5,
+  "born": "2026-12-04",
+  "n": 172,
+  "avg_pct": -0.00658,
+  "t": -5.88,
+  "oos_n": 0,
+  "oos_pnl": 0,
+  "oos_gain": -0.0
+ },
+ {
   "bot": "orig_trend",
   "feature": "BTC за сутки",
   "value": "±2%",
   "mult": 0.5,
   "born": "2026-12-02",
-  "n": 32,
-  "avg_pct": -0.03223,
-  "t": -5.01,
-  "oos_n": 0,
-  "oos_pnl": 0,
-  "oos_gain": -0.0
+  "n": 34,
+  "avg_pct": -0.03101,
+  "t": -3.77,
+  "oos_n": 1,
+  "oos_pnl": -22.99,
+  "oos_gain": 11.49
  },
  {
   "bot": "orig_trend",
@@ -132,12 +197,12 @@
  {
   "bot": "trend_brain",
   "feature": "волатильность",
-  "value": "средняя",
+  "value": "высокая >1.2%/ч",
   "mult": 0.5,
-  "born": "2026-12-02",
-  "n": 30,
-  "avg_pct": -0.00484,
-  "t": -3.92,
+  "born": "2026-12-04",
+  "n": 34,
+  "avg_pct": -0.00549,
+  "t": -2.81,
   "oos_n": 0,
   "oos_pnl": 0,
   "oos_gain": -0.0

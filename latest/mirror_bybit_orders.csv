@@ -719,3 +719,4 @@ time_utc,client_order_id,symbol,side,position_side,qty,note
 2026-12-04T00:01:10,mrc-5764-ETH-sch.in.half.na,ETHUSDT,SELL,SHORT,0.31,отправлен
 2026-12-04T00:01:10,mrc-5765-PEPE-cta.in.half.na,1000PEPEUSDT,SELL,SHORT,67600,отправлен
 2026-12-04T00:01:11,mrc-5766-SEI-cta.in.half.na,SEIUSDT,SELL,SHORT,6677,отправлен
+2026-12-04T01:01:05,mrc-5980-SOL-cta.in.half.na,SOLUSDT,SELL,SHORT,4.4,отправлен

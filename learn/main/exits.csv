@@ -1,5 +1,12 @@
 bot,n,mfe_avg,give_share,after_24h,after_n
-breakout,1,0.0028,16.3074,0.0286,1
-grid,16,0.0138,0.3379,0.0132,7
-ladder,27,0.008,5.0783,-0.0216,17
-trend,6,,,0.0148,6
+breakout,4,0.0073,10.7902,0.0286,1
+cta,6,0.0149,4.0737,,0
+grid,66,0.0125,14.4314,-0.0002,20
+ladder,76,0.0075,2.4522,0.0048,35
+sch_cta_trend,6,0.0139,4.1141,,0
+sch_dca_nochase,11,,,,0
+sch_grid_short,38,0.0128,0.0667,,0
+sch_rally_short,3,,,,0
+sch_retest_short,2,0.0263,2.5201,,0
+sch_strong_weak,2,,,,0
+trend,11,0.017,3.7763,0.0148,6

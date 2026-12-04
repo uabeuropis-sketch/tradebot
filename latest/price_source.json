@@ -1,12 +1,10 @@
 {
- "primary": 20,
- "backup": 104,
- "no_symbol": [
-  "FET"
- ],
+ "primary": 21,
+ "backup": 0,
+ "no_symbol": [],
  "errors": 0,
  "last_error": "",
  "source": "bybit",
  "compare": {},
- "t": 1796345389
+ "t": 1796349021
 }

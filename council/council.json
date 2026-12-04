@@ -19,7 +19,9 @@
    "label": "trend {'trail_r': 1.0}"
   }
  },
- "retired": [],
+ "retired": [
+  "c_trend_tr1"
+ ],
  "active_rules": [
   [
    "fastbo",

@@ -976,7 +976,8 @@ def main() -> None:
     else:
         panel.send(start_msg)
     from tradebot.crypto.panel import RELEASE
-    panel.release_intro(RELEASE)
+    if acct_reset.pending(cfg.state_dir) is None:   # 04.12: письмо о выпуске — после обнуления, с цифрами нового счёта
+        panel.release_intro(RELEASE)
     if reset_msg:
         print(reset_msg, flush=True)
         panel.digest(reset_msg, "обнуление счетов")

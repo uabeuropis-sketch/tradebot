@@ -156,6 +156,8 @@ def severity(text: str) -> str:
     t = text.split("дозор: ", 1)[-1] if text.startswith("дозор: ") else text
     if t.startswith(QUIET_PREFIX):
         return "quiet"
+    if t.startswith("🚀 сторож запуска"):          # 04.12: первый час после запуска модели — любое отклонение будит Центра
+        return "red"
     if RED_RE.search(t):
         return "red"
     if ORANGE_RE.search(t):

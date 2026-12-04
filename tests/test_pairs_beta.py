@@ -33,7 +33,7 @@ def test_pairs_book_is_market_neutral():
     assert side == {"A": 1, "B": 1, "C": 1, "F": -1, "G": -1, "H": -1}     # сильные в лонг, слабые в шорт
     net = sum(sl.pos(c).qty * prices[c] for c in side)
     gross = sum(abs(sl.pos(c).qty) * prices[c] for c in side)
-    assert abs(net) < 0.01 * gross and 9_000 < gross < 10_500
+    assert abs(net) < 0.01 * gross and 2_700 < gross < 2_900     # 04.12: книга влезает в 85% бюджета риска (2% до стопов 6%)
 
 
 def test_pairs_rev_is_mirror_and_leg_stop():
@@ -129,7 +129,7 @@ def test_pairs_bn_equalizes_beta_dollars():
     beta_gross = sum(abs(v) * b.beta.get(c, 1.0) for c, v in held.items())
     assert abs(beta_net) < 0.05 * beta_gross                 # бета-доллары лонгов и шортов равны
     gross = sum(abs(v) for v in held.values())
-    assert 9_000 < gross < 10_500
+    assert 2_700 < gross < 2_900                              # 04.12: книга ужата до бюджета риска
 
 
 def test_pairs_rebalances_within_first_hour_after_restart():
@@ -143,3 +143,14 @@ def test_pairs_rebalances_within_first_hour_after_restart():
     for c in COINS:                                             # один час, одна оценка на монету
         b.on_hour(c, _hist(drifts[c]), ctx)
     assert sum(1 for c in COINS if acc.sleeves[b.name].pos(c).qty) == 6
+
+
+def test_pairs_book_fits_risk_budget_and_alternates_sides():
+    """04.12 (сервер 03:00 UTC): мозг пропустил 2 лонга и отказал всем шортам — книга стала ставкой в лонг.
+    Книга ужата под бюджет риска бота, ноги идут лонг/шорт попеременно."""
+    b, acc, prices = _run("pairs")
+    sl = acc.sleeves[b.name]
+    risk = sum(abs(sl.pos(c).qty) * prices[c] * b.stop for c in COINS if sl.pos(c).qty)
+    assert risk <= 0.02 * 10_000 * 0.86
+    order = [c for c in b.st if b.st[c]]
+    assert len(order) == 6

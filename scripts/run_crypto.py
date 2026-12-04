@@ -834,12 +834,13 @@ def main() -> None:
             if isinstance(bars, Exception):
                 raise bars
         except Exception as ex:  # noqa: BLE001 — монета только арены не должна ронять запуск
-            if c in eng.all_coins:
+            # 04.12: монеты разведки у охотников кошелька (hunt_wallet.extra_coins) запуск тоже не роняют
+            if c in set(eng.cfg.coins) | set(eng.cfg.trend_coins):
                 raise
             print(f"арена: монета {c} недоступна ({type(ex).__name__}), пропускаю")
             dead.append(c)
             continue
-        if not bars and c not in eng.all_coins:
+        if not bars and (c not in eng.all_coins or c not in set(eng.cfg.coins) | set(eng.cfg.trend_coins)):
             dead.append(c)
             continue
         for e, res in ((eng, resumed), (arena, a_resumed)):
@@ -856,6 +857,16 @@ def main() -> None:
         with arena.lock:
             arena.now = max(arena.now, hour)
     feed = [c for c in feed if c not in dead]
+    gone = [c for c in dead if c in eng.all_coins]   # 04.12: монета разведки без свечей — убрать у основного целиком
+    if gone:
+        with eng.lock:
+            eng.all_coins = [c for c in eng.all_coins if c not in gone]
+            for c in gone:
+                eng.hist.pop(c, None)
+                eng.cur.pop(c, None)
+            for b in eng.bots:
+                if any(c in b.coins for c in gone):
+                    b.coins = [c for c in b.coins if c not in gone]
     pcheck = None
     if os.getenv("PRICE_CHECK", "on").lower() not in ("off", "no", "0"):
         from tradebot.crypto.pricecheck import Checker
@@ -1217,8 +1228,20 @@ def main() -> None:
                     panel.alert("\n".join(pm), rest="archive")
             except Exception as e:  # noqa: BLE001 — пульс не мешает торговле
                 print(f"pulse error: {type(e).__name__}: {e}", flush=True)
+            launch = []
+            try:                               # 04.12 минутный сторож запуска модели: отклонение — вызов Центра сразу
+                from tradebot.crypto import launchwatch
+                if getattr(eng, "launch_watch", None) is None:
+                    eng.launch_watch = launchwatch.LaunchWatch(cfg.state_dir)
+                with eng.lock:
+                    launch = eng.launch_watch.step(eng, time.time(), getattr(eng, "pulse", None))
+                ann = eng.launch_watch.pop_announce()
+                if ann:
+                    panel.send(ann)
+            except Exception as e:  # noqa: BLE001 — сторож не мешает торговле
+                print(f"launchwatch error: {type(e).__name__}: {e}", flush=True)
             with eng.lock:
-                look = eng.lookout.extra(eng, time.time())
+                look = eng.lookout.extra(eng, time.time()) + launch
             # 01.12 «мозг в моменте»: новая сделка или новая беда дозора — надзор в ту же минуту, иначе раз в 5 минут
             pulse = (getattr(eng, "fills_n", 0) + getattr(arena, "fills_n", 0),
                      tuple(sorted(oversight._key(t) for _, _, t in look)))

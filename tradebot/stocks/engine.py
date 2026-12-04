@@ -325,9 +325,9 @@ class CloseWindowBot(Bot):
 
     def guard(self, eng, now) -> None:
         for sym, p in list(eng.sleeves[self.name].pos.items()):
-            c = eng.prices.get(sym)
-            if c and p.get("stop") and c <= p["stop"]:
-                eng.trade(self, sym, -p["qty"], f"стоп ${p['stop']:.2f}")
+            c, st = eng.prices.get(sym), p.get("stop")
+            if c and st and ((p["qty"] > 0 and c <= st) or (p["qty"] < 0 and c >= st)):   # у шорта стоп выше цены
+                eng.trade(self, sym, -p["qty"], f"стоп ${st:.2f}")
 
 
 class RSI2Bot(CloseWindowBot):
@@ -577,6 +577,91 @@ class StockPairsBot(CloseWindowBot):
         return True
 
 
+# 04.12 тренд по ETF всех классов (Станислав: «уйти от зависимости от биткоина», «взять лучшее у лучших»):
+# акции США и мира, облигации, золото, серебро, нефть, газ, зерно, доллар, евро, иена, сектора, недвижимость.
+ETF_TREND_UNIVERSE = ["SPY", "QQQ", "IWM", "EFA", "EEM", "EWJ", "FXI", "TLT", "IEF", "HYG", "GLD", "SLV", "USO",
+                      "UNG", "DBA", "UUP", "FXE", "FXY", "XLE", "XLU", "XLV", "VNQ"]
+
+
+class EtfTrendBot(CloseWindowBot):
+    """Тренд по ETF всех классов в обе стороны (04.12) — как у CTA (Man AHL, AQR, Winton; Moskowitz–Ooi–Pedersen
+    «Time Series Momentum», 2012): у каждого рынка — свой знак тренда по ходу за 1, 3, 6 и 12 месяцев (голос каждого
+    окна ±1, среднее ≥ 0,5 — лонг, ≤ −0,5 — шорт, между — в деньгах). Размер — обратно волатильности (каждый рынок
+    приносит одинаковый риск), общий номинал ≤ lev × счёт бота, на рынок ≤ 25% счёта бота и риск до стопа ≤ 1%.
+    Стоп 3 ATR (у шорта выше цены), пересмотр раз в день с 10:00 NY (не перед закрытием: счёт загружен с утра).
+    Знак сменился или ушёл в ноль — выход. Связь с BTC почти нулевая, в кризисы CTA обычно в плюсе («кризисная
+    альфа»). Бумаги, которые держат другие боты, в шорт не берём (на одном счёте Alpaca встречные позиции гасятся)."""
+    looks, stop_atr, vol_n, max_w, start_m = (21, 63, 126, 252), 3.0, 60, 0.25, 10 * 60
+    share = 0.30
+    pilot = True
+
+    def __init__(self, name, label, lev=1.5, symbols=None):
+        super().__init__(name, label, min(lev, 2.0))           # на ночь Alpaca даёт не больше 2x
+        self.symbols = list(symbols or ETF_TREND_UNIVERSE)
+
+    def window(self, eng, now) -> bool:
+        today = ny(now).strftime("%Y-%m-%d")
+        close_m = mins(eng.clock["next_close"])
+        if self.day == today or not (self.start_m <= mins(now) <= close_m - 5):
+            return False
+        self.day = today
+        return True
+
+    def signal(self, cl: list[float]) -> float | None:
+        if len(cl) <= max(self.looks):
+            return None
+        return sum((1 if cl[-1] > cl[-1 - n] else -1) for n in self.looks) / len(self.looks)
+
+    @staticmethod
+    def vol(cl: list[float], n: int) -> float | None:
+        r = [cl[i] / cl[i - 1] - 1 for i in range(len(cl) - n, len(cl)) if i > 0]
+        if len(r) < 20:
+            return None
+        m = sum(r) / len(r)
+        return (sum((x - m) ** 2 for x in r) / len(r)) ** 0.5 or None
+
+    def tick(self, eng, now):
+        self.guard(eng, now)
+        if not self.window(eng, now):
+            return
+        s = eng.sleeves[self.name]
+        bars = eng.api.daily_bars(self.symbols, days=400)
+        px = eng.api.last_prices(self.symbols)
+        eng.prices.update(px)
+        today = ny(now).strftime("%Y-%m-%d")
+        want: dict[str, tuple[int, float, float, list]] = {}
+        for sym in self.symbols:
+            past = [b for b in bars.get(sym, []) if ny(b[0]).strftime("%Y-%m-%d") < today]
+            cl = _closes(past)
+            sg, v = self.signal(cl), self.vol(cl, self.vol_n)
+            if sg is None or not v or sym not in px:
+                continue
+            side = 1 if sg >= 0.5 else -1 if sg <= -0.5 else 0
+            want[sym] = (side, sg, v, past)
+        for sym, p in list(s.pos.items()):                    # знак сменился или ушёл в ноль — выход
+            w = want.get(sym)
+            side = 1 if p["qty"] > 0 else -1
+            if w is None or w[0] != side:
+                why = "тренд развернулся" if w and w[0] == -side else "тренд пропал (окна разошлись)"
+                eng.trade(self, sym, -p["qty"], f"{why}: голос окон 1/3/6/12 мес {w[1]:+.2f}" if w else why)
+        busy = {x for k, sl in eng.sleeves.items() if k != self.name for x in sl.pos}
+        act = {k: w for k, w in want.items() if w[0] and k not in s.pos and not (w[0] < 0 and k in busy)}
+        if not act:
+            return
+        E = s.equity(eng.prices)
+        inv = {k: 1 / w[2] for k, w in want.items() if w[0]}
+        tot = sum(inv.values()) or 1.0
+        for sym, (side, sg, v, past) in sorted(act.items(), key=lambda kv: -abs(kv[1][1])):
+            c, a = px[sym], atr(past) or px[sym] * 0.02
+            stop = c - side * self.stop_atr * a
+            usd = min(E * self.lev * inv[sym] / tot, E * self.max_w)
+            q = eng.size(self, sym, c, stop, usd)
+            if q >= 1:
+                eng.trade(self, sym, side * q, f"тренд CTA: голос окон 1/3/6/12 мес {sg:+.2f} → "
+                                               f"{'лонг' if side > 0 else 'шорт'}, вес по волатильности "
+                                               f"{v * 252 ** 0.5:.0%} годовых", stop=stop, days=0)
+
+
 def default_bots() -> list[Bot]:
     """С 04.12 (да Станислава 03.12): 5 ботов с деньгами. Пробой утра на SPY/QQQ снят с денег — за 60 дней −20,8R и
     −15,9R, вживую −$132; его измеряет тенью ночная проверка на истории (orb_study.py). Вернуть: STOCK_ORB=on."""
@@ -584,7 +669,14 @@ def default_bots() -> list[Bot]:
         if os.getenv("STOCK_ORB", "off").lower() in ("on", "yes", "1") else []
     return [SideAvgBot("sideavg_2x", "Усреднение 2x", 2.0), SideAvgBot("sideavg_1x", "Усреднение 1x", 1.0)] + orb + [
             RSI2Bot("rsi2_1x", "Откат в тренде 1x", 1.0), RSI2Bot("rsi2_2x", "Откат в тренде 2x", 2.0),
-            MacroRotationBot("macro_rot", "Ротация фондов", 1.0)] + _pair_bots() + _option_bots()
+            MacroRotationBot("macro_rot", "Ротация фондов", 1.0)] + _pair_bots() + _trend_bots() + _option_bots()
+
+
+def _trend_bots() -> list[Bot]:
+    """Тренд CTA по ETF (04.12): 30% счёта акций, плечо 1,5x. STOCK_ETF_TREND=off — выключить."""
+    if os.getenv("STOCK_ETF_TREND", "on").lower() in ("off", "no", "0"):
+        return []
+    return [EtfTrendBot("etf_trend", "Тренд CTA по ETF", 1.5)]
 
 
 def _pair_bots() -> list[Bot]:
@@ -703,6 +795,11 @@ class StockEngine:
         rest = max(len(self.bots) - len(fixed), 1)
         share = max(1.0 - sum(fixed.values()), 0.0) / rest if len(fixed) < len(self.bots) else 0.0
         new = [b for b in self.bots if b.name not in self.sleeves]
+        if new and self.sleeves and all(not s.pos for s in self.sleeves.values()) and eq > 0:
+            # 04.12: новый бот при пустых счетах — делим заново, чтобы сумма счетов ботов = счёт Alpaca
+            # (иначе дневной лимит −3% считался бы от раздутой суммы)
+            self.sleeves = {}
+            new = list(self.bots)
         for b in new:
             self.sleeves[b.name] = Sleeve(round(eq * fixed.get(b.name, share), 2))
         if new and len(new) < len(self.bots):

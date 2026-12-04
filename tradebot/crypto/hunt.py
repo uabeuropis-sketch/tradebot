@@ -48,6 +48,7 @@ from pathlib import Path
 
 API = "https://api.bybit.com"
 TF_MIN = int(os.getenv("HUNT_TF", "15"))                  # свеча сканера, минуты
+TF_FAST = int(os.getenv("HUNT_TF_FAST", "5"))             # 04.12: второй таймфрейм — быстрые тренды (0 — выкл)
 SCAN_S = float(os.getenv("HUNT_SCAN_S", "300"))           # сканер раз в 5 минут
 MANAGE_S = float(os.getenv("HUNT_MANAGE_S", "20"))        # ведение позиций и заявок
 MIN_TURNOVER = float(os.getenv("HUNT_MIN_TURNOVER", "5e6"))   # оборот за 24 ч, $
@@ -66,7 +67,17 @@ ORDER_TTL_S = 180                                         # мейкер-зая�
 COOL_S = 2 * 3600                                         # после стопа по монете — 2 часа отдыха
 TIME_STOP_S, MAX_HOLD_S = 4 * 3600, 12 * 3600
 STREAK = 5
-SCORE_MIN = 3.0
+SCORE_MIN = float(os.getenv("HUNT_SCORE_MIN", "2.5"))
+# 04.12 уровни силы сигнала (как у проп-скальперов «A+/A/B setup»): сильный — полный размер, средний — ×0,5,
+# слабый — разведка ×0,25. Законы риска те же: риск сделки ≤ RISK, стоп у каждой позиции.
+TIERS = ((4.0, "сильный", 1.0), (3.0, "средний", 0.5), (SCORE_MIN, "слабый", 0.25))
+
+
+def tier(score: float) -> tuple[str, float]:
+    for lo, name, k in TIERS:
+        if score >= lo:
+            return name, k
+    return "", 0.0
 BOOKS = {"hunt_long": 1, "hunt_short": -1}
 NAMES = {"hunt_long": "Охотник: лонг сильных трендов", "hunt_short": "Охотник: шорт сильных падений"}
 MEME = re.compile(r"(?:^|\d)(?:PEPE|SHIB|FLOKI|BONK|DOGE|WIF|TRUMP|MELANIE|FARTCOIN|PNUT|GOAT|MOODENG|POPCAT|BRETT|MEW|"
@@ -263,6 +274,7 @@ class Hunt:
         self.api = api
         self.books = {n: Book(n, d) for n, d in BOOKS.items()}
         self.cands: list[dict] = []
+        self.watch: list[str] = []
         self.scan_info: dict = {}
         self.px: dict[str, float] = {}
         self.quote: dict[str, dict] = {}
@@ -286,7 +298,7 @@ class Hunt:
         tmp = self.dir / "hunt_state.json.tmp"
         tmp.write_text(json.dumps(st, ensure_ascii=False))
         tmp.replace(self.dir / "hunt_state.json")
-        view = {"t": now, "tf_min": TF_MIN, "scan": self.scan_info, "candidates": self.cands[:20],
+        view = {"t": now, "tf_min": TF_MIN, "scan": self.scan_info, "candidates": self.cands[:20], "watch": self.watch,
                 "books": {n: {"name": NAMES[n], "equity": round(b.equity(self.px), 2), "paused": b.paused,
                               "open": [{"symbol": s, "d": p["d"], "entry": p["entry"], "stop": p["stop"],
                                         "why": p["why"]} for s, p in b.pos.items()],
@@ -319,18 +331,26 @@ class Hunt:
         deep = list({u["symbol"]: u for u in movers + liquid}.values())[:DEEP_N]
         cands = []
         for u in deep:
-            try:
-                bars = self.api.klines(u["symbol"], TF_MIN, 200)
-            except Exception:  # noqa: BLE001 — одна монета не мешает остальным
-                continue
-            if bars and bars[-1]["t"] + TF_MIN * 60 > now:
-                bars = bars[:-1]                       # только закрытые свечи
-            p = pattern(bars, u["chg24"])
+            best = None
+            for tf in [x for x in (TF_MIN, TF_FAST) if x]:
+                try:
+                    bars = self.api.klines(u["symbol"], tf, 200)
+                except Exception:  # noqa: BLE001 — одна монета не мешает остальным
+                    continue
+                if bars and bars[-1]["t"] + tf * 60 > now:
+                    bars = bars[:-1]                   # только закрытые свечи
+                p = pattern(bars, u["chg24"])
+                if p and (best is None or p["score"] > best["score"]):
+                    best = {**p, "tf": tf}
+            p = best
             if p and p["score"] >= SCORE_MIN:
+                tn, k = tier(p["score"])
                 cands.append({**p, "symbol": u["symbol"], "coin": u["coin"], "turnover": round(u["turnover"]),
-                              "spread": round(u["spread"], 5), "chg24": u["chg24"], "t": now})
+                              "spread": round(u["spread"], 5), "chg24": u["chg24"], "t": now, "tier": tn, "size": k,
+                              "why": f"{p['why']} [{p['tf']} мин, {tn}]"})
         cands.sort(key=lambda c: -c["score"])
         self.cands = cands
+        self.watch = [u["coin"] for u in liquid if u["coin"].isalpha()][:SCHOOL_N]
         self.scan_info = {"t": now, "all": len(tick), "passed_filter": len(uni), "looked": len(deep),
                           "candidates": len(cands), "long": sum(c["d"] > 0 for c in cands),
                           "short": sum(c["d"] < 0 for c in cands)}
@@ -363,7 +383,7 @@ class Hunt:
                     continue
                 entry = q["bid"] if b.side > 0 else q["ask"]          # пассивная заявка мейкера
                 stop_d = min(max(1.5 * c["atr"], entry * 0.006), entry * 0.04)
-                risk_usd = eq * RISK * self._risk_mult(b)
+                risk_usd = eq * RISK * self._risk_mult(b) * float(c.get("size", 1.0))
                 qty = risk_usd / stop_d
                 notional = qty * entry
                 cap = min(eq * 0.25, (eq * MAX_GROSS - b.gross(self.px)), q["turnover"] * 0.0005)
@@ -518,3 +538,42 @@ def text(arena_dir: Path) -> str:
         for p in b["open"]:
             lines.append(f"  · {p['symbol']} вход {p['entry']:g} стоп {p['stop']:g} — {p['why']}")
     return "\n".join(lines)
+
+
+# ---------------- для учебного кошелька основного (04.12, рукава sch_hunt_* — hunt_wallet.py ветки конвейера) ----------------
+# Кандидаты в hunt.json: coin, d, atr, score, why, t, close (имена полей не менять — их читает hunt_wallet.py);
+# с 04.12 ещё tf (минуты свечи), tier (сильный/средний/слабый) и size (множитель размера 1 / 0,5 / 0,25).
+# watch_coins() — «список охоты»: свежие кандидаты + самые оборотистые перпы Bybit, прошедшие фильтр мусора; основной
+# добавляет их к монетам рукавов охотников при запуске, чтобы торговать не только 10 монет основного.
+SCHOOL_N = int(os.getenv("HUNT_SCHOOL_N", "20"))
+FRESH_S = 20 * 60                                         # кандидат свежий 20 минут (свеча 15 мин + запас)
+
+
+def _arena_dir() -> Path | None:
+    try:
+        from . import toolkit
+        sd = toolkit._SD[0]
+    except Exception:  # noqa: BLE001
+        sd = None
+    return (Path(sd) / "arena") if sd else None
+
+
+_CACHE: dict = {"m": 0.0, "v": {}}
+
+
+def view(arena_dir: Path | None = None) -> dict:
+    p = (arena_dir or _arena_dir() or Path("/nonexistent")) / "hunt.json"
+    try:
+        m = p.stat().st_mtime
+        if m != _CACHE["m"]:
+            _CACHE.update(m=m, v=json.loads(p.read_text()))
+    except (OSError, ValueError):
+        return {}
+    return _CACHE["v"]
+
+
+def watch_coins(arena_dir: Path | None = None, n: int = SCHOOL_N) -> list[str]:
+    v = view(arena_dir)
+    out = [c["coin"] for c in v.get("candidates", [])] + list(v.get("watch", []))
+    out = [c for c in dict.fromkeys(out) if c.isalpha()]      # без 1000PEPE-подобных множителей
+    return out[:n]

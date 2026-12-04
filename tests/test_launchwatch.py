@@ -1,0 +1,60 @@
+"""04.12: минутный сторож запуска модели — окно, отклонения, красный вызов Центра."""
+from types import SimpleNamespace
+
+from tradebot.crypto import launchwatch as lw
+from tradebot.crypto import oversight
+
+T0 = lw.start_ts()
+
+
+def test_window_first_hour_then_until_score(monkeypatch):
+    assert not lw.active(T0 - 60, None)
+    assert lw.active(T0 + 600, 90)                  # первые 3 часа — всегда, даже при хорошем балле
+    assert lw.active(T0 + 2 * 3600, 90)             # 01:00–04:00 NY — всегда
+    assert lw.active(T0 + 4 * 3600, 60)             # потом — пока балл < 75
+    assert not lw.active(T0 + 4 * 3600, 80)
+    assert not lw.active(T0 + 30 * 3600, 10)        # не дольше суток
+    monkeypatch.setenv("LAUNCH_WATCH", "off")
+    assert not lw.active(T0 + 600, None)
+
+
+def test_deviations_money_risk_stop_rejects_errors():
+    ok = {"gross1": 0.8, "risk_use": 0.6, "equity": 10000, "pnl_30m": -10, "asked_30m": 10, "rejected_30m": 2}
+    assert lw.deviations(ok, T0 + 3600) == []
+    bad = {"gross1": 0.15, "risk_use": 0.62, "why": "grid: закон С-5 ×4", "equity": 10000, "pnl_30m": -120,
+           "no_stop": "Грид BTC шорт $50", "asked_30m": 10, "rejected_30m": 9, "errors": ["биржа: таймаут"]}
+    d = lw.deviations(bad, T0 + 3600)
+    assert len(d) == 5
+    assert "в сделках 15% денег, риск-бюджет 62%" in d[0]
+    assert lw.deviations({"gross1": 0.1}, T0 + 300) == []   # первые 15 мин — разгон, загрузку не судим
+
+
+def test_launch_call_is_red_and_step_returns_calls(tmp_path, monkeypatch):
+    assert oversight.severity(f"{lw.PREFIX}: загрузка: в сделках 15% денег") == "red"
+    w = lw.LaunchWatch(tmp_path)
+    w.score_t = 1e18                                  # балл не считаем в тесте
+    monkeypatch.setattr(lw.LaunchWatch, "snapshot", lambda self, eng, now, pulse=None: {"gross1": 0.1, "equity": 1})
+    calls = w.step(SimpleNamespace(), T0 + 3000)
+    assert calls and calls[0][0] == "call" and calls[0][2].startswith(lw.PREFIX)
+    assert (tmp_path / lw.FILE).exists()
+
+
+def test_launch_announce_once_after_ten_checks(tmp_path, monkeypatch):
+    """04.12: после 10 минутных проверок окна — одно сообщение «версия запущена», повтора нет (и после перезапуска)."""
+    from tradebot.crypto import launchwatch as lw
+    monkeypatch.setenv("LAUNCH_WATCH_FROM", "2026-12-04T06:00:00+00:00")
+    t0 = lw.start_ts()
+    w = lw.LaunchWatch(tmp_path)
+    monkeypatch.setattr(w, "snapshot", lambda eng, now, pulse=None: {"t": now, "gross1": 0.9, "equity": 10000.0,
+                                                                    "asked_30m": 4, "rejected_30m": 1})
+    monkeypatch.setattr(lw, "deviations", lambda s, now: [])
+    got = []
+    for i in range(12):
+        w.step(None, t0 + 60 * (i + 1))
+        a = w.pop_announce()
+        if a:
+            got.append((i, a))
+    assert len(got) == 1 and got[0][0] == 9
+    assert "запущена" in got[0][1] and "90%" in got[0][1]
+    w2 = lw.LaunchWatch(tmp_path)
+    assert w2.announced

@@ -502,6 +502,10 @@ class RelValBot(RiskBot):
 # (validate.py: катастрофа хуже −5%/мес), на арену не пускаем; класс остаётся для ученика с весами признаков.
 
 
+RANGE_STOPS = 3.0        # мозг не ставит золотой стоп ближе 3 часовых диапазонов — так и считаем риск ноги
+BOOK_RISK_SHARE = 0.85   # книга пар занимает не больше 85% бюджета риска бота (2% капитала до стопов)
+
+
 class PairsBot(RiskBot):
     """Рыночно-нейтральная книга (01.12, просьба Станислава «монеты не похожие на биткоин»): раз в every_h часов
     сравнивает монеты по ходу за lookback_h часов и берёт k самых сильных в лонг и k самых слабых в шорт на равные
@@ -518,11 +522,15 @@ class PairsBot(RiskBot):
         self.beta: dict = {}
         self._btc: list = []
         self.score: dict = {}
+        self.rng: dict = {}                    # средний часовой диапазон монеты за сутки, доля цены
         self.last_hour = None
         self.last_rebal = None
 
     def on_hour(self, coin, hist, ctx):
         hour = ctx.now // 3600
+        tail = [b for b in hist[-24:] if b.close > 0]
+        if tail:
+            self.rng[coin] = sum((b.high - b.low) / b.close for b in tail) / len(tail)
         if self.last_rebal is None:
             # 01.12: после перезапуска (сервер обновляется из main до 6 раз в час) счётчик часов терялся, и бот,
             # ждавший смены часа внутри одного процесса, не торговал ни разу. Время пересмотра берём из открытых ног.
@@ -586,8 +594,20 @@ class PairsBot(RiskBot):
             inv = {c: 1 / self.beta.get(c, 1.0) for c in want}
             tot = sum(inv.values()) or 1.0
             legs = {c: eq * self.gross * inv[c] / tot for c in want}
+        # 04.12 (сервер 03:00 UTC): 6 ног по $1,4–2,6 тыс. не влезали в риск бота до золотых стопов (2% капитала, стоп
+        # не ближе 3 часовых диапазонов) — мозг пропустил 2 лонга и отказал всем шортам: «нейтральная» книга стала
+        # ставкой в лонг. Теперь книга сама ужата так, чтобы все ноги влезли в 85% бюджета риска, а ноги идут
+        # попеременно лонг/шорт — если что-то урежут, урежут обе стороны.
+        risk = sum(legs[c] * max(self.stop, RANGE_STOPS * self.rng.get(c, 0.0)) for c in want)
+        room = BOOK_RISK_SHARE * 0.02 * eq
+        if risk > room > 0:
+            k = room / risk
+            legs = {c: v * k for c, v in legs.items()}
+        lg_ok, sh_ok = [c for c in want if want[c] > 0], [c for c in want if want[c] < 0]
+        seq = [c for pair in zip(lg_ok, sh_ok) for c in pair] + lg_ok[len(sh_ok):] + sh_ok[len(lg_ok):]
         what = "сильнейшие в лонг, слабейшие в шорт" if self.mode > 0 else "отставшие в лонг, ушедшие вперёд в шорт"
-        for c, d in want.items():
+        for c in seq:
+            d = want[c]
             if sl.pos(c).qty or c not in self.st:
                 continue
             px = ctx.prices[c]
@@ -1170,6 +1190,11 @@ SHADOWS: dict[str, tuple[str, str, dict]] = {
     "trend_w45": ("trend", "тренд, стоп не ближе 4,5 часовых диапазонов", {"gold_min_atr": 4.5}),
     "breakout_w45": ("breakout", "пробой, стоп не ближе 4,5 часовых диапазонов", {"gold_min_atr": 4.5}),
     "grid_w45": ("grid", "сетка, стоп не ближе 4,5 часовых диапазонов", {"gold_min_atr": 4.5}),
+    # 04.12 общая модель (docs/MODEL_RU.md): сетка реже и крупнее — шаг 4%, стоп не ближе 4,5 диапазона, ход ≥5× издержек.
+    # История поверх main (стоп 3, риск 2%): лучше в живой неделе и окнах W2–W4, хуже на свежем окне OOS — проверяем
+    # вживую. Контроль — orig_grid и копии v2. На основной — только карточкой с плюсом здесь.
+    "grid_model": ("grid", "МОДЕЛЬ: сетка шаг 4%, стоп ≥4,5 диапазона, ход ≥5× издержек",
+                   {"step": 0.04, "gold_min_atr": 4.5, "fee_edge": 5.0}),
     "breakout_risk": ("breakout", "пробой, размер по расстоянию до стопа, риск 1% рукава (как «черепахи»)",
                       {"risk_stop": 0.01}),
     # 1.12 подтягивающийся стоп 3 часовых диапазона от лучшей цены (после +1 диапазона в плюс)

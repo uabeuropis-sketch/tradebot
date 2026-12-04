@@ -15,9 +15,12 @@ from pathlib import Path
 LEADERBOARD = "https://stats-data.hyperliquid.xyz/Mainnet/leaderboard"
 INFO = "https://api.hyperliquid.xyz/info"
 LIFE_OK, DD_OK = 365, 0.30
+MIN_AV = 10_000.0          # шаг со счётом меньше — не мерка доходности
+MIN_EQUITY = 100_000.0     # кандидат должен жить сейчас: счёт ≥ $100 тыс. (иначе позиций нет — голоса нет)
+TOP = 100                  # сколько лучших держим в списке (Станислав 04.12: «100 реальных кошельков топовых»)
 
 
-def parse_leaderboard(payload: dict, top: int = 40) -> list[dict]:
+def parse_leaderboard(payload: dict, top: int | None = 40) -> list[dict]:
     """Лидерборд → лучшие по прибыли за всё время: адрес, счёт, прибыль и доходность за месяц и всё время."""
     rows = []
     for r in payload.get("leaderboardRows", []):
@@ -28,27 +31,50 @@ def parse_leaderboard(payload: dict, top: int = 40) -> list[dict]:
                      "roi_all": float(at.get("roi") or 0), "pnl_month": float(mo.get("pnl") or 0),
                      "roi_month": float(mo.get("roi") or 0)})
     rows.sort(key=lambda x: -x["pnl_all"])
-    return rows[:top]
+    return rows if top is None else rows[:top]
+
+
+def candidates(rows: list[dict], n: int) -> list[dict]:
+    """Кандидаты в «топ-100»: живой счёт ≥ MIN_EQUITY (вышедшие с биржи позиций не держат — голоса нет) и прибыль за
+    всё время в плюсе; дальше — по прибыли. Фильтр выживших (срок жизни, просадка) — после истории счёта."""
+    ok = [r for r in rows if r.get("equity", 0) >= MIN_EQUITY and r.get("pnl_all", 0) > 0 and r.get("addr")]
+    return sorted(ok, key=lambda r: -r["pnl_all"])[:n]
+
+
+def weight(w: dict) -> float:
+    """Вес голоса кошелька 0…1: «учиться» — (1 − просадка) × срок жизни до 2 лет; «только сверка» — половина;
+    антипример и без истории — 0. Один кит не перевешивает: вес не зависит от размера счёта."""
+    v, dd = w.get("verdict"), w.get("dd")
+    if dd is None or v not in ("учиться", "только сверка"):
+        return 0.0
+    k = (1.0 - dd) * min(float(w.get("life_d") or 0) / 730.0, 1.0)
+    return round(k * (1.0 if v == "учиться" else 0.5), 3)
 
 
 def parse_portfolio(payload: list) -> dict:
-    """История счёта (окно allTime) → срок жизни в днях и худшая просадка (по кривой прибыли к счёту на пике —
-    оценка: вводы и выводы денег искажают «счёт», а кривая прибыли нет)."""
+    """История счёта (окно allTime) → срок жизни в днях и худшая просадка.
+    04.12: просадка по доходности, взвешенной по времени (как у фондов, TWR): шаг r = Δприбыли / счёт в начале шага,
+    шаги со счётом < MIN_AV пропускаем. Прежний расчёт делил падение прибыли на ранний крошечный счёт и давал 100%
+    у 23 из 30 лучших (ложный «антипример»); вводы и выводы денег на TWR не влияют."""
     win = {w: d for w, d in payload} if isinstance(payload, list) else {}
     d = win.get("allTime") or {}
-    av = [(int(t), float(v)) for t, v in d.get("accountValueHistory", [])]
+    av = dict((int(t), float(v)) for t, v in d.get("accountValueHistory", []))
     pn = [(int(t), float(v)) for t, v in d.get("pnlHistory", [])]
     if not pn:
         return {"life_d": 0, "dd": None}
     life = (pn[-1][0] - pn[0][0]) / 86_400_000
-    acc = dict(av)
-    peak_p, peak_av, dd = pn[0][1], acc.get(pn[0][0], 0.0), 0.0
-    for t, p in pn:
-        if p > peak_p:
-            peak_p, peak_av = p, acc.get(t, peak_av)
-        base = max(peak_av, abs(peak_p), 1.0)
-        dd = max(dd, (peak_p - p) / base)
-    return {"life_d": round(life), "dd": round(min(dd, 1.0), 3)}
+    idx, peak, dd, steps = 1.0, 1.0, 0.0, 0
+    for (t0, p0), (t1, p1) in zip(pn, pn[1:]):
+        base = av.get(t0, 0.0)
+        if base < MIN_AV:
+            continue
+        idx *= max(1.0 + (p1 - p0) / base, 0.0)
+        steps += 1
+        peak = max(peak, idx)
+        dd = max(dd, 1.0 - idx / peak if peak > 0 else 1.0)
+    if not steps:
+        return {"life_d": round(life), "dd": None}
+    return {"life_d": round(life), "dd": round(min(dd, 1.0), 3), "twr": round(idx - 1.0, 3)}
 
 
 def verdict(life_d: float, dd: float | None) -> str:
@@ -61,10 +87,13 @@ def verdict(life_d: float, dd: float | None) -> str:
     return "только сверка"
 
 
-def nightly(state_dir: Path, session=None, top: int = 30, pause: float = 0.3) -> str:
+def nightly(state_dir: Path, session=None, top: int = TOP, pause: float = 1.1) -> str:
+    """Раз в сутки: лидерборд → кандидаты (живые и в плюсе, до 1,5×top) → история счёта каждого → срок жизни,
+    просадка, вердикт, вес. В списке — top лучших с ненулевым весом первыми. Пауза 1,1 с: запрос истории весит 20
+    из 1200 в минуту у Hyperliquid, так укладываемся с запасом для торгового цикла."""
     import requests
     s = session or requests.Session()
-    board = parse_leaderboard(s.get(LEADERBOARD, timeout=30).json(), top)
+    board = candidates(parse_leaderboard(s.get(LEADERBOARD, timeout=60).json(), None), int(top * 1.5))
     for w in board:
         try:
             pf = s.post(INFO, json={"type": "portfolio", "user": w["addr"]}, timeout=20).json()
@@ -72,12 +101,25 @@ def nightly(state_dir: Path, session=None, top: int = 30, pause: float = 0.3) ->
         except Exception:  # noqa: BLE001
             w.update(life_d=0, dd=None)
         w["verdict"] = verdict(w["life_d"], w["dd"])
+        w["weight"] = weight(w)
         time.sleep(pause)
-    out = {"t": int(time.time()), "source": "Hyperliquid leaderboard + portfolio", "wallets": board}
+    board.sort(key=lambda w: (-w["weight"], -w["pnl_all"]))
+    board = board[:top]
+    out = {"t": int(time.time()), "source": "Hyperliquid leaderboard + portfolio (TWR)", "wallets": board}
     Path(state_dir).mkdir(parents=True, exist_ok=True)
-    (Path(state_dir) / "kb_wallets.json").write_text(json.dumps(out, ensure_ascii=False, indent=1))
+    p = Path(state_dir) / "kb_wallets.json"
+    try:                                     # позиции часа не теряем при пересборке списка
+        old = json.loads(p.read_text())
+        out.update({k: old[k] for k in ("positions", "t_pos", "prev") if k in old})
+    except (OSError, ValueError):
+        pass
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(out, ensure_ascii=False, indent=1))
+    tmp.replace(p)
     ok = sum(1 for w in board if w["verdict"] == "учиться")
-    return f"👛 Кошельки Hyperliquid: {len(board)} лучших, учиться можно у {ok} (живут {LIFE_OK}+ дн., просадка < {DD_OK:.0%})."
+    chk = sum(1 for w in board if w["verdict"] == "только сверка")
+    return (f"👛 Кошельки Hyperliquid: {len(board)} живых в плюсе, голосуют {ok + chk} "
+            f"(учиться {ok}: живут {LIFE_OK}+ дн., просадка < {DD_OK:.0%}; сверка {chk} — полвеса).")
 
 
 def text(state_dir: Path, n: int = 15) -> str:

@@ -1,0 +1,83 @@
+"""04.12: охотники разведки (hunt.json арены) — рукава учебного кошелька основного."""
+import json
+
+from tradebot.crypto import hunt_wallet, toolkit
+from tradebot.crypto.arenaproc import arena_dir
+
+from tests.test_toolkit import _main
+
+
+def _feed(e, coin, d, t, atr_frac=0.01):
+    ad = arena_dir(e.cfg.state_dir)
+    ad.mkdir(parents=True, exist_ok=True)
+    px = e.prices[coin]
+    (ad / "hunt.json").write_text(json.dumps({"t": t, "candidates": [
+        {"coin": coin, "symbol": coin + "USDT", "d": d, "score": 4.0, "kind": "серия", "atr": px * atr_frac,
+         "why": "серия 6 свечей вниз на объёме", "t": t}]}))
+
+
+def test_hunt_books_in_wallet_with_sides_and_regimes(tmp_path, monkeypatch):
+    e = _main(tmp_path, monkeypatch)
+    names = {b.name for b in e.bots}
+    assert {"sch_hunt_long", "sch_hunt_short"} <= names
+    assert toolkit.sides("sch_hunt_long", "down") == [1] and toolkit.sides("sch_hunt_short", "range") == [-1]
+    assert "sch_hunt_short" in toolkit.choose(e, "down") and "sch_hunt_long" not in toolkit.choose(e, "down")
+    assert "sch_hunt_long" in toolkit.choose(e, "up") and "sch_hunt_short" not in toolkit.choose(e, "up")
+    assert "против рынка" in toolkit.BY_ID["hunt_long"]["off"]
+
+
+def test_hunt_short_enters_with_stop_on_fresh_signal_only(tmp_path, monkeypatch):
+    e = _main(tmp_path, monkeypatch)
+    b = next(x for x in e.bots if x.name == "sch_hunt_short")
+    c = [x for x in e.cfg.coins if x != "BTC"][0]
+    bar = e.hist[c][-1]
+    _feed(e, c, -1, e.now - 3 * 3600)                         # старый сигнал — нет входа
+    hunt_wallet._CACHE["mt"] = 0
+    b.on_bar(c, bar, e._ctx())
+    assert "sig" not in b.st[c] and not b.st[c].get("seen")
+    _feed(e, c, 1, e.now)                                      # сигнал в другую сторону — нет входа
+    hunt_wallet._CACHE["mt"] = 0
+    b.on_bar(c, bar, e._ctx())
+    assert not b.st[c].get("seen")
+    _feed(e, c, -1, e.now)
+    hunt_wallet._CACHE["mt"] = 0
+    sig = hunt_wallet.signal(c, -1, e.now)
+    assert sig and sig["coin"] == c
+    b.on_bar(c, bar, e._ctx())
+    assert b.st[c].get("seen")
+    s = b.st[c]
+    assert e.account.sleeves["sch_hunt_short"].pos(c).qty < 0     # шорт открыт, стоп с первой секунды
+    assert bar.close < s["stop"] <= bar.close * 1.04 + 1e-9
+    assert abs(b.risk - 0.0025) < 1e-12
+
+
+def test_no_hunt_file_is_silent(tmp_path, monkeypatch):
+    e = _main(tmp_path, monkeypatch)
+    hunt_wallet._CACHE.update(p=None, mt=0.0, v={})
+    b = next(x for x in e.bots if x.name == "sch_hunt_long")
+    c = e.cfg.coins[0]
+    b.on_bar(c, e.hist[c][-1], e._ctx())
+    assert hunt_wallet.signal(c, 1, e.now) is None and "sig" not in b.st[c]
+
+
+def test_watch_coins_join_hunt_sleeves_and_survive_restart(tmp_path, monkeypatch):
+    from tradebot.crypto import hunt
+    e = _main(tmp_path, monkeypatch)
+    ad = arena_dir(e.cfg.state_dir)
+    ad.mkdir(parents=True, exist_ok=True)
+    (ad / "hunt.json").write_text(json.dumps({"t": e.now, "watch": ["HYPE", "1000PEPE", "SUI"], "candidates": [
+        {"coin": "WLD", "d": -1, "score": 5, "atr": 0.01, "why": "серия", "t": e.now}]}))
+    hunt._CACHE.update(m=0.0, v={})
+    toolkit._SD[0] = e.cfg.state_dir
+    import types
+    monkeypatch.setattr(hunt_wallet, "time", types.SimpleNamespace(time=lambda: e.now))
+    got = hunt_wallet.extra_coins(e.now)
+    assert {"HYPE", "SUI", "WLD"} <= set(got) and "1000PEPE" not in got
+    b = hunt_wallet.HuntWalletBot(list(e.cfg.coins), side=-1)
+    assert {"HYPE", "WLD"} <= set(b.coins) and set(e.cfg.coins) <= set(b.coins)
+    (ad / "hunt.json").write_text(json.dumps({"t": e.now, "watch": [], "candidates": []}))   # разведка забыла монету
+    hunt._CACHE.update(m=0.0, v={})
+    assert "WLD" in hunt_wallet.extra_coins(e.now + 3600)          # 48 ч помним: открытая позиция не теряется
+    assert "WLD" not in hunt_wallet.extra_coins(e.now + 49 * 3600)
+    monkeypatch.setenv("HUNT_WALLET_WATCH", "off")
+    assert set(hunt_wallet.HuntWalletBot(list(e.cfg.coins), side=1).coins) == set(e.cfg.coins)

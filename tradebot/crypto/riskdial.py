@@ -461,7 +461,7 @@ def brief(eng) -> str:
 
 # ---------------- общий потолок открытого риска ядра (04.12, плечо 200–300%) ----------------
 # Станислав 04.12 «да» на загрузку плечом 200–300% депозита; книга бота может вырасти до BOOK_RISK_MAX. Чтобы сумма
-# стопов всех ботов не обходила дневной закон −3%, открытый риск ядра основного ≤ RISK_CORE_CAP счёта минус убыток дня.
+# стопов всех ботов не обходила дневной закон −3%, открытый риск всего основного счёта (ядро и учебный кошелёк, аудитор) ≤ RISK_CORE_CAP счёта минус убыток дня.
 # Как у фондов (pod-платформы, prime-брокер): встречные позиции считаются по чистому риску — лонг и шорт одной монеты
 # гасят друг друга, хедж разных монет (relval, пары, нейтральные книги) — по σ книги на сутки ×1,65 (VaR 95%), но не
 # меньше доли чистой бета-позиции и не меньше RISK_CORE_HEDGE_FLOOR валового риска (корреляции ломаются в шоке).
@@ -473,18 +473,25 @@ def core_cap_on(eng) -> bool:
 
 
 def _core_positions(eng, extra: tuple | None = None) -> dict:
-    """{монета: [риск лонгов до стопов $, риск шортов $, чистые доллары]} по рукавам ядра (+ заявка extra)."""
+    """{монета: [риск лонгов до стопов $, риск шортов $, чистые доллары]} по всем рукавам счёта — ядро и учебный
+    кошелёк (аудитор 04.12: закон −3% на весь счёт) — плюс заявка extra."""
     from . import pilot
     px = eng.prices or {}
     out: dict = {}
     for b, sl in eng.account.sleeves.items():
-        if _school(b):
-            continue
+        bobj = _bot_obj(eng, b) if _school(b) else None       # учебный кошелёк — до ближайшего защитного стопа
         for c, p in sl.positions.items():
             q = getattr(p, "qty", 0) or 0
             if abs(q) <= 1e-12:
                 continue
             g = pilot.golden_stop(eng, b, q, p.avg, pilot.plan_budget(eng, b, c), c)
+            if bobj is not None and g is not None:
+                try:
+                    g2, _ = pilot.protective_stop(eng, bobj, c, q, p.avg)
+                    if g2 is not None and (g2 - g) * (1 if q > 0 else -1) > 0:
+                        g = g2
+                except Exception:  # noqa: BLE001
+                    pass
             r = abs(q) * abs(p.avg - g) if g is not None else 0.0
             row = out.setdefault(c, [0.0, 0.0, 0.0])
             row[0 if q > 0 else 1] += r
@@ -537,13 +544,13 @@ def core_risk(eng, extra: tuple | None = None) -> tuple[float, float, str]:
 
 def core_cap_usd(eng) -> float:
     acc = eng.account.equity(eng.prices or {})
-    return max(0.0, _f("RISK_CORE_CAP", DAY_LAW, 0.005, DAY_LAW) * acc + min(0.0, _day(eng)) * acc)
+    return max(0.0, _f("RISK_CORE_CAP", DAY_LAW, 0.0, DAY_LAW) * acc + min(0.0, _day(eng)) * acc)
 
 
 def core_room(eng, bot: str, coin: str, sign: int, add_risk: float, usd: float) -> tuple[float, str]:
     """Сколько $ риска до стопов заявке можно добавить под общим потолком ядра. Нога, которая снижает чистый риск
     книги (хедж), не ограничивается: возвращает add_risk."""
-    if not core_cap_on(eng) or _school(bot) or add_risk <= 0:
+    if not core_cap_on(eng) or add_risk <= 0:
         return add_risk, ""
     cap = core_cap_usd(eng)
     now, gross, how = core_risk(eng)

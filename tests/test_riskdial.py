@@ -235,3 +235,13 @@ def test_core_cap_only_main():
     from types import SimpleNamespace
     e = SimpleNamespace(arena_names={})
     assert not riskdial.core_cap_on(e)                             # арена — без общего потолка ядра
+
+
+def test_core_cap_counts_school_wallet(tmp_path, monkeypatch):
+    """Аудитор 04.12: закон −3% на весь счёт — ядро ровно на границе, вход учебного кошелька в ту же сторону — отказ."""
+    e, other, eq = _grid_full(tmp_path, monkeypatch)
+    eff, _, _ = riskdial.core_risk(e)
+    acc = e.account.equity(e.prices)
+    monkeypatch.setenv("RISK_CORE_CAP", str(eff / acc))           # ядро ровно на границе
+    ok, why = riskdial.core_room(e, "sch_grid_short", other, 1, 0.001 * eq, 0.01 * eq)
+    assert ok == 0.0 and "общий риск" in why

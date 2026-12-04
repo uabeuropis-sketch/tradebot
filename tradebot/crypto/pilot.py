@@ -380,7 +380,7 @@ def risk_room(eng, bot: str, coin: str, q: float, price: float) -> tuple[float, 
             room = cap_s - used_s
             why = (f"риск всех {'лонгов' if sd > 0 else 'шортов'} ядра до стопов ${used_s:.0f} из ${cap_s:.0f} "
                    f"({side_cap():.0%} счёта): связанные монеты — одна ставка")
-    if not w and room > 1e-9 * eq:
+    if room > 1e-9 * eq:
         # 04.12 общий потолок открытого риска ядра (riskdial.core_room): сумма стопов всех ботов ≤ −3% дня минус убыток
         # дня; встречные позиции — по чистому риску / σ книги. Нужен для плеча 200–300% (книга бота до BOOK_RISK_MAX)
         try:

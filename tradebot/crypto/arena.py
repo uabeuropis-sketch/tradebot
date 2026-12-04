@@ -466,8 +466,11 @@ class RelValBot(RiskBot):
             self.day = day
             b = self.rel["BTC"]
             ranked = sorted((c for c in self.rel if c != "BTC"), key=lambda c: self.rel[c] - b)
-            self.want = {c: -1 for c in ranked[:self.k]}
-            self.want.update({c: 1 for c in ranked[-self.k:]})
+            from .bear import free_side       # 04.12: не брать монету, которую другой рукав держит во встречную сторону
+            sh = [c for c in ranked if free_side(ctx, self.name, c, -1)][:self.k]
+            lg = [c for c in reversed(ranked) if c not in sh and free_side(ctx, self.name, c, 1)][:self.k]
+            self.want = {c: -1 for c in sh}
+            self.want.update({c: 1 for c in lg})
 
     def on_bar(self, coin, bar, ctx):
         s = self.st[coin]
@@ -556,8 +559,11 @@ class PairsBot(RiskBot):
         if len(fresh) < need:
             return                                 # монеты часа ещё подходят; пересмотр на следующей
         order = sorted(fresh, key=lambda c: fresh[c], reverse=self.mode > 0)
-        want = {c: 1 for c in order[:self.k]}
-        want.update({c: -1 for c in order[-self.k:]})
+        from .bear import free_side           # 04.12: в учебном кошельке не брать монету, занятую ядром во встречную
+        lg = [c for c in order if free_side(ctx, self.name, c, 1)][:self.k]
+        sh = [c for c in reversed(order) if c not in lg and free_side(ctx, self.name, c, -1)][:self.k]
+        want = {c: 1 for c in lg}
+        want.update({c: -1 for c in sh})
         acc = ctx.account
         sl = acc.sleeves[self.name]
         for c in list(sl.positions):

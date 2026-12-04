@@ -39,45 +39,45 @@ def test_honest_row_sees_hidden_loss():
 
 def test_pipeline_promotes_only_honest_standalone_bots(tmp_path, monkeypatch):
     monkeypatch.setenv("SCHOOL", "on")
-    acc = {"relval": _sl(realized=300.0, fees=50.0, n=40),                         # +250 с открытыми → в кошелёк
-           "pairs": _sl(realized=400.0, fees=10.0, n=40,                          # прячет минус → нет
+    acc = {"pairs": _sl(realized=300.0, fees=50.0, n=40),                         # +250 с открытыми → в кошелёк
+           "flush": _sl(realized=400.0, fees=10.0, n=40,                          # прячет минус → нет
                        pos={"ETH": {"qty": 10.0, "avg": 100.0}}),
            "rotation": _sl(realized=90.0, n=12),                                  # мало сделок → нет
            "coin": _sl(realized=50.0, n=60),                                      # контроль → нет
            "orig_grid": _sl(realized=900.0, n=80)}                                # копия ядра → карточкой
     _arena(tmp_path, acc, {"ETH": 50.0, "BTC": 100.0})
     st, lines = pipeline.run(tmp_path, NOW)
-    assert set(st["promoted"]) == {"relval"}
-    assert st["promoted"]["relval"]["fam"] == "neutral"
+    assert set(st["promoted"]) == {"pairs"}
+    assert st["promoted"]["pairs"]["fam"] == "neutral"
     txt = "\n".join(lines)
-    assert "sch_relval" in txt and "pairs" in txt and "прячет минус" in txt
-    sp = pipeline.promoted_specs(tmp_path)["relval"]
+    assert "sch_pairs" in txt and "flush" in txt and "прячет минус" in txt
+    sp = pipeline.promoted_specs(tmp_path)["pairs"]
     assert sp["regimes"] == {r for r, f in regime_book.BOOK.items() if "neutral" in f} and sp["neutral"]
     # второй прогон в тот же день не дублирует
     st2, _ = pipeline.run(tmp_path, NOW + 60)
-    assert list(st2["promoted"]) == ["relval"]
+    assert list(st2["promoted"]) == ["pairs"]
 
 
 def test_pipeline_waits_six_hours(tmp_path):
-    _arena(tmp_path, {"relval": _sl(realized=300.0, n=40)}, {}, first_h=2)
+    _arena(tmp_path, {"pairs": _sl(realized=300.0, n=40)}, {}, first_h=2)
     st, lines = pipeline.run(tmp_path, NOW)
     assert not st["promoted"] and "часов 2/6" in "\n".join(lines)
 
 
 def test_wallet_gets_promoted_bot_and_drops_loser(tmp_path, monkeypatch):
     e = _main(tmp_path, monkeypatch)
-    _arena(tmp_path, {"relval": _sl(realized=300.0, n=40)}, {}, now=e.now)
+    _arena(tmp_path, {"pairs": _sl(realized=300.0, n=40)}, {}, now=e.now)
     st0, _ = pipeline.run(tmp_path, e.now)
-    assert "relval" in st0["promoted"], st0
+    assert "pairs" in st0["promoted"], st0
     ev = toolkit.tick(e)
-    assert "sch_relval" in ev and "sch_relval" in e.account.sleeves
-    assert "sch_relval" in {b.name for b in e.bots}
+    assert "sch_pairs" in ev and "sch_pairs" in e.account.sleeves
+    assert "sch_pairs" in {b.name for b in e.bots}
     e.desk.state = 0                                    # боковик: нейтральная стратегия работает
     monkeypatch.setattr(toolkit, "fast_down", lambda e: False)
-    assert "sch_relval" in toolkit.choose(e, "range")
-    assert toolkit.sides("sch_relval", "range") == [-1, 1]
+    assert "sch_pairs" in toolkit.choose(e, "range")
+    assert toolkit.sides("sch_pairs", "range") == [-1, 1]
     w = regime_book.main_weights("range", e)
-    assert w.get("sch_relval", 0) > 0
+    assert w.get("sch_pairs", 0) > 0
     # рукав кошелька: 30+ сделок и минус с открытыми → конвейер снимает, новых входов нет
     sl = e.account.sleeves["sch_rally_short"]
     sl.realized, sl.wins, sl.losses = -150.0, 10, 25
@@ -94,17 +94,17 @@ def test_wallet_gets_promoted_bot_and_drops_loser(tmp_path, monkeypatch):
 
 def test_committee_shows_open_and_runs_pipeline(tmp_path, monkeypatch):
     monkeypatch.setenv("SCHOOL", "on")
-    _arena(tmp_path, {"relval": _sl(realized=300.0, n=40)}, {})
+    _arena(tmp_path, {"pairs": _sl(realized=300.0, n=40)}, {})
     p, txt = committee.meeting(tmp_path, NOW)
     body = p.read_text()
-    assert "С открытыми" in body and "Конвейер" in body and "sch_relval" in body
+    assert "С открытыми" in body and "Конвейер" in body and "sch_pairs" in body
     assert "Конвейер" in txt
-    assert json.loads((tmp_path / "honest.json").read_text())["arena"]["relval"]["total"] == 300.0
+    assert json.loads((tmp_path / "honest.json").read_text())["arena"]["pairs"]["total"] == 300.0
 
 
 def test_pipeline_off(tmp_path, monkeypatch):
     monkeypatch.setenv("PIPELINE", "off")
-    _arena(tmp_path, {"relval": _sl(realized=300.0, n=40)}, {})
+    _arena(tmp_path, {"pairs": _sl(realized=300.0, n=40)}, {})
     st, lines = pipeline.run(tmp_path, NOW)
     assert not st.get("promoted") and "выключен" in "\n".join(lines)
     assert pipeline.promoted_specs(tmp_path) == {}
@@ -112,20 +112,20 @@ def test_pipeline_off(tmp_path, monkeypatch):
 
 def test_promoted_bot_survives_restart(tmp_path, monkeypatch):
     e = _main(tmp_path, monkeypatch)
-    _arena(tmp_path, {"relval": _sl(realized=300.0, n=40)}, {}, now=e.now)
+    _arena(tmp_path, {"pairs": _sl(realized=300.0, n=40)}, {}, now=e.now)
     pipeline.run(tmp_path, e.now)
     e2 = _main(tmp_path, monkeypatch)                  # перезапуск сервера: рукав создаётся сразу, позиции не теряются
-    assert "sch_relval" in {b.name for b in e2.bots} and "sch_relval" in e2.account.sleeves
+    assert "sch_pairs" in {b.name for b in e2.bots} and "sch_pairs" in e2.account.sleeves
 
 
 def test_one_family_does_not_fill_wallet(tmp_path, monkeypatch):
     monkeypatch.setenv("SCHOOL", "on")
     acc = {"dca": _sl(realized=500.0, n=500), "dca_nochase": _sl(realized=300.0, n=400),
-           "dca_noadd": _sl(realized=200.0, n=400), "relval": _sl(realized=100.0, n=40)}
+           "dca_noadd": _sl(realized=200.0, n=400), "pairs": _sl(realized=100.0, n=40)}
     _arena(tmp_path, acc, {})
     st, _ = pipeline.run(tmp_path, NOW)
     fams = [v["fam"] for v in st["promoted"].values()]
-    assert set(st["promoted"]) == {"dca", "relval"} and fams.count("meanrev") == 1
+    assert set(st["promoted"]) == {"dca", "pairs"} and fams.count("meanrev") == 1
     st, _ = pipeline.run(tmp_path, NOW + 86400)
     assert sum(1 for v in st["promoted"].values() if v["fam"] == "meanrev") == 2
 
@@ -133,12 +133,12 @@ def test_one_family_does_not_fill_wallet(tmp_path, monkeypatch):
 def test_hourly_drop_only_does_not_promote(tmp_path, monkeypatch):
     """04.12 «чинить сразу»: раз в час конвейер только снимает рукав в минусе; приём с арены — утром."""
     e = _main(tmp_path, monkeypatch)
-    _arena(tmp_path, {"relval": _sl(realized=300.0, n=40)}, {}, now=e.now)
+    _arena(tmp_path, {"pairs": _sl(realized=300.0, n=40)}, {}, now=e.now)
     sl = e.account.sleeves["sch_rally_short"]
     sl.realized, sl.wins, sl.losses = -150.0, 10, 25
     pipeline.run(tmp_path, e.now, e, promote=False)        # база рукава
     sl.realized, sl.wins, sl.losses = -400.0, 20, 50
     st, lines = pipeline.run(tmp_path, e.now + 3600, e, promote=False)
     assert "sch_rally_short" in st["dropped"] and lines
-    assert "relval" not in (st.get("promoted") or {})
+    assert "pairs" not in (st.get("promoted") or {})
     assert "sch_rally_short" in pipeline.dropped(tmp_path)

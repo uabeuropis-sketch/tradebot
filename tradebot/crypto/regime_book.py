@@ -401,6 +401,12 @@ def refuse(e, bot_name: str, coin: str | None = None, q: float = 0.0) -> str:
     bp = plan_of(e).get("bots", {}).get(bot_name)
     if bp is None:
         return ""
+    from .codex import is_neutral
+    if is_neutral(bot_name):
+        # 04.12 (Станислав: «мы идём одной ставкой»): план мозга «в падении только шорт» резал лонг-ноги книг
+        # «сила против слабости» и пар — нейтральная книга становилась ещё одним шортом рынка. Её стороны и монеты —
+        # её собственный рейтинг; семья книги в этом режиме уже проверена выше.
+        return ""
     side = 1 if q > 0 else -1
     if side not in bp["sides"]:
         return (f"план мозга: {bot_name} сейчас только {'/'.join('лонг' if x > 0 else 'шорт' for x in bp['sides']) or '—'}"

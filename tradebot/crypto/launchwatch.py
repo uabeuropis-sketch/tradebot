@@ -131,6 +131,7 @@ class LaunchWatch:
         self.score: float | None = None
         self.score_t = 0.0
         self.calls: list[tuple] = []
+        self.born = time.time()             # 04.12 (вызов №593): первые минуты после перезапуска загрузка = 0%
         self.checks: list[dict] = []        # проверки окна до объявления о запуске
         self.announced = self._announced()
         self.announce: str | None = None    # текст для Telegram; забирает pop_announce()
@@ -226,6 +227,10 @@ class LaunchWatch:
             return []
         s = self.snapshot(eng, now, pulse)
         devs = deviations(s, now)
+        if time.time() - self.born < _f("LAUNCH_WATCH_WARM_S", 300):
+            # 04.12 (вызов №593 «риск-бюджет 0%, в сделках 0%» в 06:56 UTC): процесс только что перезапущен установкой,
+            # счёт ещё не поднял позиции и цены — загрузку не судим первые 5 мин
+            devs = [d for d in devs if not d.startswith("загрузка")]
         # повтор той же беды надзор сам не перезванивает (ключ без чисел, oversight._update)
         calls = [("call", "основной", f"{PREFIX}: {d}") for d in devs]
         self.calls = calls

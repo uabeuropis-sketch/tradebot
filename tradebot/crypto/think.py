@@ -127,6 +127,20 @@ def _wisdom(sd) -> str:
         return ""
 
 
+CUT = "\n\n<<<живое>>>\n\n"
+
+
+def _blocks(system: str) -> list[dict]:
+    """Постоянная часть — свой блок кэша на 1 ч (запись раз в час, дальше чтение в 40 раз дешевле),
+    живая — второй блок кэша: при её смене переписывается только он (≈3–5 тыс. токенов вместо ~40 тыс.)."""
+    cc = {"type": "ephemeral", "ttl": "1h"}
+    head, _, tail = system.partition(CUT)
+    out = [{"type": "text", "text": head, "cache_control": cc}]
+    if tail.strip():
+        out.append({"type": "text", "text": tail, "cache_control": cc})
+    return out
+
+
 def _rights_prompt() -> str:
     from . import rights
     return (rights.PROMPT if rights.enabled() else "") + SHELF_PROMPT
@@ -422,13 +436,19 @@ class Thinker:
         from ..kb import decide as _kbd           # 03.12: и решение часа по базе (5 шагов)
         from ..kb import priority as _kbp         # 03.12: иерархия доверия — что брать первым (Станислав)
         from ..kb import live as _kbl             # 03.12 А-7: живой статус стратегий базы по режимам (арена + основной)
-        kbt = (_kbp.brief() + "\n" + _kbl.brief(self.dir, (kb.LAST.get("decision") or {}).get("key"))
-               + "\n\nБАЗА ТРЕЙДЕРА: сначала полка ситуации, потом своя голова (подходит ли, насколько похоже).\n"
-               + kb.toc() + ("\n" + kb.LAST["text"] if kb.LAST.get("text") else "")
-               + ("\n" + _kbd.text(kb.LAST["decision"]) if kb.LAST.get("decision") else ""))
-        return SYSTEM.format(book=codex.brief() + "\n\n" + textbook.brief() + "\n\n" + dossier.brief(20000) + "\n\n" + kbt + "\n\n" + playbook.context_text() + "\n\n" + actions.context_text(),
-                             features=list(FastLoop.VOCAB),
-                             vocab=json.dumps(FastLoop.VOCAB, ensure_ascii=False)) + _rights_prompt() + _wisdom(self.dir)
+        # 04.12 аудитор: постоянное (законы, учебник, досье, книга) — первый блок кэша, меняющееся каждый час
+        # (живой статус, ситуация часа, решение, памятка с выученным, пессимист) — после разделителя CUT.
+        # Раньше всё было одним блоком: ежечасная пересборка = запись ~40 тыс. токенов в кэш ($0,30–0,37 за вызов).
+        kbt = (_kbp.brief() + "\n\nБАЗА ТРЕЙДЕРА: сначала полка ситуации, потом своя голова (подходит ли, насколько похоже).\n"
+               + kb.toc())
+        static = SYSTEM.format(book=codex.brief() + "\n\n" + textbook.brief() + "\n\n" + dossier.brief(20000) + "\n\n" + kbt + "\n\n" + playbook.context_text() + "\n\n" + actions.context_text(),
+                               features=list(FastLoop.VOCAB),
+                               vocab=json.dumps(FastLoop.VOCAB, ensure_ascii=False)) + _rights_prompt()
+        live = ("СИТУАЦИЯ ЧАСА:\n" + _kbl.brief(self.dir, (kb.LAST.get("decision") or {}).get("key"))
+                + ("\n" + kb.LAST["text"] if kb.LAST.get("text") else "")
+                + ("\n" + _kbd.text(kb.LAST["decision"]) if kb.LAST.get("decision") else "")
+                + _wisdom(self.dir))
+        return static + CUT + live
 
     def _claude(self, system: str, user: str) -> tuple[str, float]:
         import anthropic
@@ -436,7 +456,7 @@ class Thinker:
         msg = anthropic.Anthropic().beta.messages.create(
             model=MODEL, max_tokens=4000, betas=["server-side-fallback-2026-07-01"], fallbacks="default",
             output_config={"effort": "medium"},
-            system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral", "ttl": "1h"}}],
+            system=_blocks(system),
             messages=[{"role": "user", "content": user}])
         from tradebot import llm_ledger
         llm_ledger.note("мозг", llm_ledger.TRADING, MODEL, getattr(msg, "usage", None))

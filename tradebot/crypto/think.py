@@ -524,7 +524,10 @@ class Thinker:
                     continue
                 it = items[x["n"] - 1]
                 if x["verdict"] in ("урезать", "закрыть") and it["book"] == "основной" and it.get("target"):
-                    if getattr(eng, "hard_only", False):   # 03.12: на основном вход решают жёсткие проверки, ИИ советует
+                    from . import rights as _rg
+                    if getattr(eng, "hard_only", False) and not _rg.enabled():
+                        # 03.12: на основном вход решают жёсткие проверки, ИИ советует. 04.12: с правами мозга
+                        # (BRAIN_RIGHTS=on, «да» Станислава) «урезать/закрыть» исполняется — это только снижение риска
                         did.append(f"[{x['n']}] {it['target']['bot']} {it['target']['coin']}: совет «{x['verdict']}» "
                                    "(не исполнен, MAIN_HARD_ONLY)")
                         continue

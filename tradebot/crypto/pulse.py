@@ -127,6 +127,9 @@ class Pulse:
             if code in ("Т4", "Т5"):
                 diag += "; держит входы: " + brake(eng)
             did = act(thinker, code, r["name"], diag, now)
+            fix = code_act(eng, code, now)       # 04.12: код действует в ту же минуту, ИИ — следом
+            if fix:
+                did = fix + "; " + did
             self._log(now, code, r["name"], diag, did)
             self.acts.append({"t": now, "code": code, "what": diag[:200], "did": did})
             out.append(f"🫀 Пульс мозга: {code} {r['name']} — {diag[:200]}. Сделал: {did}")
@@ -220,6 +223,39 @@ def brake(eng) -> str:
     if not c:
         return "отказов мозга за час нет — входов не просят боты"
     return "; ".join(f"{k} ×{v}" for k, v in c.most_common(3))
+
+
+def code_act(eng, code: str, now: float) -> str:
+    """04.12 (Станислав: «держит деньги — мозг поправляет в ту же секунду»): по Т4 (загрузка ниже нормы) код сам
+    даёт право boost ×BOOST_UTIL на 2 ч ботам ядра, чьи стратегии в книге отборщика и кого мозг не блокирует.
+    Размер каждой сделки дальше режут все законы (≤1% счёта, стопы, −3%/день). На живых деньгах права выключены."""
+    if code != "Т4":
+        return ""
+    from . import rights
+    if not rights.enabled():
+        return ""
+    try:
+        from ..kb import live as kblive
+        picks = {r["sid"] for r in (getattr(eng, "_kb_select", None) or {}).get("picks") or []}
+        br = getattr(eng, "brain", None)
+        blocked = set(br.blocked()) if br is not None and hasattr(br, "blocked") else set()
+        k = float(os.getenv("BOOST_UTIL", "1.25"))
+        got = []
+        rg = rights.get(eng)
+        for b in getattr(eng, "bots", []):
+            n = b.name
+            if n.startswith("sch_") or n in blocked or kblive.strategy_of(n) not in picks:
+                continue
+            if rights.boost_for(eng, n) >= k:
+                continue
+            msg = rg.grant(eng, {"kind": "boost", "bot": n, "val": k, "hours": 2,
+                                 "why": "загрузка ниже нормы, стратегия в книге отборщика и мозг её не блокирует"},
+                           now, src="пульс-код")
+            if msg.startswith("✅"):
+                got.append(n)
+        return f"код: размер ×{k:g} на 2 ч — {', '.join(got)}" if got else ""
+    except Exception as ex:  # noqa: BLE001 — действие не должно ронять пульс
+        return f"код: ошибка {type(ex).__name__}"
 
 
 def act(thinker, code: str, name: str, diag: str, now: float) -> str:

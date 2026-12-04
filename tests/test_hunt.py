@@ -245,3 +245,10 @@ def test_scam_risk_flag_cuts_size_not_entry(tmp_path):
     assert c["scam"] == 1 and "команда держит 70%" in c["why"]
     assert c["size"] == hunt.tier(c["score"])[1] * 0.5
     assert "RUNUSDT" in h.books["hunt_long"].orders                     # вход есть, размер урезан
+
+
+def test_candidate_has_structure_swing(tmp_path):
+    h = hunt.Hunt(tmp_path, FakeApi(_flat_then_run(1), {}))
+    h.tick(NOW)
+    c = h.cands[0]
+    assert c["d"] == 1 and c["swing"] < c["close"]                   # лонг: стоп под минимумом 6 свечей

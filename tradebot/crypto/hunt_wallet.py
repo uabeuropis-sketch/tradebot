@@ -27,7 +27,12 @@ from .bear import BearBot
 FRESH_S = 1800              # сигнал сканера живёт две свечи по 15 минут
 STOP_ATR, STOP_MIN, STOP_MAX = 1.5, 0.006, 0.04
 RR = 3.0
-COOL_S = 2 * 3600           # после стопа монета у рукава отдыхает 2 ч (как hunt.COOL_S)
+COOL_S = 2 * 3600
+# 04.12 (чекап 07:00 NY: 13 сделок −$14,3, 7 стопов, 4 — в первые 15 минут, средний R −0,41): рукав входил по рынку
+# на закрытии свечи сигнала — на выдохе серии. Как у тренд-фолловеров: ждём отката к сигналу (PULL_ATR диапазона против
+# движения) в пределах свежести сигнала, стоп — за структурой (экстремум 6 свечей сигнала + запас), а не по ATR от входа.
+PULL_ATR = float(os.getenv("HUNT_WALLET_PULL_ATR", "0.25"))
+SWING_PAD_ATR = 0.2           # после стопа монета у рукава отдыхает 2 ч (как hunt.COOL_S)
 _CACHE: dict = {"p": None, "mt": 0.0, "v": {}}
 KEEP_S = 48 * 3600          # монета разведки остаётся у рукава 48 ч (позиция живёт ≤12 ч — открытая не теряется)
 MAX_EXTRA = int(os.getenv("HUNT_WALLET_COINS", "30"))
@@ -157,9 +162,19 @@ class HuntWalletBot(BearBot):
         key = f"{c.get('t')}:{c.get('kind', '')}"
         if s.get("seen") == key:
             return
+        px, a = bar.close, float(c["atr"])
+        ref, swing = float(c.get("close") or 0), c.get("swing")
+        if swing is not None and (px - float(swing)) * self.side <= 0:
+            s["seen"], s["seen_t"] = key, ctx.now         # цена за структурой — тезис сломан, сигнал отработан
+            return
+        if ref and PULL_ATR > 0 and (ref - px) * self.side < PULL_ATR * a:
+            return                                        # ждём отката к сигналу, пока он свежий; вдогонку не входим
         s["seen"], s["seen_t"] = key, ctx.now
-        px = bar.close
-        dist = min(max(STOP_ATR * float(c["atr"]), px * STOP_MIN), px * STOP_MAX)
+        if swing is not None:
+            dist = max(abs(float(swing) - px) + SWING_PAD_ATR * a, a)
+        else:
+            dist = STOP_ATR * a
+        dist = min(max(dist, px * STOP_MIN), px * STOP_MAX)
         stop = px - self.side * dist
         take = px + self.side * RR * dist
         why = f"разведка трендов: {c.get('why') or c.get('kind') or 'сильный тренд'} (балл {float(c.get('score', 0)):.1f})"

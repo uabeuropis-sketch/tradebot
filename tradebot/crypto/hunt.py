@@ -501,6 +501,8 @@ class Hunt:
                     p = None                           # 04.12: 5-мин сигнал против 15-мин тренда — шум, не берём
                 if p and (best is None or p["score"] > best["score"]):
                     best = {**p, "tf": tf}
+                    w = bars[-6:]                      # 04.12 структура: экстремум 6 последних свечей — за ним стоп
+                    best["swing"] = max(x["h"] for x in w) if p["d"] < 0 else min(x["l"] for x in w)
             if best:
                 best["atr"] = max(best["atr"], a15)    # стоп не уже 15-мин волатильности
             p = best

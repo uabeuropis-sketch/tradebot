@@ -24,6 +24,17 @@ def test_brain_rejects_trade_eaten_by_fees(tmp_path):
     assert e.account.last_filled > 0
 
 
+def test_fee_edge_per_bot_copy(tmp_path):
+    """04.12 общая модель: у копии арены своё «ход ≥ k× издержек» (атрибут fee_edge), остальные — FEE_EDGE_MULT."""
+    e = _eng(tmp_path)
+    p = e.prices["SOL"]
+    e.account.fill("grid", "SOL", 100 / p, p, True, "тест", edge=0.005)     # 0,5% ≥ 3 × ~0,12%: проходит
+    assert e.account.last_filled > 0
+    next(b for b in e.bots if b.name == "grid").fee_edge = 5.0
+    e.account.fill("grid", "SOL", 100 / p, p, True, "тест", edge=0.005)     # 0,5% < 5 × ~0,12%: отказ
+    assert e.account.last_filled == 0 and "комиссия съест прибыль" in e.brain.recent[-1][7]
+
+
 def test_trend_limit_fills_as_maker_when_price_returns():
     bot, acc = TrendBot(["X"]), _acc()
     ctx = Ctx(acc, {"X": 100.0}, 1.0, True, 0)

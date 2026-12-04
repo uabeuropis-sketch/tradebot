@@ -255,3 +255,15 @@ def test_grid_short_in_shock_and_no_orders_without_share(tmp_path, monkeypatch):
     e.account.sleeves["sch_grid_short"].capital = 0.0
     assert e._ctx("sch_grid_short").can_open is False
     assert e._ctx("grid").can_open is True
+
+
+def test_core_bot_off_by_book_sends_no_orders(tmp_path, monkeypatch):
+    """04.12 чекап 07:20 NY: бот ядра вне книги режимов (тренд в боковике) не шлёт заявок, которые мозг отклонит."""
+    e = _main(tmp_path, monkeypatch)
+    c = e.cfg.coins[0]
+    e.desk.state = 0                                  # боковик: тренд и пробой книга не пускает
+    rb = regime_book.refuse(e, "trend", c, 0.0)
+    assert rb.startswith("книга режимов")
+    assert e._ctx("trend", c).can_open is False
+    e.desk.state = 1                                  # рост: тренд в книге
+    assert e._ctx("trend", c).can_open is True

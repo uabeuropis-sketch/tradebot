@@ -38,6 +38,7 @@ OWNERS: dict[tuple[str, str], tuple[str, str]] = {
     ("brain", "_check_open"): (LAW, "ядро главнее учебного кошелька"),
     # стоп или правило самой стратегии, исполняемое движком
     ("engine", "_trail"): (STRATEGY, "стоп бота (guard_stop) и подтягивающийся стоп"),
+    ("engine", "_desk_sweep"): (STRATEGY, "правило стратегии «против режима рынка закрыть» сразу после пересчёта режима (#466)"),
     ("regime_book", "shock_keeper"): (STRATEGY, "сетка в шоке: срок лота и две свечи против"),
     ("arena", "_sb_close"): (STRATEGY, "арена: дежурная позиция"),
     ("arena", "_grid_flip_hour"): (STRATEGY, "арена: сетка-разворот"),

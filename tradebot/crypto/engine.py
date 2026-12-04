@@ -1053,6 +1053,49 @@ class Engine:
             src = self.desk
         for b in mine:
             b.desk = src.state
+        self._desk_sweep()
+
+    def _desk_sweep(self) -> None:
+        """04.12 Т-822 (лонг сетки BNB 33 ч в падении, −7,05%): выход по смене режима ждал часа своей монеты — бот
+        проверял режим в своём on_hour, а отдел режима пересчитывается после закрытия часа BTC, иногда уже после
+        этого. Теперь сразу после пересчёта режима закрываются позиции против него у всех ботов, чьё правило —
+        «против режима рынка закрыть»: пробой, сетка (GRID_DESK_CLOSE), лесенка (LADDER_DESK_CLOSE). Только крипта
+        (у TradFi свой режим), только направленный режим; односторонние копии (side) не трогаются. DESK_SWEEP=off."""
+        st = getattr(self.desk, "state", 0) if getattr(self, "v2", False) else 0
+        if not getattr(self, "v2", False):
+            st = next((b.desk for b in self.bots if b.desk), 0)
+        if not st or os.getenv("DESK_SWEEP", "on").lower() in ("off", "no", "0", "false"):
+            return
+        from . import tradfi
+        from .strategies import BreakoutBot, GridBot, LadderBot
+
+        def rule(b) -> str:
+            if getattr(b, "desk", None) is None or getattr(b, "side", 0):
+                return ""
+            if isinstance(b, BreakoutBot):
+                return "пробой"
+            if isinstance(b, GridBot) and os.getenv("GRID_DESK_CLOSE", "off").lower() in ("on", "yes", "1"):
+                return "сетка"
+            if isinstance(b, LadderBot) and os.getenv("LADDER_DESK_CLOSE", "on").lower() in ("on", "yes", "1"):
+                return "лесенка"
+            return ""
+        for b in self.bots:
+            r = rule(b)
+            sl = self.account.sleeves.get(b.name) if r else None
+            for c, p in list(sl.positions.items()) if sl else []:
+                px = self.prices.get(c)
+                if not p.qty or not px or (p.qty > 0) == (st > 0) or tradfi.market_of(c) != "crypto":
+                    continue
+                self.account.close(b.name, c, px, f"{r}: режим рынка — {'рост' if st > 0 else 'падение'}, "
+                                                  "закрываю позицию против режима сразу после смены режима")
+                if isinstance(getattr(b, "st", None), dict) and isinstance(b.st.get(c), dict):
+                    if r == "сетка":
+                        b.st[c]["lots"] = []
+                        b.st[c].pop("nb", None)
+                    elif r == "лесенка":
+                        cu = b.st[c].get("cool_until", 0)
+                        b.st[c].clear()
+                        b.st[c]["cool_until"] = cu
 
     def _closed_hist(self) -> dict:
         """03.12 (errors.csv): только закрытые часы. При запуске догрузка истории берёт незакрытый час; отдел режима
@@ -1140,6 +1183,7 @@ class Engine:
         for b in self.bots:
             if b.desk is not None:
                 b.desk = self.desk.state
+        self._desk_sweep()
         try:
             from . import toolkit                # 03.12 учебный кошелёк: пик и предохранитель −10% кошелька
             ev = toolkit.tick(self)

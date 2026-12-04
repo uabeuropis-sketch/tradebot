@@ -489,7 +489,9 @@ class Oversight:
         sil, rej = self._silence(eng, book, now, cds, nm)
         lvl = "call" if book == "основной" else "watch"
         if rej:
-            add(lvl, rej)
+            # 04.12 (вызов №576: 28 из 28, «нет места для риска ×21»): главная причина — полный риск-бюджет,
+            # отказы законны, капитал уже в работе по риску — наблюдение
+            add("watch" if "причины: нет места" in rej else lvl, rej)
         if sil and prices:
             add(lvl, sil)
         # 8. все заявки бота отклоняются (01.12 вечер: основной 13 ч без входов — пауза мозга от убытков v1 считалась

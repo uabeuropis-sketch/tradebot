@@ -187,7 +187,8 @@ class LaunchWatch:
             rej += v == "отклонено"
         s.update(asked_30m=asked, rejected_30m=rej)
         wd = getattr(eng, "watchdog", None)
-        s["errors"] = [str(x)[:120] for x in (getattr(wd, "open", {}) or {}).values()]
+        # 04.12 (вызов №575): «скачок больше 30% за час» у монет разведки (BLESS, EVAA…) — проверка свечи, не сбой службы
+        s["errors"] = [str(x)[:120] for x in (getattr(wd, "open", {}) or {}).values() if "скачок" not in str(x)]
         return s
 
     def step(self, eng, now: float | None = None, pulse=None) -> list[tuple]:

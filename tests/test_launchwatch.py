@@ -67,3 +67,14 @@ def test_rejects_with_full_risk_budget_are_not_a_deviation():
     assert not any("отклонил" in d for d in lw.deviations(s, 0))
     s["risk_use"] = 0.4
     assert any("отклонил" in d for d in lw.deviations(s, 0))
+
+
+def test_price_jump_check_is_not_a_service_failure():
+    """04.12 вызов №575: «BLESS: скачок больше 30% за час — проверить свечу» — не сбой службы."""
+    from types import SimpleNamespace
+    from tradebot.crypto.launchwatch import LaunchWatch
+    eng = SimpleNamespace(watchdog=SimpleNamespace(open={"a": "основной: BLESS: скачок больше 30% за час (4 раз)",
+                                                         "b": "биржа не отвечает"}), brain=None, account=None,
+                          prices={})
+    s = LaunchWatch(None).snapshot(eng, 0)
+    assert s["errors"] == ["биржа не отвечает"]

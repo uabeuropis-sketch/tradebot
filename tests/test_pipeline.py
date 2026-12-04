@@ -187,3 +187,26 @@ def test_wallet_counter_rebases_after_account_reset(tmp_path, monkeypatch):
     sl.realized, sl.wins, sl.losses = -200.0, 10, 25        # 35 сделок после сброса, минус — снимается
     st, _ = pipeline.run(tmp_path, e.now + 7200, e, promote=False)
     assert "sch_rally_short" in st["dropped"]
+
+
+def test_arena_judged_only_after_epoch(tmp_path, monkeypatch):
+    """Правило №9 (04.12): конвейер арены судит только сделки после границы epoch.cut — старый плюс не поднимает
+    бота в кошелёк, старый минус не держит его за дверью. Сторож класса «вердикт по сделкам прошлой эпохи»."""
+    from datetime import datetime, timezone
+    monkeypatch.setenv("SCHOOL", "on")
+    acc = {"pairs": _sl(realized=300.0, fees=50.0, n=45),        # плюс заработан до границы, после — 5 сделок
+           "flush": _sl(realized=-500.0, n=80)}                   # минус до границы, после — 35 плюсовых сделок
+    ad = _arena(tmp_path, acc, {"BTC": 100.0})
+    cut = NOW - 10 * 3600
+    (ad / "reset_t.json").write_text(json.dumps({"phase": "done", "t_begin": cut}))
+    iso = lambda t: datetime.fromtimestamp(t, timezone.utc).isoformat(timespec="seconds")  # noqa: E731
+    rows = [f"{iso(cut - 3600)},pairs,BTC,sell,1,110,110,0.1,40,выход"] * 40
+    rows += [f"{iso(cut + 3600)},pairs,BTC,sell,1,110,110,0.1,1,выход"] * 5
+    rows += [f"{iso(cut - 3600)},flush,BTC,sell,1,90,90,0.1,-20,выход"] * 40
+    rows += [f"{iso(cut + 1800 + i)},flush,BTC,sell,1,110,110,0.1,8,выход" for i in range(35)]
+    with (ad / "journal.csv").open("a") as f:
+        f.write("\n".join(rows) + "\n")
+    c = {r["bot"]: r for r in pipeline.arena_candidates(tmp_path, NOW)}
+    assert c["pairs"]["n"] == 5 and not c["pairs"]["ok"] and "сделок 5/30" in c["pairs"]["why"]
+    assert c["flush"]["n"] == 35 and c["flush"]["total"] > 0
+    assert "с открытыми" not in c["flush"]["why"] and "7 дней" not in c["flush"]["why"]

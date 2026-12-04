@@ -23,6 +23,53 @@ def util_min() -> float:
     return float(os.getenv("UTIL_MIN", "0.5"))
 
 
+def measure() -> str:
+    """04.12 карточка Станислава «2%, мерить риском» (П-036): загрузку меряем как фонды — долей риск-бюджета в работе
+    (риск всех позиций до стопов / разрешённый риск), а не долларами в позициях. При стопах ~10% от цены «90% долларами»
+    было бы ~9% счёта под стопами — втрое больше дневного стопа. UTIL_MEASURE=gross — по-старому, доллары без плеча."""
+    v = os.getenv("UTIL_MEASURE", "risk").lower()
+    return v if v in ("risk", "gross") else "risk"
+
+
+def risk_budget(eng) -> tuple[float, float]:
+    """(риск всех позиций основного до стопов $, разрешённый риск $). Разрешённый: у каждого бота ядра
+    GOLDEN_BOOK_RISK его капитала (pilot.book_risk), у учебного кошелька — SCHOOL_BOOK_RISK кошелька."""
+    from . import pilot, toolkit
+    p = eng.prices or {}
+    used = budget = 0.0
+    wallet = None
+    for b, sl in eng.account.sleeves.items():
+        try:
+            used += pilot.open_risk(eng, b)
+        except Exception as ex:  # noqa: BLE001 — мерка не должна ломать цикл
+            print(f"utilization risk error {b}: {type(ex).__name__}: {ex}", flush=True)
+        if toolkit.is_school(b):
+            if wallet is None:
+                wallet = toolkit.base(b, eng.account, p) or 0.0
+            continue
+        budget += pilot.book_risk(eng, b) * max(sl.equity(p), 0.0)
+    budget += toolkit.book_risk() * (wallet or 0.0)
+    return used, budget
+
+
+def load(eng) -> float:
+    """Загрузка по выбранной мерке: доля риск-бюджета в работе или доллары в позициях / капитал (без плеча)."""
+    p = eng.prices or {}
+    if measure() == "risk":
+        used, budget = risk_budget(eng)
+        return used / budget if budget > 0 else 0.0
+    return eng.account.notional(p) / (eng.account.equity(p) or 1.0)
+
+
+def label() -> str:
+    return "риск-бюджета" if measure() == "risk" else "капитала"
+
+
+def use_of(u: dict) -> float:
+    """Загрузка из снимка utilization.json (старые снимки — gross1)."""
+    return float(u.get("use", u.get("gross1", u.get("gross", 0))) or 0)
+
+
 def snapshot(eng, folder: Path | None) -> dict:
     p = eng.prices or {}
     eq = eng.account.equity(p) or 1.0
@@ -48,8 +95,13 @@ def snapshot(eng, folder: Path | None) -> dict:
             prev = json.loads((Path(folder) / "utilization.json").read_text())
         except (OSError, ValueError):
             prev = {}
-    low = gross1 < util_min()
-    out = {"t": eng.now, "gross": round(gross, 4), "gross1": round(gross1, 4), "bots": bots,
+    used, budget = risk_budget(eng)
+    risk_use = used / budget if budget > 0 else 0.0
+    use = risk_use if measure() == "risk" else gross1
+    low = use < util_min()
+    out = {"t": eng.now, "gross": round(gross, 4), "gross1": round(gross1, 4), "measure": measure(),
+           "use": round(use, 4), "risk_use": round(risk_use, 4), "risk_usd": round(used, 2),
+           "risk_budget_usd": round(budget, 2), "bots": bots,
            "low_since": (prev.get("low_since") or eng.now) if low else None,
            "why": [f"{k} ×{v}" for k, v in why.most_common(5)],
            "paused": bool(getattr(eng, "paused", None)) or bool(getattr(eng, "brake_level", 0))}
@@ -66,8 +118,13 @@ def line(folder: Path, book: str) -> str:
         return f"⚙️ Капитал в работе ({book}): данных ещё нет"
     low = [f"{b} {v['approved']:.0%} из {v['orders']}" for b, v in u.get("bots", {}).items()
            if v["orders"] >= 10 and v["approved"] < LOW_APPROVE]
-    mark = "⚠️" if u["gross"] < LOW_GROSS or low else "✅"
-    s = f"{mark} Капитал в работе ({book}): {u['gross']:.0%} от разрешённого"
+    if "use" in u:
+        mark = "⚠️" if u["use"] < util_min() or low else "✅"
+        s = (f"{mark} В работе ({book}): {u['use']:.0%} " + ("риск-бюджета" if u.get("measure") == "risk" else "капитала")
+             + f" (норма ≥ {util_min():.0%}); долларами в позициях {u.get('gross1', 0):.0%} капитала")
+    else:
+        mark = "⚠️" if u["gross"] < LOW_GROSS or low else "✅"
+        s = f"{mark} Капитал в работе ({book}): {u['gross']:.0%} от разрешённого"
     if low:
         s += "; мозг почти всё отклоняет: " + ", ".join(low[:5]) + " — части модели спорят, разбор Центру"
     return s

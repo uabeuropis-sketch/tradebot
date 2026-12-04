@@ -1,0 +1,34 @@
+"""04.12 карточка Станислава «2%, мерить риском» (П-036): загрузка — доля риск-бюджета в работе, как у фондов."""
+import json
+
+from tradebot.crypto import drills, pilot, utilization
+
+
+def test_empty_account_uses_no_risk(tmp_path, monkeypatch):
+    monkeypatch.setenv("UTIL_MEASURE", "risk")
+    e = drills._engine(tmp_path, persist=False)
+    used, budget = utilization.risk_budget(e)
+    assert used == 0 and budget > 0
+    assert utilization.load(e) == 0.0
+
+
+def test_load_is_open_risk_over_budget(tmp_path, monkeypatch):
+    monkeypatch.setenv("UTIL_MEASURE", "risk")
+    e = drills._engine(tmp_path, persist=False)
+    monkeypatch.setattr(pilot, "open_risk", lambda eng, b, side=0: 10.0)
+    used, budget = utilization.risk_budget(e)
+    assert used == 10.0 * len(e.account.sleeves)
+    assert abs(utilization.load(e) - used / budget) < 1e-12
+    utilization.snapshot(e, tmp_path)
+    u = json.loads((tmp_path / "utilization.json").read_text())
+    assert u["measure"] == "risk" and abs(u["use"] - used / budget) < 1e-4
+    assert "риск-бюджета" in utilization.line(tmp_path, "основной")
+
+
+def test_gross_measure_still_available(tmp_path, monkeypatch):
+    monkeypatch.setenv("UTIL_MEASURE", "gross")
+    e = drills._engine(tmp_path, persist=False)
+    utilization.snapshot(e, tmp_path)
+    u = json.loads((tmp_path / "utilization.json").read_text())
+    assert u["measure"] == "gross" and u["use"] == u["gross1"]
+    assert utilization.use_of({"gross1": 0.3}) == 0.3          # старый снимок без «use»

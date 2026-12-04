@@ -968,7 +968,7 @@ def p_deposit(c):
     u = _json(c["sd"] / "utilization.json")
     if not u:
         return "red", "utilization.json нет — загрузку капитала никто не считает"
-    g = u.get("gross1", u.get("gross"))
+    g = u.get("use", u.get("gross1", u.get("gross")))
     if g is None:
         return "red", "в utilization.json нет доли капитала в работе"
     if g >= UTIL_MIN:
@@ -1167,7 +1167,7 @@ def p_idle10(c):
     u = _json(c["sd"] / "utilization.json")
     if not u:
         return "red", "utilization.json нет — простой никто не считает"
-    g = u.get("gross1", u.get("gross"))
+    g = u.get("use", u.get("gross1", u.get("gross")))
     if g is None:
         return "red", "в utilization.json нет доли капитала в работе"
     since = u.get("low_since")

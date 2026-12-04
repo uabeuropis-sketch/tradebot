@@ -110,9 +110,10 @@ def begin(eng, tag: str, now: float | None = None) -> str:
     ex: dict = {}
     with eng.lock:
         eng.paused = "обнуление счетов"
+        from .mirror import drain
         for m in _mirrors(eng):
             name = getattr(m, "name", type(m).__name__)
-            r: dict = {}
+            r: dict = {"dropped": drain(m)}             # 04.12: неотправленные заявки старого счёта — не на биржу
             try:
                 r["closed"] = m.close_all("reset") if hasattr(m, "close_all") else "не умеет"
             except Exception as e:  # noqa: BLE001 — биржа не останавливает обнуление бумаги (сверка догонит позиции)

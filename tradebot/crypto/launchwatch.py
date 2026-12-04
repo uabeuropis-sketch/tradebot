@@ -70,14 +70,32 @@ def active(now: float, score: float | None) -> bool:
     return score is None or score < _f("LAUNCH_WATCH_SCORE", 75)
 
 
+def _main_use(g1, ru):
+    """Главная цифра загрузки: доля риск-бюджета (UTIL_MEASURE=risk), иначе доллары в сделках."""
+    from .utilization import measure
+    if measure() == "risk" and ru is not None:
+        return max(ru, g1 or 0.0)
+    return g1
+
+
+def _two(g1, ru) -> str:
+    parts = []
+    if ru is not None:
+        parts.append(f"риск-бюджет занят на {ru:.0%}")
+    if g1 is not None:
+        parts.append(f"в сделках {g1:.0%} денег")
+    return ", ".join(parts) or "нет данных"
+
+
 def deviations(s: dict, now: float) -> list[str]:
     """Чистая проверка снимка → список отклонений (пусто — всё в норме)."""
     out = []
     t0 = start_ts() or now
     g1, ru = s.get("gross1"), s.get("risk_use")
-    if g1 is not None and now - t0 >= _f("LAUNCH_WATCH_RAMP_MIN", 15) * 60 and g1 < _f("LAUNCH_WATCH_UTIL", 0.65):
-        ru_t = f", риск-бюджет {ru:.0%}" if ru is not None else ""
-        out.append(f"загрузка: в сделках {g1:.0%} денег{ru_t} (норма запуска ≥ {_f('LAUNCH_WATCH_UTIL', 0.65):.0%})"
+    # 04.12 06:26 UTC решение Станислава: загрузка = доля ИСПОЛЬЗОВАННОГО риск-бюджета (как у фондов); доллары — вторая цифра
+    main = _main_use(g1, ru)
+    if main is not None and now - t0 >= _f("LAUNCH_WATCH_RAMP_MIN", 15) * 60 and main < _f("LAUNCH_WATCH_UTIL", 0.65):
+        out.append(f"загрузка: {_two(g1, ru)} (норма запуска ≥ {_f('LAUNCH_WATCH_UTIL', 0.65):.0%} риск-бюджета)"
                    # 04.12 (вызовы №578–580 каждую минуту): причины — после «. Главные причины отказов:», их надзор
                    # не берёт в ключ беды (oversight._key), иначе каждая новая причина — новый вызов
                    + (f". Главные причины отказов: {s['why']}" if s.get("why") else ""))
@@ -141,7 +159,8 @@ class LaunchWatch:
         rows = [f"🚀 Новая версия модели запущена. {ver}",
                 f"Проверок сторожа: {len(self.checks)}, без отклонений {len(self.checks) - len(bad)}.",
                 f"Счёт ${eq:,.0f}" if isinstance(eq, (int, float)) else "Счёт: нет данных",
-                f"Загрузка: {g:.0%} депозита в сделках (цель 100%)" if isinstance(g, (int, float)) else "Загрузка: нет данных",
+                (f"Загрузка: {_two(g, s.get('risk_use'))} (цель — 100% риск-бюджета)"
+                 if isinstance(g, (int, float)) else "Загрузка: нет данных"),
                 f"Заявок за 30 мин {s.get('asked_30m', 0)}, отклонено {s.get('rejected_30m', 0)}."]
         if bad:
             rows.append("Отклонения (Центр уже вызван и чинит): " + "; ".join(sorted({d for c in bad for d in c['devs']}))[:400])

@@ -25,7 +25,7 @@ def test_deviations_money_risk_stop_rejects_errors():
            "no_stop": "Грид BTC шорт $50", "asked_30m": 10, "rejected_30m": 9, "errors": ["биржа: таймаут"]}
     d = lw.deviations(bad, T0 + 3600)
     assert len(d) == 5
-    assert "в сделках 15% денег, риск-бюджет 62%" in d[0]
+    assert "риск-бюджет занят на 62%, в сделках 15% денег" in d[0]
     assert lw.deviations({"gross1": 0.1}, T0 + 300) == []   # первые 15 мин — разгон, загрузку не судим
 
 
@@ -87,3 +87,13 @@ def test_util_call_key_stable_across_reasons():
     a = lw.deviations({"gross1": 0.17, "risk_use": 0.8, "why": "grid: нет места ×116"}, 10 ** 10)
     b = lw.deviations({"gross1": 0.11, "risk_use": 0.58, "why": "sch_grid_short: пауза ×15"}, 10 ** 10)
     assert _key(f"{lw.PREFIX}: {a[0]}") == _key(f"{lw.PREFIX}: {b[0]}")
+
+
+def test_launch_norm_by_risk_budget(monkeypatch):
+    """04.12 06:26 UTC решение Станислава: загрузка 100% = 100% риск-бюджета; доллары — вторая цифра."""
+    monkeypatch.setenv("UTIL_MEASURE", "risk")
+    full = {"gross1": 0.2, "risk_use": 0.95, "equity": 10000}
+    assert lw.deviations(full, T0 + 3600) == []                  # риск занят — норма, хоть денег в сделках 20%
+    low = {"gross1": 0.2, "risk_use": 0.4, "equity": 10000}
+    d = lw.deviations(low, T0 + 3600)
+    assert d and "риск-бюджет занят на 40%" in d[0]

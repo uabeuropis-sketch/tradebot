@@ -475,6 +475,9 @@ def refuse(e, bot_name: str, coin: str | None = None, q: float = 0.0) -> str:
         # её собственный рейтинг; семья книги в этом режиме уже проверена выше.
         return ""
     side = 1 if q > 0 else -1
+    from . import trendstrength
+    if trendstrength.decouple(e, coin, side, bot_name):
+        return ""                # 04.12 TREND_DECOUPLE: инструмент в сильном собственном тренде — сторона его, не BTC
     if side not in bp["sides"]:
         return (f"план мозга: {bot_name} сейчас только {'/'.join('лонг' if x > 0 else 'шорт' for x in bp['sides']) or '—'}"
                 f" ({bp['why']})")

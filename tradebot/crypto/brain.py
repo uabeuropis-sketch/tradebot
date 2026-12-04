@@ -710,7 +710,9 @@ class Brain:
         sch_free = toolkit.against(bot)   # 03.12 учебный кошелёк: нейтральные и «против рынка» — по своему паспорту
         mkt = getattr(e, "mkt", 0) if (getattr(e, "adapt", False) or getattr(e, "v2", False)) else 0
         neutral = _neutral(bot)
-        if mkt and (q > 0) != (mkt > 0) and not sch_free and not neutral:
+        from . import trendstrength          # 04.12 TREND_DECOUPLE: свой сильный тренд инструмента — свой рынок (как у CTA)
+        own = trendstrength.decouple(e, coin, 1 if q > 0 else -1, bot)
+        if mkt and (q > 0) != (mkt > 0) and not sch_free and not neutral and not own:
             # 03.12 А-3: нога рыночно-нейтральной книги (пары, relval) — не ставка против рынка: без неё книга
             # остаётся с одними шортами в падении и становится направленной (pairs 02.12: лонги отсечены, 3 шорта)
             # 01.12 решение Станислава: рынок повернул — против рынка не входим
@@ -750,14 +752,15 @@ class Brain:
         bside, bwhy = self._btc_side(coin)
         if bside and (q > 0) != (bside > 0) and self._range_exempt(bot):
             bside = 0           # 02.12 копии *_range: возврат к среднему в боковике работает от обоих краёв (см. ниже)
-        if bside and (q > 0) != (bside > 0) and not _neutral(bot) and not sch_free:
+        if bside and (q > 0) != (bside > 0) and not _neutral(bot) and not sch_free and not own:
             # 01.12 решение Станислава («чтобы я больше не видел сделок против рынка»): после −$2 066 тренд-шортов
             # на растущем рынке вход и добор против направления BTC не пускаем никому, а не только при ширине 60%.
             # Исключения: рыночно-нейтральные книги (пары, страховка) и монеты, почти не зависящие от BTC.
             return 0.0, "отклонено", f"против рынка: {bwhy}, а заявка — {'лонг' if q > 0 else 'шорт'}"
         desk = getattr(e, "desk", None)
         gate = float(os.getenv("BREADTH_GATE", "0.7"))
-        if getattr(e, "v2", False) and desk is not None and desk.state == 0 and 0.5 < gate < 1 and not sch_free and not neutral:
+        if (getattr(e, "v2", False) and desk is not None and desk.state == 0 and 0.5 < gate < 1 and not sch_free
+                and not neutral and not own):
             # 01.12 вечер, Станислав: «чтобы я больше не видел сделок против рынка». В боковике отдел режима не даёт
             # стороны, и нейтральная сетка шортила слабые монеты, когда почти все монеты росли (BNB 20:33, ширина 100%).
             # Как фильтр ширины рынка у О'Нила/Минервини и фильтр тренда CTA: когда ≥70% монет выше средней за 10 дней,

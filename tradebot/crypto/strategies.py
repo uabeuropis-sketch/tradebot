@@ -695,8 +695,9 @@ class TrendBot(Bot):
         elif self.desk == 0 and rmode == "half":
             # Mercury 2.0 (как Man AHL / Winton: размер тренда от силы тренда): в боковике новые входы вполовину
             ctx = Ctx(ctx.account, ctx.prices, ctx.mult * 0.5, ctx.can_open, ctx.now)
-        if self.desk and self.desk != sig and ctx.can_open:
-            # v2: вход против режима рынка не открываем (выход по развороту работает как раньше)
+        if self.desk and self.desk != sig and ctx.can_open and not self._own_trend(hist, sig):
+            # v2: вход против режима рынка не открываем (выход по развороту работает как раньше);
+            # 04.12 TREND_DECOUPLE: монета в сильном собственном тренде по сигналу — её рынок, не BTC (как у CTA)
             ctx = Ctx(ctx.account, ctx.prices, ctx.mult, False, ctx.now)
         atr = sum(h - l for h, l, _ in bars4[-self.atr_n:]) / self.atr_n
         s = self.st[coin]
@@ -720,6 +721,14 @@ class TrendBot(Bot):
             if (not q and ctx.can_open and not s.get("stopped") and "lim" not in s and "entry" not in s
                     and abs(px - s.get("sig_px", px)) <= atr):
                 self._enter(coin, hist, ctx, sig, atr, px, bars4, retry=True)
+
+    @staticmethod
+    def _own_trend(hist, sig) -> bool:
+        from . import trendstrength
+        if trendstrength.mode() not in ("on", "yes", "1"):
+            return False
+        d, t = trendstrength.score(hist)
+        return d == sig and t >= trendstrength._f("TS_T", trendstrength.TS_T)
 
     def _enter(self, coin, hist, ctx, sig, atr, px, bars4, retry=False):
         s = self.st[coin]

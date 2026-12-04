@@ -565,6 +565,14 @@ class Engine:
                     if b.name in ("grid", "ladder"):
                         b.range_exempt = True
             for b in bots:
+                # 04.12 (ветка «комиссии»): минус сетки и лесенки основного — не комиссии, а редкие крупные стопы
+                # (лесенка: 70 тейков +$157, 5 стопов −$290). Арена 28.11–04.12: предохранитель 1% своего счёта на
+                # позицию — ladder_cap +$204 против двойника ladder_same −$11, grid_cap +$13 против grid_same −$52.
+                # На основном база — весь счёт, поэтому 0,5% счёта ≈ 1% доли бота в боковике. Это ужесточение стопа.
+                cap = float(os.getenv(f"MAIN_LOSS_CAP_{b.name.upper()}", "0") or 0)
+                if cap > 0 and b.name in ("grid", "ladder"):
+                    b.loss_cap = cap
+            for b in bots:
                 if b.name == "grid":               # 02.12: стартовый запас сетки в боковике (GridBot.start_lots)
                     b.start_lots = int(os.getenv("GRID_START_LOTS", "3"))
             if "cta" in self.target_w:

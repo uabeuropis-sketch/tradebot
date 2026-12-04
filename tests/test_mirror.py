@@ -673,3 +673,16 @@ def test_farthest_stops_capped_for_exchange():
     assert abs(out[("BNB", "LONG")] - 540.0 * cap) < 1e-9
     assert abs(out[("ADA", "LONG")] - cap) < 1e-12
     assert out[("ETH", "SHORT")] == 2100.0                     # близкий стоп бота не трогаем
+
+
+def test_main_loss_cap_from_env(monkeypatch):
+    """04.12: предохранитель позиции сетки и лесенки основного — из MAIN_LOSS_CAP_<БОТ>, у прочих ботов нет."""
+    monkeypatch.setenv("MAIN_STRATEGY", "v2")
+    monkeypatch.setenv("MAIN_LOSS_CAP_LADDER", "0.005")
+    monkeypatch.setenv("MAIN_LOSS_CAP_GRID", "0.005")
+    monkeypatch.setenv("MAIN_LOSS_CAP_TREND", "0.005")
+    from tradebot.crypto.config import CryptoConfig
+    from tradebot.crypto.engine import Engine
+    e = Engine(CryptoConfig())
+    caps = {b.name: getattr(b, "loss_cap", 0) for b in e.bots}
+    assert caps["ladder"] == 0.005 and caps["grid"] == 0.005 and not caps.get("trend")

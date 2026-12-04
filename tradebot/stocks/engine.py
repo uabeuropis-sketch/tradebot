@@ -439,6 +439,144 @@ class MacroRotationBot(CloseWindowBot):
             eng.note(f"{self.label}: ни один фонд не в тренде — неделя в деньгах")
 
 
+class StockPairsBot(CloseWindowBot):
+    """Пары акций (04.12, Станислав: «мы идём одной ставкой» → диверсификация идеями, а не тикерами; бумага Alpaca).
+    Как у фондов статистического арбитража (D. E. Shaw, Renaissance; учебник Gatev–Goetzmann–Rouwenhorst):
+    две бумаги одной отрасли ходят вместе; когда отношение цен ушло на 2 сигмы от средней за 60 дней — лонг дешёвой,
+    шорт дорогой на равные доллары. Ставка не на рынок, а на схождение: рынок падает — шорт отбивает лонг.
+    Выход: спред вернулся (|z| ≤ 0,5), разошёлся дальше 4 сигм (связь сломалась), 10 дней без схождения.
+    Стоп у КАЖДОЙ ноги (3 ATR, у шорта — выше цены); нога закрылась (стоп, мозг, брокер) — вторую сразу закрываем:
+    голая нога — это снова ставка на рынок. Связь пары проверяется: корреляция дневных ходов за 60 дней ≥ 0,6.
+    Начало малое: 10% счёта, 3 пары, плечо 1x, шорты — целыми акциями; бумаги, которые держат другие боты, не берём
+    (на одном счёте Alpaca встречные позиции гасятся, а дробные шорты запрещены)."""
+    look, z_in, z_out, z_break, hold_days, stop_atr, slots, min_corr = 60, 2.0, 0.5, 4.0, 10, 3.0, 3, 0.6
+    share = 0.10
+    pilot = True
+    PAIRS = [("KO", "PEP"), ("V", "MA"), ("JPM", "BAC"), ("GS", "MS"), ("XOM", "CVX"), ("HD", "LOW"),
+             ("GOOGL", "META"), ("AAPL", "MSFT"), ("WMT", "COST"), ("NVDA", "AMD"), ("UNH", "ELV"), ("CAT", "DE")]
+
+    def __init__(self, name, label, lev=1.0, pairs=None):
+        super().__init__(name, label, min(lev, 1.0))
+        self.pairs = [tuple(p) for p in (pairs or self.PAIRS)]
+        self.symbols = sorted({x for p in self.pairs for x in p})
+
+    def guard(self, eng, now) -> None:
+        s = eng.sleeves[self.name]
+        for sym, p in list(s.pos.items()):
+            c, st = eng.prices.get(sym), p.get("stop")
+            if c and st and ((p["qty"] > 0 and c <= st) or (p["qty"] < 0 and c >= st)):
+                eng.trade(self, sym, -p["qty"], f"стоп ноги {'лонг' if p['qty'] > 0 else 'шорт'} ${st:.2f}")
+        for sym, p in list(s.pos.items()):
+            mate = p.get("mate")
+            if mate and mate not in s.pos:
+                eng.trade(self, sym, -p["qty"], f"вторая нога пары ({mate}) закрыта — голую ногу не держим: "
+                                                f"это уже ставка на рынок, а не на пару")
+
+    @staticmethod
+    def _series(bars, today):
+        return {ny(b[0]).strftime("%Y-%m-%d"): b[4] for b in bars if ny(b[0]).strftime("%Y-%m-%d") < today}
+
+    def stats(self, ser: dict, px: dict, a: str, b: str):
+        """z отношения цен (лог) к средней за look дней и корреляция дневных ходов; None — данных мало."""
+        if a not in px or b not in px:
+            return None
+        days = sorted(set(ser.get(a, {})) & set(ser.get(b, {})))[-self.look:]
+        if len(days) < self.look:
+            return None
+        ca = [ser[a][d] for d in days] + [px[a]]
+        cb = [ser[b][d] for d in days] + [px[b]]
+        r = [math.log(x / y) for x, y in zip(ca, cb)]
+        hist = r[:-1]
+        m = sum(hist) / len(hist)
+        sd = (sum((x - m) ** 2 for x in hist) / len(hist)) ** 0.5
+        ra = [ca[i] / ca[i - 1] - 1 for i in range(1, len(ca) - 1)]
+        rb = [cb[i] / cb[i - 1] - 1 for i in range(1, len(cb) - 1)]
+        ma, mb = sum(ra) / len(ra), sum(rb) / len(rb)
+        cov = sum((x - ma) * (y - mb) for x, y in zip(ra, rb))
+        va, vb = sum((x - ma) ** 2 for x in ra), sum((y - mb) ** 2 for y in rb)
+        if sd <= 0 or va <= 0 or vb <= 0:
+            return None
+        return (r[-1] - m) / sd, cov / (va * vb) ** 0.5
+
+    def close_pair(self, eng, s, legs, why) -> None:
+        for x in legs:
+            p = s.pos.get(x)
+            if p:
+                eng.trade(self, x, -p["qty"], why)
+
+    def tick(self, eng, now):
+        self.guard(eng, now)
+        if not self.close_window(eng, now):
+            return
+        s = eng.sleeves[self.name]
+        bars = eng.api.daily_bars(self.symbols, days=self.look * 2 + 10)
+        px = eng.api.last_prices(self.symbols)
+        eng.prices.update(px)
+        today = ny(now).strftime("%Y-%m-%d")
+        ser = {sym: self._series(bars.get(sym, []), today) for sym in self.symbols}
+        books: dict[str, list[str]] = {}
+        for sym, p in s.pos.items():
+            if p.get("pair"):
+                books.setdefault(p["pair"], []).append(sym)
+        for key, legs in books.items():
+            a, b = key.split("/")
+            st = self.stats(ser, px, a, b)
+            days = max(s.pos[x].get("days", 0) for x in legs) + 1
+            for x in legs:
+                s.pos[x]["days"] = days
+            z = st[0] if st else None
+            if z is not None and abs(z) <= self.z_out:
+                self.close_pair(eng, s, legs, f"пара {key}: спред сошёлся (z {z:+.1f}) — прибыль от схождения")
+            elif z is not None and abs(z) >= self.z_break:
+                self.close_pair(eng, s, legs, f"пара {key}: спред разошёлся до z {z:+.1f} — связь сломалась, выходим")
+            elif days >= self.hold_days:
+                self.close_pair(eng, s, legs, f"пара {key}: {days} дней без схождения — выход по времени")
+        free = self.slots - len([k for k, v in books.items() if all(x in s.pos for x in v)])
+        if free <= 0:
+            return
+        busy = {x for k, sl in eng.sleeves.items() if k != self.name for x in sl.pos}
+        cands = []
+        for a, b in self.pairs:
+            if {a, b} & (set(s.pos) | busy):
+                continue
+            st = self.stats(ser, px, a, b)
+            if st and st[1] >= self.min_corr and self.z_in <= abs(st[0]) < self.z_break:
+                cands.append((-abs(st[0]), a, b, st[0], st[1]))
+        E = s.equity(eng.prices)
+        for _, a, b, z, corr in sorted(cands)[:free]:
+            self.open_pair(eng, s, E, a, b, z, corr, bars, today, px)
+
+    def open_pair(self, eng, s, E, a, b, z, corr, bars, today, px) -> bool:
+        lo, hi = (b, a) if z > 0 else (a, b)          # z > 0: a дорога относительно b → шорт a, лонг b
+        past = {x: [k for k in bars.get(x, []) if ny(k[0]).strftime("%Y-%m-%d") < today] for x in (lo, hi)}
+        al, ah = atr(past[lo]), atr(past[hi])
+        if not al or not ah:
+            return False
+        cl, ch = px[lo], px[hi]
+        stop_l, stop_h = cl - self.stop_atr * al, ch + self.stop_atr * ah
+        usd = E * self.lev / (2 * self.slots)
+        dollars = min(eng.size(self, lo, cl, stop_l, usd) * cl, eng.size(self, hi, ch, stop_h, usd) * ch)
+        ql, qh = int(dollars / cl), int(dollars / ch)
+        key = f"{a}/{b}"
+        if ql < 1 or qh < 1 or abs(ql * cl - qh * ch) > 0.25 * max(ql * cl, qh * ch):
+            eng.note(f"{self.label}: пара {key} — не выровнять доллары ног целыми акциями при счёте ${E:,.0f}")
+            return False
+        why = f"пара {key}: спред z {z:+.1f} (вход от ±{self.z_in:g}), связь {corr:.2f}; "
+        if not eng.trade(self, lo, ql, why + f"лонг дешёвой {lo}, шорт дорогой {hi}", stop=stop_l, mate=hi, pair=key, days=0):
+            return False
+        if not eng.trade(self, hi, -qh, why + f"шорт дорогой {hi}, лонг дешёвой {lo}", stop=stop_h, mate=lo, pair=key, days=0):
+            self.close_pair(eng, s, [lo], f"пара {key}: шорт {hi} не открылся — одну ногу не держим")
+            return False
+        pl, ph = s.pos.get(lo), s.pos.get(hi)                  # мозг мог урезать одну ногу — выравниваем доллары
+        if pl and ph:
+            dl, dh = pl["qty"] * cl, -ph["qty"] * ch
+            if dl > dh * 1.25 and int((dl - dh) / cl) >= 1:
+                eng.trade(self, lo, -int((dl - dh) / cl), f"пара {key}: выравниваю доллары ног после урезки мозгом")
+            elif dh > dl * 1.25 and int((dh - dl) / ch) >= 1:
+                eng.trade(self, hi, int((dh - dl) / ch), f"пара {key}: выравниваю доллары ног после урезки мозгом")
+        return True
+
+
 def default_bots() -> list[Bot]:
     """С 04.12 (да Станислава 03.12): 5 ботов с деньгами. Пробой утра на SPY/QQQ снят с денег — за 60 дней −20,8R и
     −15,9R, вживую −$132; его измеряет тенью ночная проверка на истории (orb_study.py). Вернуть: STOCK_ORB=on."""
@@ -446,7 +584,14 @@ def default_bots() -> list[Bot]:
         if os.getenv("STOCK_ORB", "off").lower() in ("on", "yes", "1") else []
     return [SideAvgBot("sideavg_2x", "Усреднение 2x", 2.0), SideAvgBot("sideavg_1x", "Усреднение 1x", 1.0)] + orb + [
             RSI2Bot("rsi2_1x", "Откат в тренде 1x", 1.0), RSI2Bot("rsi2_2x", "Откат в тренде 2x", 2.0),
-            MacroRotationBot("macro_rot", "Ротация фондов", 1.0)] + _option_bots()
+            MacroRotationBot("macro_rot", "Ротация фондов", 1.0)] + _pair_bots() + _option_bots()
+
+
+def _pair_bots() -> list[Bot]:
+    """Пары акций (04.12): лонг одной + шорт другой в одной отрасли, 10% счёта. STOCK_PAIRS=off — выключить."""
+    if os.getenv("STOCK_PAIRS", "on").lower() in ("off", "no", "0"):
+        return []
+    return [StockPairsBot("pairs_stk", "Пары акций", 1.0)]
 
 
 def _option_bots() -> list[Bot]:
@@ -516,6 +661,9 @@ class StockEngine:
         eq = self.acct["equity"]
         flat = all(not s.pos for s in self.sleeves.values())
         cap = sum(s.capital + s.realized for s in self.sleeves.values())
+        fixed = {b.name: float(b.share) for b in self.bots if getattr(b, "share", None)}   # малая доля (пары 04.12)
+        if fixed and len(fixed) == len(self.bots) and sum(fixed.values()) > 0:
+            cap /= sum(fixed.values())                       # только боты с малой долей: счёт делится не целиком
         acc = self.acct.get("id") or ""
         if acc and self.account_id and acc != self.account_id:
             # 03.12: боты переехали на другой счёт Alpaca (STOCKS_ALPACA_ACCOUNT) — позиции и стоп-ордера старого
@@ -552,13 +700,15 @@ class StockEngine:
             self.events.append("ℹ️ Акции: сняты боты " + ", ".join(gone) + f", позиций нет — делю ${eq:,.0f} заново "
                                f"на {len(self.bots)} ботов.")
             self.sleeves = {}
-        share = 1.0 / max(len(self.bots), 1)
+        rest = max(len(self.bots) - len(fixed), 1)
+        share = max(1.0 - sum(fixed.values()), 0.0) / rest if len(fixed) < len(self.bots) else 0.0
         new = [b for b in self.bots if b.name not in self.sleeves]
         for b in new:
-            self.sleeves[b.name] = Sleeve(round(eq * share, 2))
+            self.sleeves[b.name] = Sleeve(round(eq * fixed.get(b.name, share), 2))
         if new and len(new) < len(self.bots):
-            self.events.append("ℹ️ Акции: новые боты " + ", ".join(b.label for b in new)
-                               + f" получили по ${eq * share:,.0f} виртуального счёта (часть счёта Alpaca).")
+            self.events.append("ℹ️ Акции: новые боты " + ", ".join(
+                f"{b.label} ${eq * fixed.get(b.name, share):,.0f}" for b in new)
+                               + " виртуального счёта (часть счёта Alpaca).")
 
     def to_dict(self) -> dict:
         return {"sleeves": {k: s.to_dict() for k, s in self.sleeves.items()}, "day": self.day,

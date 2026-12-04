@@ -58,3 +58,26 @@ def test_no_hunt_file_is_silent(tmp_path, monkeypatch):
     c = e.cfg.coins[0]
     b.on_bar(c, e.hist[c][-1], e._ctx())
     assert hunt_wallet.signal(c, 1, e.now) is None and "sig" not in b.st[c]
+
+
+def test_watch_coins_join_hunt_sleeves_and_survive_restart(tmp_path, monkeypatch):
+    from tradebot.crypto import hunt
+    e = _main(tmp_path, monkeypatch)
+    ad = arena_dir(e.cfg.state_dir)
+    ad.mkdir(parents=True, exist_ok=True)
+    (ad / "hunt.json").write_text(json.dumps({"t": e.now, "watch": ["HYPE", "1000PEPE", "SUI"], "candidates": [
+        {"coin": "WLD", "d": -1, "score": 5, "atr": 0.01, "why": "серия", "t": e.now}]}))
+    hunt._CACHE.update(m=0.0, v={})
+    toolkit._SD[0] = e.cfg.state_dir
+    import types
+    monkeypatch.setattr(hunt_wallet, "time", types.SimpleNamespace(time=lambda: e.now))
+    got = hunt_wallet.extra_coins(e.now)
+    assert {"HYPE", "SUI", "WLD"} <= set(got) and "1000PEPE" not in got
+    b = hunt_wallet.HuntWalletBot(list(e.cfg.coins), side=-1)
+    assert {"HYPE", "WLD"} <= set(b.coins) and set(e.cfg.coins) <= set(b.coins)
+    (ad / "hunt.json").write_text(json.dumps({"t": e.now, "watch": [], "candidates": []}))   # разведка забыла монету
+    hunt._CACHE.update(m=0.0, v={})
+    assert "WLD" in hunt_wallet.extra_coins(e.now + 3600)          # 48 ч помним: открытая позиция не теряется
+    assert "WLD" not in hunt_wallet.extra_coins(e.now + 49 * 3600)
+    monkeypatch.setenv("HUNT_WALLET_WATCH", "off")
+    assert set(hunt_wallet.HuntWalletBot(list(e.cfg.coins), side=1).coins) == set(e.cfg.coins)

@@ -4,7 +4,8 @@
 свечей, пробой на объёме или разворот после ±8% за сутки. На арене у неё свои книги hunt_long / hunt_short. Здесь —
 два рукава учебного кошелька основного счёта, которые берут те же сигналы, но торгуют через движок основного (с
 зеркалами на демо Bybit и всеми законами мозга):
-  * только монеты основного (у остальных у движка нет цены и стопа у биржи);
+  * монеты основного + список охоты разведки hunt.watch_coins() за 48 ч (≤30): движок берёт их при запуске и тянет
+    свечи с Bybit; зеркала Binance/Alpaca монету, которой у них нет, пропускают, на демо Bybit она торгуется;
   * сигнал свежий — не старше FRESH_S (две свечи сканера), направление совпадает с книгой;
   * стоп с первой секунды: 1,5 ATR(15 мин) от входа, не ближе 0,6% и не дальше 4% (как в hunt.py); цель 3R;
   * безубыток после +1R, трейлинг 1,5R за лучшей ценой, выход по времени через 12 ч;
@@ -17,6 +18,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from pathlib import Path
 
 from . import arena as _arena  # noqa: F401  (bear.py и arena.py импортируют друг друга: arena первой)
@@ -26,6 +28,9 @@ FRESH_S = 1800              # сигнал сканера живёт две св
 STOP_ATR, STOP_MIN, STOP_MAX = 1.5, 0.006, 0.04
 RR = 3.0
 _CACHE: dict = {"p": None, "mt": 0.0, "v": {}}
+KEEP_S = 48 * 3600          # монета разведки остаётся у рукава 48 ч (позиция живёт ≤12 ч — открытая не теряется)
+MAX_EXTRA = int(os.getenv("HUNT_WALLET_COINS", "30"))
+MEMO = "hunt_wallet_coins.json"
 
 
 def _dir() -> Path | None:
@@ -38,6 +43,36 @@ def _dir() -> Path | None:
         return Path(arena_dir(sd))
     except Exception:  # noqa: BLE001
         return Path(sd) / "arena"
+
+
+def extra_coins(now: float | None = None) -> list[str]:
+    """Монеты разведки для рукавов сверх монет основного (04.12, «загрузка ночью»): список охоты hunt.watch_coins()
+    (свежие кандидаты + самые оборотистые перпы Bybit) за последние 48 ч. Движок берёт монеты при запуске
+    (engine.all_coins из b.coins), поэтому память в state_dir: монета с открытой позицией не выпадает при перезапуске.
+    Зеркала Binance и Alpaca монеты, которой у них нет, пропускают сами (rules) — торгуется на демо Bybit."""
+    from . import toolkit
+    sd, d = toolkit._SD[0], _dir()
+    if sd is None or d is None:
+        return []
+    now = float(now or time.time())
+    p = Path(sd) / MEMO
+    try:
+        memo = json.loads(p.read_text()) or {}
+    except (OSError, ValueError):
+        memo = {}
+    try:
+        from .hunt import watch_coins
+        fresh = watch_coins(d, MAX_EXTRA)
+    except Exception:  # noqa: BLE001 — нет разведки: остаются прежние монеты
+        fresh = []
+    for c in fresh:
+        memo[c] = now
+    memo = {c: t for c, t in memo.items() if now - float(t) <= KEEP_S and str(c).isalpha()}
+    try:
+        p.write_text(json.dumps(memo))
+    except OSError:
+        pass
+    return [c for c, _ in sorted(memo.items(), key=lambda x: -x[1])][:MAX_EXTRA]
 
 
 def view() -> dict:
@@ -81,7 +116,11 @@ class HuntWalletBot(BearBot):
     max_side_open = 4
 
     def __init__(self, coins, side: int = 1, risk: float | None = None):
-        super().__init__(coins)
+        try:
+            extra = extra_coins() if os.getenv("HUNT_WALLET_WATCH", "on").lower() not in ("off", "no", "0") else []
+        except Exception:  # noqa: BLE001
+            extra = []
+        super().__init__(list(dict.fromkeys(list(coins) + extra)))
         self.side = 1 if side > 0 else -1
         self.risk = float(risk if risk is not None else os.getenv("HUNT_WALLET_RISK", "0.0025"))
         self.name = "hunt_long" if self.side > 0 else "hunt_short"

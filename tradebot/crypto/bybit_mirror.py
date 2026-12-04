@@ -490,6 +490,7 @@ class BybitDemoMirror(AutoScale):
             sz = float(p.get("size") or 0)
             if sz > 0:
                 have[(p["symbol"], "LONG" if p.get("side") == "Buy" else "SHORT")] = (sz, float(p.get("markPrice") or 0))
+        self._coins_breakdown(want, pos_list)
         sent, now = 0, time.time()
         for key in set(want) | set(have):
             sym, ps = key
@@ -516,6 +517,36 @@ class BybitDemoMirror(AutoScale):
             self._log(cid, sym, "SYNC", ps, abs(t - sz), note)
             sent += 1
         return sent
+
+    def _coins_breakdown(self, want: dict, pos_list: list[dict]) -> None:
+        """05.12 (разрыв бумага → Bybit −$264 на обвале BTC −7% за полчаса): сверка капиталом видела только итог.
+        Раскладка по монетам раз в минуту — в mirror_bybit.json: объём бумаги × масштаб против биржи, цена бумаги против
+        mark биржи (оценка), вход и нереализованное биржи. Разрыв делится на три части: состав (объём не тот),
+        оценка (mark ≠ цена бумаги: на обвале mark отстаёт от последней сделки) и вход (недостача исполнения, TCA)."""
+        rows: dict[str, dict] = {}
+        val_gap = size_gap = 0.0
+        ex = {}
+        for p in pos_list:
+            sz = float(p.get("size") or 0)
+            if sz > 0:
+                ex[(p["symbol"], "LONG" if p.get("side") == "Buy" else "SHORT")] = p
+        for key in set(want) | set(ex):
+            sym, ps = key
+            sg = 1.0 if ps == "LONG" else -1.0
+            t, px = want.get(key, (0.0, 0.0))
+            p = ex.get(key) or {}
+            sz = float(p.get("size") or 0)
+            mark = float(p.get("markPrice") or 0)
+            if px > 0 and mark > 0 and sz > 0:
+                val_gap += sg * sz * (mark - px)          # биржа оценивает по mark, бумага — по своей цене
+            if px > 0 or mark > 0:
+                size_gap += sg * (sz - t) * (px or mark)  # экспозиция биржи минус бумаги ×масштаб, $ со знаком
+            rows[f"{sym} {ps[0]}"] = {"paper_qty": round(t, 8), "ex_qty": sz, "paper_px": px, "mark": mark,
+                                     "ex_avg": float(p.get("avgPrice") or 0),
+                                     "ex_upnl": round(float(p.get("unrealisedPnl") or 0), 2)}
+        self.stat["coins"] = rows
+        self.stat["gap_parts"] = {"valuation_usd": round(val_gap, 2), "size_usd": round(size_gap, 2),
+                                  "t": int(time.time())}
 
     def close_all(self, why: str = "kill") -> int:
         """Аварийно закрыть ВСЕ позиции на демо-счёте (выключатель /kill, учение). Рыночные reduceOnly, без сверки и

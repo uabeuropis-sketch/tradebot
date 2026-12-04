@@ -193,3 +193,19 @@ def test_old_base_with_foreign_money_is_replaced_once(tmp_path):
     m.set_ref_equity(10_000)
     m._refresh_equity(force=True)
     assert abs(m.stat["track"]["gap_usd"]) < 0.01 and m._tracker.base["own"] == 1
+
+
+def test_bybit_gap_breakdown_by_coin(tmp_path):
+    """05.12: разрыв раскладывается по монетам — оценка (mark против цены бумаги) и состав (объём не тот)."""
+    from tradebot.crypto.bybit_mirror import BybitDemoMirror
+    m = BybitDemoMirror(tmp_path, "k", "s", session=object())
+    want = {("SOLUSDT", "SHORT"): (8.0, 60.0), ("ETHUSDT", "SHORT"): (0.3, 1500.0)}
+    pos = [{"symbol": "SOLUSDT", "side": "Sell", "size": "8", "markPrice": "61", "avgPrice": "62.2",
+            "unrealisedPnl": "9.6"},
+           {"symbol": "ETHUSDT", "side": "Sell", "size": "0.2", "markPrice": "1500", "avgPrice": "1530",
+            "unrealisedPnl": "6"}]
+    m._coins_breakdown(want, pos)
+    g = m.stat["gap_parts"]
+    assert g["valuation_usd"] == -8.0          # шорт SOL: mark на $1 выше цены бумаги — биржа видит на $8 меньше
+    assert abs(g["size_usd"] - 150.0) < 1e-9   # на бирже шорт ETH на $150 меньше бумаги (×масштаб)
+    assert m.stat["coins"]["SOLUSDT S"]["ex_avg"] == 62.2

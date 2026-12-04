@@ -99,13 +99,39 @@ def learn_night() -> bool:
     return os.getenv("LEARN_NIGHT", "on").lower() not in ("off", "no", "0")
 
 
+def _learning_stale(state_dir: Path, now: float) -> bool:
+    """П-037 (04.12): отметку съела упавшая пачка — growth.csv стоял 34 ч до следующего вечернего разбора.
+    Табель роста старше LEARN_STALE_H (30 ч) — пачка запускается сама, не чаще раза в 12 ч и не в 05:45–06:20 UTC
+    (00:45–01:20 NY: сброс счетов и установка версии)."""
+    g = state_dir / "growth.csv"
+    if not g.exists() or now - g.stat().st_mtime < float(os.getenv("LEARN_STALE_H", "30")) * 3600:
+        return False
+    tm = time.gmtime(now)
+    if 5 * 60 + 45 <= tm.tm_hour * 60 + tm.tm_min < 6 * 60 + 20:
+        return False
+    heal = state_dir / "learning_heal.json"
+    try:
+        if now - float(json.loads(heal.read_text()).get("t", 0)) < 12 * 3600:
+            return False
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    try:
+        heal.write_text(json.dumps({"t": now}))
+    except OSError:
+        return False
+    print("обучение: табель роста старше 30 ч — ночная пачка запускается сама (самолечение)", flush=True)
+    return True
+
+
 def learning_night_tick(eng, panel, arena=None, now: float | None = None) -> bool:
     """Ночная пачка обучения: вечерний разбор оставил отметку — в час LEARN_HOUR_UTC (или позже, до 6:00 UTC)
     ученик, совет, центр обучения и перекличка отделов отрабатывают один раз. True — пачка запущена."""
     now = now or time.time()
     mark = Path(eng.cfg.state_dir) / LEARN_MARK
     if not mark.exists():
-        return False
+        if not _learning_stale(Path(eng.cfg.state_dir), now):
+            return False
+        mark.write_text(json.dumps({"t": 0, "heal": True}))   # самолечение: табель роста стоит — пачка сразу
     h = time.gmtime(now).tm_hour
     start = int(os.getenv("LEARN_HOUR_UTC", "1"))
     try:                                         # П-037 (04.12): разбор прошёл днём (мозг-процесс был выключен) —

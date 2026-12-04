@@ -204,12 +204,14 @@ def gap_cap(eng, coin: str, sign: int) -> tuple[float, str] | None:
     """Гэп-стресс для Brain._check_open: (запас $, причина) или None (не ограничиваем)."""
     if not on() or getattr(eng, "arena_names", None) is not None:
         return None
-    from . import riskdial
-    tr = riskdial.tier(eng, coin)
+    from . import riskdial, tradfi
+    tg = tradfi.gap_depth(coin) if tradfi.is_tradfi(coin) else 0.0
+    tr = riskdial.tier(eng, coin) if not tg else "TradFi"
     if tr == "A":
         return None
-    lv, why = level(coin)
-    dp = depth(tr, lv)
+    lv, why = level(coin) if not tg else (0, [])
+    # 04.12 аудитор: золото, валюта, нефть — сценарий гэпа на открытии после выходных, а не обвала монеты
+    dp = tg or depth(tr, lv)
     p = eng.prices or {}
     acc = eng.account.equity(p)
     px = p.get(coin) or 0.0
@@ -226,7 +228,7 @@ def gap_cap(eng, coin: str, sign: int) -> tuple[float, str] | None:
     except ValueError:
         ent = 0.85
     lim = budget() * acc / dp * ent
-    tag = f"уровень {tr}" + (f", флаг скама {lv}" if lv else "") + (f" ({'; '.join(why[:2])})" if why else "")
+    tag = ("гэп выходных TradFi" if tg else f"уровень {tr}") + (f", флаг скама {lv}" if lv else "") + (f" ({'; '.join(why[:2])})" if why else "")
     return max(0.0, lim - have), (f"гэп-стресс {coin}: обвал −{dp:.0%} ≤ {budget():.0%} счёта → позиция ≤ "
                                   f"{lim / max(acc, 1):.1%} счёта [{tag}]")
 

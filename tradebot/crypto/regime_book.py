@@ -415,6 +415,11 @@ def calm_why(e, coin: str, views: dict | None = None) -> str:
     from . import tradfi
     corr_max = float(os.getenv("GRID_SHOCK_CORR", "0.6"))
     if tradfi.market_of(coin) != "crypto":
+        # 04.12 аудитор: в выходные свечи плоские («спокойно»), а на открытии гэп — входим, только пока базовый рынок
+        # открыт на всю жизнь лота (GRID_SHOCK_LIFE_MIN)
+        w = tradfi.lot_window(coin, getattr(e, "now", 0) or 0, float(os.getenv("GRID_SHOCK_LIFE_MIN", "60")) * 60)
+        if w:
+            return w
         if abs(run) >= RUN_MAX:
             return f"свой сильный ход {abs(run):.1f} диапазона за сутки"
     else:
@@ -489,6 +494,18 @@ def sync_extra(e) -> list[str]:
             if isinstance(getattr(b, "st", None), dict):
                 b.st.setdefault(c, {})
             steps[c] = max(k * _atr_pct(e, c), 0.003)
+        from . import tradfi
+        for c in [c for c in b.coins if c in extra]:
+            # к закрытию базового рынка (пятница 16:00 NY, пауза 17:00) лоты запасных — в ноль: гэп стоп не закроет
+            q = sl.pos(c).qty if sl is not None else 0
+            if q and not tradfi.base_open(c, (getattr(e, "now", 0) or 0) + 300):
+                px = (getattr(e, "prices", {}) or {}).get(c)
+                if px:
+                    acc.close(b.name, c, px, f"сетка: {c} — базовый рынок закрывается через ≤5 мин, лоты в ноль "
+                                             f"(гэп на открытии стоп не закроет)")
+                    if isinstance(getattr(b, "st", None), dict):
+                        b.st[c] = {}
+                    out.append(f"0{c}")
         for c in [c for c in b.coins if c in extra and c not in want]:
             held = sl is not None and sl.pos(c).qty
             if held or (b.st.get(c) or {}).get("lots"):

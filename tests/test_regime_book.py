@@ -503,3 +503,68 @@ def test_shock_extra_is_main_only_and_tradfi_only(monkeypatch):
     assert regime_book.shock_extra_coins() == ["XAU"]             # только включённый TradFi; крипту и индексы не берём
     monkeypatch.setenv("ARENA_TRADFI", "off")
     assert regime_book.shock_extra_coins() == []
+
+
+def _ny_ts(y, mo, d, h, mi):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    return datetime(y, mo, d, h, mi, tzinfo=ZoneInfo("America/New_York")).timestamp()
+
+
+def test_tradfi_hours_weekend_and_daily_pause():
+    from tradebot.crypto import tradfi
+    fri = (2026, 12, 4)                                           # пятница
+    assert tradfi.base_open("XAU", _ny_ts(*fri, 15, 0)) and not tradfi.base_open("XAU", _ny_ts(*fri, 16, 30))
+    assert not tradfi.base_open("EURUSD", _ny_ts(2026, 12, 5, 12, 0))          # суббота
+    assert not tradfi.base_open("CL", _ny_ts(2026, 12, 6, 18, 15))             # вс до 18:30
+    assert tradfi.base_open("CL", _ny_ts(2026, 12, 6, 18, 45))
+    assert not tradfi.base_open("CL", _ny_ts(2026, 12, 9, 17, 30))             # ежедневная пауза
+    assert tradfi.base_open("BTC", _ny_ts(2026, 12, 5, 12, 0))                 # крипта всегда
+    assert tradfi.lot_window("XAU", _ny_ts(2026, 12, 9, 12, 0)) == ""
+    assert tradfi.lot_window("XAU", _ny_ts(*fri, 15, 30))         # лот проживёт час — за пятничное закрытие нельзя
+    assert tradfi.gap_depth("XAU") == 0.05 and tradfi.gap_depth("EURUSD") == 0.03 and tradfi.gap_depth("CL") == 0.10
+
+
+def test_grid_extra_refused_friday_after_close_and_flat_before_close(tmp_path, monkeypatch):
+    """Аудитор 04.12: пятница 16:30 NY → вход XAU отклонён; к 16:00 лоты запасных в ноль."""
+    from tradebot.crypto import drills
+    from tradebot.crypto.market import Bar
+    monkeypatch.setenv("GRID_SHOCK_EXTRA", "XAU")
+    e = _main(tmp_path, monkeypatch)
+    g = next(b for b in e.bots if b.name == "grid")
+    e.all_coins.append("XAU")
+    e.seed_history("XAU", drills._bars(200))
+    e.prices["XAU"] = e.hist["XAU"][-1].close
+    e.desk.state = -1
+    monkeypatch.setattr(e.brain, "_run_atr", lambda c: 0.5)
+    monkeypatch.setattr(regime_book, "btc_corr", lambda e_, c: 0.1)
+    e.now = _ny_ts(2026, 12, 4, 16, 30)
+    e.desk.shock_until = e.now + 3600
+    why = regime_book.refuse(e, "grid", "XAU", 1.0)
+    assert why.startswith("шок у BTC: XAU — базовый рынок XAU закрыт")
+    assert "XAU" not in regime_book.make_plan(e)["bots"]["grid"]["coins"]
+    e.now = _ny_ts(2026, 12, 2, 12, 0)                            # среда, рынок открыт — можно
+    e.desk.shock_until = e.now + 3600
+    e.brain_plan = None
+    assert regime_book.refuse(e, "grid", "XAU", 1.0) == ""
+    regime_book.shock_keeper(e, "XAU", Bar(e.now, 1, 1, 1, 1), 60)
+    assert "XAU" in g.coins
+    e.account.gate = None
+    px = e.prices["XAU"]
+    e.account.fill("grid", "XAU", 100 / px, px, True, "лот в шоке")
+    e.now = _ny_ts(2026, 12, 4, 15, 56)                           # пятница, до закрытия 4 мин
+    e.desk.shock_until = e.now + 3600
+    regime_book.shock_keeper(e, "XAU", Bar(e.now, px, px, px, px), 60)
+    assert not e.account.sleeves["grid"].pos("XAU").qty          # лоты в ноль до выходных
+
+
+def test_gap_stress_tradfi_weekend_scenario(tmp_path, monkeypatch):
+    from tradebot.crypto import drills, scamguard
+    e = _main(tmp_path, monkeypatch)
+    e.all_coins.append("XAU")
+    e.seed_history("XAU", drills._bars(200))
+    e.prices["XAU"] = e.hist["XAU"][-1].close
+    room, why = scamguard.gap_cap(e, "XAU", 1)
+    eq = e.account.equity(e.prices)
+    assert "обвал −5%" in why and "гэп выходных TradFi" in why
+    assert abs(room - scamguard.budget() * eq / 0.05 * 0.85) < 1

@@ -56,6 +56,47 @@ def market_of(coin: str) -> str:
     return "tradfi" if c in coins() else "crypto"
 
 
+# 04.12 аудитор: сценарий гэпа на открытии после выходных (базовый рынок закрыт, перп держится на индексе)
+GAP = {"metal": 0.05, "forex": 0.03, "oil": 0.10, "index": 0.07, "tradfi": 0.10}
+
+
+def gap_depth(coin: str) -> float:
+    """Глубина гэпа выходных для гэп-стресса риск-офиса: золото/серебро −5%, валюта −3%, нефть −10%, индексы −7%."""
+    return GAP.get(market_of(coin), 0.0)
+
+
+def _ny(ts: float):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    return datetime.fromtimestamp(ts, ZoneInfo("America/New_York"))
+
+
+def base_open(coin: str, ts: float) -> bool:
+    """Открыт ли базовый рынок инструмента (CME Globex / межбанк, время NY): с воскресенья 18:30 до пятницы 16:00,
+    кроме ежедневной паузы 17:00–18:00. В закрытые часы перп Bybit идёт по индексу — свечи плоские, а на открытии
+    бывает гэп (золото 2–4%, нефть больше), который стоп по рынку не закроет. Крипта открыта всегда."""
+    if market_of(coin) == "crypto":
+        return True
+    d = _ny(ts)
+    wd, m = d.weekday(), d.hour * 60 + d.minute          # пн=0 … вс=6
+    if wd == 5 or (wd == 4 and m >= 16 * 60) or (wd == 6 and m < 18 * 60 + 30):
+        return False
+    return not (17 * 60 <= m < 18 * 60)
+
+
+def lot_window(coin: str, ts: float, life_s: float = 3600) -> str:
+    """Можно ли открыть лот, который проживёт life_s: базовый рынок открыт сейчас и до конца жизни лота.
+    Пусто — можно; иначе причина. Так к пятничному закрытию (16:00 NY) лоты в ноль сами: последний вход — до 15:00."""
+    if market_of(coin) == "crypto":
+        return ""
+    for t in (ts, ts + life_s / 2, ts + life_s):
+        if not base_open(coin, t):
+            d = _ny(t)
+            return (f"базовый рынок {coin} закрыт или закроется до конца жизни лота "
+                    f"({d:%a %H:%M} NY: выходные пт 16:00 – вс 18:30, пауза 17:00–18:00)")
+    return ""
+
+
 def history_market(coin: str, default):
     """Откуда брать историю при запуске: монеты — как было (default), TradFi — Bybit (на Coinbase их нет)."""
     if not is_tradfi(coin):

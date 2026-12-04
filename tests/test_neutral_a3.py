@@ -1,5 +1,7 @@
 """03.12 А-3: рыночно-нейтральные книги на арене (пары, relval, carry)."""
 import time
+
+import pytest
 from types import SimpleNamespace
 
 from tradebot.crypto import crowd
@@ -61,3 +63,14 @@ def test_crowd_warm_restores_funding_history(tmp_path, monkeypatch):
     assert n == 120
     avg, k = crowd.funding_avg("SOL", now, 72)
     assert k >= 48 and abs(avg - 0.2) < 1e-9
+
+
+def test_neutral_book_golden_budget_per_pair():
+    from tradebot.crypto import pilot
+    from tradebot.crypto.paper import Sleeve
+    sl = Sleeve(10000.0)
+    for i, c in enumerate(("A", "B", "C", "D", "E", "F")):
+        sl.pos(c).qty, sl.pos(c).avg = (1.0 if i < 3 else -1.0), 1000.0
+    eng = SimpleNamespace(account=SimpleNamespace(sleeves={"pairs": sl, "grid": sl}), prices={})
+    eng.prices = {c: 1000.0 for c in "ABCDEF"}
+    assert pilot.gold_budget(eng, "pairs") == pytest.approx(2 * pilot.gold_budget(eng, "grid"))   # 3 пары, а не 6 ног

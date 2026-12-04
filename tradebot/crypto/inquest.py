@@ -907,6 +907,11 @@ class Book:
                     and now - self.called.get(k, -1e18) >= 86400:
                 self.called[k] = now
                 self.pending.append(rep)
+                try:                      # 04.12: повтор ошибки → строка «не повторяй» в памятке мозга (wisdom)
+                    from ..kb import wisdom
+                    wisdom.learn(self.dir.parent, dict(rep, book=self.book), now)
+                except Exception:  # noqa: BLE001
+                    pass
 
     def take(self) -> list[dict]:
         p, self.pending = self.pending, []

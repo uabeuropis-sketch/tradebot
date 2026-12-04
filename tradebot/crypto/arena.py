@@ -2029,3 +2029,10 @@ class ArenaEngine(Engine):
                        if k >= SHADOW_MIN_TRADES else f"⏳ рано судить: сделок {k} из {SHADOW_MIN_TRADES}")
             out.append(f"{ARENA_NAMES[n]} vs {ARENA_NAMES[base]}: {diff:+,.0f}$ · {verdict}")
         return out
+
+
+# 04.12 ранний вход (early.py): пробная половина риска на первом развороте отката, добор на подтверждении, 15-мин свечи
+from .early import EarlyTurnBot  # noqa: E402
+from . import regime_book as _rb_early  # noqa: E402
+ARENA_BOTS["early_turn"] = lambda coins: fast_tf(EarlyTurnBot(coins), 15)
+_rb_early.FAMILY_BY_CLASS.setdefault("EarlyTurnBot", "trend")

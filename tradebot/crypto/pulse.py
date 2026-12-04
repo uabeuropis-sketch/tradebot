@@ -85,6 +85,24 @@ class Pulse:
         if now - self.last_full >= float(os.getenv("PULSE_FULL_S", "60")):
             self.last_full = now
             out = self._full(eng, now, thinker)
+            try:                              # 04.12 отборщик: книга по полкам рынка раз в SELECT_EVERY_S (код, мс)
+                from ..kb import detect as kbdetect, select as kbselect
+                due = now - getattr(self, "last_sel", 0) >= float(os.getenv("SELECT_EVERY_S", "300"))
+                if not due and kbselect.enabled():   # 04.12 загрузка ниже нормы и мозг кого-то не пускает — пересборка сейчас
+                    due = kbselect.heal_due(eng, getattr(eng, "_kb_select", None))
+                if kbselect.enabled() and due:
+                    self.last_sel = now
+                    with getattr(eng, "lock", None) or _Null():
+                        kbselect.hour(eng, kbdetect(eng))
+            except Exception:  # noqa: BLE001 — отборщик не должен ронять пульс
+                pass
+            if now - getattr(self, "last_pess", 0) >= 300:   # 04.12 оценка вето пессимиста: сберёг или стоил
+                self.last_pess = now
+                try:
+                    from . import pessimist
+                    self.pess = pessimist.score(eng)
+                except Exception:  # noqa: BLE001
+                    pass
             from . import rights              # 04.12 права мозга: сроки, автооткат правок в минусе, задачи отделам
             if rights.enabled():
                 out += rights.get(eng).tick(eng, now)
@@ -109,6 +127,9 @@ class Pulse:
             if code in ("Т4", "Т5"):
                 diag += "; держит входы: " + brake(eng)
             did = act(thinker, code, r["name"], diag, now)
+            fix = code_act(eng, code, now)       # 04.12: код действует в ту же минуту, ИИ — следом
+            if fix:
+                did = fix + "; " + did
             self._log(now, code, r["name"], diag, did)
             self.acts.append({"t": now, "code": code, "what": diag[:200], "did": did})
             out.append(f"🫀 Пульс мозга: {code} {r['name']} — {diag[:200]}. Сделал: {did}")
@@ -137,7 +158,18 @@ class Pulse:
             util = utilization.load(eng)
         except Exception:  # noqa: BLE001
             util = None
+        kbs = getattr(eng, "_kb_select", None) or {}
+        try:
+            from ..kb import LAST as KBL, select as kbselect, sense
+            seen = {"shelves": [h["id"] for h in KBL.get("hits") or []], "cover": sense.coverage()["auto"],
+                    "btc": (kbs or {}).get("btc"),
+                    "of": sense.coverage()["shelves"], "book": kbselect.text(kbs) if kbs else ""}
+        except Exception:  # noqa: BLE001
+            seen = {}
         return {"t": now, "time_utc": _iso(now), "mode": fastmode.mode(), "mode_text": fastmode.summary(),
+                "sees": seen,
+                "picks": [{k: r.get(k) for k in ("sid", "name", "w", "size", "level", "bot")} for r in kbs.get("picks", [])],
+                "pessimist": getattr(self, "pess", None),
                 "equity": self.eq[-1][1] if self.eq else None,
                 "pnl_30m": self.pnl(now, 30), "pnl_60m": self.pnl(now, 60),
                 "util": util, "fast_bets": st,
@@ -157,6 +189,14 @@ class Pulse:
             tmp.replace(self.dir / FILE_JSON)
         except OSError:
             pass
+
+
+class _Null:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
 
 
 def brake(eng) -> str:
@@ -184,6 +224,39 @@ def brake(eng) -> str:
     if not c:
         return "отказов мозга за час нет — входов не просят боты"
     return "; ".join(f"{k} ×{v}" for k, v in c.most_common(3))
+
+
+def code_act(eng, code: str, now: float) -> str:
+    """04.12 (Станислав: «держит деньги — мозг поправляет в ту же секунду»): по Т4 (загрузка ниже нормы) код сам
+    даёт право boost ×BOOST_UTIL на 2 ч ботам ядра, чьи стратегии в книге отборщика и кого мозг не блокирует.
+    Размер каждой сделки дальше режут все законы (≤1% счёта, стопы, −3%/день). На живых деньгах права выключены."""
+    if code != "Т4":
+        return ""
+    from . import rights
+    if not rights.enabled():
+        return ""
+    try:
+        from ..kb import live as kblive
+        picks = {r["sid"] for r in (getattr(eng, "_kb_select", None) or {}).get("picks") or []}
+        br = getattr(eng, "brain", None)
+        blocked = set(br.blocked()) if br is not None and hasattr(br, "blocked") else set()
+        k = float(os.getenv("BOOST_UTIL", "1.25"))
+        got = []
+        rg = rights.get(eng)
+        for b in getattr(eng, "bots", []):
+            n = b.name
+            if n.startswith("sch_") or n in blocked or kblive.strategy_of(n) not in picks:
+                continue
+            if rights.boost_for(eng, n) >= k:
+                continue
+            msg = rg.grant(eng, {"kind": "boost", "bot": n, "val": k, "hours": 2,
+                                 "why": "загрузка ниже нормы, стратегия в книге отборщика и мозг её не блокирует"},
+                           now, src="пульс-код")
+            if msg.startswith("✅"):
+                got.append(n)
+        return f"код: размер ×{k:g} на 2 ч — {', '.join(got)}" if got else ""
+    except Exception as ex:  # noqa: BLE001 — действие не должно ронять пульс
+        return f"код: ошибка {type(ex).__name__}"
 
 
 def act(thinker, code: str, name: str, diag: str, now: float) -> str:

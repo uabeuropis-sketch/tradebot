@@ -862,6 +862,20 @@ def main() -> None:
                 pass
             time.sleep(20)
     threading.Thread(target=_progress_loop, daemon=True).start()
+    # 04.12 (чекап Г1, ARIA): монета разведки без часовой истории на Coinbase выпадала из движка целиком — вместе
+    # с ОТКРЫТОЙ позицией рукава. Без свечей позицию не ведёт ни стоп бота, ни золотой стоп мозга, на демо Bybit её
+    # нет. Монету с открытой позицией оставляем: минутные свечи идут, стопы работают, история просто пустая.
+    held = {c for s_ in eng.account.sleeves.values() for c, p_ in s_.positions.items() if p_.qty}
+    # Монета с позицией могла и выпасть из списка разведки за перезапуск — возвращаем её боту, чья позиция.
+    for b_ in eng.bots:
+        s_ = eng.account.sleeves.get(b_.name)
+        for c in sorted(c for c, p_ in (s_.positions.items() if s_ else ()) if p_.qty):
+            if c not in b_.coins:
+                b_.coins = list(b_.coins) + [c]
+            if c not in eng.all_coins:
+                eng.all_coins = sorted(set(eng.all_coins) | {c})
+                eng.hist.setdefault(c, [])
+                eng.cur.setdefault(c, None)
     feed = sorted(set(eng.all_coins) | set(arena.all_coins if arena else []))   # у арены монет больше
     dead = []
     # 03.12 скорость: история ~50 монет при запуске шла запросами по очереди (~15–25 с простоя после каждого
@@ -885,11 +899,15 @@ def main() -> None:
             # 04.12: монеты разведки у охотников кошелька (hunt_wallet.extra_coins) запуск тоже не роняют
             if c in set(eng.cfg.coins) | set(eng.cfg.trend_coins):
                 raise
+            if c in held:
+                print(f"монета {c} без истории ({type(ex).__name__}), но с открытой позицией — оставляю для стопов")
+                continue
             print(f"арена: монета {c} недоступна ({type(ex).__name__}), пропускаю")
             dead.append(c)
             continue
         if not bars and (c not in eng.all_coins or c not in set(eng.cfg.coins) | set(eng.cfg.trend_coins)):
-            dead.append(c)
+            if c not in held:
+                dead.append(c)
             continue
         for e, res in ((eng, resumed), (arena, a_resumed)):
             if e is None or c not in e.all_coins:
@@ -994,6 +1012,9 @@ def main() -> None:
     lab_day = None
     lab_hour = int(os.getenv("LAB_HOUR_UTC", "2"))
     exam_day = lesson_day = None
+    from tradebot.crypto import retry as _retry
+    lesson_retry = _retry.Retry()          # правило №10: повтор урока после сбоя через минуты
+    lesson_th = None
     exam_hour = int(os.getenv("EXAM_HOUR_UTC", "4"))            # воскресенье 7:00 Минск
     _dh, _dm = (os.getenv("DIARY_TIME_UTC", "18:30") + ":0").split(":")[:2]
     diary_at = (int(_dh), int(_dm))                                # дневник трейдера: каждый день 21:30 Минск
@@ -1086,9 +1107,21 @@ def main() -> None:
             exam_day = today.tm_yday            # экзамен на кризисах истории — каждую ночь (03.12, было воскресенье)
             threading.Thread(target=exam_run, args=(panel,), daemon=True).start()
         if (os.getenv("WEEK_LESSON", "on").lower() not in ("off", "no", "0") 
-                and (today.tm_hour, today.tm_min) >= lesson_at and lesson_day != today.tm_yday):
-            lesson_day = today.tm_yday          # урок дня по одной реальной сделке (03.12, было — урок недели)
-            threading.Thread(target=lesson_run, args=(panel, cfg.state_dir), daemon=True).start()
+                and (today.tm_hour, today.tm_min) >= lesson_at and lesson_day != today.tm_yday
+                and lesson_retry.due(t0)):
+            # урок дня по одной реальной сделке (03.12, было — урок недели). Правило №10 (04.12): сбой не ждёт
+            # завтра — повтор через 1 → 2 → 5 → 10 мин (lesson_run сам не шлёт второй урок за день).
+            from tradebot.crypto import lesson as _lesson
+            if _lesson.sent_today(cfg.state_dir, t0):
+                lesson_day, lesson_th = today.tm_yday, None
+                lesson_retry.ok()
+            elif lesson_th is None or not lesson_th.is_alive():   # прошлая попытка ещё идёт — не дублировать
+                if lesson_th is not None:                             # закончилась, а урока нет — это сбой
+                    if lesson_retry.failed(t0):
+                        panel.alert("🎓 Урок дня: 3 попытки подряд не дошли — проверьте lesson.py и журнал службы.")
+                lesson_retry.tried(t0)
+                lesson_th = threading.Thread(target=lesson_run, args=(panel, cfg.state_dir), daemon=True)
+                lesson_th.start()
         if (os.getenv("DIARY", "on").lower() not in ("off", "no", "0") and (today.tm_hour, today.tm_min) >= diary_at):
             from tradebot.crypto import diary as _diary
             if not _diary.sent_today(cfg.state_dir, t0):

@@ -138,6 +138,9 @@ class Engine:
         self.mkt = 0                             # направление рынка по ширине (+1/−1), 0 — рынок не повернул
         self.mkt_why = ""
         self.brain = Brain(self)
+        # 04.12 уверенность мозга в слое динамичных лимитов (riskdial.conviction): живое доказательство + доводы «отца»
+        from . import brainconf
+        brainconf.register()
         # 01.12 стоп-кран риск-офиса (crane.py): капсула −5% от пика → вдвое, −7,5% → закрыть и выключить (как в фондах)
         from .crane import Crane
         self.crane = Crane(self)

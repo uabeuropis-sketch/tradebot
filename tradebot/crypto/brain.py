@@ -467,6 +467,9 @@ class Brain:
         if not s:
             return 0, ""
         if coin != "BTC":
+            from . import tradfi
+            if tradfi.is_tradfi(coin):            # 04.12: золото, нефть, валюта, индексы — направление не рынок крипты
+                return 0, ""
             try:
                 from . import scenarios
                 b = scenarios.beta(e, coin)

@@ -171,6 +171,14 @@ class BybitMarket:
             cursor = res.get("nextPageCursor") or ""
             if not cursor:
                 break
+        from . import tradfi                      # 04.12: не-крипто перпы (золото, нефть, валюта) — отдельным фильтром V5
+        if tradfi.coins():
+            for st in tradfi.SYMBOL_TYPES:
+                try:
+                    res = self._get("instruments-info", {"category": "linear", "symbolType": st, "limit": 1000})
+                except Exception:  # noqa: BLE001 — список монет важнее, TradFi догонит через 6 ч
+                    continue
+                got |= {i["symbol"] for i in res.get("list", []) if i.get("status", "Trading") == "Trading"}
         with _SYMS_LOCK:
             _SYMS.update(t=time.time(), set=got)
         return got

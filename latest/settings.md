@@ -1,6 +1,6 @@
 # Сервер: версия и настройки
 
-- Стоит версия: ba0b4a139cb2; отклонённых версий: 23
+- Стоит версия: a9c224afddaa; отклонённых версий: 23
 - Службы и таймеры из репозитория ставятся сами: да
 - Команда замены ключей tradebot-key: есть
 
@@ -56,7 +56,7 @@
   CRYPTO_NO_CONFLICT = on
   DESK_CONFIRM_H = 6
   DESK_SWEEP = on
-  EPOCH_UTC = 2026-12-04T06:00:00+00:00
+  EPOCH_UTC = 2026-12-04T12:45:00+00:00
   EVENTS = on
   EVENTS_CAPITAL = 2000
   GOLDEN_BOOK_GATE = on

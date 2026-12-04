@@ -1490,3 +1490,40 @@ time_utc,client_order_id,symbol,side,position_side,qty,note
 2026-12-04T21:26:07,mrc-12763-NEAR-grd.part.step.na,NEARUSDT,BUY,SHORT,8.4,отправлен лимиткой maker 3.189 (попытка 2) (закрытие 16% позиции биржи)
 2026-12-04T21:28:04,mrc-12764-ETH-grd.out.step.na,ETHUSDT,BUY,SHORT,0.01,отправлен лимиткой maker 1509.76 (закрытие 4% позиции биржи)
 2026-12-04T21:30:03,mrc-12765-ETH-trd.part.brain.na,ETHUSDT,BUY,SHORT,0.08,отправлен (закрытие 27% позиции биржи)
+2026-12-04T21:47:03,mrc-12766-ARB-grd.out.step.na,ARBUSDT,BUY,SHORT,178,отправлен лимиткой maker 0.11848 (попытка 2) (закрытие 100% позиции биржи)
+2026-12-04T21:47:06,mrc-12767-DOGE-grd.out.step.na,DOGEUSDT,BUY,SHORT,400,отправлен лимиткой maker 0.05267 (попытка 2) (закрытие 13% позиции биржи)
+2026-12-04T21:47:07,mrc-12768-PEPE-grd.out.step.na,1000PEPEUSDT,BUY,SHORT,6900,отправлен лимиткой maker 0.00308 (закрытие 12% позиции биржи)
+2026-12-04T21:47:08,mrc-12769-SKY-grd.part.step.na,SKYUSDT,BUY,SHORT,500,отправлен лимиткой maker 0.04145 (закрытие 38% позиции биржи)
+2026-12-04T21:47:11,mrc-12770-TIA-grd.out.step.na,TIAUSDT,BUY,SHORT,79.6,отправлен лимиткой maker 0.2657 (попытка 3) (закрытие 100% позиции биржи)
+2026-12-04T21:48:06,mrc-12766-ARB-grd.out.step.na--mkt,ARBUSDT,BUY,SHORT,178,лимитка не исполнилась — остаток по рынку
+2026-12-04T21:48:11,mrc-12768-PEPE-grd.out.step.na-mkt,1000PEPEUSDT,BUY,SHORT,6900,лимитка не исполнилась — остаток по рынку
+2026-12-04T21:56:02,mrc-12771-DOGE-brk.in.half.na,DOGEUSDT,SELL,SHORT,5357,отправлен
+2026-12-04T22:03:01,mrc-12772-PEPE-brk.in.half.na,1000PEPEUSDT,SELL,SHORT,11300,отправлен
+2026-12-04T22:03:02,mrc-12773-PEPE-trd.part.brain.na,1000PEPEUSDT,BUY,SHORT,7300,отправлен (закрытие 12% позиции биржи)
+2026-12-04T22:03:03,mrc-12774-SOL-grd.out.step.na,SOLUSDT,BUY,SHORT,0.3,отправлен лимиткой maker 60.89 (закрытие 4% позиции биржи)
+2026-12-04T22:09:03,mrc-12775-ARB-grd.in.half.na,ARBUSDT,SELL,SHORT,229.3,отправлен лимиткой maker 0.12012 (попытка 2)
+2026-12-04T22:18:43,mrc-12776-BTC-sch.out.ctr.na,BTCUSDT,BUY,SHORT,0.001,отправлен (закрытие 85% позиции биржи)
+2026-12-04T22:18:43,mrc-12777-ETH-sch.out.ctr.na,ETHUSDT,BUY,SHORT,0.07,отправлен (закрытие 33% позиции биржи)
+2026-12-04T22:18:43,mrc-12778-BNB-sch.out.ctr.na,BNBUSDT,BUY,SHORT,0.16,отправлен (закрытие 23% позиции биржи)
+2026-12-04T22:18:44,mrc-12779-DOGE-sch.out.ctr.na,DOGEUSDT,BUY,SHORT,277,отправлен (закрытие 3% позиции биржи)
+2026-12-04T22:18:44,mrc-12780-PEPE-sch.out.ctr.na,1000PEPEUSDT,BUY,SHORT,14000,отправлен (закрытие 26% позиции биржи)
+2026-12-04T22:18:44,mrc-12781-SEI-sch.out.ctr.na,SEIUSDT,BUY,SHORT,106,отправлен (закрытие 1% позиции биржи)
+2026-12-04T22:21:51,sync-BTCUSDT-S-1796422911,BTCUSDT,BUY,SHORT,0.000692329,пропуск: доля меньше шага биржи
+2026-12-04T22:21:51,sync-BTCUSDT-S-1796422911,BTCUSDT,SYNC,SHORT,0.000692329,урезано: на бирже 0.001, нужно 0.000307671
+2026-12-04T22:22:37,sync-BTCUSDT-S-1796422957,BTCUSDT,BUY,SHORT,0.000692063,пропуск: доля меньше шага биржи
+2026-12-04T22:22:37,sync-BTCUSDT-S-1796422957,BTCUSDT,SYNC,SHORT,0.000692063,урезано: на бирже 0.001, нужно 0.000307937
+2026-12-04T22:23:03,mrc-12853-ZEC-grd.part.step.na,ZECUSDT,BUY,SHORT,0.02,отправлен лимиткой maker 940.13 (закрытие 15% позиции биржи)
+2026-12-04T22:25:42,sync-BTCUSDT-S-1796423142,BTCUSDT,BUY,SHORT,0.000692456,пропуск: доля меньше шага биржи
+2026-12-04T22:25:42,sync-BTCUSDT-S-1796423142,BTCUSDT,SYNC,SHORT,0.000692456,урезано: на бирже 0.001, нужно 0.000307544
+2026-12-04T22:26:02,mrc-12854-INJ-brk.in.half.na,INJUSDT,SELL,SHORT,63.9,отправлен
+2026-12-04T22:26:03,mrc-12855-LINK-grd.out.step.na,LINKUSDT,BUY,SHORT,2.6,отправлен лимиткой maker 7.989 (закрытие 100% позиции биржи)
+2026-12-04T22:26:06,mrc-12856-SEI-grd.out.step.na,SEIUSDT,BUY,SHORT,662,отправлен лимиткой maker 0.03158 (попытка 2) (закрытие 8% позиции биржи)
+2026-12-04T22:27:03,mrc-12857-ZEC-grd.part.step.na,ZECUSDT,BUY,SHORT,0.01,отправлен лимиткой maker 925.23 (закрытие 9% позиции биржи)
+2026-12-04T22:28:03,mrc-12858-ARB-grd.out.step.na,ARBUSDT,BUY,SHORT,229.3,отправлен лимиткой maker 0.11819 (закрытие 100% позиции биржи)
+2026-12-04T22:28:47,sync-BTCUSDT-S-1796423327,BTCUSDT,BUY,SHORT,0.000692898,пропуск: доля меньше шага биржи
+2026-12-04T22:28:47,sync-BTCUSDT-S-1796423327,BTCUSDT,SYNC,SHORT,0.000692898,урезано: на бирже 0.001, нужно 0.000307102
+2026-12-04T22:31:52,sync-BTCUSDT-S-1796423512,BTCUSDT,BUY,SHORT,0.000692727,пропуск: доля меньше шага биржи
+2026-12-04T22:31:52,sync-BTCUSDT-S-1796423512,BTCUSDT,SYNC,SHORT,0.000692727,урезано: на бирже 0.001, нужно 0.000307273
+2026-12-04T22:32:03,mrc-12859-ALGO-grd.add.half.na,ALGOUSDT,SELL,SHORT,285.2,отправлен лимиткой maker 0.09726
+2026-12-04T22:34:57,sync-BTCUSDT-S-1796423697,BTCUSDT,BUY,SHORT,0.00069387,пропуск: доля меньше шага биржи
+2026-12-04T22:34:57,sync-BTCUSDT-S-1796423697,BTCUSDT,SYNC,SHORT,0.00069387,урезано: на бирже 0.001, нужно 0.00030613

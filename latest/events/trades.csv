@@ -8,3 +8,7 @@ time,ticker,side,action,qty,px,p_model,edge,pnl,why
 1796417147,KXETH-26DEC0417-B1560,yes,sell,80,0.25,0.196,,-1.6,рынок переплачивает
 1796417748,KXETH-26DEC0417-B1520,yes,buy,32,0.59,0.688,0.068,,"Ethereum price at Dec 4, 2026 at 5pm EST?"
 1796418383,KXBTCD-26DEC0517-T46249.99,no,buy,40,0.1,0.182,0.062,,"Bitcoin price on Dec 5, 2026?"
+1796421833,KXBTCD-26DEC0417-T52999.99,no,settle,26,1.0,,,6.5,исход: угадали
+1796421833,KXETHD-26DEC0417-T1499.99,yes,settle,24,1.0,,,4.08,исход: угадали
+1796421833,KXBTC-26DEC0417-T49500,yes,settle,23,1.0,,,3.68,исход: угадали
+1796421833,KXETH-26DEC0417-B1520,yes,settle,32,1.0,,,12.48,исход: угадали

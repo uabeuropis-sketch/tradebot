@@ -1,11 +1,11 @@
 {
- "time_utc": "2026-12-04T21:32:52Z",
+ "time_utc": "2026-12-04T22:23:34Z",
  "deribit": {
   "ok": true,
   "instruments": {
-   "BTC": 1078,
+   "BTC": 1092,
    "ETH": 764,
-   "USDC": 3346
+   "USDC": 3364
   }
  },
  "bybit_public": {
@@ -17,7 +17,7 @@
    },
    "ETH": {
     "http": 200,
-    "n": 618
+    "n": 626
    },
    "SOL": {
     "http": 200,
@@ -39,7 +39,7 @@
   "account": {
    "options_approved_level": "3",
    "options_trading_level": "3",
-   "options_buying_power": "78197.11"
+   "options_buying_power": "78195.41"
   },
   "spy_options": 3220
  }

@@ -1,11 +1,11 @@
 {
- "time_utc": "2026-12-04T21:32:40+00:00",
+ "time_utc": "2026-12-04T22:22:32+00:00",
  "hours": 24,
  "books": {
   "основной": {
-   "trades": 247,
+   "trades": 258,
    "losers": 112,
-   "net": -41.95,
+   "net": -26.2,
    "mismatch": 3,
    "examples": [
     {
@@ -75,9 +75,9 @@
    "was_green_lost": 4
   },
   "арена": {
-   "trades": 7542,
-   "losers": 623,
-   "net": 5478.17,
+   "trades": 8614,
+   "losers": 668,
+   "net": 6396.83,
    "mismatch": 0,
    "examples": [],
    "legacy": 2,
@@ -107,28 +107,28 @@
      "usd": -105.07
     },
     {
-     "kind": "breakout_nochase: дежурство: СТОП",
-     "n": 1,
-     "usd": -94.64
-    },
-    {
      "kind": "pairs_ethbtc: ETH/BTC: СТОП ноги BTC (# от входа) — закрыты обе ноги",
      "n": 1,
      "usd": -85.26
     },
     {
      "kind": "ladder_sc: сценарии: «закрыть» (закрыть лучше в # путей, худшие # держа",
-     "n": 56,
-     "usd": -55.48
+     "n": 61,
+     "usd": -58.86
     },
     {
      "kind": "ladder_brain: сценарии: «закрыть» (закрыть лучше в # путей, худшие # держа",
-     "n": 59,
-     "usd": -48.26
+     "n": 64,
+     "usd": -51.63
+    },
+    {
+     "kind": "supertrend: База: супертренд: СТОП",
+     "n": 1,
+     "usd": -51.36
     }
    ],
-   "process_bad": 302,
-   "was_green_lost": 6
+   "process_bad": 320,
+   "was_green_lost": 4
   }
  },
  "book": "арена"

@@ -6,7 +6,7 @@
     "days": 255,
     "trades": 221,
     "win": 0.48,
-    "sum_r": -5.94,
+    "sum_r": -6.01,
     "avg_r": -0.027,
     "max_dd_r": -31.76,
     "pct_month": -0.49
@@ -15,8 +15,8 @@
     "days": 255,
     "trades": 120,
     "win": 0.467,
-    "sum_r": -3.14,
-    "avg_r": -0.026,
+    "sum_r": -3.2,
+    "avg_r": -0.027,
     "max_dd_r": -6.81,
     "pct_month": -0.26
    },
@@ -24,10 +24,10 @@
     "days": 255,
     "trades": 214,
     "win": 0.481,
-    "sum_r": 0.34,
-    "avg_r": 0.002,
+    "sum_r": 0.28,
+    "avg_r": 0.001,
     "max_dd_r": -13.26,
-    "pct_month": 0.03
+    "pct_month": 0.02
    }
   },
   "QQQ": {
@@ -44,16 +44,16 @@
     "days": 255,
     "trades": 139,
     "win": 0.403,
-    "sum_r": -17.17,
+    "sum_r": -17.2,
     "avg_r": -0.124,
     "max_dd_r": -20.47,
-    "pct_month": -1.41
+    "pct_month": -1.42
    },
    "close15": {
     "days": 255,
     "trades": 237,
     "win": 0.506,
-    "sum_r": -6.41,
+    "sum_r": -6.44,
     "avg_r": -0.027,
     "max_dd_r": -17.32,
     "pct_month": -0.53

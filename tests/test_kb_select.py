@@ -135,3 +135,17 @@ def test_btc_state_and_tilt():
     for r in a["picks"]:
         if r["cat"] in ("trend", "breakout", "momentum") and r["sid"] in sb:
             assert sa[r["sid"]] > sb[r["sid"]]
+
+
+def test_selected_neutral_book_opens_both_sides(monkeypatch):
+    """04.12 аудитор: пара, взятая отборщиком, в падении открывает и лонг-ногу (иначе пара = ещё один шорт)."""
+    from tradebot.kb import select
+    from tradebot.crypto import toolkit
+    monkeypatch.setattr(select, "enabled", lambda: True)
+    monkeypatch.setattr(select, "_load", lambda sd: {"added": {"pairs": {"name": "Пары (коинтеграция)"},
+                                                               "trend": {"name": "Тренд"}}})
+    sp = select.added_specs("x")
+    assert sp["pairs"]["neutral"] is True and sp["trend"]["neutral"] is False
+    monkeypatch.setattr(toolkit, "spec", lambda n: sp.get(n.removeprefix("sch_")))
+    assert toolkit.sides("sch_pairs", "down") == [-1, 1]
+    assert toolkit.sides("sch_trend", "down") == [-1]

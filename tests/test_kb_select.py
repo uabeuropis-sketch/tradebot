@@ -149,3 +149,15 @@ def test_selected_neutral_book_opens_both_sides(monkeypatch):
     monkeypatch.setattr(toolkit, "spec", lambda n: sp.get(n.removeprefix("sch_")))
     assert toolkit.sides("sch_pairs", "down") == [-1, 1]
     assert toolkit.sides("sch_trend", "down") == [-1]
+
+
+def test_guard_every_neutral_wallet_sleeve_opens_both_sides(monkeypatch):
+    """Сторож класса ошибок: у ЛЮБОГО рукава кошелька, который свод законов считает нейтральным, в падении и шоке
+    обе стороны — независимо от того, кто собрал карточку (каталог, конвейер, отборщик) и есть ли в ней флаг."""
+    from tradebot.crypto import codex, toolkit
+    monkeypatch.setattr(toolkit, "spec", lambda n: {"name": n})          # карточка без флага neutral
+    names = list(codex.NEUTRAL_NAMES) + ["pairs", "relval", "pairs_ethbtc", "pairs_rev"]
+    assert names
+    for n in names:
+        for key in ("down", "shock"):
+            assert toolkit.sides("sch_" + n, key) == [-1, 1], n

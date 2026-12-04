@@ -197,6 +197,20 @@ def starve_level(why: str) -> str:
     return "watch" if any(q in why for q in quiet) else "call"
 
 
+REJECT_QUIET = ("нет места", "книга режимов", "учебный рукав без доли", "у бота нет капитала")
+
+
+def reject_level(rej: str, lvl: str) -> str:
+    """04.12 №576/№611: «мозг отклонил N из N» — если ВСЕ главные причины по устройству (полный риск-бюджет, книга режимов
+    не включает семью в этом режиме, распределитель не дал рукаву доли), отказы законны — наблюдение, а не вызов Центра.
+    Хоть одна другая причина (законы, директивы, данные) — прежний уровень."""
+    tail = rej.split("причины:", 1)[1] if "причины:" in rej else ""
+    parts = [p.strip().rsplit(" ×", 1)[0] for p in tail.split(", ") if p.strip()]
+    if parts and all(any(p.startswith(q) for q in REJECT_QUIET) for p in parts):
+        return "watch"
+    return lvl
+
+
 def starved(path: Path, now: float, hours: float) -> dict:
     """Боты основного, у которых за последние hours часов ≥STARVE_MIN заявок на вход и ни одной одобренной:
     {бот: (число отказов, самая частая причина)}."""
@@ -495,7 +509,7 @@ class Oversight:
         if rej:
             # 04.12 (вызов №576: 28 из 28, «нет места для риска ×21»): главная причина — полный риск-бюджет,
             # отказы законны, капитал уже в работе по риску — наблюдение
-            add("watch" if "причины: нет места" in rej else lvl, rej)
+            add(reject_level(rej, lvl), rej)
         if sil and prices:
             add(lvl, sil)
         # 8. все заявки бота отклоняются (01.12 вечер: основной 13 ч без входов — пауза мозга от убытков v1 считалась

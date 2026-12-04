@@ -38,3 +38,12 @@ def test_mandate_refusals_are_quiet():
     assert oversight.starve_level("учебный кошелёк: Сетка в шорт не для режима «рост» — мозг её сейчас не включает") == "watch"
     assert oversight.starve_level("книга режимов: сетка не входит в режиме «падение»") == "watch"
     assert oversight.starve_level("директива Центра Ц-75: не входить в шорт — отсев по ожиданию") == "call"
+
+
+def test_reject_by_design_is_watch():
+    """04.12 №611: «29 из 29 — книга режимов ×18, учебный рукав без доли ×11» — отказы по устройству, наблюдение."""
+    r = "мозг отклонил 29 из 29 заявок за час — причины: книга режимов ×18, учебный рукав без доли ×11"
+    assert oversight.reject_level(r, "call") == "watch"
+    assert oversight.reject_level("мозг отклонил 28 из 28 заявок за час — причины: нет места для риска ×21", "call") == "watch"
+    r2 = "мозг отклонил 12 из 12 заявок за час — причины: директива Центра Ц-74 ×5, закон Т-2 ×5, нельзя поставить стоп ×1"
+    assert oversight.reject_level(r2, "call") == "call"

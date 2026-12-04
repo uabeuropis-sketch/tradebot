@@ -836,7 +836,9 @@ def d_efficiency(tmp):
     e.now = t + 7 * 3600
     e.prices[c] = px
     e.account.close("trend", c, px, "учебная тревога: выход")
-    g = next(iter(e.effbook_get().last.values()), None)
+    # 04.12 аудитор: брать оценку именно учебной сделки trend — новые боты (sch_pairs_rev) закрывают свои сделки
+    # на старте движка, и «первая попавшаяся» оценка была чужой («не надо было входить»)
+    g = next((x for x in e.effbook_get().last.values() if x.get("bot") == "trend"), None)
     if not g:
         return "fail", "сделка закрыта, а оценки эффективности нет"
     if g["verdict"] != "отдали прибыль":
@@ -847,7 +849,7 @@ def d_efficiency(tmp):
         e.hist[c].append(Bar(t + (8 + i) * 3600, px, px * 1.001, px * 0.999, px))
     e.now = t + 14 * 3600
     e._efficiency_after()
-    g = next(iter(e.effbook_get().last.values()))
+    g = next((x for x in e.effbook_get().last.values() if x.get("bot") == "trend"), g)
     if g["stage"] != "через 6 ч":
         return "fail", "через 6 ч после выхода пересмотра не было"
     return "ok", "взяли/достижимое и вердикт при закрытии, обоснование в журнале, пересмотр через 6 ч"
@@ -1129,9 +1131,11 @@ def d_expectancy(tmp):
     with (tmp / "trades.csv").open("a") as fh:
         for i in range(expectancy.MIN_N + 2):
             t = datetime.fromtimestamp(now - 3600 + i, timezone.utc).isoformat()
-            fh.write(f"{i},{t},{bot},X,закрыта,лонг,100,1,{-5 if i % 3 else 1}\n")
+            # 04.12 аудитор: полная строка журнала (13 колонок, result_usd — 10-я); раньше 9 колонок — итог сделки
+            # читался пустым, ожидание выходило 0 и учение падало, хотя отсев работает; монеты разные — не «повтор закрытия»
+            fh.write(f"{9000 + i},{t},{bot},X{i},закрыта,лонг,100,1,1,{-5 if i % 3 else 1},0,учение,\n")
     st = {bot: expectancy.stats(tmp, now).get(bot) or {}}
-    if not st[bot]:
+    if (st[bot].get("n") or 0) < expectancy.MIN_N:
         st = {bot: {"n": expectancy.MIN_N + 2, "win": 0.33, "avg_win": 1.0, "avg_loss": -5.0, "exp": -3.0, "total": -66}}
     out = expectancy.cull(e, "основной", now, st)
     q = 1.0 if e.prices else 0

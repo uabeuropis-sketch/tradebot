@@ -1,11 +1,11 @@
 {
- "time_utc": "2026-12-04T18:33:14+00:00",
+ "time_utc": "2026-12-04T19:22:24+00:00",
  "hours": 24,
  "books": {
   "основной": {
-   "trades": 228,
-   "losers": 116,
-   "net": -149.56,
+   "trades": 232,
+   "losers": 117,
+   "net": -148.25,
    "mismatch": 0,
    "examples": [],
    "legacy": 0,
@@ -38,8 +38,8 @@
     },
     {
      "kind": "sch_hunt_short: Учебный: Охотник разведки: шорт сильных падений: СТОП",
-     "n": 8,
-     "usd": -18.05
+     "n": 9,
+     "usd": -19.46
     },
     {
      "kind": "grid: дневной стоп −#",
@@ -56,10 +56,10 @@
    "was_green_lost": 4
   },
   "арена": {
-   "trades": 6042,
-   "losers": 761,
-   "net": 2329.0,
-   "mismatch": 71,
+   "trades": 6227,
+   "losers": 788,
+   "net": 2064.19,
+   "mismatch": 99,
    "examples": [
     {
      "id": "А-425027",
@@ -170,8 +170,8 @@
      "usd": -50.9
     }
    ],
-   "process_bad": 321,
-   "was_green_lost": 19
+   "process_bad": 338,
+   "was_green_lost": 20
   }
  }
 }

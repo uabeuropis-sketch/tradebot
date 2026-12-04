@@ -1404,3 +1404,17 @@ time_utc,client_order_id,symbol,side,position_side,qty,note
 2026-12-04T18:25:11,mrc-11469-ETH-grd.in.half.na,ETHUSDT,SELL,SHORT,0.03,отправлен по рынку: лимитки maker отклонены биржей (цена шла через уровень)
 2026-12-04T18:25:12,mrc-11470-XRP-grd.in.half.na,XRPUSDT,SELL,SHORT,73.1,отправлен лимиткой maker 0.7893
 2026-12-04T18:32:02,mrc-11471-ARB-grd.add.half.na,ARBUSDT,SELL,SHORT,468.1,отправлен лимиткой maker 0.12347
+2026-12-04T18:39:06,mrc-11809-ZEC-grd.add.half.na,ZECUSDT,SELL,SHORT,0.06,отправлен лимиткой maker 944.13 (попытка 2)
+2026-12-04T18:50:03,mrc-11832-ALGO-grd.out.step.na,ALGOUSDT,BUY,SHORT,220.5,отправлен лимиткой maker 0.09426 (закрытие 100% позиции биржи)
+2026-12-04T18:52:18,mrc-11833-INJ-grd.out.step.na,INJUSDT,BUY,SHORT,9.4,отправлен лимиткой maker 6 (закрытие 100% позиции биржи)
+2026-12-04T18:54:03,mrc-11834-ARB-grd.part.step.na,ARBUSDT,BUY,SHORT,467.9,отправлен лимиткой maker 0.12109 (закрытие 59% позиции биржи)
+2026-12-04T18:59:03,mrc-11835-TIA-grd.out.step.na,TIAUSDT,BUY,SHORT,203.9,отправлен лимиткой maker 0.2783 (закрытие 100% позиции биржи)
+2026-12-04T19:01:04,mrc-11836-BNB-cta.in.half.na,BNBUSDT,SELL,SHORT,0.21,отправлен лимиткой maker 481.52
+2026-12-04T19:01:05,mrc-11837-DOGE-cta.in.half.na,DOGEUSDT,SELL,SHORT,1904,отправлен лимиткой maker 0.05398
+2026-12-04T19:01:05,mrc-11838-INJ-cta.in.half.na,INJUSDT,SELL,SHORT,11.3,отправлен лимиткой maker 5.975
+2026-12-04T19:01:06,mrc-11839-SOL-brk.in.half.na,SOLUSDT,SELL,SHORT,8.1,отправлен
+2026-12-04T19:11:57,sync-ZROUSDT-S-1796411516,ZROUSDT,SELL,SHORT,91.9,отправлен
+2026-12-04T19:11:57,sync-ZROUSDT-S-1796411516,ZROUSDT,SYNC,SHORT,91.9431,догон: на бирже 0, нужно 91.9431
+2026-12-04T19:12:02,mrc-11840-ZRO-sch.out.sl.na,ZROUSDT,BUY,SHORT,91.9,отправлен (закрытие 100% позиции биржи)
+2026-12-04T19:33:08,mrc-11929-INJ-grd.in.half.na,INJUSDT,SELL,SHORT,3.1,отправлен по рынку: лимитки maker отклонены биржей (цена шла через уровень)
+2026-12-04T19:33:09,mrc-11930-SKY-grd.in.half.na,SKYUSDT,SELL,SHORT,440,отправлен лимиткой maker 0.04349

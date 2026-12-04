@@ -1,13 +1,8 @@
 {
  "trust": {
-  "down": 0.6276
+  "down": 0.6462
  },
  "pending": [
-  {
-   "t": 1796320800,
-   "key": "down",
-   "px": 52794.8
-  },
   {
    "t": 1796324400,
    "key": "down",
@@ -127,15 +122,20 @@
    "t": 1796407200,
    "key": "down",
    "px": 50159.7
+  },
+  {
+   "t": 1796410800,
+   "key": "down",
+   "px": 48976.5
   }
  ],
  "n": {
-  "down": 8
+  "down": 9
  },
  "live": {
   "total": 152,
   "with_bot": 54,
-  "judged": 7,
-  "share_judged": 0.046
+  "judged": 8,
+  "share_judged": 0.053
  }
 }

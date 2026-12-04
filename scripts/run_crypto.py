@@ -783,6 +783,11 @@ def departments_hour(eng, arena, panel, cfg, today, heads_hour: int, depts: bool
                 from tradebot.crypto import library     # бэкап раз в сутки, отдельным потоком — торговлю не держит
                 threading.Thread(target=library.backup, args=(cfg.state_dir,), daemon=True).start()
                 eng.checkup_calls = eng.checkup.calls()
+                try:                           # 04.12 (№605): табель роста и перекличка — каждый час, не раз в сутки
+                    from tradebot.crypto import growth
+                    eng.growth_calls = growth.refresh(cfg.state_dir, time.time())
+                except Exception as e:  # noqa: BLE001
+                    print(f"growth refresh error: {type(e).__name__}: {e}", flush=True)
                 rep = heads.build(cfg.state_dir, eng, time.time())
                 heads.save(cfg.state_dir, rep, time.time())
                 if today.tm_hour >= heads_hour and heads.due(cfg.state_dir, time.time()):

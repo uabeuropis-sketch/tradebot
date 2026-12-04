@@ -225,3 +225,57 @@ def test_carry_exec_unwinds_spot_when_short_fails(tmp_path):
     assert ex.open("SOL", 50, 100) is None
     sells = [b for u, b in calls if u == "/order/create" and b.get("side") == "Sell" and b.get("category") == "spot"]
     assert sells and sells[0]["qty"] == "0.500"            # спот продан обратно — голой ноги нет
+
+
+def test_carry_universe_single_owner():
+    """Сторож класса «вход и выход фильтруют вселенную по-разному» (04.12 FIGHT): в рукаве кэрри нет своих
+    фильтров вселенной — только CarryDesk.eligible."""
+    import inspect
+    src = inspect.getsource(cd.CarryDesk._cash_sleeve)
+    assert "self.eligible(" in src
+    for bad in ("self.tier(", "cash_ok", "self.universe(", ".supports(", "MEMES", "turnover", "spot_bid"):
+        assert bad not in src, f"фильтр вселенной «{bad}» мимо eligible"
+    assert not hasattr(cd.CarryDesk, "cash_ok")
+
+
+def test_carry_entry_and_exit_agree_on_universe(tmp_path, monkeypatch):
+    """Один снимок: монету, которую вход берёт, выход не закрывает; «out» — закрыта и не открыта снова;
+    «hold» (мягкое: спред, оборот) — открытая держится, новая не открывается."""
+    monkeypatch.setenv("CARRY_DISP", "off")
+    t0 = 1_800_000_000.0
+    m = FakeMarket()
+    m.launch_times = lambda: {c: t0 - 900 * 86400 for c in ("SOL", "LINK", "AVAX", "NEWX")} | {"NEWX": t0 - 5 * 86400}
+    for c in ("SOL", "LINK", "AVAX", "NEWX", "FIGHT"):
+        m.hist[f"{c}USDT"] = [(t0 - i * 8 * H, 0.0004) for i in range(9, 0, -1)]
+        m.set(c, 10, 0.0004, t0 + 8 * H, turnover=3e8)
+    d = cd.CarryDesk(tmp_path, market=m, capital=10000)
+    d.step(t0)
+    verdict = {c: d.eligible(c)[0] for c in d.snap}
+    held = {p["coin"] for p in d.st["pos"].values()}
+    assert held == {c for c, v in verdict.items() if v == "enter"} and {"FIGHT", "NEWX"}.isdisjoint(held)
+    # подкладываем позиции во все монеты, AVAX — спред расширился (мягкое), и шагаем на том же снимке
+    t, s = tick("AVAX", 10, 0.0004, t0 + 8 * H, turnover=3e8)
+    t["bid1Price"], t["ask1Price"] = "9.98", "10.02"
+    m.rows["AVAX"] = (t, s)
+    for c in ("FIGHT", "NEWX", "AVAX"):
+        d.st["pos"].setdefault(f"cash:{c}", {"sleeve": "cash", "coin": c, "t0": t0, "got": 0.0, "fee": 0.0,
+                                             "legs": [{"leg": "spot", "side": 1, "qty": 10, "px": 10, "usd": 100},
+                                                      {"leg": "perp", "side": -1, "qty": 10, "px": 10, "usd": 100}]})
+    d.step(t0 + 60)
+    verdict = {c: d.eligible(c)[0] for c in d.snap}
+    assert verdict["AVAX"] == "hold" and verdict["FIGHT"] == verdict["NEWX"] == "out"
+    left = {p["coin"] for p in d.st["pos"].values()}
+    assert left == {c for c, v in verdict.items() if v != "out"}        # закрыты ровно «out»
+
+
+def test_carry_data_gap_does_not_empty_book(tmp_path, monkeypatch):
+    """Сбой данных (пустой спот, пустой список листингов) не выбивает позиции как «вне вселенной»."""
+    monkeypatch.setenv("CARRY_DISP", "off")
+    t0 = 1_800_000_000.0
+    m = _sol_market(t0)
+    d = cd.CarryDesk(tmp_path, market=m, capital=10000)
+    d.step(t0)
+    assert "cash:SOL" in d.st["pos"]
+    m.rows = {c: (t, None) for c, (t, _) in m.rows.items()}             # спот-лента пустая
+    d.step(t0 + 60)
+    assert "cash:SOL" in d.st["pos"] and d.eligible("SOL")[0] == "hold"

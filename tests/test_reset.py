@@ -100,3 +100,32 @@ def test_pending_until_begun(tmp_path):
     reset.marker(tmp_path, "2026-12-04b").write_text("{}")
     assert reset.pending(tmp_path, v) is None                 # обнуление начато — письмо можно слать
     assert reset.pending(tmp_path, "") is None
+
+
+def test_guard_unsent_orders_never_reach_exchange_after_reset_or_kill(tmp_path):
+    """04.12 (карта конфликтов №10): заявки, стоявшие в очереди счёта биржи, уходили ПОСЛЕ закрытия на обнулении и
+    снова открывали старые позиции. Сторож класса: у КАЖДОГО класса счёта биржи с очередью (self.q) обнуление и
+    выключатель выбрасывают всё неотправленное — даже у счёта, который сам закрывать не умеет."""
+    import queue
+    from tradebot.crypto import alpaca_mirror, bybit_mirror, mirror
+
+    assert alpaca_mirror and bybit_mirror                      # импорт регистрирует их классы в AutoScale
+    classes = [C for C in mirror.AutoScale.__subclasses__() if "self.q" in __import__("inspect").getsource(C)]
+    assert {C.__name__ for C in classes} >= {"Mirror", "AlpacaCryptoMirror", "BybitDemoMirror"}
+    for C in classes:
+        for how in ("reset", "kill"):
+            m = object.__new__(C)
+            m.name, m.base, m.stat = C.__name__, None, {}
+            m.q = queue.Queue()
+            for i in range(3):
+                m.q.put_nowait(({"coin": "ALGO", "qty": 1.0}, str(i)))
+            ms = mirror.MirrorSet([m])
+            if how == "reset":
+                eng = _eng(tmp_path / f"{C.__name__}_{how}", [])
+                (tmp_path / f"{C.__name__}_{how}").mkdir()
+                eng.mirror = ms
+                reset.begin(eng, "t", now=1.0)
+            else:
+                ms.close_all("kill")
+            assert m.q.qsize() == 0, f"{C.__name__}: очередь пережила {how}"
+            assert m.stat.get("dropped_on_kill") == 3

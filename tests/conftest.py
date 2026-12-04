@@ -46,6 +46,7 @@ def _no_partner_jokes(monkeypatch, tmp_path):
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("CROWD_LIVE", "off")          # 01.12: тесты не ходят в Hyperliquid и не пишут архив сервера
     monkeypatch.setenv("MAIN_EPOCH_UTC", os.getenv("TEST_EPOCH", "2000-01-01T00:00:00+00:00"))   # Mercury 2.0: эпоха v2 не режет синтетику тестов
+    monkeypatch.setenv("EPOCH_UTC", "1970-01-01T00:00:00+00:00")   # правило №9: общая эпоха не режет синтетику
     monkeypatch.setenv("DERIVS_ARCHIVE", "off")
     monkeypatch.setenv("PESSIMIST", os.getenv("TEST_PESSIMIST", "off"))   # 04.12: пессимист проверяется своими тестами; механика остальных — без него
     import tradebot.crypto.panel as panel

@@ -221,12 +221,20 @@ def build(sd, folder, now: float | None = None, days: int = DAYS) -> dict:
         for k, c in (acc.get(sid) or {}).items():
             top = sorted(c["bots"].items(), key=lambda x: -x[1])
             v = verdict(c)
+            ev = c                                 # доказательство — из той же выборки, что и вердикт
             if v == "не работает" and t_cut > since:
                 cn = (acc_new.get(sid) or {}).get(k)
                 v = verdict(cn) if cn else "мало сделок"
-            by[k] = {"n": c["n"], "wins": c["wins"], "pnl": round(c["pnl"], 2),
-                     "pf": round(c["gw"] / c["gl"], 2) if c["gl"] else None, "verdict": v,
+                # 04.12 сверка с правилами: вердикт брался по сделкам после эпохи, а цифры (n, плюсовые, $) — за 30
+                # дней. trend_core: −$8 864, PF 0,19 за 30 дней, несколько плюсовых сделок после эпохи → «работает»
+                # и 164 «плюсовых» → отборщик дал ×1,25 и первое место в книге, ядро тренда — наклон вверх.
+                # Класс: вердикт по одной выборке, цифры по другой. Теперь цифры — той выборки, что судила.
+                ev = cn or {"n": 0, "wins": 0, "pnl": 0.0, "gw": 0.0, "gl": 0.0}
+            by[k] = {"n": ev["n"], "wins": ev["wins"], "pnl": round(ev["pnl"], 2),
+                     "pf": round(ev["gw"] / ev["gl"], 2) if ev["gl"] else None, "verdict": v,
                      "best": top[:2], "worst": top[-2:] if len(top) > 2 else []}
+            if ev is not c:
+                by[k]["n30"], by[k]["pnl30"] = c["n"], round(c["pnl"], 2)   # прошлое — знание, не приговор
         has = sid in bots or sid in acc
         out[sid] = {"name": s["name"], "cat": s["cat"], "status": status(acc.get(sid) or {}, has),
                     "by": by, "bots": sorted(bots.get(sid, []))[:30]}

@@ -31,6 +31,11 @@ NET_CAP = float(os.getenv("BRAIN_NET_CAP", "1.00"))     # перекос все�
 # 04.12 общая модель (docs/MODEL_RU.md): FEE_EDGE_MULT из настроек; у копии арены своё — атрибут бота fee_edge
 FEE_EDGE_MULT = float(os.getenv("FEE_EDGE_MULT", "3.0") or 3.0)
 # 01.12 решение Станислава: входы против направления BTC не пускаем никому (MARKET_SIDE_GUARD=off выключает)
+def _is_neutral_book(bot: str) -> bool:
+    from .codex import is_neutral
+    return is_neutral(bot)
+
+
 MARKET_NEUTRAL = ("pairs", "hedge", "relval", "carry", "basis")   # 03.12 А-3: relval/carry/basis — тоже нейтральные книги
 
 
@@ -881,6 +886,18 @@ class Brain:
                 qq = sl_.pos(coin).qty
                 if toolkit.is_school(b_) and qq and (qq > 0) != (q > 0) and coin in (e.prices or {}):
                     acc.close(b_, coin, e.prices[coin], f"ядро ({bot}) входит в {coin}: учебный кошелёк уступает монету")
+        if (toolkit.is_school(bot) and os.getenv("SCHOOL_NO_DUP", "on").lower() not in ("off", "0", "no")
+                and not _is_neutral_book(bot)):
+            # 04.12 сверка торговли с правилами (разбор 15:30 NY): кошелёк — «второе направление, ставки ядра
+            # перекрываются ДРУГИМИ идеями», а на сервере sch_grid_short открывал те же лоты, что сетка ядра (SEI, NEAR
+            # в ту же минуту), sch_cta_trend/sch_cta15 — те же шорты, что CTA ядра (BNB, DOGE, ETH, PEPE): одна ставка
+            # дважды, риск кошелька съеден дублем (69 отказов «нет места в кошельке» за 7 ч). Как у мультистратов:
+            # центр риска не даёт двум капсулам одну и ту же позицию (crowding) — капсула берёт другие монеты.
+            # Нейтральные книги (пары, relval) не трогаем: их нога — часть пары. Выходы не трогаем.
+            core = sum(sl_.pos(coin).qty for b_, sl_ in acc.sleeves.items() if not toolkit.is_school(b_))
+            if core and (core > 0) == (q > 0):
+                return 0.0, "отклонено", (f"кошелёк не дублирует ядро: ядро уже держит {'лонг' if core > 0 else 'шорт'} "
+                                          f"по {coin} — рукав берёт другие монеты")
         if e.cfg.no_conflict and not mkt:          # разворот по рынку «конфликт» не блокирует (Р-8, 01.12)
             others = sum(sl.pos(coin).qty for b, sl in acc.sleeves.items() if b != bot)
             if others * (1 if q > 0 else -1) < 0:

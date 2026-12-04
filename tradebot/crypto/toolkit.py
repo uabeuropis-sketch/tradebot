@@ -496,8 +496,10 @@ def sides(name: str, key: str) -> list[int]:
     from .codex import is_neutral
     if s.get("neutral") or is_neutral(name):
         return [-1, 1]
+    if s.get("own_side") is not None and key in s["own_side"]:
+        return [-1, 1]              # 04.12 рукав отборщика, доказанный вживую в этом режиме: сторону решает стратегия
     if s.get("against"):
-        return [1]
+        return [1] if s.get("own_side") is None else [-1]
     if s.get("promoted"):          # пришедшие с арены — по рынку: рост лонг, падение и шок шорт, боковик обе стороны
         # 04.12 (чекап 16:00 NY, sch_flush «Выкуп пролива открывает только шорт» ×39 за час): сторона по рынку годится
         # направленным книгам, а возврат к среднему (codex.MEAN_REV: пролив, сетка, лесенка, DCA) по природе входит

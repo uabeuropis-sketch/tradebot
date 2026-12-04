@@ -75,6 +75,10 @@ class Engine:
             for b in self.bots:
                 b.learn_gate = b.risk_gate = True
         self.all_coins = sorted(set(cfg.coins) | set(cfg.trend_coins) | ({c for b in self.bots for c in b.coins} if self.v2 else set()))
+        if self.v2 and persist and not hasattr(self, "arena_names"):
+            # 04.12 (аудитор): запасные инструменты сетки основного на время шока — свечи идут всегда, торгуют только в шоке
+            from . import regime_book
+            self.all_coins = sorted(set(self.all_coins) | set(regime_book.shock_extra_coins()))
         self.hist: dict[str, list[Bar]] = {c: [] for c in self.all_coins}
         self.cur: dict[str, Bar | None] = {c: None for c in self.all_coins}
         self.prices: dict[str, float] = {}
@@ -1041,7 +1045,7 @@ class Engine:
         src = getattr(main, "desk", None) if main is not None and getattr(main, "v2", False) else None
         if src is None or src.t is None:
             fresh = self.desk.t is None
-            self.desk.update(self._closed_hist(), self.all_coins)
+            self.desk.update(self._closed_hist(), self.desk_coins())
             if fresh and self.desk.t is not None:
                 d = self.desk
                 d.state = 1 if d.score >= d.up_th else (-1 if d.score <= -d.up_th else 0)
@@ -1081,8 +1085,13 @@ class Engine:
                 ts = {c: [x.t for x in h] for c, h in H.items()}
                 for t in missed[:-1]:
                     sub = {c: h[:bisect.bisect_right(ts[c], t)] for c, h in H.items()}
-                    changed = d.update(sub, self.all_coins) or changed
-        return d.update(H, self.all_coins, ext=self._desk_ext()) or changed
+                    changed = d.update(sub, self.desk_coins()) or changed
+        return d.update(H, self.desk_coins(), ext=self._desk_ext()) or changed
+
+    def desk_coins(self) -> list[str]:
+        """Монеты для отдела режима крипты: только крипта (золото, валюта, нефть — свой режим, ширину крипты не меняют)."""
+        from . import tradfi
+        return [c for c in self.all_coins if tradfi.market_of(c) == "crypto"]
 
     def _desk_ext(self) -> dict | None:
         """Г-2: последний снимок деривативов (insight.d: DVOL, фандинг, открытый интерес) для широкого режима.

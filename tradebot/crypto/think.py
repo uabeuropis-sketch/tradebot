@@ -110,6 +110,11 @@ rule — только если урок можно проверить как «�
 $8,3 тыс. недобрано — это главная утечка прибыли."""
 
 
+def _rights_prompt() -> str:
+    from . import rights
+    return rights.PROMPT if rights.enabled() else ""
+
+
 def _on(name: str, default: str = "on") -> bool:
     return os.getenv(name, default).lower() not in ("off", "no", "0", "false")
 
@@ -406,7 +411,7 @@ class Thinker:
                + ("\n" + _kbd.text(kb.LAST["decision"]) if kb.LAST.get("decision") else ""))
         return SYSTEM.format(book=codex.brief() + "\n\n" + textbook.brief() + "\n\n" + dossier.brief(20000) + "\n\n" + kbt + "\n\n" + playbook.context_text() + "\n\n" + actions.context_text(),
                              features=list(FastLoop.VOCAB),
-                             vocab=json.dumps(FastLoop.VOCAB, ensure_ascii=False))
+                             vocab=json.dumps(FastLoop.VOCAB, ensure_ascii=False)) + _rights_prompt()
 
     def _claude(self, system: str, user: str) -> tuple[str, float]:
         import anthropic
@@ -537,6 +542,15 @@ class Thinker:
                             out.append(msg)
                     elif note:
                         did.append("директива отклонена: " + note)
+            rv = a.get("right")
+            if isinstance(rv, dict) and t.get("book", "основной") == "основной" and not getattr(eng.cfg, "live", False):
+                from . import rights          # 04.12 права главного трейдера (BRAIN_RIGHTS=on по карточке)
+                if rights.enabled():
+                    with eng.lock:
+                        msg = rights.get(eng).grant(eng, rv, now)
+                    did.append(msg)
+                    if msg.startswith("✅"):
+                        out.append("🎛 Мозг воспользовался правом: " + msg[2:])
             r = a.get("rule")
             if r and fast_loop is not None and t.get("bot"):
                 bot = t["bot"]

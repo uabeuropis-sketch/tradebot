@@ -141,6 +141,10 @@ class Brain:
         if abs(open_part) < 1e-12:
             return qty
         self._cuts, self._cut_notes = [], []     # 02.12: какие урезания хотели сработать (для сверки с итогом)
+        from . import rights
+        if rights.enabled() and p.qty * open_part >= 0:
+            # 04.12 право мозга «boost»: размер нового входа ×1…×1,5; дальше режут все лимиты как обычно
+            open_part *= rights.boost_for(e, bot)
         approved, verdict, why = self._check_open(bot, coin, open_part, price, bad_px, maker)
         approved, verdict, why = self._directed(bot, coin, approved, verdict, why, p.qty != 0)
         approved, verdict, why = self._learned(bot, coin, approved, verdict, why)
@@ -545,6 +549,11 @@ class Brain:
         if bot in e.bot_paused:
             self._anomaly(bot, "заявка на открытие, хотя бот на паузе")
             return 0.0, "отклонено", "бот на паузе"
+        from . import rights
+        rg = rights.get(e) if rights.enabled() else None
+        off = rg.active(e.now or 0, "bot_off", bot) if rg else None
+        if off:
+            return 0.0, "отклонено", f"мозг выключил бота ({off['id']}): {off['why']}"
         cd = getattr(e, "cooldown", None) or {}
         soft: list = []                        # 04.12 мягкие отказы, ставшие учебной ставкой (fastmode.py)
         _relax_pauses(e, bot, coin)
@@ -599,6 +608,9 @@ class Brain:
                                           f"а вход и выход стоят {cost:.2%}")
         from . import regime_book
         rb = regime_book.refuse(e, bot, coin, q)
+        if rb and rg is not None and rg.active(e.now or 0, "bot_on", bot) and (
+                rb.startswith("книга режимов:") or rb.startswith("план мозга:")):
+            rb = ""                              # 04.12 право мозга «bot_on»: главный трейдер включил бота сам
         if rb:
             # 02.12 книга режимов (Станислав: «стратегия должна соответствовать состоянию рынка»): стратегия, которая
             # в этом режиме по устройству теряет (тренд в боковике, сетка в шоке), новых входов и доборов не делает.

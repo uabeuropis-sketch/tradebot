@@ -85,6 +85,9 @@ class Pulse:
         if now - self.last_full >= float(os.getenv("PULSE_FULL_S", "60")):
             self.last_full = now
             out = self._full(eng, now, thinker)
+            from . import rights              # 04.12 права мозга: сроки, автооткат правок в минусе, задачи отделам
+            if rights.enabled():
+                out += rights.get(eng).tick(eng, now)
         if now - self.last_write >= 60 or out:
             self.last_write = now
             self.save(eng, now)
@@ -177,7 +180,7 @@ def act(thinker, code: str, name: str, diag: str, now: float) -> str:
         return "ИИ выключен — пункт в журнале пульса, Центр видит его на чекапе"
     case = (f"Самочекап мозга (пульс): красный пункт {code} «{name}». Что видно: {diag}.\n"
             "Ты главный трейдер. Что сделать прямо сейчас, чтобы деньги работали и риск был в рамках? "
-            "Если нужна директива снижения риска или правило на испытание на арене — дай; иначе action «ничего» "
-            "и диагноз одной фразой.")
+            "Если нужна директива снижения риска, правило на испытание на арене или право главного трейдера "
+            "(right, если права включены) — дай; иначе action «ничего» и диагноз одной фразой.")
     ok = thinker.ask("чекап: красный пункт", f"pulse-{code}-{int(now // 1800)}", case, now, prio=1)
     return "вызвал мозг (размышление, срочно)" if ok else "мозг занят или бюджет дня исчерпан — пункт в журнале"

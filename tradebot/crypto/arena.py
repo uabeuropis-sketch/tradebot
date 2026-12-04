@@ -1017,6 +1017,23 @@ ARENA_BOTS = {"pyramid": PyramidBot, "fastbo": FastBreakoutBot, "dca": DCABot, "
               "pairs": PairsBot, "relval": RelValBot}
 ARENA_NAMES.update({"ensemble": "Ансамбль слабых сигналов", "relval": "Относительная стоимость", "scalp": "Скальпинг 5 мин", "carry": "Арбитраж фандинга", "rotation": "Ротация по силе", "squeeze": "Пробой после сжатия", "basis": "Базис фьючерсов"})
 ARENA_BOTS["scalp"] = lambda coins: fast_tf(ScalpBot(coins), 5)
+
+
+def _scalp_copy(name: str, label: str, trail_r: float, take: float, hold_min: int):
+    """04.12 пул ботов, устав У6 для скальпа: цель не потолок, прибыль ведёт скользящий стоп (trail_r рисков за пиком).
+    Исходный scalp за 7 дн.: 15 своих сделок −$39 (+$15,6 / −$13,8, 40% в плюс) — цель 0,4% обрезает редкие длинные
+    ходы, которыми скальп по ходу 4 ч должен окупать стопы. Контроль — scalp."""
+    ARENA_NAMES[name] = label
+
+    def make(coins):
+        b = ScalpBot(coins, take=take, hold_min=hold_min)
+        b.name, b.trail_r = name, trail_r
+        return fast_tf(b, 5)
+    ARENA_BOTS[name] = make
+
+
+_scalp_copy("scalp_trail", "Скальп 5 мин, скольжение 0,15% за пиком", 0.5, 0.012, 60)
+_scalp_copy("scalp_trail1", "Скальп 5 мин, скольжение 0,3% за пиком", 1.0, 0.02, 90)
 ARENA_BOTS["carry"] = CarryBot
 ARENA_BOTS["rotation"] = RotationBot
 ARENA_BOTS["edge"] = EdgeBot

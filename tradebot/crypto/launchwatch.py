@@ -18,6 +18,8 @@
 Отклонение → строка вызова надзора «🚀 сторож запуска: …» (красный уровень oversight.severity: будит Центра сразу).
 Та же беда, пока держится, — один вызов (надзор не перезванивает). Снимок каждую минуту — launch_watch.json.
 Торговлю сторож не меняет.
+После первых ANNOUNCE_AFTER (10) минутных проверок окна — одно сообщение в Telegram «версия запущена» с итогом
+этих проверок (просьба Станислава 04.12 00:55 NY); отметка в launch_watch.json (announced), повтора нет.
 """
 from __future__ import annotations
 
@@ -31,6 +33,7 @@ from pathlib import Path
 
 PREFIX = "🚀 сторож запуска"
 FILE = "launch_watch.json"
+ANNOUNCE_AFTER = 10
 
 
 def _f(name: str, default: float) -> float:
@@ -106,6 +109,41 @@ class LaunchWatch:
         self.score: float | None = None
         self.score_t = 0.0
         self.calls: list[tuple] = []
+        self.checks: list[dict] = []        # проверки окна до объявления о запуске
+        self.announced = self._announced()
+        self.announce: str | None = None    # текст для Telegram; забирает pop_announce()
+
+    def _announced(self) -> bool:
+        if self.dir is None:
+            return False
+        try:
+            return bool(json.loads((self.dir / FILE).read_text()).get("announced"))
+        except (OSError, ValueError):
+            return False
+
+    def pop_announce(self) -> str | None:
+        t, self.announce = self.announce, None
+        return t
+
+    def _launch_text(self, s: dict) -> str:
+        try:
+            from .ops import MARK
+            ver = "Версия " + (MARK.read_text().strip()[:8] if MARK.exists() else "поставлена вручную") + "."
+        except Exception:  # noqa: BLE001
+            ver = "Версия: нет данных."
+        bad = [c for c in self.checks if c["devs"]]
+        eq = s.get("equity")
+        g = s.get("gross1")
+        rows = [f"🚀 Новая версия модели запущена. {ver}",
+                f"Проверок сторожа: {len(self.checks)}, без отклонений {len(self.checks) - len(bad)}.",
+                f"Счёт ${eq:,.0f}" if isinstance(eq, (int, float)) else "Счёт: нет данных",
+                f"Загрузка: {g:.0%} депозита в сделках (цель 100%)" if isinstance(g, (int, float)) else "Загрузка: нет данных",
+                f"Заявок за 30 мин {s.get('asked_30m', 0)}, отклонено {s.get('rejected_30m', 0)}."]
+        if bad:
+            rows.append("Отклонения (Центр уже вызван и чинит): " + "; ".join(sorted({d for c in bad for d in c['devs']}))[:400])
+        else:
+            rows.append("Отклонений нет, сторож дальше смотрит каждую минуту.")
+        return "\n".join(rows)
 
     def _score(self) -> None:
         sc = _readiness(self.dir)
@@ -167,11 +205,16 @@ class LaunchWatch:
         # повтор той же беды надзор сам не перезванивает (ключ без чисел, oversight._update)
         calls = [("call", "основной", f"{PREFIX}: {d}") for d in devs]
         self.calls = calls
+        if not self.announced:
+            self.checks.append({"t": now, "devs": devs})
+            if len(self.checks) >= ANNOUNCE_AFTER:
+                self.announce = self._launch_text(s)
+                self.announced = True
         if self.dir is not None:
             try:
                 (self.dir / FILE).write_text(json.dumps(
                     {"time_utc": datetime.fromtimestamp(now, timezone.utc).isoformat(timespec="seconds"),
-                     "score": self.score, "snapshot": s, "deviations": devs}, ensure_ascii=False, default=str))
+                     "score": self.score, "snapshot": s, "deviations": devs, "announced": self.announced}, ensure_ascii=False, default=str))
             except OSError:
                 pass
         return calls

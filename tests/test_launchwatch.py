@@ -37,3 +37,24 @@ def test_launch_call_is_red_and_step_returns_calls(tmp_path, monkeypatch):
     calls = w.step(SimpleNamespace(), T0 + 3000)
     assert calls and calls[0][0] == "call" and calls[0][2].startswith(lw.PREFIX)
     assert (tmp_path / lw.FILE).exists()
+
+
+def test_launch_announce_once_after_ten_checks(tmp_path, monkeypatch):
+    """04.12: после 10 минутных проверок окна — одно сообщение «версия запущена», повтора нет (и после перезапуска)."""
+    from tradebot.crypto import launchwatch as lw
+    monkeypatch.setenv("LAUNCH_WATCH_FROM", "2026-12-04T06:00:00+00:00")
+    t0 = lw.start_ts()
+    w = lw.LaunchWatch(tmp_path)
+    monkeypatch.setattr(w, "snapshot", lambda eng, now, pulse=None: {"t": now, "gross1": 0.9, "equity": 10000.0,
+                                                                    "asked_30m": 4, "rejected_30m": 1})
+    monkeypatch.setattr(lw, "deviations", lambda s, now: [])
+    got = []
+    for i in range(12):
+        w.step(None, t0 + 60 * (i + 1))
+        a = w.pop_announce()
+        if a:
+            got.append((i, a))
+    assert len(got) == 1 and got[0][0] == 9
+    assert "запущена" in got[0][1] and "90%" in got[0][1]
+    w2 = lw.LaunchWatch(tmp_path)
+    assert w2.announced

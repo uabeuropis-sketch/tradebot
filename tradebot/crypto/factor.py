@@ -220,14 +220,17 @@ def dust(eng) -> list[str]:
     пересмотр книги пар сутки, занятость и место монеты. Закрываем сразу, у всех рукавов, причина — «пыль»."""
     if os.getenv("DUST_SWEEP", "on").lower() in ("off", "no", "0"):
         return []
-    from .paper import is_live
+    # Порог сметания ниже минимальной заявки: остаток $1–5 после частичного закрытия биржа держит (сетка, лесенка
+    # закрывают его сами), на истории его сметание резало ядро (history-gate PR 478: IS −0,24%/мес). Пыль на сервере
+    # была $0,00–0,14. Пересмотр пар считает живой ногой только ≥ MIN_OPEN_USD (paper.is_live) — это отдельно.
+    floor = float(os.getenv("DUST_SWEEP_USD", "1") or 0)
     prices = getattr(eng, "prices", None) or {}
     out = []
     for b, sl in list(eng.account.sleeves.items()):
         for c, p in list(sl.positions.items()):
             q = getattr(p, "qty", 0) or 0
             px = prices.get(c)
-            if q and px and not is_live(p, px):
+            if q and px and abs(q) * px < floor:
                 eng.account.close(b, c, px, f"пыль: позиция ${abs(q) * px:.2f} меньше минимальной заявки — не нога")
                 out.append(f"{b}:{c}")
     return out

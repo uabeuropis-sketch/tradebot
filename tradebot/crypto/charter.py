@@ -111,6 +111,66 @@ def family_of(name: str) -> str | None:
     return None
 
 
+# 04.12 (решение Станислава: крипта — 6 капсул, экспозиция до 500%; владелец бюджетов — ветка загрузки капитала).
+# Одна карта «бот → капсула» для всей модели: бюджеты капсул, связь между капсулами, вклад капсулы в худший день.
+# Как у фондов-платформ (Millennium, Citadel, Balyasny): капсула — один источник дохода с одним риск-бюджетом;
+# копия стратегии (её _brain/_kb/_chand и т.п.) — та же экспозиция, поэтому живёт в капсуле своей стратегии.
+CAPSULES: dict[str, dict] = {
+    "trend": {"name": "Тренд / CTA", "in_500": True,
+              "what": "тренд, пробой, импульс, CTA обе стороны; шорт на откате по тренду (rally/retest_short)"},
+    "grid": {"name": "Сетка и возврат к среднему", "in_500": True,
+             "what": "сетка, лесенка, DCA, выкуп пролива, отскок капитуляции"},
+    "pairs": {"name": "Пары и относительная сила", "in_500": True,
+              "what": "пары, relval, сила/слабость, альты к BTC — лонг сильных и шорт слабых"},
+    "hunters": {"name": "Охотники и скальп", "in_500": True,
+                "what": "разведка трендов (hunt), скальп, быстрые копии на 15/5 мин"},
+    "carry": {"name": "Фандинг и базис", "in_500": True, "what": "керри по фандингу, базис спот/перп"},
+    "hybrids": {"name": "Наши ИИ-гибриды", "in_500": True, "what": "свои стратегии из kb/ours.py (скорость и ИИ)"},
+    "insurance": {"name": "Страховка", "in_500": False, "what": "хеджи (hedge_*, опционы отдела опционов) — вне 500%"},
+    "control": {"name": "Контрольная группа", "in_500": False, "what": "монетка/ансамбль арены — мерка, не экспозиция"},
+}
+FAMILY_CAPSULE = {"trend": "trend", "breakout": "trend", "momentum": "trend", "bear": "trend",
+                  "grid": "grid", "meanrev": "grid", "neutral": "pairs", "scalp": "hunters", "control": "control"}
+# Имя (без sch_/orig_/v1_) → капсула, где смысл бота не совпадает с классом (правки ветки капсул 04.12).
+NAME_CAPSULE = {"strong_weak": "pairs", "alts_btc": "pairs", "capit_bounce": "grid",
+                "carry": "carry", "basis": "carry", "basis_snap": "carry", "funding_clock": "carry",
+                "edge": "hybrids"}
+
+
+def _bare(name: str) -> str:
+    n = name.lower()
+    for pre in ("sch_", "orig_", "v1_"):
+        if n.startswith(pre):
+            n = n[len(pre):]
+    return n
+
+
+def capsule_of(name: str, bot=None) -> str | None:
+    """Капсула бота: trend, grid, pairs, hunters, carry, hybrids (в 500%) или insurance, control (вне).
+    bot — экземпляр, если есть (семья по классу точнее имени). None — не распознан (тест ловит)."""
+    n = _bare(name)
+    if n in NAME_CAPSULE:
+        return NAME_CAPSULE[n]
+    if n.startswith("hedge"):
+        return "insurance"
+    if n.startswith(("coin", "ensemble")):          # контроль и его быстрые копии (coin_m15) — мерка, не экспозиция
+        return "control"
+    if n.startswith(("hunt", "scalp")) or n.endswith(("_m5", "_m15")):
+        return "hunters"
+    try:
+        from ..kb import ours
+        if n in ours.BOTS:
+            return "hybrids"
+    except Exception:  # noqa: BLE001
+        pass
+    fam = None
+    if bot is not None:
+        from .regime_book import family
+        fam = family(bot) or None
+    fam = fam or family_of(n)
+    return FAMILY_CAPSULE.get(fam) if fam else None
+
+
 def charter(name: str) -> dict | None:
     f = family_of(name)
     return {"family": f, **FAMILIES[f]} if f else None

@@ -320,3 +320,99 @@ def test_guard_t2_respects_strategy_horizon():
         assert codex.against_trend(fam, 1, 99.0, -1), fam
     assert codex.family("sch_cta_trend") in codex.SLOW_TREND and codex.family("cta") in codex.SLOW_TREND
     assert codex.against_trend(codex.family("trend"), 1, 1.0, -1)
+
+
+def _c5_blocked(now=2_000_000_000.0, bot="ladder"):
+    from types import SimpleNamespace
+    from tradebot.crypto.paper import Sleeve
+    rows = [(now - 3600 * 30 - i, -10.0, "") for i in range(25)]
+    e = SimpleNamespace(now=now, prices={"ETH": 100.0}, hist={}, codex_exp={bot: list(rows)}, events=[],
+                        account=SimpleNamespace(sleeves={bot: Sleeve(100000.0)}, journal=None))
+    return e, SimpleNamespace(eng=e)
+
+
+def test_guard_c5_lifts_by_condition_not_timer(monkeypatch):
+    """04.12 (правила №10/11, сверка торговли с правилами): С-5 снимался только тем, что минус уходил из 7-дневного окна,
+    а заблокированный бот новых закрытий не даёт — выход был только по таймеру. Сторож класса «запрет снимается только
+    временем»: свежие доказательства после запрета (тень бота или настоящие закрытия) в плюсе — запрет снят сразу,
+    в минусе или мало — стоит; после снятия бота судят с чистого листа."""
+    from types import SimpleNamespace
+    monkeypatch.delenv("CODEX_HARD", raising=False)
+    monkeypatch.delenv("CODEX_OFF", raising=False)
+    monkeypatch.setattr(codex, "_key", lambda e: "")
+    e, brain = _c5_blocked()
+    law = codex.check(brain, "ladder", "ETH", 1.0, 100.0)
+    assert law and law[0] == "С-5" and "тень бота" in law[1]
+    since = e.codex_c5["ladder"]["since"]
+
+    def vrow(dt, res, reason="закон С-5"):
+        from datetime import datetime, timezone
+        return {"time_utc": datetime.fromtimestamp(since + dt, timezone.utc).isoformat(), "bot": "ladder", "coin": "ETH",
+                "reason": reason, "status": "закрыта", "result_pct": str(res)}
+    # тень в минусе или мало теней — запрет стоит
+    e.virtual = SimpleNamespace(rows=[vrow(60 * i, -0.02) for i in range(10)] + [vrow(60, 0.05) for _ in range(3)])
+    e.now += 3600
+    assert (codex.check(brain, "ladder", "ETH", 1.0, 100.0) or ("",))[0] == "С-5"
+    # чужие причины и отказы до запрета не считаются
+    e.virtual.rows = [vrow(60, 0.02, "нет места") for _ in range(10)] + [vrow(-3600, 0.02) for _ in range(10)]
+    assert (codex.check(brain, "ladder", "ETH", 1.0, 100.0) or ("",))[0] == "С-5"
+    # тень в плюсе — снят по условию, задолго до конца окна
+    e.virtual.rows = [vrow(60 * i, 0.01) for i in range(codex.C5_LIFT_N)]
+    law = codex.check(brain, "ladder", "ETH", 1.0, 100.0)
+    assert not law or law[0] != "С-5"
+    assert e.codex_c5["ladder"].get("lift") and any("С-5 снят" in x for x in e.events)
+    assert codex.expectancy(e, "ladder")[0] == 0               # старый минус больше не судит
+    # настоящие закрытия после запрета снимают только там, где бот входит учебной ставкой (демо), и плюс больше
+    # среднего стопа окна: на основном счёте после запрета закрываются лишь старые мелкие тейки сетки
+    from tradebot.crypto import fastmode
+    e2, brain2 = _c5_blocked()
+    assert codex.check(brain2, "ladder", "ETH", 1.0, 100.0)[0] == "С-5"
+    s2 = e2.codex_c5["ladder"]["since"]
+    e2.codex_exp["ladder"] += [(s2 + 60 * (i + 1), 3.0, "") for i in range(codex.C5_LIFT_N)]
+    e2.now = s2 + 3600
+    assert codex.check(brain2, "ladder", "ETH", 1.0, 100.0)[0] == "С-5"     # основной счёт: тейки старых позиций
+    monkeypatch.setattr(fastmode, "applies", lambda e, b: True)
+    e2, brain2 = _c5_blocked()
+    assert codex.check(brain2, "ladder", "ETH", 1.0, 100.0)[0] == "С-5"
+    s2 = e2.codex_c5["ladder"]["since"]
+    e2.codex_exp["ladder"] += [(s2 + 60 * (i + 1), 1.0, "") for i in range(codex.C5_LIFT_N)]
+    e2.now = s2 + 3600
+    assert codex.check(brain2, "ladder", "ETH", 1.0, 100.0)[0] == "С-5"     # +8$ не покрывают средний стоп 10$
+    e2, brain2 = _c5_blocked()
+    assert codex.check(brain2, "ladder", "ETH", 1.0, 100.0)[0] == "С-5"
+    s2 = e2.codex_c5["ladder"]["since"]
+    e2.codex_exp["ladder"] += [(s2 + 60 * (i + 1), 3.0, "") for i in range(codex.C5_LIFT_N)]
+    e2.now = s2 + 3600
+    r = codex.check(brain2, "ladder", "ETH", 1.0, 100.0)
+    assert not r or r[0] != "С-5"
+
+
+def test_c5_is_probe_on_demo_and_refusal_otherwise(tmp_path, monkeypatch):
+    """На демо С-5 — учебная ставка ×0,25 (fastmode), иначе бот не даст закрытий и не выйдет из запрета по условию;
+    где быстрый режим не действует (основной счёт без карточки, живые деньги) — отказ, как был."""
+    from tradebot.crypto import fastmode
+    monkeypatch.setenv("CRYPTO_MODE", "paper")
+    monkeypatch.setenv("ALPACA_PAPER", "true")
+    monkeypatch.delenv("CODEX_HARD", raising=False)
+    monkeypatch.delenv("CODEX_OFF", raising=False)
+    eng = Engine(CryptoConfig(state_dir=tmp_path), persist=False)
+    now = 2_000_000_000.0
+    eng.now = now
+    eng.codex_exp = {"grid": [(now - 3600 - i, -10.0, "") for i in range(25)]}
+    monkeypatch.setattr(codex, "_key", lambda e: "")
+    coin = next(b for b in eng.bots if b.name == "grid").coins[0]
+    calls = []
+    real = codex.check
+
+    def spy(brain, bot, c, q, px, skip=()):
+        calls.append(skip)
+        return real(brain, bot, c, q, px, skip=skip)
+    monkeypatch.setattr(codex, "check", spy)
+    monkeypatch.setattr(fastmode, "applies", lambda e, b: False)
+    q, verdict, why = eng.brain._check_open("grid", coin, 1.0, 100.0, False, maker=True)
+    assert q == 0 and "закон С-5" in why
+    monkeypatch.setattr(fastmode, "applies", lambda e, b: True)
+    calls.clear()
+    q, verdict, why = eng.brain._check_open("grid", coin, 1.0, 100.0, False, maker=True)
+    assert "закон С-5" not in why or "учебная ставка" in why
+    assert ("С-5",) in calls                                  # остальные законы азбуки проверены и при пробе

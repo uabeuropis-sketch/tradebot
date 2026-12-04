@@ -293,6 +293,49 @@ def up_share(eng) -> float:
     return up / tot if tot > 0 else 0.0
 
 
+TWIN_PROOF_N = 30          # 04.12 правило №11: ×>1 на основном — только когда двойник арены <бот>_dial доказал это вживую
+_TWIN_CACHE: dict = {"t": 0.0, "rows": {}}
+
+
+def _twin_rows(eng) -> dict:
+    """Честная мерка арены (honest.json основного, раз в час): {бот арены: {n, total, hides}}; кэш 5 мин."""
+    import time
+    now = time.time()
+    if now - _TWIN_CACHE["t"] < 300 and _TWIN_CACHE.get("eng") is id(eng):
+        return _TWIN_CACHE["rows"]
+    rows = {}
+    try:
+        import json
+        from pathlib import Path
+        sd = getattr(getattr(eng, "cfg", None), "state_dir", None)
+        if sd is not None:
+            rows = (json.loads((Path(sd) / "honest.json").read_text()).get("arena") or {})
+    except (OSError, ValueError, AttributeError):
+        rows = {}
+    _TWIN_CACHE.update(t=now, rows=rows, eng=id(eng))
+    return rows
+
+
+def twin_proof(eng, bot: str) -> tuple[bool, str]:
+    """Есть ли живое доказательство увеличения размера для бота основного: двойник <бот>_dial на арене
+    ≥ TWIN_PROOF_N сделок, итог С ОТКРЫТЫМИ в плюсе и не хуже базового бота арены, минус не прячет (honest.py).
+    Один владелец решения «поднимать ли размер на основном» — эта функция; включается сама, когда двойник докажет."""
+    tw = f"{bot}_dial"
+    r = _twin_rows(eng).get(tw)
+    n_min = int(_f("RISK_CONV_PROOF_N", TWIN_PROOF_N, 30, 1000))
+    if not r:
+        return False, f"нет живых цифр двойника {tw}"
+    n, tot = int(r.get("n", 0) or 0), float(r.get("total", 0.0) or 0.0)
+    if n < n_min:
+        return False, f"{tw}: {n} сделок из {n_min}"
+    if tot <= 0 or r.get("hides"):
+        return False, f"{tw}: с открытыми {tot:+.0f}$ {r.get('hides', '')}".strip()
+    base = _twin_rows(eng).get(bot)
+    if base and int(base.get("n", 0) or 0) >= n_min and tot < float(base.get("total", 0.0) or 0.0):
+        return False, f"{tw} {tot:+.0f}$ хуже базового {bot} {float(base.get('total', 0)):+.0f}$"
+    return True, f"{tw}: {n} сделок, с открытыми {tot:+.0f}$"
+
+
 def conviction(eng, bot: str, coin: str, sign: int) -> tuple[float, str]:
     """Множитель размера по уверенности с учётом режима: off — 1; down — только ≤1; on — 0,5…2."""
     md = conv_mode(eng, bot)
@@ -315,6 +358,8 @@ def conviction(eng, bot: str, coin: str, sign: int) -> tuple[float, str]:
             pass
     if m > 1 and tier(eng, coin) == "C":
         m = 1.0                                          # мелкие и новые монеты — узкий коридор: размер не поднимаем
+    if m > 1 and md == "on" and _is_main(eng) and not twin_proof(eng, bot)[0]:
+        md = "proof"                                     # на основном ×>1 — только по живому плюсу двойника *_dial
     if m > 1 and (md != "on" or any(x in bot for x in ("grid", "ladder", "dca"))):
         STATS["conv"]["был бы ×%.2f" % m] += 1          # тень: сколько раз основной поднял бы размер
         m = 1.0
@@ -861,6 +906,10 @@ def snapshot(eng) -> dict:
            "last": list(STATS["last"])[-5:]}
     try:
         out["caps"] = {"beta": beta_caps(), "gross_mult": _f("RISK_GROSS_MULT", GROSS_MULT, 0.0, GROSS_MULT)}
+        try:
+            out["conv_proof"] = {b: twin_proof(eng, b)[1] for b in ("trend", "breakout", "grid")}
+        except Exception:  # noqa: BLE001
+            pass
     except Exception:  # noqa: BLE001
         pass
     try:

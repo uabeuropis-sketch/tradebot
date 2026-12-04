@@ -657,10 +657,21 @@ class PairsBot(RiskBot):
         lg_ok, sh_ok = [c for c in want if want[c] > 0], [c for c in want if want[c] < 0]
         seq = [c for pair in zip(lg_ok, sh_ok) for c in pair] + lg_ok[len(sh_ok):] + sh_ok[len(lg_ok):]
         what = "сильнейшие в лонг, слабейшие в шорт" if self.mode > 0 else "отставшие в лонг, ушедшие вперёд в шорт"
+        # 04.12 аудитор: потолки риска судят ногу пары вместе с остальными ногами этого пересмотра (riskdial.pair_extras),
+        # иначе первая нога (шорт BTC) несёт всю бету и упирается в VaR, а гасящая её вторая до проверки не доходит
+        self.plan_legs = {c: (want[c] * legs[c], self.stop) for c in seq
+                          if not sl.pos(c).qty and c in self.st and c in legs}
+        try:
+            self._open_legs(ctx, seq, want, legs, sl, acc, fresh, what)
+        finally:
+            self.plan_legs = {}
+
+    def _open_legs(self, ctx, seq, want, legs, sl, acc, fresh, what):
         for c in seq:
             d = want[c]
             if sl.pos(c).qty or c not in self.st:
                 continue
+            self.plan_legs.pop(c, None)              # эта нога сейчас подаётся заявкой — не считаем её дважды
             px = ctx.prices[c]
             leg = legs[c]
             from .codex import neutral_min_leg

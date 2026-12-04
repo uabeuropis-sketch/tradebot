@@ -543,11 +543,38 @@ def _core_positions(eng, extra: tuple | None = None, bots: set | None = None) ->
             row = out.setdefault(c, [0.0, 0.0, 0.0])
             row[0 if q > 0 else 1] += r
             row[2] += q * (px.get(c) or p.avg or 0)
-    if extra:
-        c, sign, r, usd = extra
+    for x in (extra if isinstance(extra, list) else [extra] if extra else []):
+        c, sign, r, usd = x
         row = out.setdefault(c, [0.0, 0.0, 0.0])
         row[0 if sign > 0 else 1] += r
         row[2] += sign * usd
+    return out
+
+
+def pair_extras(eng, bot: str, order: tuple) -> list:
+    """04.12 аудитор (класс «проверка риска по одной ноге у нейтральной книги»): заявка нейтральной книги судится вместе
+    с остальными ногами того же пересмотра (bot.plan_legs: {монета: (подписанные $, доля стопа)}). Иначе первая нога
+    пары несёт всю бету и упирается в VaR/кошелёк, а гасящая её вторая не доходит до проверки. Остальные боты — одна
+    заявка, как раньше."""
+    out = [order]
+    from .codex import is_neutral
+    if not is_neutral(bot):
+        return out
+    bobj = _bot_obj(eng, bot)
+    legs = dict(getattr(bobj, "plan_legs", None) or {})
+    if not legs and isinstance(getattr(bobj, "want", None), dict):
+        # книги, что открывают ноги по одной на своих свечах (relval): ноги без позиции считаем того же размера
+        sl = eng.account.sleeves.get(bot)
+        stop = order[2] / order[3] if order[3] else 0.02
+        for c, d in bobj.want.items():
+            if d and sl is not None and not (getattr(sl.positions.get(c), "qty", 0) or 0):
+                legs[c] = (d * order[3], stop)
+    if not legs:
+        return out
+    for c, (usd, stop) in legs.items():
+        if c == order[0] or not usd:
+            continue
+        out.append((c, 1 if usd > 0 else -1, abs(usd) * float(stop or 0.02), abs(usd)))
     return out
 
 
@@ -646,7 +673,7 @@ def core_room(eng, bot: str, coin: str, sign: int, add_risk: float, usd: float) 
     cap = core_cap_usd(eng)
     if os.getenv("RISK_CORE_MODE", "stops").lower() == "var":
         now, how = var_risk(eng)
-        after, _ = var_risk(eng, (coin, sign, add_risk, usd))
+        after, _ = var_risk(eng, pair_extras(eng, bot, (coin, sign, add_risk, usd)))
     else:
         now, gross, how = core_risk(eng)
         after, _, _ = core_risk(eng, (coin, sign, add_risk, usd))
@@ -699,7 +726,7 @@ def wallet_var_room(eng, bot: str, coin: str, sign: int, add_risk: float, usd: f
     k, why = 1.0, ""
     for bots, lim, name in ((school, cap, "учебного кошелька"), ({bot}, (sh or 1.0) * cap, f"рукава {bot}")):
         now, _ = var_risk(eng, None, bots)
-        after, how = var_risk(eng, (coin, sign, add_risk, usd), bots)
+        after, how = var_risk(eng, pair_extras(eng, bot, (coin, sign, add_risk, usd)), bots)
         if after <= now + 1e-9:
             continue
         free = lim - now
@@ -753,7 +780,7 @@ def capsule_var_room(eng, bot: str, coin: str, sign: int, add_risk: float, usd: 
         return add_risk, ""
     bots = capsule_bots(eng, cap) | {bot}
     now, _ = var_risk(eng, None, bots)
-    after, how = var_risk(eng, (coin, sign, add_risk, usd), bots)
+    after, how = var_risk(eng, pair_extras(eng, bot, (coin, sign, add_risk, usd)), bots)
     if after <= now + 1e-9:
         return add_risk, ""
     lim = capsule_var_share() * core_cap_usd(eng)

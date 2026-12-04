@@ -1,3 +1,4 @@
+# 04.12: лимит 150 мин — один прогон тейкера идёт ~40 мин, три прогона в 60 не влезали (proof отменялся).
 # 03.12: проверка стратегий и полок базы трейдера на длинной истории (Binance 1h с 2020: бычьи 2021 и 2024, обвал 2022).
 name: kb-proof
 on:
@@ -12,7 +13,7 @@ permissions:
 jobs:
   proof:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

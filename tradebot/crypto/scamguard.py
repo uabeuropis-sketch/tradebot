@@ -94,9 +94,9 @@ def build(markets: list[dict], now: float) -> dict:
         s = str(m.get("symbol") or "").upper()
         if not s:
             continue
-        prev = coins.get(s)
-        if prev and (prev.get("mcap") or 0) >= float(m.get("market_cap") or 0):
-            continue                     # одинаковый тикер — берём самую крупную монету
+        if s in coins:
+            continue                     # одинаковый тикер: CoinGecko отдаёт по убыванию капитализации — берём первую
+                                         # (04.12: TON получил флаг «капитализация $13 млн» от мелкого тёзки)
         lv, why = assess(m)
         coins[s] = {"level": lv, "why": why, "t": now, "mcap": float(m.get("market_cap") or 0)}
     return {"t": now, "src": "coingecko markets top-1000", "coins": coins}

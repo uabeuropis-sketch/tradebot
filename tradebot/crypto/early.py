@@ -32,6 +32,10 @@ class EarlyTurnBot(KbBot):
     trail_r = 1.5
     max_side_open = 3
     starter = 0.5                      # доля риска на первом сигнале
+    # 04.12 разбор Центра (Т-785, Т-815): 10 из 10 в минус за утро, все — шорты в режиме «шок» против отскока BTC.
+    # Как у лучших: вход по откату только по тренду старшего ТФ, в шок не входим. Мандат: рост — лонг, падение — шорт;
+    # боковик и шок — без входов (выходы не трогаем). Режим неизвестен — решает книга режимов.
+    mandate = {"up": {1}, "down": {-1}}
     rally_atr, late_atr, fresh_bars, gap_s = 1.5, 2.5, 8, 4 * 3600
 
     def __init__(self, coins):
@@ -76,7 +80,7 @@ class EarlyTurnBot(KbBot):
                 stop = ext - d * 0.3 * a
                 if abs(stop / b.close - 1) < 0.004:
                     stop = b.close * (1 - d * 0.004)
-                s.update(last_sig=ctx.now, conf=(p.low if d == -1 else p.high) - d * 0.5 * a, add=True)
+                s.update(last_sig=ctx.now, conf=(b.low if d == -1 else b.high) + d * 0.5 * a, add=True)
                 return (d, stop, b.close * (1 + d * 0.9),
                         f"ранний вход: откат {rally / a:.1f} ATR против хода закончился, первая свеча разворота "
                         f"({len(w) - 1 - i} свечей 15м после вершины отката), пробная половина риска")

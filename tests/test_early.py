@@ -53,7 +53,14 @@ def test_starter_then_add_with_stop_above(tmp_path):
             s = b.st["BTC"]
             assert q1 < 0 and s["stop"] > s["entry"]                # шорт, стоп над вершиной отката
         elif entry_q is not None and add_q is None and q0 and abs(q1) > abs(q0):
-            add_q = q1
+            add_q, add_at = q1, i
     assert entry_q is not None, "ранний вход не сработал"
     assert at < 21 * 60 + 120, "вход не ранний: позже 2 ч после разворота"
     assert add_q is not None and abs(add_q) > abs(entry_q) * 1.5     # добор второй половины
+    # 04.12 (Т-785): добор шёл через минуту после входа — уровень подтверждения стоял по другую сторону минимума
+    assert add_at > at + 1, "добор без подтверждения: сразу на следующей минуте"
+
+
+def test_mandate_no_entries_in_shock_or_range():
+    b = ARENA_BOTS["early_turn"](["BTC"])
+    assert b.mandate == {"up": {1}, "down": {-1}}

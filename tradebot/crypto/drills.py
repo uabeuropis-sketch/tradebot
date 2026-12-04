@@ -268,7 +268,7 @@ def d_stale(tmp):
 
 def d_brake(tmp):
     e = _engine(tmp)
-    e.account.fill("trend", "BTC", 0.01, e.prices["BTC"], False, "учебная тревога")
+    e.account.fill("trend", "BTC", 100 / e.prices["BTC"], e.prices["BTC"], False, "учебная тревога")
     e.brake_level = 0
     e._brake(-(e.cfg.brake_stop_dd + 0.01))
     ok = e.brake_level == 2 and not any(p.qty for s in e.account.sleeves.values() for p in s.positions.values())
@@ -1331,9 +1331,9 @@ def d_kill_switch(tmp):
     gate, e.account.gate = e.account.gate, None          # позиции ставим в обход мозга: учение про выход, не про вход
     for b in e.bots:
         c = b.coins[0]
-        e.account.fill(b.name, c, 0.01, e.prices[c], False, "учебная тревога")
+        e.account.fill(b.name, c, 100 / e.prices[c], e.prices[c], False, "учебная тревога")
     other = next((c for c in e.all_coins if c not in e.bots[0].coins), e.all_coins[-1])
-    e.account.fill(e.bots[0].name, other, 0.01, e.prices[other], False, "учебная тревога: позиция вне монет бота")
+    e.account.fill(e.bots[0].name, other, 100 / e.prices[other], e.prices[other], False, "учебная тревога: позиция вне монет бота")
     e.account.gate = gate
     before = sum(1 for s in e.account.sleeves.values() for x in s.positions.values() if x.qty)
     msg = e.kill()

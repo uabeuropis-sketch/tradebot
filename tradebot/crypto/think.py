@@ -121,7 +121,8 @@ def _wisdom(sd) -> str:
     """04.12: памятка «от отца сыну» — ёмкие правила + выученное на повторах наших ошибок (kb/wisdom.py)."""
     try:
         from ..kb import wisdom
-        return "\n\n" + wisdom.text(sd)
+        from . import pessimist
+        return "\n\n" + wisdom.text(sd) + "\n" + pessimist.LLM_ROLE + "\n" + pessimist.text(pessimist._last(sd))
     except Exception:  # noqa: BLE001
         return ""
 

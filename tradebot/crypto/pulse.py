@@ -93,6 +93,13 @@ class Pulse:
                         kbselect.hour(eng, kbdetect(eng))
             except Exception:  # noqa: BLE001 — отборщик не должен ронять пульс
                 pass
+            if now - getattr(self, "last_pess", 0) >= 300:   # 04.12 оценка вето пессимиста: сберёг или стоил
+                self.last_pess = now
+                try:
+                    from . import pessimist
+                    self.pess = pessimist.score(eng)
+                except Exception:  # noqa: BLE001
+                    pass
             from . import rights              # 04.12 права мозга: сроки, автооткат правок в минусе, задачи отделам
             if rights.enabled():
                 out += rights.get(eng).tick(eng, now)
@@ -155,6 +162,7 @@ class Pulse:
         return {"t": now, "time_utc": _iso(now), "mode": fastmode.mode(), "mode_text": fastmode.summary(),
                 "sees": seen,
                 "picks": [{k: r.get(k) for k in ("sid", "name", "w", "size", "level", "bot")} for r in kbs.get("picks", [])],
+                "pessimist": getattr(self, "pess", None),
                 "equity": self.eq[-1][1] if self.eq else None,
                 "pnl_30m": self.pnl(now, 30), "pnl_60m": self.pnl(now, 60),
                 "util": util, "fast_bets": st,

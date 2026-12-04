@@ -1004,9 +1004,29 @@ class StockEngine:
 
     # --- помощники для ботов ---
     def note(self, text: str) -> None:
-        if text not in self.notes_seen:
-            self.notes_seen.add(text)
-            self.events.append("ℹ️ " + text)
+        """Справка в группу — один раз в сутки UTC. 04.12 (Т-851): «рынок неспокоен — новых продаж нет» ушло в группу
+        4 раза за час: память «уже сказал» жила в процессе, а сервер перезапускается до 6 раз в час. Теперь она на диске."""
+        day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        f = self.state_dir / "notes_seen.json"
+        if getattr(self, "_notes_day", None) != day:
+            self._notes_day, self.notes_seen = day, set()
+            if self.persist:
+                try:
+                    d = json.loads(f.read_text())
+                    if d.get("day") == day:
+                        self.notes_seen = set(d.get("texts") or [])
+                except (OSError, ValueError, AttributeError):
+                    pass
+        if text in self.notes_seen:
+            return
+        self.notes_seen.add(text)
+        self.events.append("ℹ️ " + text)
+        if self.persist:
+            try:
+                self.state_dir.mkdir(parents=True, exist_ok=True)
+                f.write_text(json.dumps({"day": day, "texts": sorted(self.notes_seen)}, ensure_ascii=False))
+            except OSError as e:
+                print(f"notes_seen write failed: {e}", flush=True)
 
     def can_daytrade(self) -> bool:
         a = self.acct

@@ -54,3 +54,25 @@ def test_learner_rules_pass_multiple_testing():
     st.append({"bot": "grid", "feature": "real", "value": "x", "n": 60, "t": -5.0, "avg_pct": -0.02})
     rules = learn.find_rules(st, "2026-12-01")
     assert [r["feature"] for r in rules] == ["real"]
+
+
+def test_growth_call_clears_same_day_when_dept_catches_up(tmp_path, monkeypatch):
+    """Класс (№605, 04.12): суточный вызов надзору снимали раз в сутки — утренний снимок после сброса висел
+    тревогой весь день. Табель обновляется каждый час (growth.refresh в часовом чекапе) — вызов уходит в тот же
+    день, как только отдел отработал."""
+    from tradebot.crypto import growth, staff
+    (tmp_path / "growth.csv").write_text("day,dept,metric,value,n\n2026-12-03,Штат,обязанности выполнены,1.0,21\n")
+    now = 1796380000.0                                       # 2026-12-04
+    vals = {"v": 0.9048}
+    monkeypatch.setattr(growth, "snapshot", lambda sd: [("Штат", "обязанности выполнены", vals["v"], 21)])
+    monkeypatch.setattr(staff, "roll_call", lambda sd, now=None: [])
+    assert any("Штат" in c[2] for c in growth.refresh(tmp_path, now))
+    vals["v"] = 1.0                                          # к обеду отдел отработал
+    assert not any("Штат" in c[2] for c in growth.refresh(tmp_path, now + 3600))
+
+
+def test_growth_refreshed_by_hourly_checkup():
+    """Сторож: часовой проход чекапа (departments_hour) обновляет табель и перекличку, а не только ночная пачка."""
+    import inspect
+    import scripts.run_crypto as rc
+    assert "growth.refresh(" in inspect.getsource(rc.departments_hour)

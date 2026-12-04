@@ -90,6 +90,11 @@ class BearBot(RiskBot):
         px = bar.close
         if (stop - px) * d >= 0 or (take - px) * d <= 0:      # цена уже за стопом или целью — сигнал устарел
             return
+        if not free_side(ctx, self.name, coin, d):
+            # 04.12 (вызов №623): рукав кошелька слал мозгу вход против позиции ядра по той же монете — мозг по закону
+            # отказывал («конфликт»), надзор видел «простой 3 ч». Встречную монету не просим: капитал ждёт свободную.
+            self.skipped_conflict = getattr(self, "skipped_conflict", 0) + 1
+            return
         self.enter(coin, d, px, stop, take, ctx, why)
 
     def on_stop(self, coin, ctx, losses):

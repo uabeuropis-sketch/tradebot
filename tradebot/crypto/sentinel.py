@@ -531,7 +531,9 @@ def _desk(state_dir: Path) -> dict:
 
 
 MIRROR_KEYS = ("connected", "positions", "stops", "unprotected", "stops_t", "errors", "last_error", "stops_error",
-               "maker_sent", "maker_market", "equity", "scale", "t")
+               "maker_sent", "maker_market", "equity", "scale", "t", "track")
+# 04.12 (дежурство Центра): сверка «биржа ↔ бумага» (stat["track"], PR 464) жила только в часовой выгрузке — Центр
+# видел разрыв через час. Любое поле зеркала с тревогой (alarm) обязано быть в пульсе: сторож tests/test_pulse_mirror_keys.py.
 
 
 def _mirrors(state_dir: Path) -> dict:

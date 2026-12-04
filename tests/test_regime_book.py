@@ -261,3 +261,13 @@ def test_idle_share_flows_to_entering(tmp_path, monkeypatch):
     assert out["trend"] < 0.4 and out["grid"] > 0.3 and max(out.values()) <= 0.5 + 1e-9
     regime_book._SEEN[id(e)] = t                      # только что запустились — никого не трогаем
     assert regime_book.idle(w, e) == {}
+
+
+def test_main_trend_gates_like_arena_twin(tmp_path, monkeypatch):
+    """04.12: MAIN_TREND_GATES=on — тренд ядра как trend_brain (справка, сценарии, ситуации); остальные как были."""
+    monkeypatch.setenv("MAIN_TREND_GATES", "on")
+    e = _main(tmp_path, monkeypatch)
+    t = next(b for b in e.bots if b.name == "trend")
+    assert t.learn_gate and t.risk_gate and t.scen_risk and t.situ_react
+    g = next(b for b in e.bots if b.name == "grid")
+    assert not g.scen_risk and not g.situ_react

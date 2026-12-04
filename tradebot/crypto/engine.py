@@ -115,6 +115,14 @@ class Engine:
             for b in self.bots:
                 if b.name == "trend" and g and not getattr(b, "guard_be", 0):
                     b.guard_be = g
+            # 04.12 полный чекап, правка №1 комитета: тренд ядра — как двойник арены trend_brain (с открытыми +$603 на
+            # 84 сделках против −$2 124 у контроля orig_trend на 49): мозг слушает оба отчёта (обучение и риск-офис),
+            # сценарный риск и реакцию на ситуацию рынка. Всё только урезает вход или закрывает позицию против
+            # движения — ужесточение, законы не тронуты. MAIN_TREND_GATES=off — как было.
+            if os.getenv("MAIN_TREND_GATES", "off").lower() in ("on", "yes", "1"):
+                for b in self.bots:
+                    if b.name == "trend":
+                        b.learn_gate = b.risk_gate = b.scen_risk = b.situ_react = True
         self.mkt = 0                             # направление рынка по ширине (+1/−1), 0 — рынок не повернул
         self.mkt_why = ""
         self.brain = Brain(self)

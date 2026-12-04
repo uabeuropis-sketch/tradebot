@@ -247,7 +247,7 @@ def test_orb_off_money_by_default_and_sleeves_resplit(tmp_path, monkeypatch):
     monkeypatch.delenv("STOCK_BOTS", raising=False)
     monkeypatch.setenv("STOCK_OPTIONS", "off")
     names = [b.name for b in E.default_bots()]
-    assert "orb_4x" not in names and len(names) == 5
+    assert "orb_4x" not in names and len(names) == 6 and "pairs_stk" in names
     monkeypatch.setenv("STOCK_ORB", "on")
     assert "orb_4x" in [b.name for b in E.default_bots()]
     api = FakeAPI(10_000)

@@ -212,7 +212,7 @@ def spent_today(repo: str) -> float:
 
 def call_gpt(user: str) -> tuple[dict | None, float, str]:
     """Второе мнение другой модели (OpenAI) — тот же JSON. Нет ключа/модели — (None, 0, причина)."""
-    key = os.getenv("OPENAI_API_KEY")
+    key = (os.getenv("OPENAI_API_KEY") or "").strip()     # 04.12: секрет с переводом строки — «Illegal header value»
     if not key:
         return None, 0.0, "нет ключа OpenAI"
     import requests
@@ -261,7 +261,8 @@ def build(d: str, body: str, laws: str, ctx: str = "", prs: str = "", live: str 
 
 def call(user: str) -> tuple[dict, float]:
     import anthropic
-    msg = anthropic.Anthropic().beta.messages.create(
+    # 04.12 (PR #310): секрет вставлен с переводом строки — httpx падал «Illegal header value»
+    msg = anthropic.Anthropic(api_key=(os.getenv("ANTHROPIC_API_KEY") or "").strip() or None).beta.messages.create(
         model=MODEL, max_tokens=16000, system=SYSTEM, output_config={"effort": "high", "format": {
             "type": "json_schema", "schema": SCHEMA}},
         betas=["server-side-fallback-2026-07-01"], fallbacks="default",

@@ -29,6 +29,7 @@ ALLOW = {
     ("tradebot/crypto/engine.py", "self.now + 24 * 3600"): "АВАРИЯ: монета −20% за час (защита от обвала как OM, закон)",
     ("tradebot/crypto/pilot.py", "GOLD_PAUSE_H * 3600"): "настройка, на сервере 1 мин (GOLDEN_PAUSE_H)",
     ("tradebot/crypto/toolkit.py", "SCHOOL_DD_PAUSE_H"): "настройка, на сервере 1 мин (SCHOOL_DD_PAUSE_H)",
+    ("tradebot/crypto/carrydesk.py", "now + 7 * 86400"): "стоп-кран капсулы кэрри −7,5% (закон риска, только по «да»)",
 }
 
 

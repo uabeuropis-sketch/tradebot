@@ -297,3 +297,26 @@ def test_bybit_mirror_respects_main_margin(tmp_path, monkeypatch):
     plan = build("opt_pcs", ch, NOW, B.market("BTC", ch, closes(), NOW))
     p = Book(100000.0).open("opt_pcs", "opt_pcs", [(o, s * 1.0) for o, s in plan.legs], plan.risk_unit, NOW)
     assert "основной счёт главнее" in bx.open(p) and not fb.orders
+
+
+def test_desk_adopts_open_positions_on_bybit_once_per_hour(tmp_path):
+    class M:
+        def __init__(self):
+            self.legs, self.calls = {}, []
+
+        def open(self, p):
+            self.calls.append(p.id)
+            self.legs[p.id] = [("X", 1.0)]
+            return "демо Bybit: 2 из 2 ног исполнено"
+
+    ch = synth_chain()
+    m = B.market("BTC", ch, closes(), NOW)
+    plan = build("opt_pcs", ch, NOW, m)
+    d = OptionsDesk(tmp_path, 100000.0, crypto=None, us=None, notify=lambda t: None, mirror=M())
+    p = d.book.open("opt_pcs", "opt_pcs", [(o, s * 1.0) for o, s in plan.legs], plan.risk_unit, NOW)
+    d.adopt(NOW)
+    d.adopt(NOW + 60)
+    assert d.mirror.calls == [p.id]                          # повторили один раз, дальше уже в мосте
+    q = d.book.open("opt_pcs", "opt_pcs", [(o, s * 1.0) for o, s in plan.legs], plan.risk_unit, NOW)
+    d.adopt(q.exp - 86400)                                   # меньше 2 суток до экспирации — не догоняем
+    assert q.id not in d.mirror.calls

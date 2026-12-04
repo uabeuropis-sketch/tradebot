@@ -58,3 +58,12 @@ def test_opposing_position_law_is_by_design_not_a_call():
     assert re.search(r"встречную позицию не открываю", src)
     assert oversight.starve_level("конфликт: другие боты держат шорт по SKY, встречную позицию не открываю") == "watch"
     assert oversight.starve_level("закон Т-2: против рынка") == "call"
+
+
+def test_brain_bot_off_right_is_by_design_not_a_call():
+    """№629: «мозг выключил бота (П-69)» — право мозга bot_off со сроком (rights.py) сработало как задумано: простой
+    такого бота — в папку чекапа, без вызова Центра. Текст отказа в brain.py обязан совпадать с BY_DESIGN."""
+    from pathlib import Path
+    src = (Path(__file__).resolve().parents[1] / "tradebot/crypto/brain.py").read_text()
+    assert "мозг выключил бота (" in src
+    assert oversight.starve_level("мозг выключил бота (П-69): 9 из 9 входов «не надо было входить»") == "watch"

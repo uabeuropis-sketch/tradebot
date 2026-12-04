@@ -213,3 +213,10 @@ def test_ack_several_ids_in_one_line(tmp_path):
     assert "простой законный" in res[0]
     alertq.apply_acks(tmp_path, f"!ack {ids[3]}…{ids[3]} тоже", t + 200)
     assert alertq.load(tmp_path)["rows"][3]["status"] == "closed"
+
+
+def test_brain_thought_is_not_incident():
+    # 04.12 (Т-704…Т-726): «BTC упал», «стоп» в размышлении мозга делали С1 на каждую убыточную сделку
+    t = "🧠 Мозг подумал (убыточная сделка, 7538): Шорт BNB открыт после того, как BTC упал на 9,3%, стоп выбило."
+    assert alertq.severity(t) == "С2"
+    assert alertq.severity("🛑 Мозг: золотой стоп ladder ZEC по 763.8") == "С1"

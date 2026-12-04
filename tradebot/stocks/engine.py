@@ -662,6 +662,90 @@ class EtfTrendBot(CloseWindowBot):
                                                f"{v * 252 ** 0.5:.0%} годовых", stop=stop, days=0)
 
 
+class LastHalfHourBot(Bot):
+    """Наш гибрид «утро → последние полчаса» (04.12, отдел гибридов, docs/HYBRIDS_RU.md; бумага Alpaca).
+    Как у фондов: внутридневной моментум рынка (Gao, Han, Li, Zhou, JFE 2018 — ход SPY от вчерашнего закрытия до 10:00
+    предсказывает ход последних 30 минут; Baltussen, Da, Lammers, Martens, JFE 2021 — то же на 60+ фьючерсах, причина —
+    хеджирование гаммы дилерами и ребаланс плечевых ETF к закрытию). Фонды держат это в больших книгах исполнения; мы
+    берём чистый сигнал кодом: ночной ход (его заранее видно по перпам SPY/QQQ на Bybit) + первые полчаса.
+    Правило: в 15:30 NY ход «вчерашнее закрытие → 10:00» по модулю ≥ 0,25% и цена сейчас не против него (с 10:00 не
+    отыграли больше половины) → вход по ходу в одну бумагу из SPY/QQQ (где ход сильнее), стоп max(0,3%, половина хода),
+    выход в 15:58 (на ночь не держим). Доля 5% счёта, плечо 2x, риск ≤ 1% доли — пилот, судим по ≥ 30 сделкам.
+    Пессимист: преимущество — единицы б.п.; в тихие дни его съедает спред, поэтому порог 0,25% и только самые ликвидные
+    фонды; ход мог быть уже отыгран к 15:30 (фильтр «не против»)."""
+    share = 0.05
+    pilot = True
+    overnight = False
+    MIN_MOVE, MIN_STOP, ENTER_M, FLAT_M = 0.0025, 0.003, 15 * 60 + 30, 15 * 60 + 58
+
+    def __init__(self, name="last30", label="Утро → последние полчаса", lev=2.0, symbols=None):
+        super().__init__(name, label, min(lev, 2.0))
+        self.symbols = list(symbols or ["SPY", "QQQ"])
+        self.done = ""
+
+    def signal(self, eng, now) -> tuple | None:
+        """(ход утра, бумага, цена сейчас) лучшей из бумаг или None."""
+        d0 = ny(now).replace(hour=9, minute=30, second=0, microsecond=0).timestamp()
+        today = ny(now).strftime("%Y-%m-%d")
+        daily = eng.api.daily_bars(self.symbols, days=10)
+        mb = eng.api.minute_bars(self.symbols, d0 + 25 * 60, d0 + 31 * 60)
+        px = eng.api.last_prices(self.symbols)
+        eng.prices.update(px)
+        best = None
+        held = {x for k, sl in eng.sleeves.items() if k != self.name for x in sl.pos}
+        for sym in self.symbols:
+            if sym in held:          # на одном счёте Alpaca встречные позиции разных ботов гасятся — бумагу другого не берём
+                continue
+            prev = [b for b in daily.get(sym, []) if ny(b[0]).strftime("%Y-%m-%d") < today]
+            bars, c = mb.get(sym, []), px.get(sym)
+            if not prev or not bars or not c:
+                continue
+            pc, p10 = prev[-1][4], bars[-1][4]
+            r1 = p10 / pc - 1
+            if abs(r1) < self.MIN_MOVE or (c - p10) * (1 if r1 > 0 else -1) < -abs(p10 - pc) / 2:
+                continue
+            if best is None or abs(r1) > abs(best[0]):
+                best = (r1, sym, c)
+        return best
+
+    def tick(self, eng, now):
+        s = eng.sleeves[self.name]
+        m = mins(now)
+        today = ny(now).strftime("%Y-%m-%d")
+        for sym, p in list(s.pos.items()):
+            c = eng.prices.get(sym)
+            if m >= self.FLAT_M or p.get("day") != today:
+                eng.trade(self, sym, -p["qty"], "последние полчаса отыграны, на ночь не держу")
+            elif c and ((p["qty"] > 0 and c <= p["stop"]) or (p["qty"] < 0 and c >= p["stop"])):
+                eng.trade(self, sym, -p["qty"], f"стоп ${p['stop']:.2f}")
+        if self.done == today or not (self.ENTER_M <= m < self.ENTER_M + 10) or s.pos:
+            return
+        self.done = today
+        sig = self.signal(eng, now)
+        if not sig:
+            eng.note(f"{self.label}: ход утра меньше {self.MIN_MOVE:.2%} или отыгран — сегодня без входа")
+            return
+        r1, sym, c = sig
+        d = 1 if r1 > 0 else -1
+        if d < 0 and not eng.acct.get("shorting", True):
+            return
+        if not eng.can_daytrade():
+            eng.note(f"{self.label}: пропуск, лимит дневных сделок (PDT)")
+            return
+        stop = c * (1 - d * max(self.MIN_STOP, abs(r1) / 2))
+        q = eng.size(self, sym, c, stop, None)
+        if q > 0:
+            eng.trade(self, sym, d * q, f"ход утра {r1:+.2%} (вчерашнее закрытие → 10:00) → "
+                                        f"{'лонг' if d > 0 else 'шорт'} на последние полчаса", stop=stop, day=today)
+
+
+def _hybrid_bots() -> list[Bot]:
+    """Гибриды отдела гибридов на акциях (04.12, docs/HYBRIDS_RU.md). STOCK_HYBRIDS=off — выключить."""
+    if os.getenv("STOCK_HYBRIDS", "on").lower() in ("off", "no", "0"):
+        return []
+    return [LastHalfHourBot()]
+
+
 def default_bots() -> list[Bot]:
     """С 04.12 (да Станислава 03.12): 5 ботов с деньгами. Пробой утра на SPY/QQQ снят с денег — за 60 дней −20,8R и
     −15,9R, вживую −$132; его измеряет тенью ночная проверка на истории (orb_study.py). Вернуть: STOCK_ORB=on."""
@@ -669,7 +753,7 @@ def default_bots() -> list[Bot]:
         if os.getenv("STOCK_ORB", "off").lower() in ("on", "yes", "1") else []
     return [SideAvgBot("sideavg_2x", "Усреднение 2x", 2.0), SideAvgBot("sideavg_1x", "Усреднение 1x", 1.0)] + orb + [
             RSI2Bot("rsi2_1x", "Откат в тренде 1x", 1.0), RSI2Bot("rsi2_2x", "Откат в тренде 2x", 2.0),
-            MacroRotationBot("macro_rot", "Ротация фондов", 1.0)] + _pair_bots() + _trend_bots() + _option_bots()
+            MacroRotationBot("macro_rot", "Ротация фондов", 1.0)] + _pair_bots() + _trend_bots() + _hybrid_bots() + _option_bots()
 
 
 def _trend_bots() -> list[Bot]:

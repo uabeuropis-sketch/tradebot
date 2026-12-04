@@ -138,6 +138,14 @@ OURS: list[dict] = [
       "перекос вернулся к средней часа", "перекос вырос ещё на 1σ", "0,25% риска, обе ноги",
       "листинг, делистинг, сбой биржи", "нужен доступ к обеим ногам на одной бирже; комиссия × 2",
       WHO + ": базисные фонды ловят дни, мы — минутные всплески", "basis_wide, basis_negative, perp_spot_basis"),
+    # -------- акции и ETF (Alpaca), отдел гибридов 04.12, docs/HYBRIDS_RU.md --------
+    S("last30", "ours", "Утро → последние полчаса (SPY/QQQ)", "up down high_vol", 2, "30 минут", "know",
+      "ход «вчерашнее закрытие → 10:00 NY» ≥ 0,25% и к 15:30 не отыгран больше половины — вход по ходу в 15:30",
+      "15:58 NY, на ночь не держим", "max(0,3%, половина хода утра)", "≤ 1% доли бота (доля 5% счёта акций, плечо 2x)",
+      "ход утра < 0,25%; к 15:30 отыграли больше половины; бумагу держит другой бот", "в тихий день спред съедает ход",
+      WHO + ": внутридневной моментум рынка (Gao–Han–Li–Zhou 2018, Baltussen и др. 2021 — хеджирование гаммы и "
+            "ребаланс плечевых ETF к закрытию); ночной ход заранее видно по перпам SPY/QQQ на Bybit",
+      "us_open; stocks/engine.LastHalfHourBot"),
 ]
 
 SHELF_LINKS: dict[str, list[str]] = {
@@ -158,6 +166,7 @@ SHELF_LINKS: dict[str, list[str]] = {
     "weekend_grid_thin": ["weekend_thin", "cme_gap", "night_thin"],
     "listing_fade_fast": ["listing_pump", "tge_airdrop"],
     "basis_snap": ["basis_wide", "basis_negative", "funding_high"],
+    "last30": ["us_open", "vol_expansion", "events_macro"],
 }
 
 # Боты арены (crypto/kbbots.py, имя бота = id): статус «arena», отборщик kb/select.py берёт их в учебный кошелёк.
@@ -192,5 +201,6 @@ NEEDS = {
     "session_handoff": "бот есть (часовые свечи)",
     "weekend_grid_thin": "бот есть (возврат к средней, половинный риск)",
     "listing_fade_fast": "книга hunt_listing есть (04.12): новые перпы Bybit по launchTime, 15-мин свечи; лента объявлений не нужна",
+    "last30": "бот на акциях Alpaca (stocks: last30, пилот 5% счёта); живой счёт — в сделках акций, не в kb_live",
     "basis_snap": "бот есть: премия перпа Hyperliquid раз в час (crowd.py), одна нога; спот-нога и минутный поток — не подключены",
 }

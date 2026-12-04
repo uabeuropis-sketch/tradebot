@@ -9,7 +9,7 @@
   • правило «бот × признак × значение» — сразу испытание на арене ×0.5 (deputy.FastLoop.propose), вердикт по данным;
   • урок и диагноз — в Telegram, летопись и журнал размышлений think.csv.
 Торговлю не ждём: вызов в отдельном потоке, ответ забирается раз в минуту. Сбой ИИ — мозг работает как раньше.
-Потолок расходов в коде: THINK_BUDGET_USD (по умолчанию $4) в сутки UTC; дальше — до полуночи без вызовов.
+Потолок расходов в коде: THINK_BUDGET_USD (по умолчанию $10, Станислав 04.12) в сутки UTC; дальше — до полуночи без вызовов.
 
 02.12 (аудит «Найти скрытые ошибки»: за сутки 2 вызова на $0,19 из $4, ни один вход не обдуман ИИ) — мозг думает
 как профи на каждом шаге, а не только после убытка:
@@ -287,7 +287,7 @@ class Thinker:
     def __init__(self, state_dir: Path | None, persist: bool = True, call=None):
         self.dir = Path(state_dir) if state_dir else None
         self.persist = persist and self.dir is not None
-        self.budget = float(os.getenv("THINK_BUDGET_USD", "4"))
+        self.budget = float(os.getenv("THINK_BUDGET_USD", "10"))
         self.q: deque = deque()
         self.done: deque = deque()
         self.seen: set = set()

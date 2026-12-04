@@ -238,7 +238,13 @@ def book_risk() -> float:
 
 
 def base(name: str, account, prices) -> float | None:
-    """База размера для рукава: кошелёк для учебного (при SCHOOL=on), None — у остальных своя (капитал рукава)."""
+    """ЕДИНАЯ база рукава учебного кошелька — и для размера, и для мерок (04.12 аудитор, класс «база размера ≠ база
+    мерки»): кошелёк для учебного (при SCHOOL=on), None — у остальных своя (капитал рукава).
+    Размер: strategies.Bot.alloc, arena RiskBot/PairsBot, brain (лимиты), pilot.gold_budget (золотой стоп).
+    Мерки: codex П-2 (−2% за сутки), engine._bot_month_check (−X% за 30 дней), crane._den (стоп-кран: доля
+    SCHOOL_CRANE_SHARE этой базы — выбор Станислава 04.12). Бухгалтерский капитал рукава ($16) мерой не служит.
+    booktilt рукава кошелька не считает (только ядро), honest — в долларах. Новая мерка рукава — только от этой базы
+    (сторож tests/test_arm_base.py)."""
     if not (is_school(name) and on()):
         return None
     w = wallet(account, prices)

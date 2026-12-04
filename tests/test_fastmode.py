@@ -79,6 +79,7 @@ def test_main_core_only_by_flag(tmp_path, monkeypatch):
 
 def test_learning_share_caps_learning_calls(tmp_path, monkeypatch):
     monkeypatch.setenv("THINK_LEARN_SHARE", "0.3")
+    monkeypatch.setenv("THINK_BUDGET_USD", "4")             # тест про долю, не про базу бюджета
     th = think.Thinker(tmp_path, call=lambda s, u: ("{}", 0.0), persist=False)
     th._day(0)
     th.st["kinds"] = {"убыточная сделка": [10, 1.3]}      # обучение уже съело 1,3 из 4 (> 30%)

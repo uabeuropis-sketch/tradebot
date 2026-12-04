@@ -109,7 +109,8 @@ def test_parse_entries_and_directive():
     assert think.parse(_ans2(directive={"kind": "half", "why": "коротко"}))["directive"] is None
 
 
-def test_pace_spreads_budget_over_day():
+def test_pace_spreads_budget_over_day(monkeypatch):
+    monkeypatch.setenv("THINK_BUDGET_USD", "4")             # тест про темп, не про базу бюджета
     t = Thinker(None, persist=False, call=lambda s, u: ("{}", 0.0))
     assert t.pace(0) < t.pace(12 * 3600) < t.pace(23.5 * 3600) <= t.budget * (1 - think.RESERVE) + 1e-9
     t.st.update(day="1970-01-01", spent=1.0)

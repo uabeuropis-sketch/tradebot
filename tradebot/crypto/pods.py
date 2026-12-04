@@ -15,7 +15,7 @@
     раз в час определяет режим и включает капсулы из книги;
   * РАСПРЕДЕЛИТЕЛЬ — веса включённых капсул по живым результатам (allocator.allocate: сжатый Шарп / волатильность,
     5–35%, поправка на результат капсулы именно в этом режиме), а пока данных мало — поровну;
-  * СТОП КАПСУЛЫ — −5% от пика капсулы → вес вдвое, −7,5% → выключена на 7 дней (как у мульти-менеджеров);
+  * СТОП КАПСУЛЫ — −5% от пика капсулы → вес вдвое, −7,5% → выключена, пока двойник не вернётся в плюс (потолок 7 дней, 04.12);
   * СЧЁТ ПЛАТФОРМЫ — виртуальный: каждый час результат = Σ вес × доходность капсулы за час. Это честная тень:
     деньги основного счёта не двигаются (Р-7 до 8.12), а через неделю видно, лучше ли платформа, чем v2 и чем
     «все капсулы поровну».
@@ -91,7 +91,8 @@ class Platform:
         self.nav_eq = 1.0           # для сравнения: все капсулы книги поровну, без распределителя и стопов
         self.last_eq: dict = {}     # капсула → equity в прошлый час
         self.peak: dict = {}        # капсула → пик equity (стоп капсулы)
-        self.cool: dict = {}        # капсула → до какого времени выключена
+        self.cool: dict = {}        # капсула → до какого времени выключена (потолок; раньше — когда снова в плюсе)
+        self.cool_eq: dict = {}     # капсула → её капитал в момент стопа (04.12: «двойник снова в плюсе» — возврат)
         self.weights: dict = {}
         self.daily: dict = defaultdict(dict)        # капсула → {день: доходность}
         self.by_regime: dict = defaultdict(lambda: defaultdict(list))   # капсула → режим → [часовые доходности]
@@ -108,6 +109,7 @@ class Platform:
         self.desk.load(d.get("desk"))
         self.nav, self.nav_eq = d.get("nav", 1.0), d.get("nav_eq", 1.0)
         self.last_eq, self.peak, self.cool = d.get("last_eq", {}), d.get("peak", {}), d.get("cool", {})
+        self.cool_eq = d.get("cool_eq", {})
         self.weights, self.t = d.get("weights", {}), d.get("t", 0)
         for k, v in (d.get("daily") or {}).items():
             self.daily[k] = dict(v)
@@ -118,7 +120,7 @@ class Platform:
     def save(self) -> None:
         self.folder.mkdir(parents=True, exist_ok=True)
         d = {"desk": self.desk.to_dict(), "nav": self.nav, "nav_eq": self.nav_eq, "last_eq": self.last_eq,
-             "peak": self.peak, "cool": self.cool, "weights": self.weights, "t": self.t,
+             "peak": self.peak, "cool": self.cool, "cool_eq": self.cool_eq, "weights": self.weights, "t": self.t,
              "daily": {k: dict(list(v.items())[-90:]) for k, v in self.daily.items()},
              "by_regime": {k: {r: xs[-24 * 60:] for r, xs in v.items()} for k, v in self.by_regime.items()}}
         (self.folder / "pods.json").write_text(json.dumps(d, ensure_ascii=False))
@@ -175,6 +177,16 @@ class Platform:
             book = [n for n in self.pods_for(regime_before, set(rets))]
             if book:
                 self.nav_eq *= 1 + sum(rets[n] for n in book) / len(book)
+        # 04.12 Станислав («да» на замену пауз условиями): капсула, выключенная стопом −7,5%, торгует дальше двойником
+        # на арене; как только её капитал снова выше, чем в момент стопа (двойник в плюсе), она возвращается на
+        # платформу с новым пиком. 7 дней — только потолок, а не обязательная отсидка.
+        for n, t in list(self.cool.items()):
+            e0 = self.cool_eq.get(n)
+            if t > now and e0 and n in equity and equity[n] > e0:
+                self.cool[n] = now
+                self.peak[n] = equity[n]
+                self.cool_eq.pop(n, None)
+                events.append(f"🧩 Платформа: капсула «{n}» снова в плюсе после стопа — вернулась на платформу")
         # 2) мозг платформы: режим → капсулы из книги, минус выключенные стопом и на паузе
         avail = {n for n in equity if n not in paused and self.cool.get(n, 0) <= now}
         pods = self.pods_for(reg, avail)
@@ -183,6 +195,7 @@ class Platform:
             dd = equity[n] / self.peak[n] - 1 if self.peak.get(n) else 0.0
             if dd <= POD_STOP:
                 self.cool[n] = now + POD_COOL_D * 86400
+                self.cool_eq[n] = equity[n]
                 events.append(f"🧩 Платформа: капсула «{n}» −{abs(dd):.1%} от своего пика — выключена на {POD_COOL_D} дней")
             elif dd <= POD_HALF:
                 cut[n] = 0.5

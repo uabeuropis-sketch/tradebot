@@ -62,3 +62,28 @@ def test_no_new_hour_pauses_in_trading_code():
             if PAT.search(line) and not any(f == rel and frag in line for f, frag in ALLOW):
                 bad.append(f"{rel}:{i}: {line.strip()}")
     assert not bad, "пауза торговли по часам/суткам (недопустимо, см. tradebot/crypto/pauses.py):\n" + "\n".join(bad)
+
+
+def test_guard_every_bot_pause_has_owner_and_condition():
+    """04.12 карта конфликтов №8: каждая запись eng.bot_paused[...] = «причина» начинается с ключа реестра
+    pauses.BOT_PAUSE_LIFT — у паузы есть владелец и условие снятия. Новая пауза без строки в реестре — красный тест."""
+    import re
+    keys = tuple(pauses.BOT_PAUSE_LIFT)
+    pat = re.compile(r"bot_paused\[[^]]+\]\s*=\s*(.+)$")
+    bad = []
+    for p in sorted((ROOT / "tradebot").rglob("*.py")):
+        rel = p.relative_to(ROOT).as_posix()
+        if rel.endswith("drills.py"):
+            continue
+        for i, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
+            m = pat.search(line)
+            if not m:
+                continue
+            rhs = m.group(1).strip()
+            lit = re.match(r'f?"([^"{]*)', rhs)
+            text = lit.group(1) if lit else ""
+            if rel.endswith("brainproc.py") and rhs.startswith("why"):
+                text = "retire:"                       # причина приходит из рамки совета !retire
+            if not any(text.startswith(k) or (k.startswith("за ") and k in rhs) for k in keys):
+                bad.append(f"{rel}:{i}: {line.strip()}")
+    assert not bad, "пауза бота без владельца и условия снятия (pauses.BOT_PAUSE_LIFT):\n" + "\n".join(bad)

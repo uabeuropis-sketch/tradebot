@@ -19,6 +19,7 @@ import csv
 import math
 import json
 import os
+import re
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
@@ -746,6 +747,28 @@ def _hybrid_bots() -> list[Bot]:
     return [LastHalfHourBot()]
 
 
+# 04.12 Т-824 (класс «постоянный отказ брокера»): ответ Alpaca, который не изменится при повторе. Не сбой каждые
+# 10 мин, а свойство бумаги — запомнить (no_short.json) и не слать. Новый постоянный отказ — строка сюда.
+PERMANENT_REFUSALS = (
+    (r'asset \\?"([A-Z.]+)\\?" cannot be sold short', "шорт"),
+    (r'asset \\?"([A-Z.]+)\\?" is not (?:active|tradable)', "любая сделка"),
+)
+
+
+def permanent_refusal(e: Exception) -> tuple[str, str]:
+    """(тикер, что нельзя) для постоянного отказа брокера, иначе ("", "")."""
+    for pat, what in PERMANENT_REFUSALS:
+        m = re.search(pat, str(e))
+        if m:
+            return m.group(1), what
+    return "", ""
+
+
+def unshortable(e: Exception) -> str:
+    sym, what = permanent_refusal(e)
+    return sym if what == "шорт" else ""
+
+
 def default_bots() -> list[Bot]:
     """С 04.12 (да Станислава 03.12): 5 ботов с деньгами. Пробой утра на SPY/QQQ снят с денег — за 60 дней −20,8R и
     −15,9R, вживую −$132; его измеряет тенью ночная проверка на истории (orb_study.py). Вернуть: STOCK_ORB=on."""
@@ -810,6 +833,7 @@ class StockEngine:
         self.gate = Gatekeeper(STOCKS, sd, "АК")
         self.review = TradeReview(sd, "stocks", STOCKS.bench, "САК")
         self.lock = threading.Lock()
+        self.no_short: set[str] = self._load_no_short()  # 04.12 Т-824: бумаги, которые Alpaca не даёт в шорт
         self.stops = BrokerStops(self)      # 03.12: настоящий стоп-ордер у Alpaca на каждую позицию (stocks/stops.py)
 
     # --- состояние ---
@@ -980,9 +1004,29 @@ class StockEngine:
 
     # --- помощники для ботов ---
     def note(self, text: str) -> None:
-        if text not in self.notes_seen:
-            self.notes_seen.add(text)
-            self.events.append("ℹ️ " + text)
+        """Справка в группу — один раз в сутки UTC. 04.12 (Т-851): «рынок неспокоен — новых продаж нет» ушло в группу
+        4 раза за час: память «уже сказал» жила в процессе, а сервер перезапускается до 6 раз в час. Теперь она на диске."""
+        day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        f = self.state_dir / "notes_seen.json"
+        if getattr(self, "_notes_day", None) != day:
+            self._notes_day, self.notes_seen = day, set()
+            if self.persist:
+                try:
+                    d = json.loads(f.read_text())
+                    if d.get("day") == day:
+                        self.notes_seen = set(d.get("texts") or [])
+                except (OSError, ValueError, AttributeError):
+                    pass
+        if text in self.notes_seen:
+            return
+        self.notes_seen.add(text)
+        self.events.append("ℹ️ " + text)
+        if self.persist:
+            try:
+                self.state_dir.mkdir(parents=True, exist_ok=True)
+                f.write_text(json.dumps({"day": day, "texts": sorted(self.notes_seen)}, ensure_ascii=False))
+            except OSError as e:
+                print(f"notes_seen write failed: {e}", flush=True)
 
     def can_daytrade(self) -> bool:
         a = self.acct
@@ -1004,6 +1048,23 @@ class StockEngine:
         if bot.fractional:
             return max(math.floor(q * 1000) / 1000, 0.0)
         return max(int(q), 0)
+
+    def _no_short_path(self) -> Path:
+        return self.state_dir / "no_short.json"
+
+    def _load_no_short(self) -> set[str]:
+        try:
+            return set(json.loads(self._no_short_path().read_text()))
+        except (OSError, ValueError, TypeError):
+            return set()
+
+    def _save_no_short(self) -> None:
+        if not self.persist:
+            return
+        try:
+            self._no_short_path().write_text(json.dumps(sorted(self.no_short)))
+        except OSError:
+            pass
 
     def trade(self, bot: Bot, sym: str, dq: float, why: str, **extra) -> bool:
         dq = round(dq, 3)
@@ -1028,6 +1089,9 @@ class StockEngine:
                     return False
                 dq = q if dq > 0 else -q
         stock = not parse_occ(sym)
+        if opening and stock and ("*" + sym in self.no_short or (dq < 0 and sym in self.no_short)):
+            self.note(f"{bot.label}: {sym} — Alpaca не даёт эту сделку (постоянный отказ), пропуск")
+            return False
         if stock and self.stops.enabled:                    # стоп-ордер у брокера снять до нашей заявки (stops.py)
             had = s.pos.get(sym, {}).get("qty", 0)
             try:
@@ -1209,6 +1273,12 @@ class StockEngine:
                 try:
                     b.tick(self, now)
                 except Exception as e:  # noqa: BLE001 — один бот не должен ронять остальных
+                    sym, what = permanent_refusal(e)
+                    if sym:                         # Т-824: не сбой, а свойство бумаги — запомнить и больше не слать
+                        self.no_short.add(sym if what == "шорт" else "*" + sym)
+                        self._save_no_short()
+                        self.note(f"{b.label}: {sym} — у Alpaca нельзя: {what}. Больше не пробую")
+                        continue
                     self.events.append(f"⚠️ Акции · {b.label}: ошибка {type(e).__name__}: {e}")
             self.stops.sync()                       # стоп сдвинулся (безубыток, скользящий) — ордер за ним
             self.save()

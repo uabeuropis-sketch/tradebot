@@ -9,7 +9,7 @@
   • правило «бот × признак × значение» — сразу испытание на арене ×0.5 (deputy.FastLoop.propose), вердикт по данным;
   • урок и диагноз — в Telegram, летопись и журнал размышлений think.csv.
 Торговлю не ждём: вызов в отдельном потоке, ответ забирается раз в минуту. Сбой ИИ — мозг работает как раньше.
-Потолок расходов в коде: THINK_BUDGET_USD (по умолчанию $4) в сутки UTC; дальше — до полуночи без вызовов.
+Потолок расходов в коде: THINK_BUDGET_USD (по умолчанию $10, Станислав 04.12) в сутки UTC; дальше — до полуночи без вызовов.
 
 02.12 (аудит «Найти скрытые ошибки»: за сутки 2 вызова на $0,19 из $4, ни один вход не обдуман ИИ) — мозг думает
 как профи на каждом шаге, а не только после убытка:
@@ -303,7 +303,7 @@ class Thinker:
     def __init__(self, state_dir: Path | None, persist: bool = True, call=None):
         self.dir = Path(state_dir) if state_dir else None
         self.persist = persist and self.dir is not None
-        self.budget = float(os.getenv("THINK_BUDGET_USD", "4"))
+        self.budget = float(os.getenv("THINK_BUDGET_USD", "10"))
         self.q: deque = deque()
         self.done: deque = deque()
         self.seen: set = set()
@@ -519,6 +519,9 @@ class Thinker:
             return
         try:
             tmp = self.dir / "think.tmp"
+            # 04.12: потолок дня пишет его владелец — все читатели (балл, автопроверка, чекап Центра) берут его отсюда,
+            # а не держат свои умолчания ($4 в балле при лимите $16 — ложный минус).
+            self.st["budget"] = self.budget
             tmp.write_text(json.dumps(self.st, ensure_ascii=False))
             tmp.replace(self.dir / "think.json")
         except OSError as e:
@@ -663,6 +666,24 @@ class Thinker:
             pass
         px = eng.prices.get(t["coin"], pos.avg)
         why = f"мозг подумал (Claude): {why_txt[:120]}"
+        if not _on("THINK_EXIT", "off"):
+            # 04.12 единый принцип выхода (exits.py, карта конфликтов аудитора №7): правила выхода принадлежат стратегии.
+            # ИИ урезал шорт BNB у cta/breakout/sch_trend_cap сразу после входа и у вершины отскока (508,8) — мнение
+            # аналитика, а не закон риска и не право. Как у фондов: мнение меняет размер СЛЕДУЮЩИХ входов, открытую
+            # позицию ведут стоп и правила стратегии. Здесь — директива «вдвое» на бота×монету на 4 ч (вход), без выхода.
+            self.st["exit_to_size"] = self.st.get("exit_to_size", 0) + 1
+            try:
+                from . import directives
+                d = directives.get(eng)
+                if not any(x["kind"] == "half" and x["bot"] == t["bot"] and x.get("coin") in (t["coin"], "*")
+                           for x in d.active(eng.now or 0)):
+                    with eng.lock:
+                        d.add("основной", t["bot"], t["coin"], "half", "4",
+                              f"ИИ-мозг: {why_txt[:120]} (следующие входы вдвое 4 ч; открытую позицию ведёт стратегия)",
+                              eng.now or 0)
+            except Exception:  # noqa: BLE001
+                pass
+            return f"совет «{action}» → следующие входы {t['bot']} {t['coin']} вдвое 4 ч (выход — по правилам стратегии)"
         with eng.lock:
             if action == "закрыть":
                 eng.account.close(t["bot"], t["coin"], px, why)

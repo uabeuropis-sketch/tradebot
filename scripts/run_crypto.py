@@ -207,6 +207,34 @@ def inquest_tick(eng, panel, arena=None) -> None:
     if not getattr(eng, "audit_repaired", False):   # аудит «сюрпризов» 01.12, п.6: старые ложные «лучшие моменты»
         eng.audit_repaired = True                     # и уроки на них — пересчитать один раз после запуска версии
         threading.Thread(target=_audit_repair, args=(eng, now), daemon=True, name="audit-repair").start()
+    audit_hourly(eng, now)
+
+
+_AUDIT_T: threading.Thread | None = None
+
+
+def audit_hourly(eng, now: float) -> bool:
+    """04.12 аудитор (Б6, Д-18/Д-42 красные): ревизия сделок шла только в вечернем разборе и после ремонта —
+    audit.json старел на 5+ ч, а починка записей (#456) не была видна до вечера. Теперь раз в час (AUDIT_EVERY_H),
+    отдельным потоком (ревизия арены — минуты на 1 vCPU), не больше одного прогона одновременно."""
+    global _AUDIT_T
+    every = float(os.getenv("AUDIT_EVERY_H", "1")) * 3600
+    if every <= 0 or now - getattr(eng, "audit_hour_t", 0.0) < every:
+        return False
+    if _AUDIT_T is not None and _AUDIT_T.is_alive():
+        return False
+    eng.audit_hour_t = now
+
+    def run():
+        try:
+            from tradebot.crypto import audit
+            audit.run(eng.cfg.state_dir, now)
+        except Exception as e:  # noqa: BLE001
+            print(f"audit hourly error: {type(e).__name__}: {e}", flush=True)
+
+    _AUDIT_T = threading.Thread(target=run, daemon=True, name="audit-hourly")
+    _AUDIT_T.start()
+    return True
 
 
 def _audit_repair(eng, now: float) -> None:
@@ -755,6 +783,11 @@ def departments_hour(eng, arena, panel, cfg, today, heads_hour: int, depts: bool
                 from tradebot.crypto import library     # бэкап раз в сутки, отдельным потоком — торговлю не держит
                 threading.Thread(target=library.backup, args=(cfg.state_dir,), daemon=True).start()
                 eng.checkup_calls = eng.checkup.calls()
+                try:                           # 04.12 (№605): табель роста и перекличка — каждый час, не раз в сутки
+                    from tradebot.crypto import growth
+                    eng.growth_calls = growth.refresh(cfg.state_dir, time.time())
+                except Exception as e:  # noqa: BLE001
+                    print(f"growth refresh error: {type(e).__name__}: {e}", flush=True)
                 rep = heads.build(cfg.state_dir, eng, time.time())
                 heads.save(cfg.state_dir, rep, time.time())
                 if today.tm_hour >= heads_hour and heads.due(cfg.state_dir, time.time()):
@@ -1364,7 +1397,7 @@ def main() -> None:
             hot, ran_at = pulse != last_pulse, eng.oversight.last
             msg = eng.oversight.tick([(eng, "основной"), (ra, "арена")], time.time(),
                                      every=oversight.REACT_S if hot else oversight.EVERY_S,
-                                     extra=oversight.extra_from(eng.watchdog, eng.riskoffice) + look
+                                     extra=oversight.extra_from(eng.watchdog, eng.riskoffice, acct_reset._mirrors(eng)) + look
                                      + (sum(brainproc.read_calls(cfg.state_dir).values(), []) if dele else
                                         getattr(eng, "growth_calls", []) + getattr(eng, "checkup_calls", []))
                                      + [c[:3] for c in getattr(eng, "inquest_calls", [])]

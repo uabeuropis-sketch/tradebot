@@ -166,7 +166,13 @@ class Pulse:
                     "of": sense.coverage()["shelves"], "book": kbselect.text(kbs) if kbs else ""}
         except Exception:  # noqa: BLE001
             seen = {}
+        try:
+            from . import exits
+            ex = exits.summary()
+        except Exception:  # noqa: BLE001
+            ex = {}
         return {"t": now, "time_utc": _iso(now), "mode": fastmode.mode(), "mode_text": fastmode.summary(),
+                "exits": ex,   # кто закрывал позиции с запуска: strategy/law/right; unowned > 0 — место вне реестра exits.OWNERS
                 "sees": seen,
                 "picks": [{k: r.get(k) for k in ("sid", "name", "w", "size", "level", "bot")} for r in kbs.get("picks", [])],
                 "pessimist": getattr(self, "pess", None),

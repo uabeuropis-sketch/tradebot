@@ -15,7 +15,7 @@ def test_kill_reports_what_was_not_closed():
     with tempfile.TemporaryDirectory() as d:
         e = drills._engine(Path(d))
         e.account.gate = None
-        e.account.fill("trend", "BTC", 0.01, e.prices["BTC"], False, "тест")
+        e.account.fill("trend", "BTC", 100 / e.prices["BTC"], e.prices["BTC"], False, "тест")
         e.prices.pop("BTC")
         msg = e.kill()
     assert "НЕ закрыто" in msg and "trend BTC" in msg and e.paused.startswith("kill")

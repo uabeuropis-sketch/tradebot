@@ -402,7 +402,24 @@ def risk_room(eng, bot: str, coin: str, q: float, price: float) -> tuple[float, 
                 riskdial.note(eng, bot, coin, "пул", ewhy)
         except Exception as e_:  # noqa: BLE001 — пул не должен ломать проверку
             print(f"riskdial pool error: {type(e_).__name__}: {e_}", flush=True)
-    if w:                                     # и общий риск всех учебных рукавов — не больше SCHOOL_BOOK_RISK кошелька
+    from . import riskdial as _rd
+    wvar = bool(w) and _rd.wallet_var_on(eng)
+    if wvar:
+        # 04.12 карта конфликтов аудитора: потолок кошелька — доля общего VaR счёта, владелец один (riskdial)
+        try:
+            add = (fl * abs(q)) if fl > 0 else (gold_budget(eng, bot) or 0.0)
+            ok, wwhy = _rd.wallet_var_room(eng, bot, coin, 1 if q > 0 else -1, add, abs(q) * price)
+            if ok < add - 1e-9:
+                if fl <= 0:
+                    k0 = max(0.0, ok / add) if add > 0 else 1.0
+                    if k0 <= 0 and _balancing_leg(eng, bot, sl, q, price) > 0:
+                        return _balancing_leg(eng, bot, sl, q, price), ""
+                    return k0, wwhy
+                if ok < room:
+                    room, why = ok, wwhy
+        except Exception as e_:  # noqa: BLE001 — потолок не должен ломать проверку
+            print(f"riskdial wallet error: {type(e_).__name__}: {e_}", flush=True)
+    elif w:                                   # и общий риск всех учебных рукавов — не больше SCHOOL_BOOK_RISK кошелька
         cap_w = toolkit.book_risk() * w
         used_w, room_w = wallet_room(eng, bot, 1 if q > 0 else -1, cap_w)
         if room_w < room:

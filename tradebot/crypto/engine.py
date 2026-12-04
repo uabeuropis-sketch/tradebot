@@ -705,8 +705,37 @@ class Engine:
               and (bot is None or not bot.startswith("sch_") or self._school_has_share(bot))
               and (bot is None or bot.startswith("sch_") or not self._core_book_off(bot, coin))
               and (bot is None or not self._book_full_now(bot))
-              and (coin is None or self.blocked.get(coin, 0) <= self.now))
+              and (coin is None or not self._crash_blocked(coin)))
         return Ctx(self.account, self.prices, self.mult, ok, self.now)
+
+    def _crash_blocked(self, coin: str) -> bool:
+        """Блок монеты после аварии −20% за час (04.12 Станислав: «да» на замену паузы условием). Снимается раньше
+        24 ч, когда прошёл хотя бы час, волатильность вернулась к норме (размах последнего часа ≤ 2× медианы
+        размаха за 48 ч до аварии) и у монеты нет скам-флага (scamguard 0). 24 ч — только потолок."""
+        until = self.blocked.get(coin, 0)
+        if until <= self.now:
+            return False
+        if until - 24 * 3600 + 3600 > self.now:
+            return True
+        h = self.hist.get(coin) or []
+        if len(h) < 30:
+            return True
+        rng = [(b.high - b.low) / b.close for b in h[-50:-2] if b.close]
+        if not rng:
+            return True
+        med = sorted(rng)[len(rng) // 2]
+        last = h[-1]
+        if not last.close or (last.high - last.low) / last.close > 2 * med:
+            return True
+        try:
+            from . import scamguard
+            if scamguard.level(coin, now=self.now)[0] > 0:
+                return True
+        except Exception:  # noqa: BLE001 — нет данных о скаме: ждём потолок, как раньше
+            return True
+        self.blocked[coin] = self.now
+        self.events.append(f"✅ {coin}: после аварии волатильность вернулась к норме, скам-флага нет — блок снят.")
+        return False
 
     def _school_has_share(self, bot: str) -> bool:
         """04.12 чекап 06:30 NY (58 из 58 отказов, 29 — «учебный рукав без доли»): рукав кошелька без капитала не
@@ -932,7 +961,7 @@ class Engine:
                     bot.st[coin] = {}
             self.blocked[coin] = self.now + 24 * 3600
             self.events.append(f"🚨 {coin} упала на {hb.close / hb.open - 1:.0%} за час. Позиции по ней закрыты, "
-                               f"монета заблокирована на 24 часа.")
+                               f"монета заблокирована до нормы волатильности (не дольше 24 ч, без скам-флага).")
         for bot in self.bots:
             if coin in bot.coins:
                 self._safe(bot, "on_hour", coin, self.hist[coin])
@@ -1054,6 +1083,49 @@ class Engine:
             src = self.desk
         for b in mine:
             b.desk = src.state
+        self._desk_sweep()
+
+    def _desk_sweep(self) -> None:
+        """04.12 Т-822 (лонг сетки BNB 33 ч в падении, −7,05%): выход по смене режима ждал часа своей монеты — бот
+        проверял режим в своём on_hour, а отдел режима пересчитывается после закрытия часа BTC, иногда уже после
+        этого. Теперь сразу после пересчёта режима закрываются позиции против него у всех ботов, чьё правило —
+        «против режима рынка закрыть»: пробой, сетка (GRID_DESK_CLOSE), лесенка (LADDER_DESK_CLOSE). Только крипта
+        (у TradFi свой режим), только направленный режим; односторонние копии (side) не трогаются. DESK_SWEEP=off."""
+        st = getattr(self.desk, "state", 0) if getattr(self, "v2", False) else 0
+        if not getattr(self, "v2", False):
+            st = next((b.desk for b in self.bots if b.desk), 0)
+        if not st or os.getenv("DESK_SWEEP", "on").lower() in ("off", "no", "0", "false"):
+            return
+        from . import tradfi
+        from .strategies import BreakoutBot, GridBot, LadderBot
+
+        def rule(b) -> str:
+            if getattr(b, "desk", None) is None or getattr(b, "side", 0):
+                return ""
+            if isinstance(b, BreakoutBot):
+                return "пробой"
+            if isinstance(b, GridBot) and os.getenv("GRID_DESK_CLOSE", "off").lower() in ("on", "yes", "1"):
+                return "сетка"
+            if isinstance(b, LadderBot) and os.getenv("LADDER_DESK_CLOSE", "on").lower() in ("on", "yes", "1"):
+                return "лесенка"
+            return ""
+        for b in self.bots:
+            r = rule(b)
+            sl = self.account.sleeves.get(b.name) if r else None
+            for c, p in list(sl.positions.items()) if sl else []:
+                px = self.prices.get(c)
+                if not p.qty or not px or (p.qty > 0) == (st > 0) or tradfi.market_of(c) != "crypto":
+                    continue
+                self.account.close(b.name, c, px, f"{r}: режим рынка — {'рост' if st > 0 else 'падение'}, "
+                                                  "закрываю позицию против режима сразу после смены режима")
+                if isinstance(getattr(b, "st", None), dict) and isinstance(b.st.get(c), dict):
+                    if r == "сетка":
+                        b.st[c]["lots"] = []
+                        b.st[c].pop("nb", None)
+                    elif r == "лесенка":
+                        cu = b.st[c].get("cool_until", 0)
+                        b.st[c].clear()
+                        b.st[c]["cool_until"] = cu
 
     def _closed_hist(self) -> dict:
         """03.12 (errors.csv): только закрытые часы. При запуске догрузка истории берёт незакрытый час; отдел режима
@@ -1141,6 +1213,7 @@ class Engine:
         for b in self.bots:
             if b.desk is not None:
                 b.desk = self.desk.state
+        self._desk_sweep()
         try:
             from . import toolkit                # 03.12 учебный кошелёк: пик и предохранитель −10% кошелька
             ev = toolkit.tick(self)

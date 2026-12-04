@@ -171,7 +171,7 @@ def items(state_dir: Path, eng, now: float) -> list[dict]:
 
     def t12():
         tj = _json(sd / "think.json") or {}
-        s, b = float(tj.get("spent", 0)), float(os.getenv("THINK_BUDGET_USD", "4"))
+        s, b = float(tj.get("spent", 0)), float(tj.get("budget") or os.getenv("THINK_BUDGET_USD", "10"))
         return s <= 0.9 * b, f"ИИ за сутки ${s:.2f} из ${b:.0f}"
     out.append(_item("Т12", "расход ИИ", t12))
 

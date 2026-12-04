@@ -65,3 +65,18 @@ def test_pf_ignores_pre_reset_trades():
     assert got == 0 and "-1$" in fact
     h["main"]["grid"]["total"] = 9.0
     assert c_pf({"honest.json": h}, 2)[0] == 2
+
+
+def test_ai_budget_single_owner_think_json(tmp_path, monkeypatch):
+    """04.12 (пакет к аудиту): балл сравнивал расход со своим умолчанием $4 при лимите $16. Сторож класса «у числа
+    два владельца»: потолок пишет think.py в think.json, читатели берут его оттуда, а не из своих умолчаний."""
+    from tradebot.crypto import think
+    monkeypatch.setenv("THINK_BUDGET_USD", "16")
+    th = think.Thinker(tmp_path, call=lambda s, u: ("{}", 0.0))
+    th.st["spent"] = 11.0
+    th.save()
+    assert json.loads((tmp_path / "think.json").read_text())["budget"] == 16.0
+    monkeypatch.delenv("THINK_BUDGET_USD")                   # читатель не видит окружения сервера
+    d = r.read_dir(tmp_path)
+    got, fact = r.c_ai_budget(d, 1)
+    assert got == 1 and "из $16" in fact

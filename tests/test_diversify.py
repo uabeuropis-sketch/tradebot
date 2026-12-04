@@ -196,3 +196,26 @@ def test_beta_cap_uses_selector_btc_state_when_present(monkeypatch):
     assert factor.cap_now(e, side=+1) == 0.25 and factor.cap_now(e, side=-1) == 0.15
     mod.btc_state = lambda e: {"state": "neutral", "dir": 0, "r72": None, "beta_cap": 0.25}   # нет свечей — отдел режима
     assert factor.cap_now(e) == 0.15
+
+
+def test_school_bear_bot_never_asks_against_core():
+    """Вызов №623 (04.12): рукав кошелька слал мозгу лонг SOL против шорта ядра — отказ «конфликт» и «простой 3 ч».
+    Сторож класса: ни один рукав BearBot не просит вход во встречную к ядру сторону — сигнал ждёт свободную монету."""
+    from tradebot.crypto.bear import BEAR_BOTS
+    core = Sleeve(1000.0)
+    core.pos("SOL").qty = -1.0
+    for name, cls in BEAR_BOTS.items():
+        try:
+            b = cls(["BTC", "SOL"])
+        except TypeError:
+            continue
+        if not hasattr(b, "st") or "SOL" not in b.st:
+            continue
+        b.name = "sch_" + name
+        asked = []
+        b.enter = lambda *a, **k: asked.append(a)                     # noqa: E731
+        sl = Sleeve(100.0)
+        ctx = SimpleNamespace(account=SimpleNamespace(sleeves={"trend": core, b.name: sl}), can_open=True, now=10)
+        b.st["SOL"] = {"sig": (1, 90.0, 120.0, "тест: лонг против шорта ядра")}
+        b.on_bar("SOL", SimpleNamespace(close=100.0, high=100.0, low=100.0, open=100.0, t=10), ctx)
+        assert not asked, f"{name}: просит вход против позиции ядра"

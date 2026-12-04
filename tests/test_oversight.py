@@ -404,3 +404,20 @@ def test_streak_on_pennies_is_not_a_call(tmp_path):
     oversight.Oversight(tmp_path).tick([(e, "основной")], now)
     rep = json.loads((tmp_path / "oversight.json").read_text())
     assert not any(i["level"] == "call" and "подряд" in i["text"] for i in rep["items"])
+
+
+def test_code_fault_pause_lifts_on_new_code_version(tmp_path, monkeypatch):
+    """04.12 карта №8: «сбой кода» снимается условием — вышла новая версия кода, а не ручным /resume_bot."""
+    e, t0 = _eng(tmp_path)
+    e.prices.update({"SOL": 120.0, "BTC": e.hist["BTC"][-1].close})
+    ver = ["aaaa1111"]
+    monkeypatch.setattr(oversight, "_deployed", lambda: ver[0])
+    ov = oversight.Oversight(tmp_path)
+    e.bot_paused["grid"] = "сбой кода: KeyError"
+    e.bot_errors = {"grid": 3}
+    ov.tick([(e, "основной")], e.now)
+    assert "grid" in e.bot_paused
+    assert "новой версии кода" in ov.report["books"]["основной"]["pauses"]["grid"]
+    ver[0] = "bbbb2222"
+    msg = ov.tick([(e, "основной")], e.now + 600)
+    assert "grid" not in e.bot_paused and "новая версия кода" in msg and e.bot_errors["grid"] == 0

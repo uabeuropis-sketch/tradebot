@@ -188,6 +188,17 @@ def hour(e, hits: list[dict]) -> dict:
         if sid:
             exe.setdefault(sid, "")
     d = book(hits, key, lv, have=set(exe))
+    try:                                  # этап 2 обучения: прогнозы по этой ситуации сбываются плохо — непроверенное ×0,5
+        tr = float(((json.loads((Path(sd) / "kb_decide.json").read_text()) if sd else {}).get("trust") or {})
+                   .get(key, 0.5))
+    except (OSError, ValueError, TypeError):
+        tr = 0.5
+    d["trust"] = round(tr, 3)
+    if tr < 0.45:
+        for r in d["picks"]:
+            if r["size"] < 1:
+                r["size"] = round(r["size"] * 0.5, 3)
+                r["why"] += f"; доверие к ситуации {tr:.2f} < 0,45 — ×0,5"
     prev = _load(sd) if sd and getattr(e, "persist", True) else dict(_MEM)
     added = dict(prev.get("added") or {})
     cap = int(os.getenv("SELECT_ADD", "6") or 6)

@@ -83,6 +83,9 @@ def objections(eng, brain, bot: str, coin: str, sign: int, price: float, pos) ->
         pass
     if pos is not None and pos.qty * sign > 0 and pos.avg and (price - pos.avg) * sign < 0 and not AVG_OK.search(bot):
         out.append((f"доливка в минус: позиция в убытке {abs(price / pos.avg - 1):.1%} — доливаем только в плюс", 2))
+    sh = one_bet(eng, sign)
+    if sh >= ONE_BET_SHARE:
+        out.append((f"одна ставка: {sh:.0%} открытого риска счёта уже в эту сторону — новый вход делает книгу одной ставкой", 1))
     lr = (getattr(eng, "loss_run", None) or {}).get(bot, 0)
     if lr >= 2:
         out.append((f"серия: {lr} убытка подряд у бота", 1))
@@ -91,6 +94,41 @@ def objections(eng, brain, bot: str, coin: str, sign: int, price: float, pos) ->
 
 LEARN_N = 20
 AUTO_N = 20
+# 04.12 (Станислав: «динамичные лимиты — где всплывёт худшее?»). Худший сценарий — все сигналы в одну сторону и книга
+# становится одной ставкой. Довод «одна ставка»: доля открытого риска (до золотых стопов) в сторону входа ≥60%.
+ONE_BET_SHARE = float(os.getenv("PESSIMIST_ONE_BET", "0.6"))
+ONE_BET_MIN_POS = 4
+
+
+def one_bet(eng, sign: int) -> float:
+    """Доля открытого риска счёта в сторону sign (0…1); 0 — позиций меньше ONE_BET_MIN_POS. Кэш на минуту."""
+    now = int(float(getattr(eng, "now", 0) or 0)) // 60
+    c = (getattr(eng, "__dict__", {}) or {}).get("_pess_bet")
+    if not c or c[0] != now:
+        r = {1: 0.0, -1: 0.0}
+        n = 0
+        try:
+            from . import pilot
+            for name, sl in eng.account.sleeves.items():
+                for cn, p in sl.positions.items():
+                    q = getattr(p, "qty", 0) or 0
+                    if abs(q) <= 1e-12:
+                        continue
+                    n += 1
+                    try:
+                        g = pilot.golden_stop(eng, name, q, p.avg, pilot.plan_budget(eng, name, cn), cn)
+                    except Exception:  # noqa: BLE001 — нет стопа в расчёте: берём 2% цены
+                        g = None
+                    r[1 if q > 0 else -1] += abs(q) * abs(p.avg - g) if g is not None else abs(q) * p.avg * 0.02
+        except Exception:  # noqa: BLE001
+            r, n = {1: 0.0, -1: 0.0}, 0
+        tot = r[1] + r[-1]
+        c = (now, {s: (r[s] / tot if tot > 0 and n >= ONE_BET_MIN_POS else 0.0) for s in (1, -1)})
+        try:
+            eng._pess_bet = c
+        except Exception:  # noqa: BLE001
+            pass
+    return c[1].get(1 if sign > 0 else -1, 0.0)
 
 
 def muted(eng) -> set:

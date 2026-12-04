@@ -49,3 +49,21 @@ def test_oversight_calls_center(tmp_path):
     M.stat = {"track": t.update(9_900, 10_000, T0 + 60), "tca": {"shortfall_top": {"ETHUSDT": 2.0}}}
     out = oversight.extra_from(None, None, [M()])
     assert out and out[0][0] == "call" and "ETHUSDT" in out[0][2]
+
+
+def test_track_visible_whatever_order_after_restart(tmp_path):
+    """Класс: после перезапуска капитал биржи приходит раньше капитала бумаги — сверка пропадала из пульса до
+    следующего опроса биржи (10 мин). В любом порядке прихода сверка видна, как только есть оба капитала."""
+    class M(AutoScale):
+        auto, name, sd = True, "bybit", tmp_path
+
+        def __init__(self):
+            self.stat = {}
+
+        def _exchange_equity(self):
+            return 9_900.0
+    m = M()
+    m._refresh_equity(force=True)          # биржа первой, бумаги ещё нет
+    assert "track" not in m.stat
+    m.set_ref_equity(10_000)               # бумага пришла минутой позже — сверка сразу
+    assert "gap_pct" in m.stat["track"]

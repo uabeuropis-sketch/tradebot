@@ -240,3 +240,24 @@ def test_brain_blocked_needs_most_requests_refused(tmp_path, monkeypatch):
     monkeypatch.setenv("BOOK_REFLOW", "off")
     w0 = regime_book.main_weights("down", e)
     assert w["grid"] < w0["grid"] and w["trend"] > w0["trend"]
+
+
+def test_idle_share_flows_to_entering(tmp_path, monkeypatch):
+    """04.12: доля без позиций и без входов IDLE_H часов — простой; первый вход возвращает долю."""
+    from collections import deque
+    e = _main(tmp_path, monkeypatch)
+    t = e.now or 0
+    regime_book._SEEN[id(e)] = t - 10 * 3600
+    w = {"trend": 0.4, "breakout": 0.3, "grid": 0.3}
+    for b in w:
+        for p in e.account.sleeves[b].positions.values():
+            p.qty = 0
+    coin = next(iter(e.prices))
+    e.account.sleeves["grid"].pos(coin).qty = 1.0
+    e.brain.opens = {"breakout": deque([t - 600])}
+    idl = regime_book.idle(w, e)
+    assert set(idl) == {"trend"}                      # у пробоя вход 10 мин назад, у сетки позиция
+    out = regime_book.reflow(w, idl)
+    assert out["trend"] < 0.4 and out["grid"] > 0.3 and max(out.values()) <= 0.5 + 1e-9
+    regime_book._SEEN[id(e)] = t                      # только что запустились — никого не трогаем
+    assert regime_book.idle(w, e) == {}

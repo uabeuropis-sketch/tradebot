@@ -146,7 +146,7 @@ def main_weights(key: str, e=None) -> dict:
         except Exception as ex:  # noqa: BLE001 — перелив не должен ломать книгу
             print(f"reflow error: {type(ex).__name__}: {ex}", flush=True)
             bl = {}
-        out = reflow(out, bl)
+        out = reflow(out, {**idle(out, e), **bl})
     if e is not None and getattr(e, "arena_names", None) is None:
         from . import rights                 # 04.12 право мозга «share»: доли ×0,5…×2, рамки 5–50%
         if rights.enabled():
@@ -225,6 +225,37 @@ CAP = 0.5               # #282: ни одна стратегия ядра не �
 
 def reflow_on() -> bool:
     return os.getenv("BOOK_REFLOW", "on").lower() not in ("off", "no", "0")
+
+
+IDLE_H = float(os.getenv("REFLOW_IDLE_H", "2"))
+_SEEN: dict = {}
+
+
+def idle(w: dict, e) -> dict:
+    """04.12 (полный чекап: загрузка 4%, тренд и пробой держат 72% ядра и за час ни одной заявки): доля стратегии ядра,
+    у которой нет позиций и ни одного одобренного входа за REFLOW_IDLE_H часов, считается простаивающей и переливается
+    (reflow) тем, кто входит, — как у фондов капитал уходит от менеджера без идей. Первый же вход или позиция — доля
+    возвращается в следующую минуту. Первые IDLE_H часов после запуска процесса никого не считаем простаивающим.
+    REFLOW_IDLE_H=0 — выключено. {бот: причина}."""
+    if IDLE_H <= 0 or e is None:
+        return {}
+    now = getattr(e, "now", 0) or 0
+    start = _SEEN.setdefault(id(e), now)
+    if now - start < IDLE_H * 3600:
+        return {}
+    acc = getattr(e, "account", None)
+    opens = getattr(getattr(e, "brain", None), "opens", None) or {}
+    out = {}
+    for b, v in w.items():
+        if v <= 0 or b.startswith("sch_") or acc is None or b not in acc.sleeves:
+            continue
+        if any(getattr(p, "qty", 0) for p in acc.sleeves[b].positions.values()):
+            continue
+        last = opens.get(b)
+        if last and last[-1] > now - IDLE_H * 3600:
+            continue
+        out[b] = f"простой: нет позиций и входов {IDLE_H:g} ч"
+    return out
 
 
 def reflow(w: dict, blocked: dict) -> dict:

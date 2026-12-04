@@ -1,21 +1,43 @@
 {
- "t": 1796380521.4369256,
+ "t": 1796384129.3710878,
  "tf_min": 15,
  "scan": {
-  "t": 1796380440.964411,
+  "t": 1796384029.3702383,
   "all": 958,
-  "passed_filter": 82,
+  "passed_filter": 83,
   "looked": 40,
-  "candidates": 0,
-  "long": 0,
+  "candidates": 1,
+  "long": 1,
   "short": 0,
   "listing": 0
  },
- "candidates": [],
+ "candidates": [
+  {
+   "d": 1,
+   "score": 4.5,
+   "kind": "серия 5 свечей",
+   "why": "серия 5 свечей, пробой 48 свечей, объём ×1.9, EMA20 за EMA50 [15 мин, сильный]",
+   "atr": 0.0011294999999999996,
+   "close": 0.022865,
+   "vol_x": 1.9,
+   "tf": 15,
+   "symbol": "FIGHTUSDT",
+   "coin": "FIGHT",
+   "turnover": 74066468,
+   "spread": 0.00027,
+   "chg24": 0.018203,
+   "t": 1796384029.3702383,
+   "tier": "сильный",
+   "size": 1.0,
+   "scam": 0,
+   "scam_why": [],
+   "entry_ok": true
+  }
+ ],
  "watch": [
   "ETH",
-  "SOL",
   "ZEC",
+  "SOL",
   "HYPE",
   "XRP",
   "NEAR",
@@ -29,24 +51,26 @@
   "FIGHT",
   "LINK",
   "UNI",
-  "LTC",
   "AAVE",
+  "LTC",
   "XAUT",
   "AVAX"
  ],
  "books": {
   "hunt_long": {
    "name": "Охотник: лонг сильных трендов",
-   "equity": 9970.32,
+   "equity": 9943.76,
    "paused": "",
    "open": [],
-   "orders": [],
+   "orders": [
+    "FIGHTUSDT"
+   ],
    "wins": 7,
-   "losses": 6
+   "losses": 7
   },
   "hunt_short": {
    "name": "Охотник: шорт сильных падений",
-   "equity": 9745.83,
+   "equity": 9770.39,
    "paused": "",
    "open": [
     {

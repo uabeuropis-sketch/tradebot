@@ -1035,3 +1035,11 @@ time_utc,client_order_id,symbol,side,position_side,qty,note
 2026-12-04T10:26:23,sync-GRAMUSDT-S-1796379983,GRAMUSDT,SELL,SHORT,48.5,отправлен
 2026-12-04T10:26:23,sync-GRAMUSDT-S-1796379983,GRAMUSDT,SYNC,SHORT,48.5272,догон: на бирже 0, нужно 48.5272
 2026-12-04T10:27:03,mrc-8586-GRAM-sch.out.sl.na,GRAMUSDT,BUY,SHORT,48.5,отправлен (закрытие 100% позиции биржи)
+2026-12-04T10:37:33,sync-STONKUSDT-S-1796380652,STONKUSDT,SELL,SHORT,1325,отправлен
+2026-12-04T10:37:33,sync-STONKUSDT-S-1796380652,STONKUSDT,SYNC,SHORT,1325.46,догон: на бирже 0, нужно 1325.46
+2026-12-04T10:38:03,mrc-8587-STONK-sch.out.sl.na,STONKUSDT,BUY,SHORT,1325,отправлен (закрытие 100% позиции биржи)
+2026-12-04T11:01:05,mrc-8588-BNB-cta.in.half.na,BNBUSDT,SELL,SHORT,0.11,отправлен лимиткой maker 499.53
+2026-12-04T11:01:06,mrc-8589-BNB-sch.in.half.na,BNBUSDT,SELL,SHORT,0.79,отправлен лимиткой maker 499.58
+2026-12-04T11:01:07,mrc-8590-BNB-sch.in.half.na,BNBUSDT,SELL,SHORT,0.05,отправлен лимиткой maker 499.58
+2026-12-04T11:01:07,mrc-8591-BTC-sch.in.half.na,BTCUSDT,SELL,SHORT,0.000319612,пропуск: меньше минимума биржи, остаток копится
+2026-12-04T11:01:28,mrc-8592-BNB-sch.part.brain.na,BNBUSDT,BUY,SHORT,0.02,отправлен (закрытие 1% позиции биржи)

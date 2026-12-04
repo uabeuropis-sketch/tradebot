@@ -1,6 +1,6 @@
 # Сервер: версия и настройки
 
-- Стоит версия: cb90ab6b42e5; отклонённых версий: 21
+- Стоит версия: 36a2c6565be0; отклонённых версий: 21
 - Службы и таймеры из репозитория ставятся сами: да
 - Команда замены ключей tradebot-key: есть
 
@@ -52,6 +52,11 @@
   GOLDEN_BOOK_GATE = on
   GOLDEN_BOOK_RISK = 0.02
   GOLDEN_BOOK_RISK_BREAKOUT = 0.04
+  GOLDEN_BOOK_RISK_CTA = 0.04
+  GOLDEN_BOOK_RISK_GRID = 0.04
+  GOLDEN_BOOK_RISK_LADDER = 0.04
+  GOLDEN_BOOK_RISK_RELVAL = 0.04
+  GOLDEN_BOOK_RISK_TREND = 0.04
   GOLDEN_MIN_ATR = 3
   GOLDEN_PAUSE_H = 0.0167
   GOLDEN_RISK = 0.02
@@ -77,6 +82,7 @@
   MAIN_STRATEGY = v2
   MAIN_TREND_GATES = on
   OPTIONS_DESK = on
+  OPT_ADOPT_FROM = 1796389200
   OPT_BYBIT = on
   OPT_BYBIT_SCALE = 0.1
   OPT_CAPITAL = 100000
@@ -86,10 +92,15 @@
   PROFIT_LOCK_MAIN = off
   PULSE = on
   RISK_CONV = down
+  RISK_CORE_CAP = 0.03
+  RISK_CORE_MODE = var
   RISK_DD = on
+  RISK_EXPO = on
+  RISK_MARGIN_MAX = 0.5
+  RISK_NET_MAX = 1.0
   RISK_POOL = on
   SCHOOL = on
-  SCHOOL_BOOK_RISK = 0.03
+  SCHOOL_BOOK_RISK = 0.04
   SCHOOL_DD_PAUSE_H = 0.0167
   SCHOOL_SHARE = 0.20
   STOCKS_ALPACA_ACCOUNT = new100k

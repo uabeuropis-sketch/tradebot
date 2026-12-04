@@ -251,3 +251,27 @@ def test_ai_does_not_close_range_grid_lots(tmp_path, monkeypatch):
     th = Thinker(tmp_path, persist=False, call=lambda s, u: (_ans2(), 0.0))
     assert th._act(e, {"bot": "grid", "coin": c, "qty": 1.0}, "закрыть", "x") == ""
     assert e.account.sleeves["grid"].pos(c).qty == 1.0
+
+
+def test_late_trim_of_contested_entry_in_loss_is_held(tmp_path, monkeypatch):
+    """04.12 разбор sch_trend_cap BNB: «урезать спорный вход» через 44 мин на пике отскока зафиксировало убыток.
+    Позднее урезание в минусе не исполняется; раннее, в плюсе и «закрыть» — как раньше."""
+    e = drills._engine(tmp_path, persist=True)
+    b = next(x for x in e.bots if not e.brain._range_exempt(x.name))
+    c = b.coins[0]
+    pos = e.account.sleeves[b.name].pos(c)
+    pos.qty, pos.avg = -1.0, 100.0
+    e.prices[c] = 101.7                                 # шорт в минусе
+    th = Thinker(tmp_path, persist=False, call=lambda s, u: (_ans2(), 0.0))
+    t = {"bot": b.name, "coin": c, "qty": -1.0}
+    kind = "позиция: спорный вход"
+    assert th._act(e, t, "урезать", "x", kind=kind, asked=e.now - 44 * 60) == ""
+    assert pos.qty == -1.0 and th.st["late_held"] == 1
+    assert "удержано 1" in th.text(e.now)
+    assert th._act(e, t, "урезать", "x", kind=kind, asked=e.now - 5 * 60)      # сразу после входа — урезает
+    assert abs(pos.qty + 0.5) < 1e-9
+    e.prices[c] = 99.0                                  # в плюсе — урезает и поздно
+    assert th._act(e, t, "урезать", "x", kind=kind, asked=e.now - 3600)
+    e.prices[c] = 102.0
+    assert th._act(e, t, "урезать", "x", kind="убыточная сделка", asked=e.now - 3600)   # другой случай — как раньше
+    assert th._act(e, t, "закрыть", "x", kind=kind, asked=e.now - 3600) and pos.qty == 0

@@ -663,7 +663,6 @@ class RatioGridBot(PairsBot):
 
     def _after_stop(self, ctx):
         # закон 03–04.12: пауз по часам нет (pauses.py, ≤ 1 мин); повтор держит сам сигнал — взвод заново через среднюю
-        from . import pauses
         self.cool_until = pauses.until(ctx.now)
         self.rearm = True
 

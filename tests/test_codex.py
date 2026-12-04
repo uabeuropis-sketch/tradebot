@@ -246,3 +246,28 @@ def test_t2_lets_school_counter_trend_pass(tmp_path):
     b.eng.hist["SOL"], b.eng.prices, b.eng.now = bars, {"SOL": bars[-1].close}, T0
     assert codex.check(b, "trend", "SOL", 1.0, bars[-1].close)[0] == "Т-2"
     assert codex.check(b, "sch_capit_bounce", "SOL", 1.0, bars[-1].close) is None
+
+
+def test_noc5_twin_skips_only_c5(monkeypatch):
+    """04.12: двойник арены *_noc5 не попадает под С-5, остальные счета и копии — попадают."""
+    from types import SimpleNamespace
+    from tradebot.crypto import codex, arena
+    from tradebot.crypto.paper import Sleeve
+    monkeypatch.delenv("CODEX_HARD", raising=False)
+    monkeypatch.delenv("CODEX_OFF", raising=False)
+    assert "grid_noc5" in arena.SHADOWS and "ladder_noc5" in arena.SHADOWS
+    assert codex.no_c5("grid_noc5") and not codex.no_c5("grid") and not codex.no_c5("sch_grid_noc5")
+    for bot in ("ladder", "ladder_noc5"):
+        e = SimpleNamespace(now=1_000_000.0, prices={"ETH": 100.0}, hist={},
+                            account=SimpleNamespace(sleeves={bot: Sleeve(100000.0)}, journal=None))
+        brain = SimpleNamespace(eng=e)
+        for i in range(18):
+            codex.on_close(e, {"bot": bot, "coin": "ETH", "before_qty": 1.0, "qty": -1.0, "after_qty": 0.0, "pnl": 1.0, "fee": 0.1})
+        e.now += 4000
+        for i in range(3):
+            codex.on_close(e, {"bot": bot, "coin": "ETH", "before_qty": 1.0, "qty": -1.0, "after_qty": 0.5, "pnl": -15.0, "fee": 0.1})
+        law = codex.check(brain, bot, "ETH", 1.0, 100.0)
+        if bot == "ladder":
+            assert law and law[0] == "С-5"
+        else:
+            assert not law or law[0] != "С-5"

@@ -74,3 +74,35 @@ def test_multiplier_does_not_bypass_gap_cap(tmp_path, monkeypatch):
     b = e.bots[0]
     q, verdict, why = e.brain._check_open(b.name, coin, acc * 0.5 / e.prices[coin], e.prices[coin], False)
     assert abs(q) * e.prices[coin] <= room2 + 1e-6            # мозг урезал заявку ×2 до потолка монеты
+
+
+def test_exit_frees_capital_to_active_same_minute(tmp_path, monkeypatch):
+    """Аудитор п. 5: выход мозга освобождает деньги — в ту же минуту множитель получают те, кто прислал заявки."""
+    monkeypatch.setenv("LOAD_TARGET", "0.3")
+    monkeypatch.setenv("LOAD_K_MAX", "2")
+    e = drills._engine(tmp_path, persist=False)
+    a, b = e.bots[0], e.bots[1]
+    coin = next(c for c in e.prices)
+    sl = e.account.sleeves[a.name]
+    eq = e.account.equity(e.prices)
+    sl.positions[coin] = type(sl.pos(coin))(qty=eq * 0.5 / e.prices[coin], avg=e.prices[coin])
+    e.brain.opens.setdefault(b.name, __import__("collections").deque()).append(e.now)   # b прислал заявку
+    loadtarget.tick(e)
+    assert b.load_k == 1.0                                   # ступень выполнена — множителя нет
+    e.account.close(a.name, coin, e.prices[coin], "выход мозга")
+    loadtarget.tick(e)                                       # следующая минута (end_of_slice)
+    assert b.load_k == 2.0 and a.load_k == 1.0              # освобождённое — тому, кто торгует; a без позиции и заявок
+
+
+def test_losing_sleeve_gets_half_extra(tmp_path, monkeypatch):
+    """Аудитор п. 2: дефицит делится по честному итогу — рукав в минусе (с переоценкой) получает половину добавки."""
+    monkeypatch.setenv("LOAD_TARGET", "1.0")
+    monkeypatch.setenv("LOAD_K_MAX", "2")
+    e = drills._engine(tmp_path, persist=False)
+    b = e.bots[0]
+    coin = next(c for c in e.prices)
+    sl = e.account.sleeves[b.name]
+    px = e.prices[coin]
+    sl.positions[coin] = type(sl.pos(coin))(qty=e.account.equity(e.prices) * 0.05 / px, avg=px * 1.2)  # в минусе
+    loadtarget.tick(e)
+    assert b.load_k == 1.5

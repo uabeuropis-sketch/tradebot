@@ -77,8 +77,14 @@ def tick(eng) -> dict:
     # дефицит: во сколько раз надо поднять деньги в работе; раздаём активным одинаковым множителем
     k = 1.0 if gross >= T else min(kmax, T / max(gross, T / kmax))
     out = {}
+    sls = eng.account.sleeves
     for b in bots:
         kb = k if b.name in act else 1.0
+        sl = sls.get(b.name)
+        if kb > 1 and sl is not None and sl.equity(p) < sl.capital:
+            # аудитор п. 2: дефицит — по честному итогу (закрытые + переоценка открытых): рукав в минусе берёт
+            # половину добавки, в плюсе — всю
+            kb = 1 + (kb - 1) / 2
         b.load_k = kb
         if kb != 1.0:
             out[b.name] = round(kb, 3)

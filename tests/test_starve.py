@@ -30,3 +30,11 @@ def test_no_capital_starve_is_quiet_not_a_call():
     """04.12 №570: «у бота нет капитала» — решение распределителя кошелька, не инцидент."""
     assert oversight.starve_level("нельзя поставить стоп: у бота нет капитала — без стопа не входим") == "watch"
     assert oversight.starve_level("пауза после серии убытков") == "call"
+
+
+def test_mandate_refusals_are_quiet():
+    """04.12 №607: отказ по мандату стороны/режима рукава — по устройству, не вызов Центра."""
+    assert oversight.starve_level("учебный кошелёк: Выкуп пролива открывает только шорт") == "watch"
+    assert oversight.starve_level("учебный кошелёк: Сетка в шорт не для режима «рост» — мозг её сейчас не включает") == "watch"
+    assert oversight.starve_level("книга режимов: сетка не входит в режиме «падение»") == "watch"
+    assert oversight.starve_level("директива Центра Ц-75: не входить в шорт — отсев по ожиданию") == "call"

@@ -79,6 +79,8 @@ def main(loops: int | None = None) -> None:
     from tradebot.crypto.arena import ArenaEngine
     arena = ArenaEngine(cfg)
     resumed = arena.load()
+    if resumed:
+        arena.fix_duty_0112()                      # 04.12: разовая поправка учёта (дежурство 01.12 у нейтральных и др.)
     mview = arenaproc.MainView(cfg)
     arena.main = mview.get()
     mkt = CoinbaseMarket()

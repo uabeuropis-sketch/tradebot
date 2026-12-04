@@ -32,3 +32,27 @@ def test_gross_measure_still_available(tmp_path, monkeypatch):
     u = json.loads((tmp_path / "utilization.json").read_text())
     assert u["measure"] == "gross" and u["use"] == u["gross1"]
     assert utilization.use_of({"gross1": 0.3}) == 0.3          # старый снимок без «use»
+
+
+def test_breakeven_stop_does_not_zero_risk(tmp_path, monkeypatch):
+    """Стоп в безубытке: риск до стопа 0, но позиция в рынке — мерка берёт объём × мин. расстояние стопа."""
+    monkeypatch.setenv("UTIL_MEASURE", "risk")
+    e = drills._engine(tmp_path, persist=False)
+    b = next(iter(e.account.sleeves))
+    coin = next(c for c in e.prices)
+    px = e.prices[coin]
+    sl = e.account.sleeves[b]
+    sl.positions[coin] = type(sl.pos(coin))(qty=10.0, avg=px)
+    monkeypatch.setattr(pilot, "open_risk", lambda eng, bb, side=0: 0.0)
+    monkeypatch.setattr(pilot, "gold_floor", lambda eng, c: 0.02 * px)
+    used, _ = utilization.risk_budget(e)
+    assert abs(used - 10.0 * 0.02 * px) < 1e-9
+
+
+def test_low_since_not_carried_from_old_measure(tmp_path, monkeypatch):
+    e = drills._engine(tmp_path, persist=False)
+    (tmp_path / "utilization.json").write_text(json.dumps({"low_since": 1.0, "gross1": 0.0}))
+    monkeypatch.setenv("UTIL_MEASURE", "risk")
+    utilization.snapshot(e, tmp_path)
+    u = json.loads((tmp_path / "utilization.json").read_text())
+    assert u["low_since"] != 1.0

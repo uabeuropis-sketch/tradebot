@@ -31,24 +31,40 @@ def measure() -> str:
     return v if v in ("risk", "gross") else "risk"
 
 
+def _pos_floor(eng, sl) -> float:
+    """Нижняя граница риска позиций рукава: объём × минимальное расстояние стопа (1,5 часового диапазона монеты).
+    Стоп в безубытке не обнуляет риск: позиция в рынке и качается вместе с ним (ИИ-критик PR #310)."""
+    from . import pilot
+    r = 0.0
+    for c, p in sl.positions.items():
+        q = abs(getattr(p, "qty", 0) or 0)
+        if q > 1e-12:
+            r += q * pilot.gold_floor(eng, c)
+    return r
+
+
 def risk_budget(eng) -> tuple[float, float]:
     """(риск всех позиций основного до стопов $, разрешённый риск $). Разрешённый: у каждого бота ядра
-    GOLDEN_BOOK_RISK его капитала (pilot.book_risk), у учебного кошелька — SCHOOL_BOOK_RISK кошелька."""
+    GOLDEN_BOOK_RISK его капитала (pilot.book_risk), у учебного кошелька — SCHOOL_BOOK_RISK кошелька.
+    Риск рукава — не меньше «объём × минимальное расстояние стопа» (безубыток ≠ нулевой риск)."""
     from . import pilot, toolkit
     p = eng.prices or {}
     used = budget = 0.0
     wallet = None
     for b, sl in eng.account.sleeves.items():
         try:
-            used += pilot.open_risk(eng, b)
+            used += max(pilot.open_risk(eng, b), _pos_floor(eng, sl))
+            if toolkit.is_school(b):
+                if wallet is None:
+                    wallet = toolkit.base(b, eng.account, p) or 0.0
+                continue
+            budget += pilot.book_risk(eng, b) * max(sl.equity(p), 0.0)
         except Exception as ex:  # noqa: BLE001 — мерка не должна ломать цикл
             print(f"utilization risk error {b}: {type(ex).__name__}: {ex}", flush=True)
-        if toolkit.is_school(b):
-            if wallet is None:
-                wallet = toolkit.base(b, eng.account, p) or 0.0
-            continue
-        budget += pilot.book_risk(eng, b) * max(sl.equity(p), 0.0)
-    budget += toolkit.book_risk() * (wallet or 0.0)
+    try:
+        budget += toolkit.book_risk() * (wallet or 0.0)
+    except Exception as ex:  # noqa: BLE001
+        print(f"utilization school budget error: {type(ex).__name__}: {ex}", flush=True)
     return used, budget
 
 
@@ -99,6 +115,8 @@ def snapshot(eng, folder: Path | None) -> dict:
     risk_use = used / budget if budget > 0 else 0.0
     use = risk_use if measure() == "risk" else gross1
     low = use < util_min()
+    if prev.get("measure", "gross") != measure():
+        prev = {}                                   # мерка сменилась — простой по старой мерке не переносим
     out = {"t": eng.now, "gross": round(gross, 4), "gross1": round(gross1, 4), "measure": measure(),
            "use": round(use, 4), "risk_use": round(risk_use, 4), "risk_usd": round(used, 2),
            "risk_budget_usd": round(budget, 2), "bots": bots,

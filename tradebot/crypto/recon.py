@@ -96,6 +96,16 @@ class Recon:
         if self.st["base"] is None:
             self.st["base"] = diff
         base = self.st["base"]
+        # 04.12 Т-679: ladder_cap сняли с арены 02.12 (#153) с открытыми позициями — рукав пропал из состояния без строк
+        # закрытия, а 04.12 (#349) вернули с чистым счётом. Журнал помнил старые позиции и комиссии — сверка красная.
+        # Бот, которого сверка раньше не видела (новый или снова на арене после снятия), начинает с базы: его прошлое
+        # в журнале — не расхождение. Дальше любая НОВАЯ разница по нему ловится как обычно.
+        now_bots = sorted(eng.account.sleeves)
+        known = set(self.st.get("bots") or {k.split("|")[1] for k in base})
+        for k, v in diff.items():
+            if k.split("|")[1] not in known:
+                base[k] = v
+        self.st["bots"] = now_bots
         bad = []
         for k, v in diff.items():
             dv = v - base.get(k, 0.0)

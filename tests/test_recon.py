@@ -33,3 +33,21 @@ def test_recon_ignores_dust_after_close(tmp_path):
     e.account.sleeves["grid"].pos("SOL").qty += 1e-7         # пыль: доли цента
     res, ev = Recon(tmp_path).run(e, 2.0)
     assert res["ok"] and not ev, res
+
+
+def test_recon_readded_bot_starts_from_base(tmp_path):
+    """04.12 Т-679: бот снят с открытыми позициями и через двое суток возвращён с чистым счётом — его прошлое в журнале
+    не расхождение; новая разница по нему после возвращения ловится как обычно."""
+    from tradebot.crypto.paper import Sleeve
+    e = prep(Engine(CryptoConfig(coins=["SOL", "ETH"], trend_coins=["SOL", "ETH"], state_dir=tmp_path), persist=True))
+    px = e.prices["SOL"]
+    e.account.fill("grid", "SOL", 2.0, px, False, "тест")    # открыта позиция
+    assert Recon(tmp_path).run(e, 1.0)[0]["ok"]
+    gone = e.account.sleeves.pop("grid")                    # бот снят: рукав пропал без строк закрытия
+    assert Recon(tmp_path).run(e, 2.0)[0]["ok"]
+    e.account.sleeves["grid"] = Sleeve(capital=gone.capital)  # вернули с чистым счётом
+    res, ev = Recon(tmp_path).run(e, 3.0)
+    assert res["ok"] and not ev, res
+    e.account.sleeves["grid"].pos("ETH").qty = 0.3          # а вот новое расхождение после возвращения — тревога
+    res, ev = Recon(tmp_path).run(e, 4.0)
+    assert not res["ok"] and "grid ETH" in res["detail"]

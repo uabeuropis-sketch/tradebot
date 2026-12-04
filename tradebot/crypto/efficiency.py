@@ -66,10 +66,9 @@ def _ts(s) -> float:
 
 
 def is_dust(g: dict) -> bool:
-    """Сделка меньше минимальной заявки — пыль (paper.MIN_OPEN_USD): не оценка стратегии."""
-    from .paper import MIN_OPEN_USD
-    usd = _f(g.get("usd") if "usd" in g else g.get("usd_max"))
-    return 0 < usd < MIN_OPEN_USD
+    """Сделка меньше минимальной заявки — пыль: не оценка стратегии. Определение одно — paper.is_dust_trade."""
+    from .paper import is_dust_trade
+    return is_dust_trade(g)
 
 
 def grade(rec: dict, post: dict | None = None, stage: str = "при закрытии") -> dict:

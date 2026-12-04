@@ -29,6 +29,23 @@ def is_live(p, price: float) -> bool:
     return bool(q) and abs(q) * (price or 0) >= max(MIN_OPEN_USD, DUST_USD)
 
 
+def trade_usd(rec: dict) -> float:
+    """Размер сделки по записи tradedb/разбора: самая крупная заявка (usd_max или любое исполнение)."""
+    fills = rec.get("fills") or []
+    best = max((abs(float(f.get("usd") or 0)) for f in fills), default=0.0)
+    return max(best, abs(float(rec.get("usd_max") or rec.get("usd") or 0)))
+
+
+def is_dust_trade(rec: dict) -> bool:
+    """04.12 (#479/#489/Д-18): закрытие остатка дешевле минимальной заявки (в т.ч. $0) — пыль, а не сделка.
+    Одно определение для всех, кто судит сделки: разбор (postmortem), ревизия (audit), эффективность (efficiency).
+    Пыль не учит, не даёт уроков и не оценивает стратегию. Нет данных о размере вовсе — не пыль (не прячем сделку)."""
+    if MIN_OPEN_USD <= 0:
+        return False
+    has_size = bool(rec.get("fills")) or "usd_max" in rec or "usd" in rec
+    return has_size and trade_usd(rec) < MIN_OPEN_USD
+
+
 REPLAY_WINDOW_S = 1800    # окно догона после перезапуска: повтор сделки ищем не дольше 30 мин после журнала
 
 

@@ -107,7 +107,13 @@ def reviewed(r: dict) -> bool:
         return False
     if r.get("sev", "С2") != "С1":
         return True
-    a = (r.get("answer") or "").lower()
+    if r.get("review") is not None:
+        return bool(r["review"])                      # признак разбора по полному ответу (см. apply_acks)
+    return _has_review(r.get("answer") or "")
+
+
+def _has_review(answer: str) -> bool:
+    a = answer.lower()
     return "причин" in a and "исправ" in a
 
 
@@ -284,7 +290,11 @@ def apply_acks(state_dir: Path, text: str, now: float | None = None, by: str = "
         if not m:
             continue
         q = q or load(state_dir)
-        what, ans = m.group(1), m.group(2).strip()[:300]
+        what, full = m.group(1), m.group(2).strip()
+        # 04.12 (Д-37, Т-570): ответ обрезался до 300 знаков ДО проверки «причина/исправление» — длинный разбор С1,
+        # где «исправление» шло после 300-го знака, считался неразобранным навсегда. Смысл ответа читаем по полному
+        # тексту, обрезаем только для показа.
+        ans, has_review = full[:300], _has_review(full)
         if what.lower() in ("все", "all"):
             ids = None
         else:
@@ -302,7 +312,7 @@ def apply_acks(state_dir: Path, text: str, now: float | None = None, by: str = "
         if ids is not None:
             hit += [r for r in q["rows"] if r["id"] in ids and r["status"] == "closed" and not reviewed(r)]
         for r in hit:
-            r.update(status="closed", answer=ans, answer_utc=_iso(now), by=by)
+            r.update(status="closed", answer=ans, answer_utc=_iso(now), by=by, review=has_review)
         if hit:
             names = ", ".join(r["id"] for r in hit[:12]) + (f" и ещё {len(hit) - 12}" if len(hit) > 12 else "")
             out.append(f"✅ {names} принято: {ans}")

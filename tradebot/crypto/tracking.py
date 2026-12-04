@@ -40,7 +40,8 @@ class Tracking:
 
     def rebase(self, ex_eq: float, ref_eq: float, now: float | None = None, why: str = "") -> None:
         now = time.time() if now is None else now
-        self.base = {"t0": now, "day": _day(now), "ex0": float(ex_eq), "ref0": float(ref_eq), "why": why}
+        self.base = {"t0": now, "day": _day(now), "ex0": float(ex_eq), "ref0": float(ref_eq), "why": why,
+                     "own": 1}           # 05.12: точка по своему капиталу зеркала (без денег других отделов)
         self._save()
 
     def t0_for(self, now: float) -> float:

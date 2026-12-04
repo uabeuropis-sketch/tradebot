@@ -169,3 +169,27 @@ def test_gap_compares_paper_and_exchange_of_same_moment(tmp_path):
     m.ex_eq_t = 0
     m._refresh_equity(force=True)                    # опрос биржи — та же пара времени
     assert abs(m.stat["track"]["gap_usd"]) < 0.01
+
+
+def test_old_base_with_foreign_money_is_replaced_once(tmp_path):
+    """Отправная точка старого кода включала стоимость опционов — один раз берём новую по своему капиталу."""
+    import json
+    (tmp_path / "tracking_bybit.json").write_text(json.dumps(
+        {"t0": T0, "day": __import__("tradebot.crypto.tracking", fromlist=["_day"])._day(__import__("time").time()),
+         "ex0": 10_100.0, "ref0": 10_000.0}))
+
+    class M(AutoScale):
+        auto, name, sd = True, "bybit", tmp_path
+
+        def __init__(self):
+            self.stat = {}
+
+        def _exchange_equity(self):
+            return 10_100.0
+
+        def _foreign_equity(self, since):
+            return 100.0                          # опционы стоят $100, на старой точке они были внутри ex0
+    m = M()
+    m.set_ref_equity(10_000)
+    m._refresh_equity(force=True)
+    assert abs(m.stat["track"]["gap_usd"]) < 0.01 and m._tracker.base["own"] == 1

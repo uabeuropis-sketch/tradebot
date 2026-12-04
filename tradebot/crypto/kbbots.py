@@ -603,10 +603,217 @@ class LowerHighShortBot(KbBot):
         return None
 
 
+# ------------------------------------------------------------------ наши стратегии: скорость и ИИ (kb/ours.py, 04.12)
+def _fund(coin: str, now: float, hours: float = 8) -> float | None:
+    """Средний годовой фандинг монеты за hours часов (crowd.py, живые данные); на истории — None."""
+    try:
+        from . import crowd
+        f, n = crowd.funding_avg(coin, now, hours)
+        return f if n else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+class LiqSnapBot(KbBot):
+    """Наша: быстрый выкуп каскада ликвидаций. Свеча ≥ 3 ATR с минимумом 48 ч и закрытием в верхней половине
+    (ликвидации кончились) — лонг, стоп под тенью − 0,2 ATR, цель 1,5R, 6 ч. Зеркально — шорт после сквиза вверх."""
+    name, fam, need, hold_h = "liq_snap", "meanrev", 60, 6.0
+
+    def signal(self, coin, bars, hist, ctx):
+        a, b = atr(bars[:-1], 14), bars[-1]
+        rng = b.high - b.low
+        if not a or rng < 3 * a:
+            return None
+        mid = (b.high + b.low) / 2
+        if b.low <= min(x.low for x in bars[-48:]) and b.close > mid:
+            st = b.low - 0.2 * a
+            return 1, st, b.close + 1.5 * (b.close - st), f"каскад вниз {rng / a:.1f} ATR и выкуп тени"
+        if b.high >= max(x.high for x in bars[-48:]) and b.close < mid:
+            st = b.high + 0.2 * a
+            return -1, st, b.close - 1.5 * (st - b.close), f"сквиз вверх {rng / a:.1f} ATR и продажа тени"
+        return None
+
+
+class NewsConfirmBot(KbBot):
+    """Наша: событие с подтверждением ценой. Свеча-событие ≥ 2,5 ATR, следующая продолжила в ту же сторону и не
+    вернулась за середину события — вход по ходу, стоп за серединой события, выход на обратной свече или через 3 ч."""
+    name, fam, need, hold_h = "news_confirm", "breakout", 40, 3.0
+
+    def signal(self, coin, bars, hist, ctx):
+        a, e, b = atr(bars[:-2], 14), bars[-2], bars[-1]
+        if not a or e.high - e.low < 2.5 * a:
+            return None
+        d = 1 if e.close > e.open else -1
+        mid = (e.high + e.low) / 2
+        if (b.close - e.close) * d > 0 and (b.low - mid if d > 0 else mid - b.high) > 0:
+            return d, mid, far(b.close, d), f"событие {(e.high - e.low) / a:.1f} ATR подтверждено следующей свечой"
+        return None
+
+    def exit(self, bars, d, s):
+        b = bars[-1]
+        return "обратная свеча после события" if (b.close - b.open) * d < 0 else ""
+
+
+class SqueezeRideBot(KbBot):
+    """Наша: езда на шорт-сквизе. Закрытие выше максимума 24 ч при отрицательном фандинге (живое) или после
+    сжатия волатильности (история) — лонг, стоп под минимумом свечи пробоя, цель 2R, выход при фандинге ≥ 0."""
+    name, fam, need, hold_h = "squeeze_ride", "breakout", 120, 12.0
+
+    def signal(self, coin, bars, hist, ctx):
+        a, b = atr(bars, 14), bars[-1]
+        if not a or b.close <= max(x.high for x in bars[-25:-1]):
+            return None
+        f = _fund(coin, ctx.now)
+        if f is not None:
+            if f >= 0:
+                return None
+            why = f"пробой максимума 24 ч при фандинге {f:+.0%} годовых — шорты в ловушке"
+        elif atr(bars[:-1], 14) < 0.8 * atr(bars[:-1], 100):
+            why = "пробой максимума 24 ч после сжатия волатильности"
+        else:
+            return None
+        st = min(b.low, b.close - a)
+        return 1, st, b.close + 2 * (b.close - st), why
+
+    def exit(self, bars, d, s):
+        f = _fund(self._coin, s.get("now", 0)) if getattr(self, "_coin", None) else None
+        return "фандинг вернулся к нулю" if f is not None and f >= 0 else ""
+
+    def on_hour(self, coin, hist, ctx):
+        self._coin = coin
+        self.st[coin]["now"] = ctx.now
+        super().on_hour(coin, hist, ctx)
+
+
+class StopHuntReclaimBot(KbBot):
+    """Наша: снятие стопов и возврат. Прокол минимума (максимума) 24 ч не глубже 1 ATR и закрытие обратно за
+    уровнем — вход назад, стоп за проколом, цель середина диапазона 24 ч, 12 ч."""
+    name, fam, need, hold_h = "stop_hunt_reclaim", "meanrev", 40, 12.0
+
+    def signal(self, coin, bars, hist, ctx):
+        a, b, prev = atr(bars[:-1], 14), bars[-1], bars[-25:-1]
+        if not a:
+            return None
+        lo, hi = min(x.low for x in prev), max(x.high for x in prev)
+        mid = (lo + hi) / 2
+        if lo - a < b.low < lo and b.close > lo and mid > b.close:
+            return 1, b.low - 0.1 * a, mid, "прокол минимума суток и возврат — сняли стопы"
+        if hi < b.high < hi + a and b.close < hi and mid < b.close:
+            return -1, b.high + 0.1 * a, mid, "прокол максимума суток и возврат — сняли стопы"
+        return None
+
+
+class GridToTrendBot(KbBot):
+    """Наша: гибрид сетки и тренда. Узкий коридор 5 дней (4 ч, ширина ≤ 6 ATR) и закрытие за краем — позиция по
+    пробою с подтягиваемым стопом 2 ATR; возврат в коридор — выход (ложный пробой)."""
+    name, fam, tf, need, hold_h = "grid_to_trend", "breakout", 4, 60, 24 * 10.0
+
+    def signal(self, coin, bars, hist, ctx):
+        a, b, box = atr(bars[:-1], 14), bars[-1], bars[-31:-1]
+        if not a:
+            return None
+        lo, hi = min(x.low for x in box), max(x.high for x in box)
+        if hi - lo > 6 * a:
+            return None
+        for d, edge in ((1, hi), (-1, lo)):
+            if (b.close - edge) * d > 0:
+                self.st[coin].update(box=(lo, hi), best=b.close)
+                return d, b.close - d * 2 * a, far(b.close, d), f"пробой коридора 5 дней ({(hi - lo) / a:.1f} ATR) — сетка → тренд"
+        return None
+
+    def exit(self, bars, d, s):
+        c, a = bars[-1].close, atr(bars, 14)
+        lo, hi = s.get("box", (0, 0))
+        if lo and lo < c < hi:
+            return "вернулись в коридор — пробой ложный"
+        best = s["best"] = max(s.get("best", c) * d, c * d) * d
+        if a and (best - c) * d > 2 * a:
+            return "подтягиваемый стоп 2 ATR"
+        return ""
+
+
+class BtcLeadAltsBot(KbBot):
+    """Наша: BTC ведёт альты. Час BTC ≥ 1,5 ATR за диапазоном 24 ч, а альт прошёл меньше половины хода BTC —
+    вход в альт по ходу BTC, стоп 1,5 ATR, цель — догнать ход BTC, 3 ч. Не больше 3 альтов сразу."""
+    name, fam, need, hold_h = "btc_lead_alts", "trend", 40, 3.0
+    max_side_open = 3
+
+    def __init__(self, coins):
+        super().__init__(coins)
+        self.btc = (0, 0, 0.0)                     # (час, сторона, ход)
+
+    def on_hour(self, coin, hist, ctx):
+        if coin == "BTC" and len(hist) > 30:
+            a, b, prev = atr(hist[-30:-1], 14), hist[-1], hist[-25:-1]
+            r = b.close / hist[-2].close - 1
+            d = 1 if b.close > max(x.high for x in prev) else -1 if b.close < min(x.low for x in prev) else 0
+            self.btc = (hist[-1].t, d if a and abs(b.close - hist[-2].close) >= 1.5 * a else 0, r)
+            return
+        super().on_hour(coin, hist, ctx)
+
+    def signal(self, coin, bars, hist, ctx):
+        t, d, r = self.btc
+        if not d or t != hist[-1].t:
+            return None
+        a, c = atr(bars, 14), bars[-1].close
+        mine = c / bars[-2].close - 1
+        if not a or mine * d >= abs(r) * 0.5:
+            return None
+        return d, c - d * 1.5 * a, c * (1 + d * abs(r)), f"BTC {r:+.1%} за час пробил сутки, альт отстал ({mine:+.1%})"
+
+
+class SessionHandoffBot(KbBot):
+    """Наша: пробой на смене сессий. Первый час Европы (7 UTC) или США (13 UTC) закрылся за диапазоном прошлой
+    сессии (6 ч) — вход по пробою, стоп середина диапазона, цель 2R, до конца сессии (6 ч)."""
+    name, fam, need, hold_h = "session_handoff", "breakout", 30, 6.0
+
+    def signal(self, coin, bars, hist, ctx):
+        b = bars[-1]
+        if (b.t // 3600) % 24 not in (7, 13) or (b.t // 86400 + 3) % 7 in (5, 6):
+            return None
+        prev = bars[-7:-1]
+        lo, hi = min(x.low for x in prev), max(x.high for x in prev)
+        mid = (lo + hi) / 2
+        for d, edge in ((1, hi), (-1, lo)):
+            if (b.close - edge) * d > 0:
+                return d, mid, b.close + 2 * (b.close - mid), f"открытие {'Европы' if (b.t // 3600) % 24 == 7 else 'США'}: пробой прошлой сессии"
+        return None
+
+
+class WeekendGridThinBot(KbBot):
+    """Наша: сетка выходных половинным лотом. Сб–вс: отклонение от средней 24 ч > 1,5σ — возврат к средней,
+    стоп 2 ATR, риск 0,25%; всё закрыть к 21 UTC воскресенья (до открытия CME)."""
+    name, fam, need, hold_h = "weekend_grid_thin", "grid", 30, 24.0
+    risk = 0.0025
+
+    @staticmethod
+    def _weekend(t: int) -> bool:
+        wd, h = (t // 86400 + 3) % 7, (t // 3600) % 24       # 0 — понедельник (1.1.1970 — четверг)
+        return wd == 5 or (wd == 6 and h < 20)
+
+    def signal(self, coin, bars, hist, ctx):
+        b = bars[-1]
+        if not self._weekend(b.t):
+            return None
+        cl = [x.close for x in bars]
+        m, v, a = sma(cl, 24), sd(cl, 24), atr(bars, 14)
+        if not v or not a:
+            return None
+        z = (b.close - m) / v
+        if abs(z) > 1.5:
+            d = -1 if z > 0 else 1
+            return d, b.close - d * 2 * a, m, f"выходные: отклонение {z:+.1f}σ от средней суток"
+        return None
+
+    def exit(self, bars, d, s):
+        return "" if self._weekend(bars[-1].t) else "выходные кончаются — закрыть до CME"
+
+
 KB_BOTS = {c.name: c for c in (Rsi2Bot, BollFadeBot, ZScoreBot, IbsBot, KeltnerFadeBot, TurtleSoupBot, HolyGrailBot,
                                ShortTermRevBot, MaCrossBot, TurtleBot, SupertrendBot, HmaTrendBot, AdxTrendBot,
                                IchimokuBot, TrendMtfBot, Nr7Bot, VolBreakoutBot, LondonBreakBot, BreakdownShortBot,
-                               LowerHighShortBot)}
+                               LowerHighShortBot, LiqSnapBot, NewsConfirmBot, SqueezeRideBot,
+                               StopHuntReclaimBot, GridToTrendBot, BtcLeadAltsBot, SessionHandoffBot, WeekendGridThinBot)}
 ARENA_NAMES.update({
     "rsi2_crypto": "База: откат RSI(2)", "boll_fade": "База: возврат от полос Боллинджера",
     "zscore": "База: z-оценка к средней", "ibs": "База: IBS дня", "keltner_fade": "База: возврат от канала Кельтнера",
@@ -615,7 +822,11 @@ ARENA_NAMES.update({
     "hma_trend": "База: тренд по HMA", "adx_trend": "База: тренд по ADX", "ichimoku": "База: Ишимоку",
     "trend_mtf": "База: тренд нескольких таймфреймов", "nr7": "База: пробой NR7",
     "vol_breakout": "База: пробой волатильности", "london_break": "База: лондонский пробой",
-    "breakdown_short": "База: шорт пробоя диапазона вниз", "lower_high_short": "База: шорт нижней вершины"})
+    "breakdown_short": "База: шорт пробоя диапазона вниз", "lower_high_short": "База: шорт нижней вершины",
+    "liq_snap": "Наша: выкуп каскада ликвидаций", "news_confirm": "Наша: событие с подтверждением",
+    "squeeze_ride": "Наша: езда на шорт-сквизе", "stop_hunt_reclaim": "Наша: снятие стопов и возврат",
+    "grid_to_trend": "Наша: сетка → тренд", "btc_lead_alts": "Наша: BTC ведёт альты",
+    "session_handoff": "Наша: пробой на смене сессий", "weekend_grid_thin": "Наша: сетка выходных"})
 
 # семья и по имени класса: конвейер арены (pipeline.py) и книга режимов читают regime_book.FAMILY_BY_CLASS
 from . import regime_book as _rb  # noqa: E402

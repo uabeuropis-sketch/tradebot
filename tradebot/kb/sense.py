@@ -129,6 +129,15 @@ def features(e, f: dict, now: float) -> None:
             sun = by_t.get(int(day0 - 3600))
             if fri and sun:
                 f["cme_gap"] = round(sun.close / fri.close - 1, 4)
+    # теханализ BTC (tradebot/ta.py): свечные модели последних 3 часов и дивергенция RSI — сигналы разворота
+    if len(h) >= 120:
+        try:
+            from .. import ta
+            df = ta.to_frame(h[-200:])
+            f["ta_candles"] = ta.last_candles(df, 3)
+            f["ta_div"] = ta.rsi_divergence(df)
+        except Exception:  # noqa: BLE001
+            pass
     # монеты: перерастяжение, обвал одной монеты, ротация
     over, crash, rel7 = [], [], {}
     btc24 = (h[-1].close / h[-25].close - 1) if len(h) >= 25 else 0.0
@@ -276,6 +285,15 @@ def rules(f: dict) -> dict[str, tuple[float, str]]:
         if mo <= 18 or 30 <= mo <= 40 or to <= 6:
             ph = "рост после халвинга" if mo <= 18 else ("медвежья фаза цикла" if to > 6 else "перед халвингом")
             r["halving_cycle"] = (0.5, f"{ph}: {mo:.0f} мес после халвинга")
+    tc, dv = set(f.get("ta_candles") or []), f.get("ta_div", "")
+    bull = tc & {"hammer", "bull_engulf", "morning_star", "bull_pin"}
+    bear = tc & {"shooting_star", "bear_engulf", "evening_star", "bear_pin"}
+    if dv == "bull" or (bull and _g(f, "ret24") < -0.02):
+        r["turn_up"] = max(r.get("turn_up", (0, "")), (0.55 + 0.1 * bool(dv == "bull" and bull),
+                           "теханализ BTC: " + ", ".join(sorted(bull) + (["бычья дивергенция RSI"] if dv == "bull" else []))))
+    if dv == "bear" or (bear and _g(f, "ret24") > 0.02):
+        r["turn_down"] = max(r.get("turn_down", (0, "")), (0.55 + 0.1 * bool(dv == "bear" and bear),
+                             "теханализ BTC: " + ", ".join(sorted(bear) + (["медвежья дивергенция RSI"] if dv == "bear" else []))))
     if f.get("stale_h") is not None:
         r["exchange_outage"] = (0.8, f"цены BTC не обновлялись {f['stale_h']} ч")
     for nm in f.get("ev_names") or []:

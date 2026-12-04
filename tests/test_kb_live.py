@@ -43,7 +43,7 @@ def test_build_counts_closes_by_entry_regime_and_skips_duty_and_repeats(tmp_path
     assert "funding_carry" not in [k for k, v in r["strategies"].items() if v["by"]]   # дежурство и повтор — мимо
     assert r["strategies"]["pairs"]["status"].startswith("гипотеза: мало")            # бот есть, сделок нет
     assert r["strategies"]["rsi2_crypto"]["status"] == "гипотеза: бота нет, живых цифр нет"
-    assert r["cover"]["total"] == 132 and r["cover"]["judged"] == 1
+    assert r["cover"]["total"] == len(__import__("tradebot.kb", fromlist=["STRATEGIES"]).STRATEGIES) and r["cover"]["judged"] == 1
     assert "ladder" in r["by_regime"]["down"]["works"]
     assert (tmp_path / "kb_live.json").exists()
     assert live.factor(live.load(tmp_path), "ladder", "down")[0] == 1.25

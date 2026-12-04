@@ -28,6 +28,10 @@ import os
 
 ONE_BET_SHARE = 0.8        # |бета| ≥ 80% денег в сделках — одна ставка на BTC
 ONE_BET_MIN_GROSS = 0.03   # и в сделках хотя бы 3% счёта (иначе это пыль, а не ставка)
+BETA_CAP_EQ = 0.3          # 04.12 04:00 UTC Станислав: «снизить долю биткоина до 30%, 30% максимум» — чистая бета книги ≤ 30% счёта
+BETA_CAP_FROM = 0.5        # 04.12 04:05 UTC «запускай всё, зарабатывать всем»: потолок входит плавно — с 50% до 30%
+BETA_CAP_START = 1_796_357_400   # 2026-12-04 04:10 UTC — старт сжатия
+BETA_CAP_DAYS = 7.0        # через 7 дней 30% при любом раскладе; раньше — по мере роста нейтральных книг
 SKIP_ORPHAN = ("hedge", "carry", "basis")     # страховка и кэрри однобоки по устройству (вторая нога виртуальная/на BTC)
 
 
@@ -98,6 +102,49 @@ def one_bet(eng, x: dict | None = None) -> bool:
         return False
     return (x["gross_pct"] >= _f("ONE_BET_MIN_GROSS", ONE_BET_MIN_GROSS)
             and x["beta_share"] >= _f("ONE_BET_SHARE", ONE_BET_SHARE))
+
+
+def cap_now(eng, x: dict | None = None) -> float:
+    """Потолок беты сейчас (доля счёта): с BETA_CAP_FROM (50%) линейно до BETA_CAP_EQ (30%) за BETA_CAP_DAYS дней от
+    BETA_CAP_START; раньше — по мере роста нейтральных книг: каждый % счёта в нейтральных книгах снимает % потолка."""
+    lo, hi = _f("BETA_CAP_EQ", BETA_CAP_EQ), max(_f("BETA_CAP_FROM", BETA_CAP_FROM), _f("BETA_CAP_EQ", BETA_CAP_EQ))
+    days = _f("BETA_CAP_DAYS", BETA_CAP_DAYS)
+    t = (float(getattr(eng, "now", 0) or 0) - _f("BETA_CAP_START", BETA_CAP_START)) / 86400
+    by_time = hi - (hi - lo) * min(max(t / days, 0.0), 1.0) if days > 0 else lo
+    try:
+        x = x or exposure(eng)
+        by_neutral = hi - x["neutral_share"] * x["gross_pct"]
+    except Exception:  # noqa: BLE001
+        by_neutral = hi
+    return round(max(lo, min(by_time, by_neutral)), 4)
+
+
+def room(eng, coin: str, side: int, usd: float) -> tuple[str, float] | None:
+    """Потолок зависимости основного счёта от BTC (04.12): чистая бета всей книги (Σ доллары × бета монеты, лонги минус
+    шорты, все рукава) не больше BETA_CAP_EQ счёта; выше BETA_TARGET_EQ вход в ту же сторону — вдвое. Вход, который
+    бету уменьшает, и монеты почти без связи с BTC (бета < 0,1) потолок не трогает. Возвращает (причина, сколько $
+    ещё можно) или None. Это ужесточение риска: выходы и стопы не трогает."""
+    if os.getenv("BETA_CAP", "on").lower() in ("off", "no", "0") or usd <= 0:
+        return None
+    try:
+        b = _betas(eng).get(coin, 1.0)
+        x = exposure(eng)
+    except Exception:  # noqa: BLE001 — замер не должен ломать торговлю
+        return None
+    if b is None or b < 0.1:
+        return None
+    eq = x["equity"]
+    cur = side * x["beta_usd"]                    # бета книги в сторону заявки
+    c = cap_now(eng, x)
+    cap = c * eq
+    tgt = min(_f("BETA_TARGET_EQ", c), c) * eq    # BETA_TARGET_EQ < потолка — зона «вдвое» перед потолком
+    left = max((cap - cur) / b, 0.0)
+    if cur + usd * b <= tgt:
+        return None
+    where = f"чистая бета книги {x['beta_pct']:+.0%} счёта, с заявкой {(x['beta_usd'] + side * usd * b) / eq:+.0%}"
+    if left < usd:
+        return f"зависимость от BTC: {where} — потолок {c:.0%} счёта (к 11.12 — {_f('BETA_CAP_EQ', BETA_CAP_EQ):.0%})", left
+    return f"зависимость от BTC: {where} — выше цели {tgt / eq:.0%}, размер вдвое", min(left, usd * 0.5)
 
 
 def text(eng) -> str:

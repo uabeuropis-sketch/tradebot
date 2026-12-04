@@ -127,3 +127,44 @@ def test_school_catalog_has_neutral_books():
     for i in ("relval", "pairs_rev", "strong_weak", "alts_btc"):
         assert toolkit.BY_ID[i]["neutral"] and toolkit.BY_ID[i]["status"] == "school"
     assert toolkit.BY_ID["relval"]["regimes"] == {"range"}      # история 04.12: в тренде теряет и отнимает долю у тренда
+
+
+def test_beta_cap_30pct_cuts_new_entries_same_side_only(monkeypatch):
+    monkeypatch.delenv("BETA_CAP", raising=False)
+    e, _ = _fake(now=factor.BETA_CAP_START + 8 * 86400)   # через 8 дней — потолок 30% в полную силу
+    assert factor.cap_now(e) == 0.3
+    why, room = factor.room(e, "BTC", -1, 100.0)  # шорты $300 при счёте $1000: бета −30% — у потолка
+    assert room == 0.0 and "потолок 30%" in why     # ещё шорт — нет места
+    assert factor.room(e, "BTC", +1, 100.0) is None # лонг бету уменьшает — потолок не трогает
+    e.account.sleeves["trend"].pos("SOL").qty = -0.5  # бета −15%: до потолка 30% — свободно, дальше — до края
+    assert factor.room(e, "BTC", -1, 100.0) is None
+    why, room = factor.room(e, "BTC", -1, 200.0)
+    assert room == 150.0 and "потолок 30%" in why
+    monkeypatch.setenv("BETA_TARGET_EQ", "0.2")       # зона «вдвое» перед потолком — по настройке
+    why, room = factor.room(e, "BTC", -1, 100.0)
+    assert room == 50.0 and "вдвое" in why
+    monkeypatch.delenv("BETA_TARGET_EQ")
+    monkeypatch.setenv("BETA_CAP", "off")
+    assert factor.room(e, "BTC", -1, 1000.0) is None
+
+
+def test_beta_cap_glides_50_to_30_by_time_or_neutral_books():
+    e, _ = _fake(now=factor.BETA_CAP_START)
+    e.account.sleeves["sch_strong_weak"].pos("ETH").qty = 0.0   # нейтральных книг нет
+    assert factor.cap_now(e) == 0.5                              # старт: 50%
+    e.now = factor.BETA_CAP_START + 3.5 * 86400
+    assert factor.cap_now(e) == 0.4                              # полпути: 40%
+    e.now = factor.BETA_CAP_START + 30 * 86400
+    assert factor.cap_now(e) == 0.3                              # дальше не ниже 30%
+    e.now = factor.BETA_CAP_START
+    e.account.sleeves["sch_strong_weak"].pos("ETH").qty = -1.5   # нейтральные книги 15% счёта
+    assert abs(factor.cap_now(e) - 0.35) < 0.002                 # потолок сжимается раньше срока
+
+
+def test_beta_in_utilization_line(tmp_path):
+    import json
+    from tradebot.crypto import utilization
+    (tmp_path / "utilization.json").write_text(json.dumps({"use": 0.5, "measure": "gross", "risk_use": 0.1, "bots": {},
+        "beta": {"beta_usd": -300, "beta_pct": -0.45, "beta_share": 0.9, "neutral_share": 0.1, "gross_pct": 0.5, "cap": 0.3}}))
+    s = utilization.line(tmp_path, "основной")
+    assert "бета к BTC -45% счёта (потолок ±30%, к 11.12 ±30%)" in s and "⚠️ бета" in s

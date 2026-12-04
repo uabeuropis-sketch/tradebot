@@ -22,12 +22,13 @@ import time
 from pathlib import Path
 
 from . import arena as _arena  # noqa: F401  (bear.py и arena.py импортируют друг друга: arena первой)
+from . import pauses
 from .bear import BearBot
 
 FRESH_S = 1800              # сигнал сканера живёт две свечи по 15 минут
 STOP_ATR, STOP_MIN, STOP_MAX = 1.5, 0.006, 0.04
 RR = 3.0
-COOL_S = 2 * 3600           # после стопа монета у рукава отдыхает 2 ч (как hunt.COOL_S)
+COOL_S = pauses.after_stop_s()  # после стопа ≤ 1 мин (04.12, было 2 ч; закон «паузы недопустимы»)
 _CACHE: dict = {"p": None, "mt": 0.0, "v": {}}
 KEEP_S = 48 * 3600          # монета разведки остаётся у рукава 48 ч (позиция живёт ≤12 ч — открытая не теряется)
 MAX_EXTRA = int(os.getenv("HUNT_WALLET_COINS", "30"))

@@ -27,6 +27,8 @@ import os
 import time
 from pathlib import Path
 
+from . import pauses
+
 PUBLIC_URL = "https://api.bybit.com"
 DEMO_URL = "https://api-demo.bybit.com"
 YEAR_H = 24 * 365
@@ -383,7 +385,7 @@ class CarryDesk:
                 why = "фандинг больше не в верхней восьмёрке"
             if why:
                 self._close(now, key, f"разброс фандинга: выход — {why}")
-                self.st.setdefault("disp_cool", {})[p["coin"]] = now + 8 * 3600
+                self.st.setdefault("disp_cool", {})[p["coin"]] = pauses.until(now)   # 04.12: было 8 ч, паузы ≤ 1 мин
         if not can_open or len(score) < 2 * self.disp_k + 2:
             return
         cool = self.st.setdefault("disp_cool", {})

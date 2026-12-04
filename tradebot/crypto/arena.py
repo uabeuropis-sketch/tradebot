@@ -58,7 +58,8 @@ class RiskBot(Bot):
     max_side_open = 0
 
     def size_usd(self, ctx: Ctx, px: float, stop_px: float) -> float:
-        eq = max(ctx.account.sleeves[self.name].equity(ctx.prices), 0.0)
+        # 04.12 таргет загрузки (loadtarget.py): рукав ядра, который торгует, считает размер от капитала × load_k
+        eq = max(ctx.account.sleeves[self.name].equity(ctx.prices), 0.0) * float(getattr(self, "load_k", 1.0) or 1.0)
         if getattr(self, "school", False):    # 03.12 учебный кошелёк: риск сделки — доля кошелька (паспорт: ≤1%)
             from . import toolkit
             eq = toolkit.base(self.name, ctx.account, ctx.prices) or eq

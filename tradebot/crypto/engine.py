@@ -696,8 +696,15 @@ class Engine:
                 self._room_memo = (rev, room)
         ok = (not self.paused and not self.stale and room
               and (bot is None or bot not in self.bot_paused)
+              and (bot is None or not bot.startswith("sch_") or self._school_has_share(bot))
               and (coin is None or self.blocked.get(coin, 0) <= self.now))
         return Ctx(self.account, self.prices, self.mult, ok, self.now)
+
+    def _school_has_share(self, bot: str) -> bool:
+        """04.12 чекап 06:30 NY (58 из 58 отказов, 29 — «учебный рукав без доли»): рукав кошелька без капитала не
+        шлёт заявок, которые мозг заведомо отклонит; выходы и стопы работают как прежде (can_open — только входы)."""
+        sl = self.account.sleeves.get(bot)
+        return sl is None or sl.capital > 1e-9
 
     # ---------- данные ----------
     def seed_history(self, coin: str, hourly: list[Bar]) -> None:
@@ -1372,6 +1379,11 @@ class Engine:
 
     def end_of_slice(self, hours: float) -> None:
         with self.lock:
+            try:                                 # 04.12 таргет загрузки портфеля (loadtarget.py), раз в проход
+                from . import loadtarget
+                loadtarget.tick(self)
+            except Exception as e:  # noqa: BLE001
+                print(f"loadtarget error: {type(e).__name__}: {e}", flush=True)
             self._hour_now = self.hour_tick()
             run_v2 = self._hour_now
             if getattr(self, "v2", False) and self.desk.t is not None:

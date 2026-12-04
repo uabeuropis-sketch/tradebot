@@ -28,7 +28,8 @@ COIN_CAP = float(os.getenv("BRAIN_COIN_CAP", "0.60"))
 NET_CAP = float(os.getenv("BRAIN_NET_CAP", "1.00"))     # перекос всех ботов в одну сторону, доля счёта на 1x плеча
 # Фильтр комиссий (v1.8): ожидаемое движение сделки должно быть хотя бы в FEE_EDGE_MULT раз больше
 # полной стоимости входа и выхода (комиссии + проскальзывание; выход считаем по рынку, с запасом).
-FEE_EDGE_MULT = 3.0
+# 04.12 общая модель (docs/MODEL_RU.md): FEE_EDGE_MULT из настроек; у копии арены своё — атрибут бота fee_edge
+FEE_EDGE_MULT = float(os.getenv("FEE_EDGE_MULT", "3.0") or 3.0)
 # 01.12 решение Станислава: входы против направления BTC не пускаем никому (MARKET_SIDE_GUARD=off выключает)
 MARKET_NEUTRAL = ("pairs", "hedge", "relval", "carry", "basis")   # 03.12 А-3: relval/carry/basis — тоже нейтральные книги
 
@@ -669,7 +670,9 @@ class Brain:
         if edge is not None:
             acc_ = e.account
             cost = (acc_.maker if maker else acc_.taker + acc_.slip) + acc_.taker + acc_.slip
-            if edge < FEE_EDGE_MULT * cost:
+            bo = next((x for x in getattr(e, "bots", None) or () if x.name == bot), None)
+            k_edge = float(getattr(bo, "fee_edge", 0) or 0) or FEE_EDGE_MULT
+            if edge < k_edge * cost:
                 return 0.0, "отклонено", (f"комиссия съест прибыль: ждём движения {edge:.2%}, "
                                           f"а вход и выход стоят {cost:.2%}")
         from . import regime_book
@@ -904,6 +907,13 @@ class Brain:
             room_b = scenarios.beta_room(e, book, coin, sign, bobj.beta_cap * base)
             if room_b is not None:
                 caps["зависимость от BTC (бета)"] = room_b
+        if not hasattr(e, "arena_names") and not _neutral(bot):
+            # 04.12 Станислав: «не хочу, чтобы мы везде зависели от биткоина; зависимых 25–30%, максимум 50%» —
+            # потолок чистой беты всей книги основного к BTC (factor.room); нейтральные книги держат бету сами
+            from . import factor
+            fr = factor.room(e, coin, sign, usd)
+            if fr is not None:
+                caps[fr[0]] = fr[1]
         if crowd_mult < 1:
             caps[crowd_why] = usd * crowd_mult
         cr = getattr(e, "crane", None)

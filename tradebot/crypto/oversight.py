@@ -156,6 +156,8 @@ def severity(text: str) -> str:
     t = text.split("дозор: ", 1)[-1] if text.startswith("дозор: ") else text
     if t.startswith(QUIET_PREFIX):
         return "quiet"
+    if t.startswith("🚀 сторож запуска"):          # 04.12: первый час после запуска модели — любое отклонение будит Центра
+        return "red"
     if RED_RE.search(t):
         return "red"
     if ORANGE_RE.search(t):
@@ -180,6 +182,11 @@ def _util_below_plan(text: str) -> bool:
 # ---------- проверки (чистые функции, тестируются по отдельности) ----------
 STARVE_H = float(os.getenv("OVERSIGHT_STARVE_H", "3"))
 STARVE_MIN = 3
+
+
+def starve_level(why: str) -> str:
+    """04.12 №570: бот без входов из-за «нет капитала» (распределитель дал рукаву 0) — не сбой, тихо; иначе вызов."""
+    return "watch" if "нет капитала" in why else "call"
 
 
 def starved(path: Path, now: float, hours: float) -> dict:
@@ -477,7 +484,9 @@ class Oversight:
         # а мозг 3 ч подряд не пускает ни одной заявки, это инцидент для Центра, а не норма.
         if book == "основной":
             for bot, (n_ask, why) in starved(Path(eng.cfg.state_dir) / "decisions.csv", now, STARVE_H).items():
-                add("call", f"простой: «{nm(bot)}» {STARVE_H:g} ч не получил ни одного входа — отклонено {n_ask} "
+                # 04.12 №570: «у бота нет капитала» — это решение распределителя (кошелёк дал рукаву 0), а не сбой:
+                # тихо в папку чекапа, без вызова Центра.
+                add(starve_level(why), f"простой: «{nm(bot)}» {STARVE_H:g} ч не получил ни одного входа — отклонено {n_ask} "
                             f"заявок, чаще всего «{why}». Проверить, верна ли причина.")
         summ = {"equity": round(eq, 2), "day_pct": round(day * 100, 2), "n_long": n_long, "n_short": n_short,
                 "btc_24h_pct": round(b24 * 100, 2) if b24 is not None else None,

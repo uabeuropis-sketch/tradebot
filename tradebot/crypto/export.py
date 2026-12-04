@@ -28,6 +28,11 @@ EXPORT_FILES = ("journal.csv", "decisions.csv", "state.json",
 # с другими ветками за длинный кортеж выше
 EXPORT_FILES += ("altdata.json", "execq.csv")
 EXPORT_FILES += ("checkup_inbox.csv",)   # 04.12 папка чекапа: тихие тревоги надзора
+EXPORT_FILES += ("launch_watch.json",)   # 04.12 минутный сторож запуска модели
+# 04.12 отдел опционов (tradebot/options): счёт, рынок, решения мозга, сделки, проверка доступности бирж
+EXPORT_FILES += ("options/status.json", "options/market.json", "options/decisions.csv", "options/trades.csv",
+                 "options/probe.json", "options/events.log")
+EXPORT_FILES += ("hunt.json", "hunt_trades.csv")   # 04.12 разведка трендов и охотники лонг/шорт (папка арены)
 # 03.12 (Д-1в): вечерний разбор «прогноз → факт» ИИ-критика
 EXPORT_FILES += ("critic_daily.md",)
 LOG_LINES = 400

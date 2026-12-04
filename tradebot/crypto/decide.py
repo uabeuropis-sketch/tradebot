@@ -48,7 +48,10 @@ def _w(trust, dept: str) -> float:
             return 1.0
         if abs(c) * n ** 0.5 < T_MIN:          # связь не отличима от случайной (|t| < 2, норма фондов) — вес обычный
             return 1.0
-        return round(max(0.0, min(1.5, 1 + b * n / (n + SHRINK_N) / EDGE_UNIT)), 2)
+        w = max(0.0, min(1.5, 1 + b * n / (n + SHRINK_N) / EDGE_UNIT))
+        if dept.startswith("закон"):            # закон свода может только усилиться, но не замолчать (критик PR 313)
+            w = max(w, 1.0)
+        return round(w, 2)
     try:
         n, p = trust.n(f"спор: {dept}"), trust.p(f"спор: {dept}")
     except Exception:  # noqa: BLE001

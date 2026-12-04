@@ -63,3 +63,21 @@ def test_weak_link_keeps_normal_weight_and_bot_quality_is_not_voice_fault():
         a.check(t, {"verdict": "одобрено", "votes": [("ширина рынка", 1 if i % 3 else -1, "")]}, -10, -0.02, "trend")
         a.check(t, {"verdict": "одобрено", "votes": [("ширина рынка", 0, "")]}, 5, 0.01, "grid")
     assert _w(t, "ширина рынка") == 1.0
+
+
+def test_law_voice_never_silenced():
+    t = a.Trust(None)
+    for i in range(60):
+        law = [("закон Т-2", -1, "")] if i % 2 else []
+        p = 0.02 if i % 2 else -0.01                      # закон «против» на хороших сделках
+        a.check(t, {"verdict": "одобрено", "votes": [("x", 0, "")], "laws": law}, p * 1000, p, "grid")
+    assert _w(t, "закон Т-2") == 1.0
+
+
+def test_seed_runs_once(tmp_path):
+    from types import SimpleNamespace
+    test_seed_from_tradedb(tmp_path)
+    eng = SimpleNamespace(cfg=SimpleNamespace(state_dir=tmp_path), persist=True)
+    n1 = a.Advisor(eng).trust.st["вклад: большинство"]["n"]
+    n2 = a.Advisor(eng).trust.st["вклад: большинство"]["n"]
+    assert n1 == n2 > 0

@@ -146,7 +146,8 @@ VIEW_HELP = """У тебя доступ только на просмотр. Ко
 VIEW_CMDS = {"/start", "/help", "/status", "/positions", "/trades", "/trade", "/report", "/week", "/brain", "/arena", "/stocks", "/health", "/risk", "/center", "/desks", "/coins", "/exam", "/model", "/intro", "/market", "/ta", "/heads", "/checkup", "/case", "/promises", "/alerts", "/roster", "/board", "/passport", "/deputy", "/inquest", "/platform", "/scout", "/book", "/toolkit", "/pipeline", "/kb", "/shelf", "/export", "/diary", "/find", "/tags"}
 
 HOT_S = 3600            # 02.12: после вопроса к Claude час забираем ответы из журнала каждые 20 с, а не раз в 5 минут
-RELEASE = "v1.14"   # при смене версии бот один раз присылает команде вводное письмо
+RELEASE = "Mercury 04.12"   # при смене версии бот один раз присылает команде письмо о выпуске (docs/RELEASE_RU.md)
+RELEASE_DOC = Path(__file__).resolve().parents[2] / "docs" / "RELEASE_RU.md"
 
 # Шаблон идеи (v1.14): по нему Claude проверяет идею на истории за сутки и отвечает на вопрос В-N.
 IDEA_TEMPLATE = """Опиши идею по шаблону, тогда проверю её на истории с комиссиями за сутки:
@@ -162,6 +163,28 @@ IDEA_PARTS = {"рынок": ("рынок", "монет", "акци", "btc", "eth
               "вход": ("вход", "входим", "покуп", "лонг", "шорт", "откр"),
               "выход": ("выход", "тейк", "прибыль", "фикс", "закры", "продаж"),
               "стоп": ("стоп", "убыт", "ошибк", "ликвид")}
+
+
+def split_parts(text: str, limit: int = 3800) -> list[str]:
+    """Длинное письмо — частями по абзацам (Телеграм берёт ≤4096 знаков), без разрыва посреди фразы."""
+    parts, cur = [], ""
+    for para in text.split("\n\n"):
+        while len(para) > limit:                 # один абзац длиннее лимита — режем по строкам/знакам
+            cut = para.rfind("\n", 0, limit)
+            cut = cut if cut > 0 else limit
+            if cur:
+                parts.append(cur)
+                cur = ""
+            parts.append(para[:cut])
+            para = para[cut:].lstrip("\n")
+        if cur and len(cur) + 2 + len(para) > limit:
+            parts.append(cur)
+            cur = para
+        else:
+            cur = f"{cur}\n\n{para}" if cur else para
+    if cur:
+        parts.append(cur)
+    return parts
 
 
 def idea_missing(text: str) -> list[str]:
@@ -1172,19 +1195,37 @@ class CryptoPanel:
         parts.append(self.questions_text())
         return "\n\n".join(parts)
 
+    def release_text(self, version: str) -> str:
+        """04.12: письмо о выпуске из docs/RELEASE_RU.md + живые цифры счёта; без файла — вводное письмо, как раньше."""
+        try:
+            doc = RELEASE_DOC.read_text().strip()
+        except OSError:
+            doc = ""
+        if not doc:
+            return (f"🆕 Система обновлена до {version}. Ниже — вводное письмо, которое получает новый участник.\n\n"
+                    + self.intro_text("Команда"))
+        live = ["━━━ ЦИФРЫ СЕЙЧАС ━━━", self.eng.report(daily=False)]
+        try:
+            from . import utilization
+            live.append(utilization.line(self.eng.cfg.state_dir, "основной"))
+        except Exception as e:  # noqa: BLE001 — письмо уходит и без строки загрузки
+            print(f"release: utilization line: {type(e).__name__}: {e}", flush=True)
+        return doc + "\n\n" + "\n".join(x for x in live if x)
+
     def release_intro(self, version: str) -> bool:
-        """Один раз на версию: вводное письмо всей команде как знак, что система обновилась."""
+        """Один раз на версию: письмо о выпуске всей команде (04.12: частями по разделам, без очереди тревог)."""
         if not self._intro_once(f"release-{version}"):
             return False
-        text = f"🆕 Система обновлена до {version}. Ниже — вводное письмо, которое получает новый участник.\n\n"
-        body = text + self.intro_text("Команда")
+        parts = split_parts(self.release_text(version))
         if self.group_id:
-            self.send(body)
+            for part in parts:
+                self.send_to_team(part)
             return True
         for cid in [self.chat_id, *sorted(self.viewers)]:
-            self.send_to(cid, body)
+            for part in parts:
+                self.send_to(cid, part)
         for c in sorted(self.partners):             # партнёру — лично; если дошло, при первом сообщении не повторяем
-            if self.send_to(c, body):
+            if all([self.send_to(c, part) for part in parts]):
                 self._intro_once(c)
         return True
 

@@ -61,7 +61,7 @@ def windows(end: int) -> dict:
     return {"IS": (_ts("2026-01-28"), _ts("2026-08-01")), "OOS": (_ts("2026-08-01"), end),
             "W1": (_ts("2026-01-28"), _ts("2026-04-15")), "W2": (_ts("2026-04-15"), _ts("2026-07-01")),
             "W3": (_ts("2026-07-01"), _ts("2026-09-15")), "W4": (_ts("2026-09-15"), end),
-            "LIVE": (_ts("2026-11-27"), end)}
+            "LIVE": (_ts("2026-11-27"), end), "D1": (end - 86400, end)}
 
 
 def _job(a):
@@ -92,10 +92,16 @@ def main():
     ap.add_argument("--vars", default="v1,v1a,v2")
     ap.add_argument("--base", default="v2", help="с чем сравнивать (вердикт validate.verdict)")
     ap.add_argument("--strict", action="store_true", help="каждый вариант ещё и при строгом исполнении (шум допущений)")
+    ap.add_argument("--windows", default="", help="только эти окна через запятую, напр. D1 (последние 24 ч) — "
+                                                  "быстрый пункт «живое против истории за 24 ч» ежечасного чекапа")
     a = ap.parse_args()
     from tradebot.crypto.twins import _load
     end = max(_load(Path(a.data), "BTC")) + 3600
     ws = windows(end)
+    if a.windows:
+        ws = {k: v for k, v in ws.items() if k in a.windows.split(",")}
+    else:
+        ws.pop("D1")
     names = a.vars.split(",")
     if a.strict:
         names = names + [v + "@strict" for v in names if v + "@strict" not in names]

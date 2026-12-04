@@ -97,6 +97,20 @@ class Crane:
                         round(dd, 4), action])
 
     # ---------- для мозга ----------
+    def _den(self, eng, b: str, peak: float) -> float:
+        """База просадки. 04.12 выбор Станислава (карточка, Т-850): рукав учебного кошелька торгует от кошелька, а его
+        бухгалтерский капитал — $16, поэтому −$1,4 давали «−8,6%» и ложный С1. Как у фондов (лимит пода от денег, которыми
+        он торгует): база рукава — доля кошелька SCHOOL_CRANE_SHARE (1/8 ≈ $250 при кошельке $2 000), не меньше пика.
+        Предохранитель всего кошелька −10% (toolkit) не меняется; у остальных капсул база — свой пик, как было."""
+        try:
+            from . import toolkit
+            if self.book == "основной" and toolkit.is_school(b) and toolkit.on():
+                share = float(os.getenv("SCHOOL_CRANE_SHARE", "0.125") or 0.125)
+                return max(peak, toolkit.wallet(eng.account, eng.prices) * share)
+        except Exception:  # noqa: BLE001 — без кошелька база прежняя
+            pass
+        return peak
+
     def mult(self, bot: str) -> float:
         if mode(self.book) not in ("on", "half"):
             return 1.0
@@ -179,7 +193,8 @@ class Crane:
                 self.peak[b] = eq
                 changed = True
             self.peak[b] = max(self.peak[b], eq)
-            dd = eq / self.peak[b] - 1
+            den = self._den(eng, b, self.peak[b])
+            dd = (eq - self.peak[b]) / den
             if dd <= -CLOSE:
                 if m == "on" and self.book == "арена" and lvl != 3:
                     # арена — лаборатория: позиции закрыты, но капсула торгует четвертью размера, чтобы данные шли
@@ -207,7 +222,7 @@ class Crane:
                     self._log(now, b, dd, f"закрыть (режим {m}: только тревога)")
                     changed = True
             elif dd <= -HALF and lvl == 0:
-                self.level[b], self.need[b] = 1, self.peak[b] * (1 - RECOVER)
+                self.level[b], self.need[b] = 1, self.peak[b] - den * RECOVER
                 act = "новые сделки вдвое" if m in ("on", "half") else "режим «watch»: только тревога"
                 ev.append(f"{tag}🛡 Риск-офис · стоп-кран: «{b}» {dd:.1%} от своего пика (лимит −{HALF:.0%}) — {act}")
                 self._log(now, b, dd, act)
@@ -217,7 +232,7 @@ class Crane:
                 ev.append(f"{tag}🛡 Риск-офис · стоп-кран: «{b}» заработала +{RECOVER:.1%} на четверти — теперь размер вдвое")
                 self._log(now, b, dd, "размер вдвое")
                 changed = True
-            elif lvl == 1 and eq >= self.need.get(b, self.peak[b] * (1 - RECOVER)):
+            elif lvl == 1 and eq >= self.need.get(b, self.peak[b] - den * RECOVER):
                 self.level[b] = 0
                 self.warned.pop(b, None)
                 ev.append(f"{tag}✅ Риск-офис · стоп-кран: «{b}» вернулась к пику ({dd:+.1%}) — размер снова полный")
@@ -234,7 +249,8 @@ class Crane:
             b, lvl = bot.name, self.level.get(bot.name, 0)
             if lvl:
                 sl = eng.account.sleeves.get(b)
-                dd = sl.equity(eng.prices) / self.peak[b] - 1 if sl and self.peak.get(b) else 0.0
+                dd = ((sl.equity(eng.prices) - self.peak[b]) / self._den(eng, b, self.peak[b])
+                      if sl and self.peak.get(b) else 0.0)
                 rows.append(f"  {b}: {({1: 'размер вдвое', 2: 'выключена', 3: 'четверть размера'})[lvl]} ({dd:+.1%} от пика)")
         head = (f"🛡 Стоп-кран риск-офиса ({self.book}, режим «{m}»): −{HALF:.0%} от пика капсулы → вдвое, "
                 f"−{CLOSE:.1%} → закрыть (основной: выключить до человека; арена: четверть, второй удар — выключить на {COOL_D} дней)")

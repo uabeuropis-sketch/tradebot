@@ -472,3 +472,30 @@ def test_every_wallet_sleeve_can_size_above_its_minimum(tmp_path, monkeypatch):
         if usd < mn:
             bad.append(f"{b.name}: ${usd:.0f} < ${mn:.0f}")
     assert not bad, bad
+
+
+def test_dust_leg_is_swept_and_pairs_rebalance_next_hour(tmp_path, monkeypatch):
+    """04.12 аудитор 14:45 NY: «пылевые» ноги ($0,00–0,14, qty 1e−18) после входов до PR 475 считались живыми — после
+    перезапуска last_rebal брался из их t0, повтор «через час» не срабатывал (условие «нет ног»), пересмотр ждал до
+    завтра. Класс: позиция дешевле минимальной заявки считается живой. Пыль закрывает factor.dust у всех рукавов,
+    пустая книга пар пробует снова через час."""
+    from tradebot.crypto import factor, paper
+    e = _main(tmp_path, monkeypatch)
+    bot = next(b for b in e.bots if b.name == "sch_pairs_rev")
+    sl = e.account.sleeves[bot.name]
+    e.account.gate = None
+    c = next(iter(bot.st))
+    sl.pos(c).qty, sl.pos(c).avg = -2.5e-18, e.prices[c]
+    sl.pos("ETH").qty, sl.pos("ETH").avg = -0.0001, e.prices["ETH"]        # ~$0,1
+    assert not paper.is_live(sl.pos(c), e.prices[c]) and not paper.is_live(sl.pos("ETH"), e.prices["ETH"])
+    hour = int(e.now // 3600)
+    bot.last_rebal = hour - 2                                            # «пересмотр был 2 ч назад»
+    out = factor.dust(e)
+    assert f"{bot.name}:{c}" in out and f"{bot.name}:ETH" in out
+    assert not any(p.qty for p in sl.positions.values())
+    e.now += 3600
+    bot.on_hour(c, e.hist[c], e._ctx())
+    assert bot.last_rebal is None or int(e.now // 3600) - bot.last_rebal >= bot.every   # пересмотр не ждёт сутки
+    # живая нога не пыль и не трогается
+    sl.pos(c).qty, sl.pos(c).avg = -300 / e.prices[c], e.prices[c]
+    assert paper.is_live(sl.pos(c), e.prices[c]) and factor.dust(e) == []

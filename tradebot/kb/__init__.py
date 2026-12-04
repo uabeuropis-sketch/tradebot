@@ -21,8 +21,12 @@ from .reference import GLOSSARY, INDICATORS, SOURCES, STOCKS, TRENDS
 from .rules import RISK, STYLES, TRAPS
 from .shelves import GROUPS as SHELF_GROUPS, SHELVES
 from .strategies import CATEGORIES, STRATEGIES
+from .ours import OURS, SHELF_LINKS as _OUR_LINKS
 
-VERSION = "2026-12-03"
+if not any(s["cat"] == "ours" for s in STRATEGIES):    # наши стратегии (04.12) — в общий список один раз
+    STRATEGIES.extend(OURS)
+
+VERSION = "2026-12-04"
 REGIMES = {"up": "рост", "down": "падение", "range": "боковик", "quiet": "тихий рынок", "high_vol": "высокая волатильность",
            "events": "события", "euphoria": "эйфория", "capitulation": "капитуляция", "illiquid": "тонкий рынок",
            "squeeze": "сжатие", "regime_shift": "смена режима", "weekend": "выходные"}
@@ -36,6 +40,11 @@ PLAYER = {p["id"]: p for p in PLAYERS}
 for _p in PLAYERS:                       # ссылки игроков: стратегии отдельно, полки отдельно
     _p["shelves"] = [x for x in _p["strategies"] if x in SHELF]
     _p["strategies"] = [x for x in _p["strategies"] if x in STRAT]
+for _sid, _hs in _OUR_LINKS.items():       # наши стратегии видны в полках своих ситуаций
+    for _hid in _hs:
+        _st = next(h for h in SHELVES if h["id"] == _hid)["strategies"]
+        if _sid not in _st:
+            _st.append(_sid)
 STRAT_SHELVES: dict[str, list[str]] = {}
 for _h in SHELVES:
     for _s in _h["strategies"]:
@@ -145,7 +154,7 @@ def brief(sid: str, limit: int = 3000) -> str:
              "Признаки: " + h["signs"],
              "Игроки: " + "; ".join(h["players"][:4]),
              "Стратегии (✓ проверено, ◐ в своей ситуации, ? гипотеза, ✗ история против): "
-             + ", ".join(f"{proof_mark(s, sid)}{STRAT[s]['name']} [{s}]" for s in h["strategies"][:6]),
+             + ", ".join(f"{proof_mark(s, sid)}{STRAT[s]['name']}{'·наша' if STRAT[s]['cat'] == 'ours' else ''} [{s}]" for s in h["strategies"][:8]),
              "Правила: " + " | ".join(h["rules"][:4]),
              "Лайфхаки: " + " | ".join(h["hacks"][:3]),
              "Ловушки: " + " | ".join(h["traps"][:3]),

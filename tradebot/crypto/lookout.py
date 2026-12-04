@@ -284,6 +284,7 @@ class Lookout:
             self.sent[k] = now
         self.n += 1
         body = "\n".join(f"• {t}" for _, t in fresh)
+        body += self._wallets_line()
         msg = ("🆘 Дозор: модель застряла или рынок против нас. Зову Центр принятия решений на разбор.\n" + body)
         self._log(now, fresh)
         if self.call_center:
@@ -293,6 +294,19 @@ class Lookout:
             except Exception as e:  # noqa: BLE001
                 print(f"lookout call_center failed: {type(e).__name__}", flush=True)
         return msg
+
+    def _wallets_line(self) -> str:
+        """04.12 (Станислав: «пошли звоночки — посмотрели, как у топ-100 кошельков»): к тревоге — снимок лучших
+        кошельков не старше 5 мин (≤ 8 с на опрос). Справка для разбора, правилом не становится."""
+        if not (self.state_dir / "kb_wallets.json").exists():
+            return ""
+        try:
+            from . import altdata
+            t = altdata.flash_text(altdata.flash(self.state_dir))
+            return f"\n• {t}" if t else ""
+        except Exception as e:  # noqa: BLE001 — справка не мешает дозору
+            print(f"lookout wallets: {type(e).__name__}: {e}", flush=True)
+            return ""
 
     def _log(self, now: float, rows) -> None:
         p = self.state_dir / "lookout.csv"

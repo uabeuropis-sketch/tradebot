@@ -33,7 +33,7 @@ def walk(n, seed, drift=0.0):
 
 def test_twenty_bots_registered_as_kb_strategies():
     ids = {s["id"]: s for s in STRATEGIES}
-    assert len(KB_BOTS) == 28
+    assert len(KB_BOTS) == 30
     for n, cls in KB_BOTS.items():
         assert n in ARENA_BOTS and n in ARENA_NAMES and n in ids, n
         assert live.strategy_of(n) == n
@@ -50,7 +50,7 @@ def test_agg_and_adx():
     assert x > 20 and pdi > mdi
 
 
-@pytest.mark.parametrize("name", sorted(set(KB_BOTS) - {"liq_snap"}))
+@pytest.mark.parametrize("name", sorted(set(KB_BOTS) - {"liq_snap", "whale_follow", "basis_snap"}))
 def test_each_bot_enters_with_stop_on_right_side(tmp_path, name):
     coins = ["BTC", "ETH", "SOL", "XRP", "DOGE", "ADA", "LINK", "AVAX", "DOT", "LTC", "BNB"]
     e = ArenaEngine(CryptoConfig(coins=coins, trend_coins=["BTC"], state_dir=tmp_path), persist=False, bots=[name])
@@ -81,9 +81,35 @@ def test_our_bots_are_our_strategies_and_liq_snap_buys_cascade():
     from tradebot.crypto.kbbots import LiqSnapBot
     ours = {s["id"]: s for s in OURS}
     arena = {k for k in KB_BOTS if k in ours}
-    assert len(arena) == 8 and all(ours[k]["status"] == "arena" for k in arena)
+    assert len(arena) == 10 and all(ours[k]["status"] == "arena" for k in arena)
     h = walk(100, 7)
     p = h[-1].close
     h.append(Bar(h[-1].t + 3600, p, p * 1.002, p * 0.90, p * 0.99))
     sig = LiqSnapBot(["BTC"]).signal("BTC", h, h, SimpleNamespace(now=h[-1].t))
     assert sig and sig[0] == 1 and sig[1] < h[-1].low < h[-1].close < sig[2]
+
+
+def test_whale_follow_and_basis_snap_trade_on_live_data(monkeypatch):
+    """04.12: кошельки — по снимку kb_wallets.json, базис — по премии перпа crowd.py; без данных молчат."""
+    from tradebot.crypto import crowd
+    from tradebot.crypto.kbbots import BasisSnapBot, WhaleFollowBot
+    h = walk(100, 3)
+    now = h[-1].t + 3600
+    cx = SimpleNamespace(now=now)
+    snap = {"t_pos": now - 600, "positions": {"by_coin": {"BTC": {"long": 4, "short": 1, "bias": 0.7}}},
+            "prev": {"by_coin": {"BTC": {"long": 2, "short": 1, "bias": 0.3}}}}
+    monkeypatch.setattr(WhaleFollowBot, "snap", classmethod(lambda cls: snap))
+    w = WhaleFollowBot(["BTC"])
+    sig = w.signal("BTC", h, h, cx)
+    assert sig and sig[0] == 1 and sig[1] < h[-1].close
+    snap["t_pos"] = now - 3 * 3600                                    # старый снимок — молчим
+    assert w.signal("BTC", h, h, cx) is None
+    b = BasisSnapBot(["BTC"])
+    for i in range(30):                                               # 30 часов спокойной премии
+        monkeypatch.setitem(crowd._snap, "BTC", {"premium": 0.0002 * (1 if i % 2 else -1)})
+        b._zp = b._z("BTC", now - (30 - i) * 3600)
+    monkeypatch.setitem(crowd._snap, "BTC", {"premium": 0.004})       # перп резко дороже индекса
+    b._zp = b._z("BTC", now)
+    sig = b.signal("BTC", h, h, cx)
+    assert sig and sig[0] == -1 and sig[1] > h[-1].close
+    assert BasisSnapBot(["BTC"]).signal("BTC", h, h, cx) is None       # нет истории премии — молчит

@@ -157,6 +157,16 @@ class Brain:
         approved, verdict, why = self._learned(bot, coin, approved, verdict, why)
         approved, verdict, why = self._advised(bot, coin, open_part, price, approved, verdict, why)
         approved, why = self._cut_floor(approved, verdict, why)
+        if approved:
+            # 04.12 пессимист (pessimist.py): встречная проверка каждого входа — режет размер или пропускает один вход
+            try:
+                from . import pessimist
+                q2, pw = pessimist.check(e, self, bot, coin, approved, price, p)
+                if pw:
+                    approved, verdict = q2, ("урезано" if q2 else "отклонено")
+                    why = (why + "; " if why else "") + pw
+            except Exception as ex:  # noqa: BLE001
+                print(f"pessimist error: {type(ex).__name__}: {ex}", flush=True)
         self._log(bot, coin, open_part, price, approved, verdict, why, reason)
         if approved:
             self.opens.setdefault(bot, deque()).append(e.now)

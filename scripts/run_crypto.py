@@ -99,13 +99,39 @@ def learn_night() -> bool:
     return os.getenv("LEARN_NIGHT", "on").lower() not in ("off", "no", "0")
 
 
+def _learning_stale(state_dir: Path, now: float) -> bool:
+    """П-037 (04.12): отметку съела упавшая пачка — growth.csv стоял 34 ч до следующего вечернего разбора.
+    Табель роста старше LEARN_STALE_H (30 ч) — пачка запускается сама, не чаще раза в 12 ч и не в 05:45–06:20 UTC
+    (00:45–01:20 NY: сброс счетов и установка версии)."""
+    g = state_dir / "growth.csv"
+    if not g.exists() or now - g.stat().st_mtime < float(os.getenv("LEARN_STALE_H", "30")) * 3600:
+        return False
+    tm = time.gmtime(now)
+    if 5 * 60 + 45 <= tm.tm_hour * 60 + tm.tm_min < 6 * 60 + 20:
+        return False
+    heal = state_dir / "learning_heal.json"
+    try:
+        if now - float(json.loads(heal.read_text()).get("t", 0)) < 12 * 3600:
+            return False
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    try:
+        heal.write_text(json.dumps({"t": now}))
+    except OSError:
+        return False
+    print("обучение: табель роста старше 30 ч — ночная пачка запускается сама (самолечение)", flush=True)
+    return True
+
+
 def learning_night_tick(eng, panel, arena=None, now: float | None = None) -> bool:
     """Ночная пачка обучения: вечерний разбор оставил отметку — в час LEARN_HOUR_UTC (или позже, до 6:00 UTC)
     ученик, совет, центр обучения и перекличка отделов отрабатывают один раз. True — пачка запущена."""
     now = now or time.time()
     mark = Path(eng.cfg.state_dir) / LEARN_MARK
     if not mark.exists():
-        return False
+        if not _learning_stale(Path(eng.cfg.state_dir), now):
+            return False
+        mark.write_text(json.dumps({"t": 0, "heal": True}))   # самолечение: табель роста стоит — пачка сразу
     h = time.gmtime(now).tm_hour
     start = int(os.getenv("LEARN_HOUR_UTC", "1"))
     try:                                         # П-037 (04.12): разбор прошёл днём (мозг-процесс был выключен) —
@@ -234,6 +260,18 @@ def learning(eng, panel, arena=None) -> None:
         print(f"learn/council error: {type(e).__name__}: {e}", flush=True)
     if texts:
         panel.digest("\n\n".join(texts), "обучение и совет")
+    # 04.12 (П-037, балл «библиотека данных»): execution.json и growth.csv стояли 34 ч — ночная пачка доходила до
+    # ученика (learn/stats.csv свежий), а дальше центр обучения пересобирал brain.db 150+ МБ в памяти и процесс не
+    # доживал до табеля роста. Дешёвые и независимые шаги (цена исполнения, перекличка, табель) — первыми.
+    try:                                         # табель роста отделов (01.12): каждый отдел учится — видно ли это
+        from tradebot.crypto import growth, staff
+        ex = staff.save_execution(eng.cfg.state_dir, eng.now)      # отдел исполнения: цена исполнения за 7 дней
+        rc = staff.roll_call(eng.cfg.state_dir)                    # перекличка: кто отработал, кто простаивает
+        ass = growth.record(eng.cfg.state_dir, eng.now)
+        panel.digest(staff.roll_text(rc) + "\n\n" + staff.execution_text(ex) + "\n\n" + growth.text(ass), "отделы: перекличка и рост")
+        eng.growth_calls = growth.calls(ass) + staff.calls(rc)
+    except Exception as e:  # noqa: BLE001
+        print(f"growth error: {type(e).__name__}: {e}", flush=True)
     stocks = getattr(eng, "stocks", None)
     try:
         panel.digest(school.run(eng.cfg.state_dir, arena, stocks_text=stocks.table() if stocks else "",
@@ -251,15 +289,6 @@ def learning(eng, panel, arena=None) -> None:
         panel.digest(progress.daily(eng.cfg.state_dir, eng.now), "строительство модели")
     except Exception as e:  # noqa: BLE001
         print(f"progress error: {type(e).__name__}: {e}", flush=True)
-    try:                                         # табель роста отделов (01.12): каждый отдел учится — видно ли это
-        from tradebot.crypto import growth, staff
-        ex = staff.save_execution(eng.cfg.state_dir, eng.now)      # отдел исполнения: цена исполнения за 7 дней
-        rc = staff.roll_call(eng.cfg.state_dir)                    # перекличка: кто отработал, кто простаивает
-        ass = growth.record(eng.cfg.state_dir, eng.now)
-        panel.digest(staff.roll_text(rc) + "\n\n" + staff.execution_text(ex) + "\n\n" + growth.text(ass), "отделы: перекличка и рост")
-        eng.growth_calls = growth.calls(ass) + staff.calls(rc)
-    except Exception as e:  # noqa: BLE001
-        print(f"growth error: {type(e).__name__}: {e}", flush=True)
     if datetime.fromtimestamp(eng.now, timezone.utc).weekday() == 6:
         crit = learn.critic(learn.weekly_pack(dirs))
         if crit:
@@ -834,12 +863,13 @@ def main() -> None:
             if isinstance(bars, Exception):
                 raise bars
         except Exception as ex:  # noqa: BLE001 — монета только арены не должна ронять запуск
-            if c in eng.all_coins:
+            # 04.12: монеты разведки у охотников кошелька (hunt_wallet.extra_coins) запуск тоже не роняют
+            if c in set(eng.cfg.coins) | set(eng.cfg.trend_coins):
                 raise
             print(f"арена: монета {c} недоступна ({type(ex).__name__}), пропускаю")
             dead.append(c)
             continue
-        if not bars and c not in eng.all_coins:
+        if not bars and (c not in eng.all_coins or c not in set(eng.cfg.coins) | set(eng.cfg.trend_coins)):
             dead.append(c)
             continue
         for e, res in ((eng, resumed), (arena, a_resumed)):
@@ -856,6 +886,16 @@ def main() -> None:
         with arena.lock:
             arena.now = max(arena.now, hour)
     feed = [c for c in feed if c not in dead]
+    gone = [c for c in dead if c in eng.all_coins]   # 04.12: монета разведки без свечей — убрать у основного целиком
+    if gone:
+        with eng.lock:
+            eng.all_coins = [c for c in eng.all_coins if c not in gone]
+            for c in gone:
+                eng.hist.pop(c, None)
+                eng.cur.pop(c, None)
+            for b in eng.bots:
+                if any(c in b.coins for c in gone):
+                    b.coins = [c for c in b.coins if c not in gone]
     pcheck = None
     if os.getenv("PRICE_CHECK", "on").lower() not in ("off", "no", "0"):
         from tradebot.crypto.pricecheck import Checker
@@ -1228,6 +1268,9 @@ def main() -> None:
                     eng.launch_watch = launchwatch.LaunchWatch(cfg.state_dir)
                 with eng.lock:
                     launch = eng.launch_watch.step(eng, time.time(), getattr(eng, "pulse", None))
+                ann = eng.launch_watch.pop_announce()
+                if ann:
+                    panel.send(ann)
             except Exception as e:  # noqa: BLE001 — сторож не мешает торговле
                 print(f"launchwatch error: {type(e).__name__}: {e}", flush=True)
             with eng.lock:

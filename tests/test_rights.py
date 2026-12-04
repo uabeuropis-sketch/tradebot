@@ -82,3 +82,20 @@ def test_task_missed_halves_vote(tmp_path, monkeypatch):
 def test_no_why_refused(tmp_path, monkeypatch):
     e = _eng(tmp_path, monkeypatch)
     assert rights.get(e).grant(e, {"kind": "bot_on", "bot": "trend", "why": "надо"}, e.now).startswith("⛔")
+
+
+def test_pulse_code_boosts_unblocked_book_bots_on_low_load(tmp_path, monkeypatch):
+    """04.12: Т4 красный — код сам даёт boost ботам ядра из книги отборщика, которых мозг не блокирует."""
+    from tradebot.crypto import pulse
+    from tradebot.kb import live as kblive
+    e = _eng(tmp_path, monkeypatch)
+    names = [b.name for b in e.bots if not b.name.startswith("sch_")][:2]
+    assert len(names) == 2
+    sid = {n: kblive.strategy_of(n) or n for n in names}
+    monkeypatch.setattr(kblive, "strategy_of", lambda b: sid.get(b, b))
+    e._kb_select = {"picks": [{"sid": sid[n]} for n in names]}
+    e.brain.blocked = lambda: {names[1]: "закон Т-2"}
+    txt = pulse.code_act(e, "Т4", e.now)
+    assert names[0] in txt and names[1] not in txt
+    assert rights.boost_for(e, names[0]) > 1 or any(x in names[0] for x in ("grid", "ladder", "dca"))
+    assert pulse.code_act(e, "Т7", e.now) == ""

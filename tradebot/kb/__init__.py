@@ -53,6 +53,10 @@ STRAT_PLAYERS: dict[str, list[str]] = {}
 for _p in PLAYERS:
     for _s in _p["strategies"]:
         STRAT_PLAYERS.setdefault(_s, []).append(_p["id"])
+from . import sense  # noqa: E402 — органы чувств для полок без цифрового признака до 04.12
+for _h in SHELVES:
+    if not _h["detect"] and _h["id"] in sense.SHELF_KEY:
+        _h["detect"] = _h["id"]
 DETECT = {h["detect"]: h["id"] for h in SHELVES if h["detect"]}
 
 _WORD = re.compile(r"[a-zа-яё0-9_]+", re.I)
@@ -295,6 +299,11 @@ def features(e) -> dict:
             f["event"] = w.get("name") or w.get("title") or "событие"
     except Exception:  # noqa: BLE001
         pass
+    if sense.enabled():
+        try:
+            sense.features(e, f, now)
+        except Exception:  # noqa: BLE001 — база знаний не должна ронять торговлю
+            pass
     return f
 
 
@@ -419,19 +428,25 @@ def _rules(f: dict) -> dict[str, tuple[float, str]]:
             r["news_whipsaw"] = (0.6, "резкое движение в окне события")
     if _g(f, "depth_ratio", 1) < 0.5:
         r["mm_retreat"] = (0.6, "глубина стакана вдвое ниже обычной")
+    if sense.enabled():
+        for k, v in sense.rules(f).items():
+            if v[0] > r.get(k, (0, ""))[0]:
+                r[k] = v
     return r
 
 
 TIME_KEYS = {"weekend", "night", "asia", "us_open", "holiday", "options_expiry"}
+# фон, а не рынок: сами по себе не говорят, что делать (полка «не знаю» остаётся)
+BACKGROUND = TIME_KEYS | {"halving_cycle", "stocks_earnings", "stocks_bull", "illiquid_alt"}
 _DET_CACHE: dict = {}
 
 
 def detect_features(f: dict, n: int = 6) -> list[dict]:
     """Действующие полки по признакам: [{id, score, why}] по убыванию балла; если ничего, кроме времени суток,
     не узнано — полка «не знаю, что делать» (no_shelf): нейтральная часть работает, направленные ставки ×0,5."""
-    hits = [{"id": DETECT[k], "score": round(s, 2), "why": why} for k, (s, why) in _rules(f).items()
-            if s >= 0.5 and k in DETECT]
-    if not any(DETECT_KEY.get(x["id"]) not in TIME_KEYS for x in hits):
+    hits = [{"id": DETECT.get(k, k), "score": round(s, 2), "why": why} for k, (s, why) in _rules(f).items()
+            if s >= 0.5 and (k in DETECT or k in SHELF)]     # метка по новости — сразу id полки
+    if not any(DETECT_KEY.get(x["id"], x["id"]) not in BACKGROUND for x in hits):
         hits.append({"id": "no_shelf", "score": 0.5, "why": "ни одна рыночная полка не узнана"})
     hits.sort(key=lambda x: (-x["score"], DETECT_KEY.get(x["id"]) in TIME_KEYS))
     return hits[:n]
@@ -466,7 +481,21 @@ def context(e, limit: int = 3000) -> str:
         return ""
     head = "СИТУАЦИЯ ПО БАЗЕ: " + "; ".join(f"{SHELF[h['id']]['name']} ({h['score']:.1f}: {h['why']})" for h in hits)
     head = _cut(head, limit // 2)
-    return head + "\n" + brief(hits[0]["id"], limit - len(head.encode("utf-8")) - 1)
+    sd = getattr(getattr(e, "cfg", None), "state_dir", None)
+    tip = _wisdom_tip(hits[0]["id"], sd)
+    room = limit - len(head.encode("utf-8")) - len(tip.encode("utf-8")) - 2
+    return head + "\n" + brief(hits[0]["id"], max(room, 200)) + ("\n" + tip if tip else "")
+
+
+def _wisdom_tip(shelf: str, sd=None, n: int = 4) -> str:
+    """04.12: к справке перед входом — 4 правила памятки по ведению и риску + последнее выученное на наших сделках."""
+    try:
+        from . import wisdom
+        rules = [r for c, r in wisdom.RULES if c in ("вход", "ведение", "риск")][:n]
+        lr = sorted(wisdom._load(sd, both=True), key=lambda x: -float(x.get("t", 0)))[:2]
+        return "ПАМЯТКА: " + " | ".join(rules + [x["text"] for x in lr])
+    except Exception:  # noqa: BLE001
+        return ""
 
 
 def plan_line(e) -> str:
@@ -534,6 +563,13 @@ def note_main(e) -> None:
             e._kb_decision = LAST["decision"] = decide.hour(e, hits)
             LAST["decided"] = t // 3600
         except Exception:  # noqa: BLE001 — база знаний не должна мешать торговле
+            pass
+    from . import select
+    if select.enabled() and LAST.get("selected") != t // 3600:   # 04.12 отборщик: полки → стратегии → книга
+        try:
+            LAST["select"] = select.hour(e, hits)
+            LAST["selected"] = t // 3600
+        except Exception:  # noqa: BLE001
             pass
 
 

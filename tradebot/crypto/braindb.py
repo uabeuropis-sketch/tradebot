@@ -76,12 +76,34 @@ def connect(state_dir: Path) -> sqlite3.Connection:
     return con
 
 
-def _csv(p: Path) -> list[dict]:
+def _csv(p: Path):
+    """Строки CSV по одной (04.12: раньше весь файл читался в память — база мозга 150+ МБ собиралась в памяти целиком)."""
     try:
-        with p.open(newline="") as fh:
-            return list(csv.DictReader(fh))
+        fh = p.open(newline="")
     except OSError:
-        return []
+        return
+    with fh:
+        yield from csv.DictReader(fh)
+
+
+class _Sink:
+    """Таблица-приёмник: строки пишутся в базу пачками по BATCH, в памяти не копятся."""
+    BATCH = 5000
+
+    def __init__(self, con, name: str):
+        self.con, self.name, self.buf, self.n = con, name, [], 0
+
+    def append(self, row: tuple) -> None:
+        self.buf.append(row)
+        self.n += 1
+        if len(self.buf) >= self.BATCH:
+            self.flush()
+
+    def flush(self) -> None:
+        if self.buf:
+            ph = ",".join("?" * len(self.buf[0]))
+            self.con.executemany(f"INSERT INTO {self.name} VALUES ({ph})", self.buf)
+            self.buf = []
 
 
 def _num(x):
@@ -91,9 +113,11 @@ def _num(x):
         return None
 
 
-def _rows(state_dir: Path) -> dict[str, list[tuple]]:
+def _rows(state_dir: Path, out: dict | None = None) -> dict:
+    """Строки всех копий-источников. out — приёмники по таблицам (build пишет сразу в базу); без него — списки."""
     sd = Path(state_dir)
-    out: dict[str, list[tuple]] = {k: [] for k in COPIES}
+    if out is None:
+        out = {k: [] for k in COPIES}
     for src, d in (("main", sd), ("arena", sd / "arena")):
         for r in _csv(d / "trades.csv"):
             out["fills"].append((src, r.get("time_utc"), r.get("id"), r.get("bot"), r.get("coin"), r.get("action"),
@@ -199,12 +223,14 @@ def build(state_dir: Path) -> dict[str, int]:
         con.commit()
         con.execute("DETACH DATABASE old")
     counts = {}
-    for name, rows in _rows(sd).items():
+    sinks = {}
+    for name in COPIES:
         con.execute(f"CREATE TABLE {name} ({COPIES[name]})")
-        if rows:
-            ph = ",".join("?" * len(rows[0]))
-            con.executemany(f"INSERT INTO {name} VALUES ({ph})", rows)
-        counts[name] = len(rows)
+        sinks[name] = _Sink(con, name)
+    _rows(sd, sinks)                             # 04.12: потоком в базу — память не растёт с историей сделок
+    for name, sk in sinks.items():
+        sk.flush()
+        counts[name] = sk.n
     con.execute("CREATE INDEX IF NOT EXISTS closed_bot ON closed(bot)")
     con.execute("CREATE INDEX IF NOT EXISTS fills_bot ON fills(bot)")
     con.commit()

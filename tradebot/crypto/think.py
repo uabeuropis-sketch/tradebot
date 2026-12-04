@@ -663,6 +663,24 @@ class Thinker:
             pass
         px = eng.prices.get(t["coin"], pos.avg)
         why = f"мозг подумал (Claude): {why_txt[:120]}"
+        if not _on("THINK_EXIT", "off"):
+            # 04.12 единый принцип выхода (exits.py, карта конфликтов аудитора №7): правила выхода принадлежат стратегии.
+            # ИИ урезал шорт BNB у cta/breakout/sch_trend_cap сразу после входа и у вершины отскока (508,8) — мнение
+            # аналитика, а не закон риска и не право. Как у фондов: мнение меняет размер СЛЕДУЮЩИХ входов, открытую
+            # позицию ведут стоп и правила стратегии. Здесь — директива «вдвое» на бота×монету на 4 ч (вход), без выхода.
+            self.st["exit_to_size"] = self.st.get("exit_to_size", 0) + 1
+            try:
+                from . import directives
+                d = directives.get(eng)
+                if not any(x["kind"] == "half" and x["bot"] == t["bot"] and x.get("coin") in (t["coin"], "*")
+                           for x in d.active(eng.now or 0)):
+                    with eng.lock:
+                        d.add("основной", t["bot"], t["coin"], "half", "4",
+                              f"ИИ-мозг: {why_txt[:120]} (следующие входы вдвое 4 ч; открытую позицию ведёт стратегия)",
+                              eng.now or 0)
+            except Exception:  # noqa: BLE001
+                pass
+            return f"совет «{action}» → следующие входы {t['bot']} {t['coin']} вдвое 4 ч (выход — по правилам стратегии)"
         with eng.lock:
             if action == "закрыть":
                 eng.account.close(t["bot"], t["coin"], px, why)

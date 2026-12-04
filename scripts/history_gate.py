@@ -5,6 +5,11 @@
 версиях кода: базовой (main) и новой (ветка PR). Правка проходит, если новая не хуже базовой больше чем на
 GATE_TOL (0,2%/мес) ни в одном из двух окон. Иначе — выход 1 и таблица, почему.
 
+04.12 решение Станислава: история — техосмотр, а не запрет; главный судья — живой рынок. Красная проверка с записанной
+понятной причиной (строка «Причина history-gate: …» в описании PR, например «закрыта лазейка в законе риска»,
+«ужесточение стопа») проходит без Станислава. Его «да» нужно, только если правка ослабляет законы риска, включает
+живые деньги или опционы (это ловит scripts/critic.py hard_checks).
+
     python scripts/history_gate.py --data <market/1h из ветки reports> --base <папка с main> [--head .]
 """
 from __future__ import annotations
@@ -67,6 +72,19 @@ def run(tree: Path, data: str, w: str) -> dict:
     raise RuntimeError(f"{tree} {w}: прогон не дал итога\n{p.stderr[-2000:]}")
 
 
+REASON_TAG = "Причина history-gate:"
+
+
+def reason(body: str) -> str:
+    """Записанная причина, почему правка хуже на истории и всё равно вливается (пустая — причины нет)."""
+    for ln in (body or "").splitlines():
+        if REASON_TAG.lower() in ln.lower():
+            txt = ln[ln.lower().index(REASON_TAG.lower()) + len(REASON_TAG):].strip(" *_:-—")
+            if len(txt) >= 10:
+                return txt
+    return ""
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", required=True)
@@ -84,15 +102,24 @@ def main() -> int:
         bad = h < b - TOL
         ok &= not bad
         lines.append(f"| {w} | {b:+.2%}/мес | {h:+.2%}/мес | {h - b:+.2%} {'❌' if bad else '✅'} |")
-    md = ("## Проверка на истории (v2, настройки из config/settings.env)\n\n" + "\n".join(lines) + "\n\n"
-          + ("✅ Правка не хуже main — можно вливать." if ok else
-             f"❌ Правка хуже main больше чем на {TOL:.1%}/мес — не вливать без «да» Станислава с этой таблицей."))
+    why = reason(os.getenv("PR_BODY", ""))
+    if ok:
+        verdict = "✅ Правка не хуже main — можно вливать."
+    elif why:
+        verdict = (f"⚠ Правка хуже main на истории больше чем на {TOL:.1%}/мес, но причина записана: «{why}». "
+                   "История — техосмотр, судья — живой рынок (решение Станислава 04.12): вливается, живой результат "
+                   "смотрим на арене и в отчётах.")
+    else:
+        verdict = (f"❌ Правка хуже main больше чем на {TOL:.1%}/мес. Разберись, почему, и запиши в описание PR строку "
+                   f"«{REASON_TAG} …» — тогда проверка пройдёт. «Да» Станислава нужно, только если правка ослабляет "
+                   "законы риска, включает живые деньги или опционы.")
+    md = ("## Проверка на истории (v2, настройки из config/settings.env)\n\n" + "\n".join(lines) + "\n\n" + verdict)
     print(md)
     print(json.dumps({f"{t}:{w}": r for (t, w), r in res.items()}, ensure_ascii=False))
     if os.getenv("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
             f.write(md + "\n")
-    return 0 if ok else 1
+    return 0 if (ok or why) else 1
 
 
 if __name__ == "__main__":

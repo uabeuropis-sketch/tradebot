@@ -45,6 +45,15 @@ def atr4(hist: list[Bar], n: int = 14) -> float:
     return sum(rng) / n
 
 
+
+def _take_text(px: float, take_px: float) -> str:
+    """04.12 (Т-828): у тренда CTA цели нет, а формальная «цель» стоит на −90% (bear.CtaTrendBot). Числом в плане
+    она сбивала мозг («цель на порядок ниже цены — ошибка расчёта») — пишем словами."""
+    if px > 0 and abs(take_px - px) / px >= 0.5:
+        return "цели нет (держим тренд до разворота)"
+    return f"цель {take_px:.6g}"
+
+
 class RiskBot(Bot):
     """Общая часть ботов арены: размер по риску, учёт стопа/тейка, безубыток, пауза после серии стопов."""
     risk = 0.01           # доля счёта бота, которую теряем, если сработал стоп
@@ -79,7 +88,7 @@ class RiskBot(Bot):
             return False
         acc = ctx.account
         fill = acc.fill(self.name, coin, d * usd / px, px, maker,
-                        f"{why}; стоп {stop_px:.6g}, цель {take_px:.6g}, риск {self.risk * 100:g}% счёта",
+                        f"{why}; стоп {stop_px:.6g}, {_take_text(px, take_px)}, риск {self.risk * 100:g}% счёта",
                         edge=abs(take_px - px) / px)
         if not acc.last_filled:
             return False

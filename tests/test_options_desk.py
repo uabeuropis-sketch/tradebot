@@ -201,3 +201,60 @@ def test_every_position_has_stop_rule():
     for k, v in CATALOG.items():
         ex = v["exits"]
         assert ex.stop_x > 0, k                               # золотое правило: у каждой стратегии есть стоп
+
+
+class FakeBybit:
+    """Демо Bybit без сети: инструменты, стакан, заявки исполняются полностью."""
+
+    def __init__(self, free=0.9):
+        self.orders, self.free = [], free
+
+    def __call__(self, method, path, params=None):
+        p = params or {}
+        if path == "/v5/market/instruments-info":
+            return {"list": [{"symbol": f"BTC-X-{k:g}-{c}-USDT", "deliveryTime": str(int((NOW + d * 86400) * 1000)),
+                              "lotSizeFilter": {"qtyStep": "0.01", "minOrderQty": "0.01"}, "priceFilter": {"tickSize": "5"}}
+                             for d in (3, 7, 14, 30) for k in [round(100000 * (0.6 + 0.02 * i), -2) for i in range(41)]
+                             for c in ("C", "P")] if p.get("baseCoin") == "BTC" else []}
+        if path == "/v5/account/wallet-balance":
+            return {"list": [{"totalEquity": "10000", "totalAvailableBalance": str(10000 * self.free)}]}
+        if path == "/v5/market/tickers":
+            return {"list": [{"bid1Price": "100", "ask1Price": "110"}]}
+        if path == "/v5/order/create":
+            self.orders.append(p)
+            return {}
+        if path == "/v5/order/realtime":
+            o = next(x for x in self.orders if x["orderLinkId"] == p["orderLinkId"])
+            return {"list": [{"orderStatus": "Filled", "cumExecQty": o["qty"]}]}
+        return {}
+
+
+def test_bybit_mirror_buys_protection_first_and_closes_shorts_first(tmp_path, monkeypatch):
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    from tradebot.options.bybit_exec import BybitOptions
+    fb = FakeBybit()
+    bx = BybitOptions(tmp_path, "k", "s", scale=0.1, req=fb)
+    ch = synth_chain()
+    m = B.market("BTC", ch, closes(), NOW)
+    plan = build("opt_pcs", ch, NOW, m)
+    book = Book(100000.0)
+    p = book.open("opt_pcs", "opt_pcs", [(o, s * 1.0) for o, s in plan.legs], plan.risk_unit, NOW)
+    note = bx.open(p)
+    assert "2 из 2" in note
+    assert [o["side"] for o in fb.orders] == ["Buy", "Sell"]               # страховка раньше продажи
+    assert all(o["qty"] == "0.1" for o in fb.orders)                       # масштаб 0,1
+    fb.orders.clear()
+    bx.close(p.id)
+    assert fb.orders[0]["side"] == "Buy" and fb.orders[0]["reduceOnly"]    # сначала откуп проданного
+    assert fb.orders[0]["orderType"] == "Market"                           # выход не ждёт стакана
+
+
+def test_bybit_mirror_respects_main_margin(tmp_path, monkeypatch):
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    from tradebot.options.bybit_exec import BybitOptions
+    fb = FakeBybit(free=0.2)
+    bx = BybitOptions(tmp_path, "k", "s", scale=0.1, req=fb)
+    ch = synth_chain()
+    plan = build("opt_pcs", ch, NOW, B.market("BTC", ch, closes(), NOW))
+    p = Book(100000.0).open("opt_pcs", "opt_pcs", [(o, s * 1.0) for o, s in plan.legs], plan.risk_unit, NOW)
+    assert "основной счёт главнее" in bx.open(p) and not fb.orders

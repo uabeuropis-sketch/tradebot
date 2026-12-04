@@ -355,6 +355,100 @@ def _coin_view(e, coin) -> tuple[int, float | None]:
     return tr, run
 
 
+def grid_shock_on() -> bool:
+    """04.12 (Станислав: «нет плохих ботов — есть плохое назначение»; аудитор: в шоке сетка 51 отказ в час и доля
+    сутки пустая). GRID_SHOCK_COIN=on: шок у BTC не закрывает сетку целиком — она работает на монетах, которые сами
+    в своём боковике (режим по монете, как у маркетмейкеров: котировку снимают там, где поток токсичен, а не везде)."""
+    return os.getenv("GRID_SHOCK_COIN", "on").lower() not in ("off", "no", "0")  # noqa: E501 (флаг)
+
+
+def shock_fuse(e) -> str:
+    """Предохранитель режима (аудитор 04.12): сетка/возврат к среднему в шоке за этот шок дали минус больше
+    GRID_SHOCK_FUSE (0,3%) счёта — работа на спокойных монетах выключается до конца шока. Мерка — прибыль/убыток
+    рукавов семьи (закрытые + открытые, без перекладки капитала) от начала шока; старые лоты тоже в мерке — строже."""
+    d = desk_of(e)
+    until = getattr(d, "shock_until", 0) or 0
+    if not until or regime(e) != "shock":
+        return ""
+    acc, p = getattr(e, "account", None), getattr(e, "prices", None) or {}
+    if acc is None:
+        return ""
+    fam_bots = [b.name for b in getattr(e, "bots", []) if family(b) in MEANREV]
+    pnl = sum(acc.sleeves[n].equity(p) - acc.sleeves[n].capital for n in fam_bots if n in acc.sleeves)
+    st = e.__dict__.setdefault("grid_shock_fuse", {})
+    if st.get("until") != until:
+        st.clear()
+        st.update(until=until, pnl0=pnl, eq0=max(acc.equity(p), 1e-9), off="")
+    if st.get("off"):
+        return st["off"]
+    lim = float(os.getenv("GRID_SHOCK_FUSE", "0.003"))
+    if lim > 0 and pnl - st["pnl0"] < -lim * st["eq0"]:
+        st["off"] = (f"предохранитель режима: сетка в шоке −{(st['pnl0'] - pnl) / st['eq0']:.2%} счёта "
+                     f"(порог {lim:.1%}) — отставшая монета догоняет, до конца шока сетка не входит")
+    return st["off"]
+
+
+def grid_shock_ok(e) -> bool:
+    return grid_shock_on() and not shock_fuse(e)
+
+
+def coin_calm(e, coin: str, views: dict | None = None) -> bool:
+    """Монета сама не в шоке: ход за сутки < GRID_SHOCK_RUN часовых диапазонов (3) и за 12 ч < GRID_SHOCK_MOVE (3%).
+    Некрипто (золото, нефть, FX, индексы) — свой режим: только суточный ход < RUN_MAX."""
+    views = views if views is not None else {}
+    if coin not in views:
+        views[coin] = _coin_view(e, coin)
+    _, run = views[coin]
+    if run is None:
+        return False
+    from . import tradfi
+    if tradfi.market_of(coin) != "crypto":
+        return abs(run) < RUN_MAX
+    if abs(run) >= float(os.getenv("GRID_SHOCK_RUN", "3")):
+        return False
+    h = (getattr(e, "hist", {}) or {}).get(coin) or []
+    if len(h) < 13 or not h[-13].close:
+        return False
+    if abs(h[-1].close / h[-13].close - 1) >= float(os.getenv("GRID_SHOCK_MOVE", "0.03")):
+        return False
+    # как у маркетмейкеров: в общем шоке котируем только то, что не ходит вместе с BTC (связь за 24 ч < 0,6)
+    return btc_corr(e, coin) < float(os.getenv("GRID_SHOCK_CORR", "0.6"))
+
+
+def btc_corr(e, coin: str, n: int = 24) -> float:
+    """Связь часовых доходностей монеты с BTC за n часов (Пирсон). Мало данных — 1 (считаем связанной)."""
+    hs = getattr(e, "hist", {}) or {}
+    a, b = hs.get(coin) or [], hs.get("BTC") or []
+    if coin == "BTC":
+        return 1.0
+    if len(a) < n + 1 or len(b) < n + 1:
+        return 1.0
+    ra = [a[i].close / a[i - 1].close - 1 for i in range(-n, 0) if a[i - 1].close]
+    rb = [b[i].close / b[i - 1].close - 1 for i in range(-n, 0) if b[i - 1].close]
+    k = min(len(ra), len(rb))
+    ra, rb = ra[-k:], rb[-k:]
+    if k < 6:
+        return 1.0
+    ma, mb = sum(ra) / k, sum(rb) / k
+    cov = sum((x - ma) * (y - mb) for x, y in zip(ra, rb))
+    va = sum((x - ma) ** 2 for x in ra) ** 0.5
+    vb = sum((y - mb) ** 2 for y in rb) ** 0.5
+    return cov / (va * vb) if va > 0 and vb > 0 else 0.0
+
+
+def shock_lot(e, bot_name: str) -> float:
+    """Множитель лота сетки в общем шоке (GRID_SHOCK_LOT, 0,5): работаем, но вдвое меньше — как мейкеры в волатильность."""
+    if not grid_shock_ok(e) or regime(e) != "shock":
+        return 1.0
+    b = next((x for x in getattr(e, "bots", []) if x.name == bot_name), None)
+    if b is None or family(b) not in MEANREV or family(b) in BOOK["shock"]:
+        return 1.0
+    try:
+        return max(0.0, min(1.0, float(os.getenv("GRID_SHOCK_LOT", "0.5"))))
+    except ValueError:
+        return 0.5
+
+
 def _shock_side(e) -> int:
     h = (getattr(e, "hist", {}) or {}).get("BTC") or []
     if len(h) < 6:
@@ -387,8 +481,17 @@ def make_plan(e) -> dict:
         if not fam or is_control(b.name, fam):
             continue
         if fam not in BOOK[key]:
+            calm = ([c for c in getattr(b, "coins", []) or [] if coin_calm(e, c, views)]
+                    if key == "shock" and fam in MEANREV and grid_shock_ok(e) else [])
+            if calm:
+                plan["bots"][b.name] = {"on": True, "sides": [-1, 1], "coins": calm, "fam": fam,
+                                        "why": "шок у BTC, но эти монеты в своём боковике: сетка работает на них "
+                                               "(режим по монете), монеты в ходе не трогает"}
+                continue
             plan["bots"][b.name] = {"on": False, "sides": [], "coins": [], "fam": fam,
-                                    "why": WHY_OFF.get((key, fam), f"{FAMILY_NAMES[fam]} не для режима «{REGIME_NAMES[key]}»")}
+                                    "why": (shock_fuse(e) or "нет места под мандат: все монеты в своём ходе или связаны с BTC"
+                                            if key == "shock" and fam in MEANREV and grid_shock_on() else
+                                            WHY_OFF.get((key, fam), f"{FAMILY_NAMES[fam]} не для режима «{REGIME_NAMES[key]}»"))}
             continue
         if getattr(e, "arena_names", None) is None and getattr(e, "v2", False):
             mk = main_key(e)
@@ -455,7 +558,8 @@ def refuse(e, bot_name: str, coin: str | None = None, q: float = 0.0) -> str:
     fam = family(bobj) if bobj is not None else ""
     if not fam or is_control(bot_name, fam):
         return ""
-    if fam not in BOOK[key]:
+    if fam not in BOOK[key] and not (key == "shock" and fam in MEANREV and grid_shock_ok(e)
+                                     and (coin is None or coin_calm(e, coin))):
         why = WHY_OFF.get((key, fam), "")
         return (f"книга режимов: рынок — {REGIME_NAMES[key]}, {FAMILY_NAMES[fam]} сейчас не входит"
                 + (f" ({why})" if why else ""))

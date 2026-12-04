@@ -124,6 +124,19 @@ def test_error_registry_in_repo_is_valid():
     assert f["total"] == len(rows) and not math.isnan(f["user_share"])
 
 
+def test_error_registry_rows_have_exact_columns():
+    """Класс: строка реестра, дописанная руками, с запятой без кавычек или пропущенной
+    колонкой — поля съезжают (номер PR попадает в текст, отдел в «кто нашёл»), и честный
+    срок готовности считается по мусору. Каждая строка — ровно столько полей, сколько в шапке."""
+    import csv
+    p = Path(__file__).resolve().parents[1] / "config" / "errors.csv"
+    with open(p, encoding="utf-8") as f:
+        rows = list(csv.reader(f))
+    head = rows[0]
+    bad = [(i + 1, len(r)) for i, r in enumerate(rows[1:], 1) if r and len(r) != len(head)]
+    assert not bad, f"строки errors.csv с неверным числом полей (строка, полей): {bad}"
+
+
 def test_deputy_text(tmp_path):
     e = drills._engine(tmp_path, persist=True)
     e.fast_loop = deputy.FastLoop(tmp_path / "arena")

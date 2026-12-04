@@ -301,8 +301,11 @@ def added_specs(sd) -> dict:
         return {}
     d = _load(sd) if sd else dict(_MEM)
     out = {}
+    from tradebot.crypto.codex import is_neutral
     for k, v in (d.get("added") or {}).items():
-        out[k] = {"id": k, "name": "отборщик: " + v.get("name", k), "status": "school",
+        # 04.12 аудитор: пары/relval/сила против слабости, взятые отборщиком, — нейтральные книги. Без флага toolkit.sides
+        # давал им «только шорт» в падении: лонг-нога пары отклонялась, пара становилась ещё одним шортом рынка.
+        out[k] = {"id": k, "neutral": is_neutral(k), "name": "отборщик: " + v.get("name", k), "status": "school",
                   "regimes": {"up", "down", "range", "shock"}, "fam": "", "selected": True,
                   "entry": "как у бота на арене", "exit": "как у бота на арене",
                   "stop": "свой стоп бота + золотой стоп рукава",

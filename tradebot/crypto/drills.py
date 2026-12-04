@@ -268,7 +268,7 @@ def d_stale(tmp):
 
 def d_brake(tmp):
     e = _engine(tmp)
-    e.account.fill("trend", "BTC", 0.01, e.prices["BTC"], False, "учебная тревога")
+    e.account.fill("trend", "BTC", 100 / e.prices["BTC"], e.prices["BTC"], False, "учебная тревога")
     e.brake_level = 0
     e._brake(-(e.cfg.brake_stop_dd + 0.01))
     ok = e.brake_level == 2 and not any(p.qty for s in e.account.sleeves.values() for p in s.positions.values())
@@ -1226,6 +1226,12 @@ def d_think(tmp):
         return "fail", "вход не дошёл до ИИ"
     if abs(pos.qty) > abs(q0) * 0.75:
         from . import rights as _rg
+        from .think import _on as _think_on
+        if not _think_on("THINK_EXIT", "off"):   # 04.12 exits.py: совет ИИ режет следующие входы, а не открытую позицию
+            from . import directives as _dv
+            if any(x["kind"] == "half" and x["bot"] == bot.name for x in _dv.get(e).active(e.now or 0)):
+                return "ok", f"вход обдуман ИИ ({len(calls)} вызова), «урезать» → следующие входы вдвое, выход ведёт стратегия"
+            return "fail", "ИИ сказал «урезать», а директивы «вдвое» на следующие входы нет"
         if getattr(e, "hard_only", False) and not _rg.enabled():   # без прав мозга ИИ на основном только советует
             return "ok", f"вход обдуман ИИ ({len(calls)} вызова), «урезать» — совет: основной решают жёсткие проверки"
         return "fail", "ИИ сказал «урезать», а позиция не урезана"
@@ -1331,9 +1337,9 @@ def d_kill_switch(tmp):
     gate, e.account.gate = e.account.gate, None          # позиции ставим в обход мозга: учение про выход, не про вход
     for b in e.bots:
         c = b.coins[0]
-        e.account.fill(b.name, c, 0.01, e.prices[c], False, "учебная тревога")
+        e.account.fill(b.name, c, 100 / e.prices[c], e.prices[c], False, "учебная тревога")
     other = next((c for c in e.all_coins if c not in e.bots[0].coins), e.all_coins[-1])
-    e.account.fill(e.bots[0].name, other, 0.01, e.prices[other], False, "учебная тревога: позиция вне монет бота")
+    e.account.fill(e.bots[0].name, other, 100 / e.prices[other], e.prices[other], False, "учебная тревога: позиция вне монет бота")
     e.account.gate = gate
     before = sum(1 for s in e.account.sleeves.values() for x in s.positions.values() if x.qty)
     msg = e.kill()
@@ -1385,7 +1391,28 @@ def d_arena_crowd(tmp):
                                       else "пять копий могут поставить на одно и то же")
 
 
+def d_tracking_gap(tmp):
+    """Учение сверки «решение → исполнение» (04.12): биржа разошлась с бумагой больше порога — вызов Центра."""
+    from . import oversight
+    from .tracking import Tracking
+
+    class _M:
+        name = "bybit"
+        stat: dict = {}
+    m = _M()
+    tr = Tracking(tmp, "bybit")
+    t0 = 1_800_000_000.0
+    tr.update(10_000, 10_000, t0)
+    m.stat = {"track": tr.update(9_900, 10_050, t0 + 3600), "tca": {"shortfall_top": {"BNBUSDT": 3.1}}}
+    calls = [x for x in oversight.extra_from(None, None, [m]) if x[0] == "call"]
+    ok = len(calls) == 1 and "BNBUSDT" in calls[0][2] and "разрыв" in calls[0][2]
+    return ("ok" if ok else "fail"), ("разрыв бумага → биржа 1,5% — вызов Центра с монетами-виновницами" if ok
+                                      else f"вызова нет: {calls}")
+
+
 SIGNALS = [
+    ("биржа разошлась с бумагой (решение → исполнение)", "Центр (исполнение)",
+     "вызов с монетами-виновницами, разбор класса причины", d_tracking_gap),
     ("выключатель /kill", "Риск-офис", "закрыть всё, включая биржи, и не пускать входы", d_kill_switch),
     ("риск портфеля на сутки хуже −2,5% счёта (сценарии)", "Мозг (основной) по риск-офису",
      "новые входы вдвое, пока риск не вернётся выше −2%", d_scen_guard),

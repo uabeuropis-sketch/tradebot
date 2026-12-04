@@ -37,6 +37,25 @@ from urllib.parse import urlencode
 
 from .mirror import STOP_MOVE, AutoScale, _decimals, client_id, close_fraction, legs, scale_from_env
 
+PX_KEEP = 3000
+
+
+def _base_cid(cid: str) -> str:
+    """Номер заявки без хвостов перевыставления и добора по рынку (-r1, -mkt)."""
+    for tail in ("-mkt",):
+        if cid.endswith(tail):
+            cid = cid[: -len(tail)]
+    if len(cid) > 3 and cid[-3:-1] == "-r" and cid[-1].isdigit():
+        cid = cid[:-3]
+    return cid[:30]                                     # биржевые хвосты режут номер до 30–32 знаков
+
+
+def shortfall(side: str, paper_px: float, exec_px: float, qty: float) -> float:
+    """Недостача исполнения в $ (implementation shortfall, как у фондов): плюс — биржа исполнила хуже бумаги.
+    Покупка дороже бумаги — потеря, продажа дешевле — потеря."""
+    sgn = 1.0 if side.lower().startswith("b") else -1.0
+    return sgn * (exec_px - paper_px) * qty
+
 DEMO_URL = "https://api-demo.bybit.com"
 RECV = "10000"
 # Золотое правило на бирже (03.12): позиция без стопа ботов (сетка) всё равно получает аварийный стоп у биржи
@@ -207,6 +226,7 @@ class BybitDemoMirror(AutoScale):
             return
         self.rest[k] = want - n
         closing = (side == "SELL") == (pos_side == "LONG")
+        self._remember_px(cid, price)
         kind = self._send(sym, side, pos_side, n, closing, cid, maker)
         self.stat["sent"] += 1
         self.stat["last_order"] = f"{time.strftime('%m-%d %H:%M', time.gmtime())} {side} {pos_side} {n:g} {sym} ({cid})"
@@ -269,6 +289,28 @@ class BybitDemoMirror(AutoScale):
             return False
         return lst[0].get("orderStatus", "") in ("Cancelled", "Rejected") and not float(lst[0].get("cumExecQty") or 0)
 
+    def _px_path(self) -> Path:
+        return self.sd / f"mirror_{self.name}_px.json"
+
+    def _paper_px(self) -> dict:
+        try:
+            return json.loads(self._px_path().read_text())
+        except (OSError, ValueError):
+            return {}
+
+    def _remember_px(self, cid: str, price: float) -> None:
+        """Цена бумаги на каждую заявку (на диск: сервер перезапускается каждые 10 мин) — для недостачи исполнения."""
+        if not cid or not price or price <= 0:
+            return
+        d = self._paper_px()
+        d[_base_cid(cid)] = float(price)
+        if len(d) > PX_KEEP:
+            d = dict(list(d.items())[-PX_KEEP:])
+        try:
+            self._px_path().write_text(json.dumps(d))
+        except OSError:
+            pass
+
     def tca(self, now: float | None = None, hours: float = 24.0) -> dict:
         """Разбор исполнений биржи (TCA, как у фондов): настоящие комиссии, доля maker, ставка — за последние сутки.
         Модель на бумаге считает сетку maker всегда; здесь видно, сколько на деле ушло по рынку и во что обошлось."""
@@ -277,6 +319,9 @@ class BybitDemoMirror(AutoScale):
         fees = notional = 0.0
         n = n_maker = 0
         by: dict[str, dict] = {}
+        paper = self._paper_px()
+        gap_usd = gap_val = 0.0                         # 04.12: недостача исполнения против цены бумаги
+        gap_by: dict[str, float] = {}
         cursor = ""
         for _ in range(10):
             q = {"category": "linear", "startTime": start, "limit": 100}
@@ -290,6 +335,14 @@ class BybitDemoMirror(AutoScale):
                 mk = str(x.get("isMaker")).lower() in ("true", "1")
                 fees += fee
                 notional += val
+                pp = paper.get(_base_cid(str(x.get("orderLinkId") or "")))
+                ex, qx = float(x.get("execPrice") or 0), float(x.get("execQty") or 0)
+                if pp and ex > 0 and qx > 0:
+                    g = shortfall(str(x.get("side") or ""), pp, ex, qx)
+                    gap_usd += g
+                    gap_val += ex * qx
+                    sym = str(x.get("symbol") or "?")
+                    gap_by[sym] = gap_by.get(sym, 0.0) + g
                 n += 1
                 n_maker += mk
                 fam = (str(x.get("orderLinkId") or "").split("-")[3:4] or ["?"])[0].split(".")[0] or "?"
@@ -305,6 +358,9 @@ class BybitDemoMirror(AutoScale):
                "fees": round(fees, 2), "notional": round(notional, 2),
                "fee_rate_bp": round(fees / notional * 1e4, 2) if notional else None,
                "by": {k: dict(v, fees=round(v["fees"], 2), notional=round(v["notional"], 2)) for k, v in by.items()},
+               "shortfall_usd": round(gap_usd, 2),
+               "shortfall_bp": round(gap_usd / gap_val * 1e4, 2) if gap_val else None,
+               "shortfall_top": dict(sorted(((k, round(v, 2)) for k, v in gap_by.items()), key=lambda kv: -kv[1])[:5]),
                "t": int(now)}
         self.stat["tca"] = out
         return out
@@ -444,6 +500,14 @@ class BybitDemoMirror(AutoScale):
         if self.base is None:
             return 0
         self.targets = {}
+        dropped = 0                                     # 04.12: заявки из очереди после обнуления открывали старые
+        while True:                                     # позиции (ALGO/ARB лонг), сверка закрывала их по рынку
+            try:
+                self.q.get_nowait()
+                dropped += 1
+            except queue.Empty:
+                break
+        self.stat["dropped_on_kill"] = dropped
         res = self._req("GET", "/v5/position/list", {"category": "linear", "settleCoin": "USDT", "limit": 200})
         n = 0
         for p in res.get("list", []):
@@ -674,6 +738,9 @@ class BybitDemoMirror(AutoScale):
         if tc.get("fills"):
             sy += (f"\n   🧾 биржа за {tc['hours']:g} ч: {tc['fills']} исполнений, maker {tc['maker_share']:.0%}, "
                    f"комиссии ${tc['fees']:,.2f} ({tc['fee_rate_bp']} б.п. оборота)")
+            if tc.get("shortfall_bp") is not None:
+                sy += (f"\n   📉 недостача исполнения против бумаги: ${tc['shortfall_usd']:+,.2f} "
+                       f"({tc['shortfall_bp']:+} б.п.)")
         return (f"🪞 Демо Bybit{sc}: {'связь есть' if self.base else 'нет связи'}, ордеров {s['sent']}, пропущено "
                 f"{s['skipped']} (монет нет на Bybit {s['no_coin']}), ошибок {s['errors']}"
                 f"\n   🛡 стопов у биржи {s.get('stops', 0)} из {s.get('positions', 0)} позиций"

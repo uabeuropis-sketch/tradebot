@@ -63,14 +63,24 @@ def gold_risk(eng, bot: str) -> float:
         return GOLD_RISK
 
 
+BOOK_RISK_MAX = 0.03
+
+
 def book_risk(eng, bot: str) -> float:
     """Потолок общего открытого риска бота до золотых стопов, доля его капитала (GOLDEN_BOOK_RISK, по умолчанию 2% —
-    карточка Станислава 03.12 «2%, как сейчас»). Выше 2% нельзя: это линия паузы бота (Р-9)."""
-    try:
-        v = float(os.getenv("GOLDEN_BOOK_RISK", "0") or 0)
-    except ValueError:
-        v = 0.0
-    return min(v, 0.02) if v > 0 else 0.02
+    карточка Станислава 03.12 «2%, как сейчас»). 04.12 (П-036, загрузка 7%): свой потолок у основы бота —
+    GOLDEN_BOOK_RISK_<ОСНОВА> (например GOLDEN_BOOK_RISK_TREND=0.03): у трендовых стоп далеко (CTA — 3 дневных
+    диапазона, ~10% от цены), и при 2% бюджета в позициях не больше ~1/5 их денег. Потолок кода — BOOK_RISK_MAX (3%):
+    при лимите связанных монет CORE_SIDE_RISK 3% счёта худший случай «все стопы разом» — один дневной стоп Р-7."""
+    base = (getattr(eng, "desk_base", {}).get(bot) or getattr(eng, "bot_base", {}).get(bot, bot)).split("·")[0]
+    for key in (f"GOLDEN_BOOK_RISK_{base.upper()}", "GOLDEN_BOOK_RISK"):
+        try:
+            v = float(os.getenv(key, "") or 0)
+        except ValueError:
+            v = 0.0
+        if v > 0:
+            return min(v, BOOK_RISK_MAX)
+    return 0.02
 
 
 PART_ATR, PART_SHARE, TRAIL_ATR = 2.0, 0.5, 1.5   # +2 диап. → зафиксировать половину, остаток — скользящий стоп

@@ -282,3 +282,19 @@ def test_core_side_risk_caps_correlated_positions(tmp_path, monkeypatch):
     k, why = pilot.risk_room(e, "grid", coin, -0.01 * eq / px, px)
     assert k == 0.0 and "шортов ядра" in why
     assert pilot.risk_room(e, "grid", coin, 0.01 * eq / px, px)[0] == 1.0
+
+
+def test_book_risk_per_base_and_ceiling(tmp_path, monkeypatch):
+    """04.12 П-036: свой потолок риска у основы бота (GOLDEN_BOOK_RISK_<ОСНОВА>), выше 3% нельзя никогда."""
+    e, bot, coin, px = _grid(tmp_path)
+    monkeypatch.setenv("GOLDEN_BOOK_RISK", "0.02")
+    monkeypatch.delenv("GOLDEN_BOOK_RISK_GRID", raising=False)
+    assert pilot.book_risk(e, "grid") == 0.02
+    monkeypatch.setenv("GOLDEN_BOOK_RISK_GRID", "0.03")
+    assert pilot.book_risk(e, "grid") == 0.03
+    assert pilot.book_risk(e, "trend") == 0.02                      # у других основ — общий потолок
+    monkeypatch.setenv("GOLDEN_BOOK_RISK_GRID", "0.10")
+    assert pilot.book_risk(e, "grid") == pilot.BOOK_RISK_MAX == 0.03
+    monkeypatch.delenv("GOLDEN_BOOK_RISK_GRID")
+    monkeypatch.setenv("GOLDEN_BOOK_RISK", "")
+    assert pilot.book_risk(e, "grid") == 0.02                       # пусто — 2%, как по карточке 03.12

@@ -1,0 +1,115 @@
+"""Охотники разведки в учебном кошельке основного демо (04.12.2026, просьба Станислава поднять загрузку демо уже ночью).
+
+Разведка трендов (hunt.py, служба арены) раз в 5 минут пишет в папку арены hunt.json: «монеты в игре» — сильная серия
+свечей, пробой на объёме или разворот после ±8% за сутки. На арене у неё свои книги hunt_long / hunt_short. Здесь —
+два рукава учебного кошелька основного счёта, которые берут те же сигналы, но торгуют через движок основного (с
+зеркалами на демо Bybit и всеми законами мозга):
+  * только монеты основного (у остальных у движка нет цены и стопа у биржи);
+  * сигнал свежий — не старше FRESH_S (две свечи сканера), направление совпадает с книгой;
+  * стоп с первой секунды: 1,5 ATR(15 мин) от входа, не ближе 0,6% и не дальше 4% (как в hunt.py); цель 3R;
+  * безубыток после +1R, трейлинг 1,5R за лучшей ценой, выход по времени через 12 ч;
+  * риск 0,25% кошелька на сделку (0,5% арены × 0,5 — учебная ставка новой стратегии), не больше 4 позиций в сторону;
+  * режимы — по закону «без сделок против рынка»: лонг — рост и боковик, шорт — падение, боковик и шок.
+Дальше как у всех: конвейер снимает рукав при минусе С ОТКРЫТЫМИ на ≥30 сделках (pipeline.py).
+hunt.json нет (HUNT=off или служба арены выключена) — рукава молчат, торговля не ломается.
+"""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+
+from . import arena as _arena  # noqa: F401  (bear.py и arena.py импортируют друг друга: arena первой)
+from .bear import BearBot
+
+FRESH_S = 1800              # сигнал сканера живёт две свечи по 15 минут
+STOP_ATR, STOP_MIN, STOP_MAX = 1.5, 0.006, 0.04
+RR = 3.0
+_CACHE: dict = {"p": None, "mt": 0.0, "v": {}}
+
+
+def _dir() -> Path | None:
+    from . import toolkit
+    sd = toolkit._SD[0]
+    if sd is None:
+        return None
+    try:
+        from .arenaproc import arena_dir
+        return Path(arena_dir(sd))
+    except Exception:  # noqa: BLE001
+        return Path(sd) / "arena"
+
+
+def view() -> dict:
+    """hunt.json с кэшем по времени изменения файла (бары идут каждую минуту по каждой монете)."""
+    d = _dir()
+    if d is None:
+        return {}
+    p = d / "hunt.json"
+    try:
+        mt = p.stat().st_mtime
+    except OSError:
+        return {}
+    if _CACHE["p"] != p or _CACHE["mt"] != mt:
+        try:
+            _CACHE.update(p=p, mt=mt, v=json.loads(p.read_text()) or {})
+        except (OSError, ValueError):
+            return {}
+    return _CACHE["v"]
+
+
+def signal(coin: str, side: int, now: float) -> dict | None:
+    """Самый сильный свежий кандидат разведки по монете в сторону книги."""
+    best = None
+    for c in view().get("candidates") or []:
+        try:
+            if c.get("coin") != coin or int(c.get("d", 0)) != side or now - float(c.get("t", 0)) > FRESH_S:
+                continue
+            if float(c.get("atr") or 0) <= 0:
+                continue
+        except (TypeError, ValueError):
+            continue
+        if best is None or c.get("score", 0) > best.get("score", 0):
+            best = c
+    return best
+
+
+class HuntWalletBot(BearBot):
+    """Рукав кошелька по сигналам разведки: side=+1 — охотник на лонг, −1 — на шорт."""
+    hold_h = 12.0
+    trail_r = 1.5
+    max_side_open = 4
+
+    def __init__(self, coins, side: int = 1, risk: float | None = None):
+        super().__init__(coins)
+        self.side = 1 if side > 0 else -1
+        self.risk = float(risk if risk is not None else os.getenv("HUNT_WALLET_RISK", "0.0025"))
+        self.name = "hunt_long" if self.side > 0 else "hunt_short"
+
+    def on_hour(self, coin, hist, ctx):
+        return None                                   # сигнал — от разведки, в on_bar
+
+    def on_bar(self, coin, bar, ctx):
+        s = self.st[coin]
+        if ctx.account.sleeves[self.name].pos(coin).qty:
+            if not self.time_stop(coin, ctx, self.hold_h, bar.close):
+                self.manage(coin, bar, ctx, be_r=1.0)
+            return
+        if "entry" in s:
+            self._flat(coin)
+        if s.get("seen") and ctx.now - s.get("seen_t", 0) < FRESH_S:
+            return                                    # этот сигнал уже отработан (вход или отказ) — не повторять
+        c = signal(coin, self.side, ctx.now)
+        if not c:
+            return
+        key = f"{c.get('t')}:{c.get('kind', '')}"
+        if s.get("seen") == key:
+            return
+        s["seen"], s["seen_t"] = key, ctx.now
+        px = bar.close
+        dist = min(max(STOP_ATR * float(c["atr"]), px * STOP_MIN), px * STOP_MAX)
+        stop = px - self.side * dist
+        take = px + self.side * RR * dist
+        why = f"разведка трендов: {c.get('why') or c.get('kind') or 'сильный тренд'} (балл {float(c.get('score', 0)):.1f})"
+        s["sig"] = (self.side, stop, take, why)
+        super().on_bar(coin, bar, ctx)

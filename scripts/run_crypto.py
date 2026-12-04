@@ -532,6 +532,31 @@ def insight_loop(ins) -> None:
 CHART_BURST = int(os.getenv("CHART_BURST", "4"))
 
 
+_CHARTS_T: threading.Thread | None = None
+
+
+def send_charts_bg(panel, engines) -> bool:
+    """04.12 (Станислав: «задержки — починить процессами»): картинки и карточки рисуются и уходят в Телеграм
+    в своём потоке, цикл цен их не ждёт (замер speed.json: этап «тревоги и графики» 5–30 с в начале часа).
+    Предыдущая пачка ещё уходит — новые задания ждут в e.charts до следующего цикла. CHARTS_BG=off — по-старому."""
+    global _CHARTS_T
+    if os.getenv("CHARTS_BG", "on").lower() in ("off", "0", "no", "false"):
+        send_charts(panel, engines)
+        return False
+    if _CHARTS_T is not None and _CHARTS_T.is_alive():
+        return False
+
+    def run():
+        try:
+            send_charts(panel, engines)
+        except Exception as ex:  # noqa: BLE001 — картинки не мешают торговле
+            print(f"charts thread error: {type(ex).__name__}: {ex}", flush=True)
+
+    _CHARTS_T = threading.Thread(target=run, name="charts", daemon=True)
+    _CHARTS_T.start()
+    return True
+
+
 def send_charts(panel, engines) -> None:
     """Картинки закрытых сделок (В-2) и отчёты-карточки. Не нарисовалось или Телеграм не принял — уходит текстом.
     Если закрылось сразу много (пауза бота, массовый выход), картинками идут CHART_BURST самых крупных по итогу,
@@ -1234,7 +1259,7 @@ def main() -> None:
         if held and (time.time() - sent_at >= 60 or any(x.startswith(("🛑", "🆘")) for x in ev)):
             panel.alert("\n\n".join(held))       # стоп мозга и беда — сразу; тревоги — Центру, сделки — в группу
             held, sent_at = [], time.time()
-        send_charts(panel, [eng] + ([arena] if arena else []))
+        send_charts_bg(panel, [eng] + ([arena] if arena else []))
         marks.append(("тревоги и графики", time.time()))
         try:                                   # дежурный по данным и сбоям: раз в час, тревога только при смене
             msg = eng.watchdog.tick([eng, ra])

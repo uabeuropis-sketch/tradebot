@@ -207,6 +207,7 @@ def main_weights(key: str, e=None) -> dict:
 
 
 DIRECTED = ("trend", "breakout", "cta")
+NO_TILT = ("hedge",)    # страховка книги (бета-хедж) — не капитал для идей: наклонам и коридору не подлежит
 TILT_MIN = float(os.getenv("TILT_MIN", "0.5"))
 TILT_MAX = float(os.getenv("TILT_MAX", "1.5"))
 
@@ -215,7 +216,7 @@ def clamp_tilt(base: dict, out: dict) -> dict:
     """Общий предел наклонов долей ядра: каждая стратегия — в ×TILT_MIN…×TILT_MAX от доли книги режимов, сумма ядра та
     же, ни одна не больше 50% (закон #282). Стратегия, которой книга дала 0 или наклон дал 0 (мандат), остаётся с 0.
     Рукава кошелька не трогаем (их доли — toolkit)."""
-    core = [b for b in out if not b.startswith("sch_") and base.get(b, 0) > 0 and out.get(b, 0) > 0]
+    core = [b for b in out if not b.startswith("sch_") and b not in NO_TILT and base.get(b, 0) > 0 and out.get(b, 0) > 0]
     if len(core) < 2:
         return out
     lo = {b: base[b] * TILT_MIN for b in core}

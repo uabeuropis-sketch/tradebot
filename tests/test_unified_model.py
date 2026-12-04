@@ -48,3 +48,9 @@ def test_shock_lot_and_crane_take_the_stricter_not_product(tmp_path, monkeypatch
     assert verdict == "урезано" and q == pytest.approx(20 / px, rel=0.02)
     q2 = e.brain.review("grid", "SOL", 40 / px, px, True, "тест")
     assert q2 == pytest.approx(20 / px, rel=0.02)
+
+
+def test_hedge_sleeve_outside_tilt_corridor():
+    base = {"grid": 0.45, "trend": 0.45, "hedge": 0.05}
+    out = {"grid": 0.1, "trend": 0.8, "hedge": 0.2}
+    assert regime_book.clamp_tilt(base, out)["hedge"] == 0.2

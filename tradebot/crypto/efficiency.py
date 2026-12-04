@@ -65,6 +65,13 @@ def _ts(s) -> float:
         return 0.0
 
 
+def is_dust(g: dict) -> bool:
+    """Сделка меньше минимальной заявки — пыль (paper.MIN_OPEN_USD): не оценка стратегии."""
+    from .paper import MIN_OPEN_USD
+    usd = _f(g.get("usd") if "usd" in g else g.get("usd_max"))
+    return 0 < usd < MIN_OPEN_USD
+
+
 def grade(rec: dict, post: dict | None = None, stage: str = "при закрытии") -> dict:
     """Оценка сделки по записи tradedb. post — что цена сделала после выхода, доли от цены выхода в нашу сторону:
     {"best": лучший ход, "last": где сейчас (конец окна)}; None — рынок после выхода ещё не видели."""
@@ -293,6 +300,8 @@ class Book:
 
     def add(self, rec: dict, now: float, scope: str = "основной") -> dict:
         g = grade(rec)
+        if is_dust(g):
+            return g                           # пыль не оценивается и не учит (см. rows)
         keep = {k: rec.get(k) for k in ("id", "bot", "base", "coin", "side", "avg_entry", "exit_price", "pnl", "pnl_pct",
                                          "usd_max", "inside", "context", "close_utc", "hold_h")}
         self.pending[str(rec.get("id"))] = {"rec": keep, "t_out": _ts(rec.get("close_utc")) or now, "done": [],
@@ -329,8 +338,11 @@ class Book:
 
     # ---------- что мозг видит перед решением ----------
     def rows(self, base: str | None = None, side: str | None = None, since: float = 0.0) -> list[dict]:
+        """04.12 (вызов №629, ветка загрузки): пылевые сделки (вложено меньше минимальной заявки, MIN_OPEN_USD) —
+        след сломанного размера (ноги пар по $0,1), а не стратегии: по ним бота не судят. Мозг выключил sch_pairs_rev
+        правом П-69 по «9 из 9 не надо было входить» — все девять были пылью. Одна точка для всех, кто читает оценки."""
         return [g for g in self.last.values() if (base is None or g["base"] == base)
-                and (side is None or g["side"] == side) and g.get("t", 0) >= since]
+                and (side is None or g["side"] == side) and g.get("t", 0) >= since and not is_dust(g)]
 
     def stats(self, rows: list[dict]) -> dict:
         if not rows:

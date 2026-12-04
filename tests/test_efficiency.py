@@ -97,3 +97,20 @@ def test_book_save_is_throttled(tmp_path, monkeypatch):
     monkeypatch.setenv("STATE_SAVE_MIN_S", "0")
     b.flush()
     assert len(writes) == 2 and len(ef.Book(tmp_path).pending) == 50
+
+
+def test_dust_trades_never_judge_a_bot(tmp_path):
+    """№629: sch_pairs_rev выключен правом мозга по «9 из 9 не надо было входить» — все девять были пылью ($0,1–0,19,
+    размер от капитала рукава до PR 475). Класс: суд над стратегией по сделкам сломанного размера. Пыль (< MIN_OPEN_USD)
+    не попадает в оценки бота (rows/stats); настоящая сделка того же бота — попадает."""
+    from tradebot.crypto.efficiency import Book
+    b = Book(tmp_path, persist=False)
+    base = {"bot": "sch_pairs_rev", "base": "sch_pairs_rev", "coin": "DOGE", "side": "лонг", "avg_entry": 1.0,
+            "exit_price": 0.99, "pnl_pct": -0.01, "inside": {"mfe_pct": 0.0, "mae_pct": -0.01},
+            "context": {"atr_pct": 0.01}, "close_utc": "2026-12-04T18:00:00+00:00", "hold_h": 1}
+    for i in range(9):
+        b.add(dict(base, id=f"d{i}", usd_max=0.14, pnl=-0.0014), 1.0)
+    assert b.stats(b.rows("sch_pairs_rev"))["n"] == 0
+    b.add(dict(base, id="real", usd_max=300.0, pnl=-3.0), 2.0)
+    s = b.stats(b.rows("sch_pairs_rev"))
+    assert s["n"] == 1 and s["wrong"] == 1.0

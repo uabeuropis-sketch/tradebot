@@ -1,4 +1,197 @@
 {
  "seq": 10,
- "plans": {}
+ "plans": {
+  "etf_trend|FXI": {
+   "bot": "etf_trend",
+   "symbol": "FXI",
+   "side": -1,
+   "entry": 31.219787,
+   "stop": 32.68857142857143,
+   "target": null,
+   "unit_pct": 0.02,
+   "unit": 0.62439574,
+   "be_at": 30.59539126,
+   "bstop": 32.68857142857143,
+   "bstop_why": "стоп плана",
+   "managed": true,
+   "best": 31.13,
+   "worst": 31.22,
+   "armed": "",
+   "be_hit": "",
+   "opened": "2026-12-04T15:00:52+00:00",
+   "decision": "АК-22",
+   "ctx": {
+    "trend": 0,
+    "sym_day": null,
+    "bench_day": null
+   },
+   "reasons": [
+    "план: вход $31.21, стоп $32.69 (4.7% от цены), держим через ночь",
+    "ограничений нет"
+   ],
+   "critic": [
+    "дата отчётности неизвестна"
+   ]
+  },
+  "etf_trend|TLT": {
+   "bot": "etf_trend",
+   "symbol": "TLT",
+   "side": -1,
+   "entry": 80.614138,
+   "stop": 82.8432142857143,
+   "target": null,
+   "unit_pct": 0.02,
+   "unit": 1.61228276,
+   "be_at": 79.00185524,
+   "bstop": 82.8432142857143,
+   "bstop_why": "стоп плана",
+   "managed": true,
+   "best": 80.59,
+   "worst": 80.75,
+   "armed": "",
+   "be_hit": "",
+   "opened": "2026-12-04T15:00:52+00:00",
+   "decision": "АК-23",
+   "ctx": {
+    "trend": 0,
+    "sym_day": null,
+    "bench_day": null
+   },
+   "reasons": [
+    "план: вход $80.59, стоп $82.84 (2.8% от цены), держим через ночь",
+    "ограничений нет"
+   ],
+   "critic": [
+    "дата отчётности неизвестна"
+   ]
+  },
+  "etf_trend|IEF": {
+   "bot": "etf_trend",
+   "symbol": "IEF",
+   "side": -1,
+   "entry": 90.871957,
+   "stop": 92.19428571428573,
+   "target": null,
+   "unit_pct": 0.02,
+   "unit": 1.8174391399999998,
+   "be_at": 89.05451785999999,
+   "bstop": 92.19428571428573,
+   "bstop_why": "стоп плана",
+   "managed": true,
+   "best": 90.87,
+   "worst": 90.98,
+   "armed": "",
+   "be_hit": "",
+   "opened": "2026-12-04T15:00:52+00:00",
+   "decision": "АК-24",
+   "ctx": {
+    "trend": 0,
+    "sym_day": null,
+    "bench_day": null
+   },
+   "reasons": [
+    "план: вход $90.87, стоп $92.19 (1.5% от цены), держим через ночь",
+    "ограничений нет"
+   ],
+   "critic": [
+    "дата отчётности неизвестна"
+   ]
+  },
+  "etf_trend|GLD": {
+   "bot": "etf_trend",
+   "symbol": "GLD",
+   "side": -1,
+   "entry": 340.963333,
+   "stop": 365.07678571428573,
+   "target": null,
+   "unit_pct": 0.02,
+   "unit": 6.819266659999999,
+   "be_at": 334.14406634,
+   "bstop": 365.07678571428573,
+   "bstop_why": "стоп плана",
+   "managed": true,
+   "best": 340.04,
+   "worst": 341.65,
+   "armed": "",
+   "be_hit": "",
+   "opened": "2026-12-04T15:00:52+00:00",
+   "decision": "АК-25",
+   "ctx": {
+    "trend": 0,
+    "sym_day": null,
+    "bench_day": null
+   },
+   "reasons": [
+    "план: вход $340.87, стоп $365.08 (7.1% от цены), держим через ночь",
+    "ограничений нет"
+   ],
+   "critic": [
+    "дата отчётности неизвестна"
+   ]
+  },
+  "etf_trend|SLV": {
+   "bot": "etf_trend",
+   "symbol": "SLV",
+   "side": -1,
+   "entry": 40.797143,
+   "stop": 46.45214285714286,
+   "target": null,
+   "unit_pct": 0.02,
+   "unit": 0.8159428599999999,
+   "be_at": 39.98120014,
+   "bstop": 46.45214285714286,
+   "bstop_why": "стоп плана",
+   "managed": true,
+   "best": 40.69,
+   "worst": 40.955,
+   "armed": "",
+   "be_hit": "",
+   "opened": "2026-12-04T15:00:52+00:00",
+   "decision": "АК-26",
+   "ctx": {
+    "trend": 0,
+    "sym_day": null,
+    "bench_day": null
+   },
+   "reasons": [
+    "план: вход $40.84, стоп $46.45 (13.7% от цены), держим через ночь",
+    "ограничений нет"
+   ],
+   "critic": [
+    "дата отчётности неизвестна"
+   ]
+  },
+  "etf_trend|UUP": {
+   "bot": "etf_trend",
+   "symbol": "UUP",
+   "side": 1,
+   "entry": 29.97,
+   "stop": 29.654999999999998,
+   "target": null,
+   "unit_pct": 0.02,
+   "unit": 0.5994,
+   "be_at": 30.569399999999998,
+   "bstop": 29.654999999999998,
+   "bstop_why": "стоп плана",
+   "managed": true,
+   "best": 29.985,
+   "worst": 29.97,
+   "armed": "",
+   "be_hit": "",
+   "opened": "2026-12-04T15:00:52+00:00",
+   "decision": "АК-27",
+   "ctx": {
+    "trend": 0,
+    "sym_day": null,
+    "bench_day": null
+   },
+   "reasons": [
+    "план: вход $29.97, стоп $29.65 (1.1% от цены), держим через ночь",
+    "ограничений нет"
+   ],
+   "critic": [
+    "дата отчётности неизвестна"
+   ]
+  }
+ }
 }

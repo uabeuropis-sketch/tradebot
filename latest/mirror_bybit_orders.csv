@@ -1165,3 +1165,48 @@ time_utc,client_order_id,symbol,side,position_side,qty,note
 2026-12-04T13:13:04,mrc-10094-NEAR-rel.out.exit.na,NEARUSDT,SELL,LONG,4.4,отправлен (закрытие 100% позиции биржи)
 2026-12-04T13:14:04,mrc-10095-NEAR-grd.in.half.na,NEARUSDT,SELL,SHORT,9.2,отправлен лимиткой maker 3.307
 2026-12-04T13:28:03,mrc-10120-ALGO-grd.out.step.na,ALGOUSDT,BUY,SHORT,278.7,отправлен лимиткой maker 0.10335 (закрытие 100% позиции биржи)
+2026-12-04T14:36:02,mrc-10121-OP-grd.out.step.na,OPUSDT,BUY,SHORT,346,отправлен лимиткой maker 0.07149 (закрытие 100% позиции биржи)
+2026-12-04T14:37:01,mrc-10122-BTC-sch.part.step.na,BTCUSDT,BUY,SHORT,0.000675257,пропуск: доля меньше шага биржи
+2026-12-04T14:37:02,mrc-10123-DOGE-grd.in.half.dn,DOGEUSDT,SELL,SHORT,1207,отправлен лимиткой maker 0.0559
+2026-12-04T14:37:03,mrc-10124-DOGE-sch.in.half.dn,DOGEUSDT,SELL,SHORT,1411,отправлен лимиткой maker 0.0559
+2026-12-04T14:37:04,mrc-10125-SEI-grd.out.step.na,SEIUSDT,BUY,SHORT,743,отправлен лимиткой maker 0.03325 (закрытие 100% позиции биржи)
+2026-12-04T14:41:02,mrc-10126-ALGO-grd.in.half.dn,ALGOUSDT,SELL,SHORT,669.1,отправлен лимиткой maker 0.10105
+2026-12-04T14:42:12,mrc-10127-ETH-sch.out.brain.na,ETHUSDT,BUY,SHORT,0.02,отправлен (закрытие 10% позиции биржи)
+2026-12-04T14:43:04,mrc-10128-INJ-sch.in.half.dn,INJUSDT,SELL,SHORT,5.2,отправлен лимиткой maker 6.272 (попытка 3)
+2026-12-04T14:46:02,mrc-10129-ADA-grd.part.step.na,ADAUSDT,BUY,SHORT,409,отправлен лимиткой maker 0.1377 (закрытие 16% позиции биржи)
+2026-12-04T14:46:03,mrc-10130-SUI-grd.out.step.na,SUIUSDT,BUY,SHORT,50,отправлен лимиткой maker 0.6264 (закрытие 100% позиции биржи)
+2026-12-04T14:47:39,mrc-10131-DOGE-grd.part.brain.na,DOGEUSDT,BUY,SHORT,604,отправлен (закрытие 15% позиции биржи)
+2026-12-04T14:47:39,mrc-10132-DOGE-sch.part.brain.na,DOGEUSDT,BUY,SHORT,706,отправлен (закрытие 21% позиции биржи)
+2026-12-04T14:47:40,mrc-10133-ALGO-grd.out.brain.na,ALGOUSDT,BUY,SHORT,669.1,отправлен (закрытие 100% позиции биржи)
+2026-12-04T14:47:40,mrc-10134-INJ-sch.out.brain.na,INJUSDT,BUY,SHORT,5.5,отправлен (закрытие 50% позиции биржи)
+2026-12-04T14:48:04,mrc-10135-LINK-grd.out.step.na,LINKUSDT,BUY,SHORT,2.9,отправлен по рынку: лимитки maker отклонены биржей (цена шла через уровень) (закрытие 100% позиции биржи)
+2026-12-04T14:48:06,mrc-10136-NEAR-sch.in.half.dn,NEARUSDT,SELL,SHORT,24,отправлен лимиткой maker 3.275 (попытка 2)
+2026-12-04T14:52:16,mrc-10137-DOGE-sch.out.brain.na,DOGEUSDT,BUY,SHORT,706,отправлен (закрытие 27% позиции биржи)
+2026-12-04T14:52:26,mrc-10138-ETH-sch.out.brain.na,ETHUSDT,BUY,SHORT,0.01,отправлен (закрытие 6% позиции биржи)
+2026-12-04T14:53:04,mrc-10139-PEPE-sch.in.half.dn,1000PEPEUSDT,SELL,SHORT,24300,отправлен по рынку: лимитки maker отклонены биржей (цена шла через уровень)
+2026-12-04T14:53:16,mrc-10140-PEPE-cta.out.brain.na,1000PEPEUSDT,BUY,SHORT,13800,отправлен (закрытие 27% позиции биржи)
+2026-12-04T14:53:26,mrc-10141-PEPE-sch.out.brain.na,1000PEPEUSDT,BUY,SHORT,5000,отправлен (закрытие 14% позиции биржи)
+2026-12-04T15:01:02,mrc-10142-ALGO-grd.in.half.dn,ALGOUSDT,SELL,SHORT,628.4,отправлен лимиткой maker 0.10197
+2026-12-04T15:01:04,mrc-10143-PEPE-cta.in.half.dn,1000PEPEUSDT,SELL,SHORT,21400,отправлен лимиткой maker 0.00323
+2026-12-04T15:01:05,mrc-10144-SEI-cta.in.half.dn,SEIUSDT,SELL,SHORT,2065,отправлен лимиткой maker 0.03322
+2026-12-04T15:01:06,mrc-10145-SOL-cta.in.half.dn,SOLUSDT,SELL,SHORT,1,отправлен лимиткой maker 64.79
+2026-12-04T15:02:08,mrc-10144-SEI-cta.in.half.dn-mkt,SEIUSDT,SELL,SHORT,2065,лимитка не исполнилась — остаток по рынку
+2026-12-04T15:06:06,mrc-10146-ICP-grd.out.step.na,ICPUSDT,BUY,SHORT,147,отправлен по рынку: лимитки maker отклонены биржей (цена шла через уровень) (закрытие 100% позиции биржи)
+2026-12-04T15:09:04,mrc-10147-TIA-grd.out.step.na,TIAUSDT,BUY,SHORT,114.3,отправлен лимиткой maker 0.2897 (закрытие 100% позиции биржи)
+2026-12-04T15:11:04,mrc-10148-XRP-grd.out.step.na,XRPUSDT,BUY,SHORT,41,отправлен лимиткой maker 0.8101 (закрытие 100% позиции биржи)
+2026-12-04T15:12:04,mrc-10149-ALGO-grd.out.step.na,ALGOUSDT,BUY,SHORT,628.4,отправлен лимиткой maker 0.09925 (закрытие 100% позиции биржи)
+2026-12-04T15:13:17,mrc-10367-PEPE-sch.out.brain.na,1000PEPEUSDT,BUY,SHORT,24400,отправлен (закрытие 46% позиции биржи)
+2026-12-04T15:15:04,mrc-10368-SKY-sch.in.half.na,SKYUSDT,SELL,SHORT,1250,отправлен лимиткой maker 0.04738
+2026-12-04T15:16:03,mrc-10369-DOGE-grd.out.step.na,DOGEUSDT,BUY,SHORT,605,отправлен лимиткой maker 0.05507 (закрытие 31% позиции биржи)
+2026-12-04T15:16:04,mrc-10370-NEAR-grd.out.step.na,NEARUSDT,BUY,SHORT,9.1,отправлен лимиткой maker 3.224 (закрытие 28% позиции биржи)
+2026-12-04T15:16:04,mrc-10368-SKY-sch.in.half.na-mkt,SKYUSDT,SELL,SHORT,1250,лимитка не исполнилась — остаток по рынку
+2026-12-04T15:17:07,mrc-10370-NEAR-grd.out.step.na-mkt,NEARUSDT,BUY,SHORT,9.1,лимитка не исполнилась — остаток по рынку
+2026-12-04T15:17:17,mrc-10371-DOGE-cta.out.brain.na,DOGEUSDT,BUY,SHORT,966,отправлен (закрытие 72% позиции биржи)
+2026-12-04T15:17:22,mrc-10372-DOGE-sch.out.brain.na,DOGEUSDT,BUY,SHORT,374,отправлен (закрытие 100% позиции биржи)
+2026-12-04T15:17:33,mrc-10373-SEI-cta.out.brain.na,SEIUSDT,BUY,SHORT,2065,отправлен (закрытие 100% позиции биржи)
+2026-12-04T15:18:27,mrc-10374-NEAR-sch.out.brain.na,NEARUSDT,BUY,SHORT,24.1,отправлен (закрытие 100% позиции биржи)
+2026-12-04T15:19:02,mrc-10375-ETH-sch.in.half.na,ETHUSDT,SELL,SHORT,0.03,отправлен лимиткой maker 1565.17
+2026-12-04T15:21:03,mrc-10376-XMR-sch.in.half.na,XMRUSDT,SELL,SHORT,0.19,отправлен лимиткой maker 322.96
+2026-12-04T15:24:02,mrc-10437-PEPE-grd.out.step.na,1000PEPEUSDT,BUY,SHORT,7700,отправлен лимиткой maker 0.003181 (закрытие 26% позиции биржи)
+2026-12-04T15:28:16,mrc-10438-PEPE-cta.out.brain.na,1000PEPEUSDT,BUY,SHORT,21600,отправлен (закрытие 100% позиции биржи)
+2026-12-04T15:31:02,mrc-10439-BNB-sch.in.half.na,BNBUSDT,SELL,SHORT,0.0145175,пропуск: меньше минимума биржи, остаток копится

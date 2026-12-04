@@ -101,7 +101,7 @@ def learn_night() -> bool:
 
 def _learning_stale(state_dir: Path, now: float) -> bool:
     """П-037 (04.12): отметку съела упавшая пачка — growth.csv стоял 34 ч до следующего вечернего разбора.
-    Табель роста старше LEARN_STALE_H (30 ч) — пачка запускается сама, не чаще раза в 12 ч и не в 05:45–06:20 UTC
+    Табель роста старше LEARN_STALE_H (30 ч) — пачка запускается сама (повтор через час, если прошлую убили; до 4 раз за 12 ч), не в 05:45–06:20 UTC
     (00:45–01:20 NY: сброс счетов и установка версии)."""
     g = state_dir / "growth.csv"
     if not g.exists() or now - g.stat().st_mtime < float(os.getenv("LEARN_STALE_H", "30")) * 3600:
@@ -110,13 +110,18 @@ def _learning_stale(state_dir: Path, now: float) -> bool:
     if 5 * 60 + 45 <= tm.tm_hour * 60 + tm.tm_min < 6 * 60 + 20:
         return False
     heal = state_dir / "learning_heal.json"
+    try:                                         # 04.12: пачку убил потолок памяти мозг-процесса (OOM) — «раз в 12 ч»
+        prev = json.loads(heal.read_text())      # запирал повтор до вечера. Не дошла до конца — повтор через час,
+    except (OSError, ValueError, TypeError):     # до 4 попыток за 12 ч.
+        prev = {}
+    if not isinstance(prev, dict):
+        prev = {}
+    age = now - float(prev.get("t", 0) or 0)
+    tries = int(prev.get("n", 0) or 0) if age < 12 * 3600 else 0
+    if age < 12 * 3600 and (prev.get("done") or age < 3600 or tries >= 4):
+        return False
     try:
-        if now - float(json.loads(heal.read_text()).get("t", 0)) < 12 * 3600:
-            return False
-    except (OSError, ValueError, TypeError, AttributeError):
-        pass
-    try:
-        heal.write_text(json.dumps({"t": now}))
+        heal.write_text(json.dumps({"t": now, "n": tries + 1, "done": False}))
     except OSError:
         return False
     print("обучение: табель роста старше 30 ч — ночная пачка запускается сама (самолечение)", flush=True)
@@ -148,6 +153,15 @@ def learning_night_tick(eng, panel, arena=None, now: float | None = None) -> boo
         learning(eng, panel, arena)
     except Exception as e:  # noqa: BLE001
         print(f"learning error: {type(e).__name__}: {e}", flush=True)
+    heal = Path(eng.cfg.state_dir) / "learning_heal.json"
+    try:                                         # пачка дошла до конца (процесс жив) — самолечение больше не нужно
+        if heal.exists():
+            rec = json.loads(heal.read_text())
+            if isinstance(rec, dict) and not rec.get("done"):
+                rec["done"] = True
+                heal.write_text(json.dumps(rec))
+    except (OSError, ValueError, TypeError):
+        pass
     return True
 
 

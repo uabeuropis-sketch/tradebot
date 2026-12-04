@@ -21,9 +21,9 @@ IDLE_REPEAT_S = int(os.getenv("IDLE_REPEAT_S", "1800"))
 
 
 def _gross1(eng) -> float:
-    p = eng.prices or {}
-    eq = eng.account.equity(p) or 1.0
-    return eng.account.notional(p) / eq
+    """Загрузка по мерке utilization (04.12: доля риск-бюджета в работе)."""
+    from .utilization import load
+    return load(eng)
 
 
 def _why(eng, hours: int = 1) -> list[str]:
@@ -54,7 +54,7 @@ def _relax_all(eng) -> int:
 
 def tick(eng, now: float, st: dict) -> str | None:
     """Один проход. st — память между проходами (у вызывающего). Возвращает текст тревоги или None."""
-    from .utilization import util_min
+    from .utilization import label, util_min
     stopped = bool(getattr(eng, "paused", None))
     g = _gross1(eng)
     low = g < util_min()
@@ -80,7 +80,7 @@ def tick(eng, now: float, st: dict) -> str | None:
     if due == "stop":
         head = f"🔴 Основной счёт стоит: портфель на паузе ({eng.paused}) уже {mins} мин."
     else:
-        head = f"🔴 Простой капитала: в работе {g:.0%} (норма {util_min():.0%}) уже {mins} мин."
+        head = f"🔴 Простой капитала: в работе {g:.0%} {label()} (норма {util_min():.0%}) уже {mins} мин."
     why = _why(eng)
     out = [head, "Держат: " + ("; ".join(why) if why else "заявок от ботов нет — боты не видят входа")]
     out.append(f"Сам снял ложных пауз: {relaxed}." if relaxed else "Ложных пауз не нашёл — разбирает Центр.")

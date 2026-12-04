@@ -215,7 +215,10 @@ def cash_carry(S, P, F, enter_ann: float, fee: dict, max_n: int = 8, spot_frac: 
     return pd.Series(rets, idx), pd.Series(gross, idx), n_in, pd.Series(carry_only, idx)
 
 
-def dispersion(P, F, fee: dict, k: int = 4, keep: int = 8, beta_neutral: bool = False, gross_lev: float = 2.0):
+def dispersion(P, F, fee: dict, k: int = 4, keep: int = 8, beta_neutral: bool = False, gross_lev: float = 2.0,
+               stop: float = 0.0, spread_min: float = 0.0, cool_bars: int = 9):
+    """Перп/перп по фандингу. stop — стоп ноги от входа (монета уходит на cool_bars шагов), spread_min — входим, только
+    если разница среднего фандинга верхних и нижних k ≥ spread_min годовых (иначе книга пустая)."""
     rp = P.pct_change(fill_method=None)
     f = F.fillna(0.0)
     avg3 = F.rolling(9, min_periods=6).mean()
@@ -226,15 +229,30 @@ def dispersion(P, F, fee: dict, k: int = 4, keep: int = 8, beta_neutral: bool = 
     shorts: set = set()
     rets, gross, carry_only = [], [], []
     n_in = 0
-    for t in P.index:
+    cum: dict = {}
+    cool: dict = {}
+    for i_t, t in enumerate(P.index):
         a = avg3.loc[t].dropna()
         a = a[P.loc[t, a.index].notna()]
         # доход за шаг по весам, выставленным на прошлом шаге
         rt = rp.loc[t].fillna(0)
         r = float((w_prev * rt).sum() - (w_prev * f.loc[t]).sum())   # лонг платит фандинг, шорт получает
         c_only = float(-(w_prev * f.loc[t]).sum())
+        if stop:
+            for c in list(longs | shorts):
+                sd = 1 if c in longs else -1
+                cum[c] = (1 + cum.get(c, 0.0)) * (1 + sd * (rt[c] if not np.isnan(rt[c]) else 0)) - 1
+                if cum[c] <= -stop:
+                    longs.discard(c)
+                    shorts.discard(c)
+                    cum.pop(c, None)
+                    cool[c] = i_t + cool_bars
+            a = a[[cool.get(c, -1) < i_t for c in a.index]]
         if len(a) >= 2 * k + 2:
             order = a.sort_values()
+            if spread_min and (order.iloc[-k:].mean() - order.iloc[:k].mean()) * 3 * 365 < spread_min:
+                longs, shorts = set(), set()
+                order = order.iloc[0:0]
             lo_keep, hi_keep = set(order.index[:keep]), set(order.index[-keep:])
             longs = {c for c in longs if c in lo_keep}
             shorts = {c for c in shorts if c in hi_keep}
@@ -243,12 +261,14 @@ def dispersion(P, F, fee: dict, k: int = 4, keep: int = 8, beta_neutral: bool = 
                     break
                 if c not in longs and c not in shorts:
                     longs.add(c)
+                    cum[c] = 0.0
                     n_in += 1
             for c in order.index[::-1]:
                 if len(shorts) >= k:
                     break
                 if c not in shorts and c not in longs:
                     shorts.add(c)
+                    cum[c] = 0.0
                     n_in += 1
             w = pd.Series(0.0, index=P.columns)
             side = gross_lev / 2
@@ -325,6 +345,15 @@ def extreme_hedged(P, F, fee: dict, hi_ann: float = 0.30, lo_ann: float = -0.15,
     return pd.Series(rets, idx), pd.Series(gross, idx), n_in, pd.Series(carry_only, idx)
 
 
+def vol_target(res, target: float = 0.15, look: int = 90, cap: float = 2.0):
+    """Размер от волатильности (как у CTA и мульти-менеджеров): масштаб = цель / реализованная вол за 30 дней, по
+    прошлому, не больше cap."""
+    ret, gross, n_in, c_only = res
+    vol = ret.rolling(look, min_periods=30).std() * np.sqrt(PER_YEAR)
+    k = (target / vol).clip(upper=cap).shift(1).fillna(0.0)
+    return ret * k, gross * k, n_in, c_only * k
+
+
 def run(S, P, F) -> dict:
     btc = P["BTC"]
     half = P.index[len(P.index) // 2]
@@ -340,6 +369,11 @@ def run(S, P, F) -> dict:
         variants.append((f"cash_carry_{int(T * 100)}", lambda fee, T=T: cash_carry(S, P, F, T, fee)))
     variants += [("disp", lambda fee: dispersion(P, F, fee)),
                  ("disp_beta", lambda fee: dispersion(P, F, fee, beta_neutral=True)),
+                 ("disp_beta_stop", lambda fee: dispersion(P, F, fee, beta_neutral=True, stop=0.08)),
+                 ("disp_beta_spread", lambda fee: dispersion(P, F, fee, beta_neutral=True, stop=0.08, spread_min=0.5)),
+                 ("disp_beta_vt15", lambda fee: vol_target(dispersion(P, F, fee, beta_neutral=True, stop=0.08))),
+                 ("cash_carry_15_x3", lambda fee: tuple(x * 3 if i in (0, 1, 3) else x for i, x in
+                                                        enumerate(cash_carry(S, P, F, 0.15, fee)))),
                  ("extreme_h", lambda fee: extreme_hedged(P, F, fee))]
     for name, fn in variants:
         for mode, fee in FEES.items():

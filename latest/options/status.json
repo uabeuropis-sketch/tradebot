@@ -1,0 +1,74 @@
+{
+ "time_utc": "2026-12-04T04:51:16Z",
+ "capital": 100000.0,
+ "equity": 99817.79,
+ "pnl": -182.21,
+ "pnl_pct": -0.0018,
+ "peak": 100000.0,
+ "day_pnl": -182.21,
+ "open_risk": 3792.21,
+ "net_delta": -1188.83,
+ "paused": "",
+ "open": [
+  {
+   "id": "ОП1",
+   "bot": "opt_ccs",
+   "under": "BTC",
+   "venue": "deribit",
+   "kind": "credit",
+   "entry_cf": 109.03,
+   "pnl": -20.47,
+   "risk": 809.66,
+   "days_left": 7.1,
+   "why": "колл-спред 57000/60000, 7 дн., дельта 0.22, премия $363.43 из ширины $3,000.00",
+   "decision": "ОП-Р-1"
+  },
+  {
+   "id": "ОП2",
+   "bot": "opt_cal",
+   "under": "BTC",
+   "venue": "deribit",
+   "kind": "debit",
+   "entry_cf": -939.7,
+   "pnl": -70.65,
+   "risk": 989.54,
+   "days_left": 7.1,
+   "why": "календарь 52000: продаём 7 дн. (IV 90%), покупаем 21 дн. (IV 74%), дебет $1,174.63",
+   "decision": "ОП-Р-3"
+  },
+  {
+   "id": "ОП3",
+   "bot": "opt_cal",
+   "under": "ETH",
+   "venue": "deribit",
+   "kind": "debit",
+   "entry_cf": -951.54,
+   "pnl": -77.31,
+   "risk": 997.13,
+   "days_left": 7.1,
+   "why": "календарь 1600: продаём 7 дн. (IV 79%), покупаем 21 дн. (IV 70%), дебет $39.65",
+   "decision": "ОП-Р-5"
+  },
+  {
+   "id": "ОП4",
+   "bot": "opt_ccs",
+   "under": "SOL",
+   "venue": "deribit",
+   "kind": "credit",
+   "entry_cf": 114.24,
+   "pnl": -13.78,
+   "risk": 995.87,
+   "days_left": 7.1,
+   "why": "колл-спред 75/79, 7 дн., дельта 0.21, премия $0.42 из ширины $4.00",
+   "decision": "ОП-Р-7"
+  }
+ ],
+ "closed": 0,
+ "by_strategy": {},
+ "sources": {
+  "BTC": "deribit",
+  "ETH": "deribit",
+  "SOL": "deribit"
+ },
+ "errors": {}
+}

@@ -1,0 +1,80 @@
+{
+ "t": 1796359962.349129,
+ "tf_min": 15,
+ "scan": {
+  "t": 1796359682.152342,
+  "all": 957,
+  "passed_filter": 90,
+  "looked": 40,
+  "candidates": 1,
+  "long": 0,
+  "short": 1
+ },
+ "candidates": [
+  {
+   "d": -1,
+   "score": 3.0,
+   "kind": "серия 5 свечей",
+   "why": "серия 5 свечей, объём ×1.9, EMA20 за EMA50",
+   "atr": 6.185714285714282e-05,
+   "close": 0.004268,
+   "vol_x": 1.88,
+   "symbol": "BILLUSDT",
+   "coin": "BILL",
+   "turnover": 5022360,
+   "spread": 0.00141,
+   "chg24": -0.251751,
+   "t": 1796359682.152342
+  }
+ ],
+ "watch": [
+  "ETH",
+  "SOL",
+  "ZEC",
+  "HYPE",
+  "XRP",
+  "NEAR",
+  "STRK",
+  "EVAA",
+  "ENA",
+  "ADA",
+  "SUI",
+  "BNB",
+  "ALGO",
+  "FIGHT",
+  "LINK",
+  "UNI",
+  "AAVE",
+  "AVAX",
+  "XAUT",
+  "LTC"
+ ],
+ "books": {
+  "hunt_long": {
+   "name": "Охотник: лонг сильных трендов",
+   "equity": 10000.0,
+   "paused": "",
+   "open": [],
+   "orders": [],
+   "wins": 0,
+   "losses": 0
+  },
+  "hunt_short": {
+   "name": "Охотник: шорт сильных падений",
+   "equity": 10000.62,
+   "paused": "",
+   "open": [
+    {
+     "symbol": "BILLUSDT",
+     "d": -1,
+     "entry": 0.00427,
+     "stop": 0.004362785714285715,
+     "why": "серия 5 свечей, объём ×1.9, EMA20 за EMA50"
+    }
+   ],
+   "orders": [],
+   "wins": 0,
+   "losses": 0
+  }
+ }
+}

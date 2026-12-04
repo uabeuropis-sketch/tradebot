@@ -1,0 +1,53 @@
+{
+ "BTC": {
+  "under": "BTC",
+  "venue": "deribit",
+  "px": 52302.76,
+  "regime": "down",
+  "trend": -1,
+  "rv7": 0.591,
+  "rv30": 0.581,
+  "iv": 0.803,
+  "iv_rv": 1.38,
+  "iv_front": 0.91,
+  "iv_back": 0.743,
+  "skew": 0.275,
+  "ret1": -0.0672,
+  "ret7": -0.1505,
+  "why": ""
+ },
+ "ETH": {
+  "under": "ETH",
+  "venue": "deribit",
+  "px": 1572.08,
+  "regime": "down",
+  "trend": -1,
+  "rv7": 0.638,
+  "rv30": 0.676,
+  "iv": 0.772,
+  "iv_rv": 1.14,
+  "iv_front": 0.835,
+  "iv_back": 0.722,
+  "skew": 0.172,
+  "ret1": -0.0021,
+  "ret7": -0.0921,
+  "why": ""
+ },
+ "SOL": {
+  "under": "SOL",
+  "venue": "deribit",
+  "px": 67.5,
+  "regime": "down",
+  "trend": -1,
+  "rv7": 0.739,
+  "rv30": 0.715,
+  "iv": 0.886,
+  "iv_rv": 1.24,
+  "iv_front": 0.873,
+  "iv_back": 0.836,
+  "skew": 0.036,
+  "ret1": 0.008,
+  "ret7": -0.0782,
+  "why": ""
+ }
+}

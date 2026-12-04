@@ -740,3 +740,21 @@ time_utc,client_order_id,symbol,side,position_side,qty,note
 2026-12-04T03:29:16,sync-BTCUSDT-S-1796354955,BTCUSDT,SYNC,SHORT,0.000812045,догон: на бирже 0, нужно 0.000812045
 2026-12-04T03:30:04,mrc-6110-SEI-sch.add.half.na,SEIUSDT,SELL,SHORT,1724,отправлен по рынку: лимитки maker отклонены биржей (цена шла через уровень)
 2026-12-04T03:36:09,mrc-6197-PEPE-sch.add.half.na,1000PEPEUSDT,SELL,SHORT,12700,отправлен лимиткой maker 0.003322 (попытка 3)
+2026-12-04T04:01:04,mrc-6218-BNB-cta.in.half.na,BNBUSDT,SELL,SHORT,0.66,отправлен лимиткой maker 512.1 (попытка 2)
+2026-12-04T04:01:05,mrc-6219-BNB-sch.in.half.na,BNBUSDT,SELL,SHORT,0.43,отправлен лимиткой maker 512.15
+2026-12-04T04:01:08,mrc-6220-BTC-sch.in.half.na,BTCUSDT,SELL,SHORT,0.003,отправлен по рынку: лимитки maker отклонены биржей (цена шла через уровень)
+2026-12-04T04:01:09,mrc-6221-BTC-sch.out.tp.na,BTCUSDT,BUY,SHORT,0.000804507,пропуск: доля меньше шага биржи
+2026-12-04T04:01:10,mrc-6222-DOGE-trd.in.half.na,DOGEUSDT,SELL,SHORT,124313,отправлен лимиткой maker 0.05611
+2026-12-04T04:01:13,mrc-6223-ETH-cta.in.half.na,ETHUSDT,SELL,SHORT,0.18,отправлен по рынку: лимитки maker отклонены биржей (цена шла через уровень)
+2026-12-04T04:01:16,mrc-6224-ETH-sch.in.half.na,ETHUSDT,SELL,SHORT,0.12,отправлен по рынку: лимитки maker отклонены биржей (цена шла через уровень)
+2026-12-04T04:01:17,mrc-6225-PEPE-sch.in.half.na,1000PEPEUSDT,SELL,SHORT,47800,отправлен лимиткой maker 0.003292
+2026-12-04T04:01:18,mrc-6226-SEI-sch.in.half.na,SEIUSDT,SELL,SHORT,4829,отправлен лимиткой maker 0.03397
+2026-12-04T04:01:18,mrc-6227-SKY-cta.in.half.na,SKYUSDT,SELL,SHORT,5280,отправлен лимиткой maker 0.04718
+2026-12-04T04:01:29,mrc-6228-DOGE-trd.part.brain.na,DOGEUSDT,BUY,SHORT,62156,отправлен (закрытие 46% позиции биржи)
+2026-12-04T04:13:05,mrc-6229-BNB-sch.out.tp.na,BNBUSDT,BUY,SHORT,0.08,отправлен лимиткой maker 510.02 (попытка 3) (закрытие 7% позиции биржи)
+2026-12-04T04:17:04,mrc-6421-SOL-sch.out.tp.na,SOLUSDT,BUY,SHORT,2.3,отправлен лимиткой maker 67.72 (попытка 2) (закрытие 100% позиции биржи)
+2026-12-04T04:19:05,mrc-6422-BNB-sch.in.half.na,BNBUSDT,SELL,SHORT,0.08,отправлен лимиткой maker 507.57 (попытка 3)
+2026-12-04T04:19:05,mrc-6423-BTC-sch.in.half.na,BTCUSDT,SELL,SHORT,0.000829924,пропуск: меньше минимума биржи, остаток копится
+2026-12-04T04:19:06,mrc-6424-SOL-sch.in.half.na,SOLUSDT,SELL,SHORT,1.8,отправлен лимиткой maker 67.6
+2026-12-04T04:28:31,mrc-6490-DOGE-cta.out.brain.na,DOGEUSDT,BUY,SHORT,5001,отправлен (закрытие 7% позиции биржи)
+2026-12-04T04:28:41,mrc-6491-DOGE-sch.out.brain.na,DOGEUSDT,BUY,SHORT,3636,отправлен (закрытие 5% позиции биржи)

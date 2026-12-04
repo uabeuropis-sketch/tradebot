@@ -366,13 +366,13 @@
  "positions": {
   "by_coin": {
    "BTC": {
-    "net_usd": -15402412,
+    "net_usd": -15244635,
     "long": 0,
     "short": 1,
     "bias": -1.0
    },
    "ETH": {
-    "net_usd": -33377,
+    "net_usd": -32986,
     "long": 0,
     "short": 1,
     "bias": -1.0
@@ -381,5 +381,5 @@
   "wallets": 7,
   "learn": 3
  },
- "t_pos": 1796355945
+ "t_pos": 1796359659
 }

@@ -1,6 +1,6 @@
 # Сервер: версия и настройки
 
-- Стоит версия: 29393f6dc565; отклонённых версий: 21
+- Стоит версия: 0b81cc1337d2; отклонённых версий: 21
 - Службы и таймеры из репозитория ставятся сами: да
 - Команда замены ключей tradebot-key: есть
 
@@ -8,7 +8,7 @@
 ⚙️ Настройки
 
 Из репозитория (config/settings.env, меняет Claude):
-  ACCOUNT_RESET = 2026-12-04@2026-12-04T11:40:00Z
+  ACCOUNT_RESET = 2026-12-04@2026-12-04T06:00:00Z
   ALERTS_TO_GROUP = off
   ALPACA_CRYPTO_MIRROR = off
   ARENA_CHART_SHARE = 0.003
@@ -46,6 +46,7 @@
   DESK_CONFIRM_H = 6
   GOLDEN_BOOK_GATE = on
   GOLDEN_BOOK_RISK = 0.02
+  GOLDEN_BOOK_RISK_BREAKOUT = 0.04
   GOLDEN_MIN_ATR = 3
   GOLDEN_PAUSE_H = 0.0167
   GOLDEN_RISK = 0.02
@@ -59,7 +60,11 @@
   MAIN_GUARD_BE_TREND = 2
   MAIN_HALF_DD = on
   MAIN_HARD_ONLY = on
+  MAIN_LOSS_CAP_GRID = 0.005
+  MAIN_LOSS_CAP_LADDER = 0.005
   MAIN_STRATEGY = v2
+  OPTIONS_DESK = on
+  OPT_CAPITAL = 100000
   OVERSIGHT_COOLDOWN_H = 0.0167
   OVERSIGHT_SIDE_BAN_H = 0.0167
   OVERSIGHT_SILENCE_H = 4
@@ -70,6 +75,7 @@
   SCHOOL_DD_PAUSE_H = 0.0167
   SCHOOL_SHARE = 0.20
   STOCKS_ALPACA_ACCOUNT = new100k
+  STOCK_OPTIONS = on
   TELEGRAM_GROUP_CHAT_ID = -5316192564
   TELEGRAM_PARTNER_CHAT_IDS = 293180331
   THINK_LEARN_SHARE = 0.3

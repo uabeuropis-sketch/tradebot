@@ -1,59 +1,81 @@
 {
  "sleeves": {
   "sideavg_2x": {
-   "capital": 20000.0,
+   "capital": 15000.0,
    "realized": 0.0,
    "pos": {},
-   "peak": 20000.0,
+   "peak": 15000.0,
    "paused": "",
    "trades": 0,
    "wins": 0,
    "results": [],
-   "day_eq": 20000.0
+   "day_eq": 15000.0
   },
   "sideavg_1x": {
-   "capital": 20000.0,
+   "capital": 15000.0,
    "realized": 0.0,
    "pos": {},
-   "peak": 20000.0,
+   "peak": 15000.0,
    "paused": "",
    "trades": 0,
    "wins": 0,
    "results": [],
-   "day_eq": 20000.0
+   "day_eq": 15000.0
   },
   "rsi2_1x": {
-   "capital": 20000.0,
+   "capital": 15000.0,
    "realized": 0.0,
    "pos": {},
-   "peak": 20000.0,
+   "peak": 15000.0,
    "paused": "",
    "trades": 0,
    "wins": 0,
    "results": [],
-   "day_eq": 20000.0
+   "day_eq": 15000.0
   },
   "rsi2_2x": {
-   "capital": 20000.0,
+   "capital": 15000.0,
    "realized": 0.0,
    "pos": {},
-   "peak": 20000.0,
+   "peak": 15000.0,
    "paused": "",
    "trades": 0,
    "wins": 0,
    "results": [],
-   "day_eq": 20000.0
+   "day_eq": 15000.0
   },
   "macro_rot": {
-   "capital": 20000.0,
+   "capital": 15000.0,
    "realized": 0.0,
    "pos": {},
-   "peak": 20000.0,
+   "peak": 15000.0,
    "paused": "",
    "trades": 0,
    "wins": 0,
    "results": [],
-   "day_eq": 20000.0
+   "day_eq": 15000.0
+  },
+  "pairs_stk": {
+   "capital": 10000.0,
+   "realized": 0.0,
+   "pos": {},
+   "peak": 10000.0,
+   "paused": "",
+   "trades": 0,
+   "wins": 0,
+   "results": [],
+   "day_eq": 10000.0
+  },
+  "opt_wheel": {
+   "capital": 15000.0,
+   "realized": 0.0,
+   "pos": {},
+   "peak": 15000.0,
+   "paused": "",
+   "trades": 0,
+   "wins": 0,
+   "results": [],
+   "day_eq": 15000.0
   }
  },
  "day": "2026-12-03",
@@ -66,10 +88,18 @@
   "sideavg_1x": "2026-12-03",
   "rsi2_1x": "2026-12-03",
   "rsi2_2x": "2026-12-03",
-  "macro_rot": ""
+  "macro_rot": "",
+  "pairs_stk": "",
+  "opt_wheel": ""
  },
  "orb": {},
- "bot_state": {},
+ "bot_state": {
+  "opt_wheel": {
+   "month": "",
+   "month_prem": 0.0,
+   "month_start": 0.0
+  }
+ },
  "broker_stops": {},
- "saved": "2026-12-04T03:51:28+00:00"
+ "saved": "2026-12-04T04:52:21+00:00"
 }

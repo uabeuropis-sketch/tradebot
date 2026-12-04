@@ -1,11 +1,11 @@
 {
- "time_utc": "2026-12-03T21:51:12+00:00",
+ "time_utc": "2026-12-04T03:55:46+00:00",
  "hours": 24,
  "books": {
   "основной": {
-   "trades": 113,
-   "losers": 34,
-   "net": -205.84,
+   "trades": 157,
+   "losers": 85,
+   "net": -332.16,
    "mismatch": 0,
    "examples": [],
    "legacy": 2,
@@ -35,6 +35,16 @@
      "usd": -32.34
     },
     {
+     "kind": "sch_grid_short: дневной стоп −#",
+     "n": 11,
+     "usd": -30.01
+    },
+    {
+     "kind": "trend: дневной стоп −#",
+     "n": 1,
+     "usd": -25.9
+    },
+    {
      "kind": "trend: мозг: золотой стоп М##-trend-ETH — убыток дошёл до # капитал",
      "n": 1,
      "usd": -22.67
@@ -43,28 +53,25 @@
      "kind": "grid: сетка: режим рынка — падение, закрываю лоты против режима",
      "n": 3,
      "usd": -19.92
-    },
-    {
-     "kind": "breakout: мозг: золотой стоп М##-breakout-DOGE — убыток дошёл до # кап",
-     "n": 1,
-     "usd": -17.81
-    },
-    {
-     "kind": "trend: мозг: золотой стоп М##-trend-SOL — убыток дошёл до # капитал",
-     "n": 1,
-     "usd": -14.98
     }
    ],
-   "process_bad": 23,
-   "was_green_lost": 1
+   "process_bad": 34,
+   "was_green_lost": 5
   },
   "арена": {
-   "trades": 7019,
-   "losers": 1164,
-   "net": -3919.78,
-   "mismatch": 0,
-   "examples": [],
-   "legacy": 42,
+   "trades": 7051,
+   "losers": 1199,
+   "net": -3759.27,
+   "mismatch": 1,
+   "examples": [
+    {
+     "id": "А-311096",
+     "problems": [
+      "итог: в базе -0.01$, пересчёт +1.22$"
+     ]
+    }
+   ],
+   "legacy": 41,
    "legacy_examples": [
     "А-105473",
     "А-108147",
@@ -82,11 +89,6 @@
      "kind": "breakout_pilot: дежурство: СТОП",
      "n": 4,
      "usd": -357.74
-    },
-    {
-     "kind": "breakout_corr: дежурство: СТОП",
-     "n": 4,
-     "usd": -218.72
     },
     {
      "kind": "retest_short: Медведь: шорт ретеста поддержки: СТОП",
@@ -117,9 +119,14 @@
      "kind": "trend_withmkt: дежурство: СТОП",
      "n": 3,
      "usd": -154.44
+    },
+    {
+     "kind": "trend_rangeoff: дежурство: СТОП",
+     "n": 3,
+     "usd": -154.44
     }
    ],
-   "process_bad": 701,
+   "process_bad": 706,
    "was_green_lost": 58
   }
  }

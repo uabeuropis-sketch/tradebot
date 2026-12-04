@@ -1,0 +1,46 @@
+{
+ "time_utc": "2026-12-04T04:48:16Z",
+ "deribit": {
+  "ok": true,
+  "instruments": {
+   "BTC": 1060,
+   "ETH": 776,
+   "USDC": 3454
+  }
+ },
+ "bybit_public": {
+  "ok": true,
+  "instruments": {
+   "BTC": {
+    "http": 200,
+    "n": 920
+   },
+   "ETH": {
+    "http": 200,
+    "n": 698
+   },
+   "SOL": {
+    "http": 200,
+    "n": 408
+   }
+  }
+ },
+ "bybit_demo": {
+  "ok": true,
+  "demo_instruments_btc": 862,
+  "order_symbol": "BTC-4DEC26-46000-P-USDT",
+  "order_price": "5",
+  "order_qty": "0.01",
+  "order": "принята",
+  "cancel": "отменена"
+ },
+ "alpaca": {
+  "ok": true,
+  "account": {
+   "options_approved_level": "3",
+   "options_trading_level": "3",
+   "options_buying_power": "100000"
+  },
+  "spy_options": 3332
+ }
+}

@@ -199,8 +199,22 @@ class RegimeDesk:
         # фондов — второй признак по горизонту 12 ч: ход BTC ≥ SHOCK_MOVE_12H (6%: 14 эпизодов за год, ~раз в месяц).
         # Только ужесточение: шок запрещает входы сетке и возврату к среднему, доли не двигает. 0 — выкл.
         mv12 = float(os.getenv("SHOCK_MOVE_12H", "0.06") or 0)
-        if mv12 and len(h) > 12 and h[-13].close and abs(h[-1].close / h[-13].close - 1) >= mv12:
+        hit12 = bool(mv12 and len(h) > 12 and h[-13].close and abs(h[-1].close / h[-13].close - 1) >= mv12)
+        if hit12:
             self.shock_until = max(self.shock_until, self.t + 24 * 3600)
+        # 04.12 Станислав «паузы недопустимы»: шок держался ровно 24 ч по таймеру, даже когда рынок уже успокоился.
+        # Теперь 24 ч — только верхняя граница; шок кончается по условию, как у риск-деска фондов (снятие стресс-режима
+        # по реализованной волатильности): последние 6 часов диапазон свечи BTC вернулся к обычному (≤ SHOCK_CALM ×
+        # медиана за неделю) и ход за 12 ч меньше половины порога шока.
+        calm = float(os.getenv("SHOCK_CALM", "1.3") or 0)
+        if calm and self.shock_until > self.t and len(h) >= 48 and not hit12:
+            rng = sorted(x.high - x.low for x in h[-168:])
+            base = rng[len(rng) // 2]
+            last6 = sum(x.high - x.low for x in h[-6:]) / 6
+            mv = abs(h[-1].close / h[-13].close - 1) if len(h) > 12 and h[-13].close else 1.0
+            if base and last6 <= calm * base and mv < (mv12 or 0.06) / 2 \
+                    and abs(h[-1].close - h[-5].close) <= 6 * atr * 0.5:
+                self.shock_until = self.t
         # Г-2: широкий режим
         chg24 = h[-1].close / h[-25].close - 1 if h[-25].close else 0.0
         prev = next((v for t, v in reversed(self.oi_hist) if self.t - t >= 23 * 3600), None)

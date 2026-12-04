@@ -76,3 +76,21 @@ def test_confidence_modes(monkeypatch):
     assert regime_book.confidence(w, e) == w
     monkeypatch.setenv("REGIME_CONF", "on")
     assert regime_book.confidence(w, NS(arena_names=set(), desk=d)) == w   # арена — свои доли
+
+
+def test_shock_ends_by_calm_not_timer():
+    """04.12 «паузы недопустимы»: шок кончается, когда рынок успокоился, а не ровно через 24 ч."""
+    calm = [100 + (i % 2) * 0.1 for i in range(700)]
+    crash = [100 * (1 - 0.01 * (i + 1)) for i in range(10)]          # −10% за 10 ч → шок
+    after = [crash[-1] + (i % 2) * 0.05 for i in range(30)]          # тишина
+    d = RegimeDesk()
+    h = bars(calm + crash)
+    d.update({"BTC": h}, ["BTC"])
+    assert d.shock_until > d.t                                        # шок включился
+    end = None
+    for k in range(1, len(after) + 1):
+        d.update({"BTC": bars(calm + crash + after[:k])}, ["BTC"])
+        if d.shock_until <= d.t:
+            end = k
+            break
+    assert end is not None and end < 24                               # снялся по тишине раньше суток

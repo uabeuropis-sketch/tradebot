@@ -63,7 +63,9 @@ class OptionsDesk:
             try:
                 d = json.loads(f.read_text())
                 self.book = Book.from_dict(d.get("book") or {}, self.sd)
-                self.gate.cool = d.get("cool", {})
+                # остывание после стопа не дольше общей минуты (pauses.py): старые 12-часовые записи режем при загрузке
+                lim = time.time() + B.COOL_S
+                self.gate.cool = {k: min(float(v), lim) for k, v in (d.get("cool") or {}).items()}
             except (OSError, ValueError, TypeError) as e:
                 print(f"options: state.json не прочитан ({type(e).__name__}) — начинаю заново", flush=True)
 

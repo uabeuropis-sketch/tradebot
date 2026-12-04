@@ -355,3 +355,19 @@ def test_fixed_side_grid_never_sends_long_lots_before_first_hour(tmp_path, monke
     g.on_bar(c, Bar(e.now, px, px * 1.01, px * 0.95, px * 0.96), e._ctx("sch_grid_short"))
     assert g.st[c]["want"] == -1 and g.st[c].get("side", -1) == -1
     assert e.account.sleeves["sch_grid_short"].pos(c).qty <= 0
+
+
+def test_one_bet_gives_neutral_wallet_books_a_real_share_under_selector(tmp_path, monkeypatch):
+    """04.12 аудитор: отборщик полок (KB_SELECT) давал sch_relval/sch_pairs_rev 5% веса — $1,5 капитала, входов нет,
+    neutral_share 0 при бете 91%. При «одной ставке» нейтральные книги получают долю как выбранные; сумма ≤ доли кошелька."""
+    from tradebot.crypto import factor
+    e = _main(tmp_path, monkeypatch)
+    e._kb_select = {"picks": ["a", "b", "c", "d"]}
+    monkeypatch.setattr(toolkit, "_sel", lambda e_, n: None)
+    monkeypatch.setattr(factor, "one_bet", lambda e_, x=None: False)
+    w0 = toolkit.weights(e, "down")
+    monkeypatch.setattr(factor, "one_bet", lambda e_, x=None: True)
+    w1 = toolkit.weights(e, "down")
+    assert w1["sch_relval"] > 4 * w0["sch_relval"] and w1["sch_pairs_rev"] > 4 * w0["sch_pairs_rev"]
+    assert w1["sch_grid_short"] == w0["sch_grid_short"] or w1["sch_grid_short"] < w0["sch_grid_short"]
+    assert sum(w1.values()) <= toolkit.share() + 1e-9

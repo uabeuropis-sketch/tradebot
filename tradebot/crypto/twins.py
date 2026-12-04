@@ -45,6 +45,8 @@ VARIANTS: dict[str, tuple[str, dict]] = {
     "K": ("боты применяют книгу ситуаций", {"situ_react": True}),
     "T": ("подтягивающийся стоп 3 диапазона", {"trail_atr": 3.0}),
     "W": ("размер от волатильности 0.5% счёта", {"vol_size": 0.005}),
+    # 03.12 Б-3: паритет риска как у CTA только тренду и пробою (×0,5…×2 от медианы, средний размер прежний)
+    "VP": ("тренд и пробой: размер по паритету риска (как CTA)", {"vol_parity": 2.0, "only": ["trend", "breakout"]}),
     "C": ("лимит на связанные монеты 2 позиции", {"corr_units": 2.0}),
     # 01.12 сверка с фондами: сетка (50% капитала) без стопа и вне дневного стопа — страховка только сетке, решение 03.12
     "GS": ("страховка сетки: позиция по монете теряет не больше 2% счёта", {"loss_cap": 0.02, "only": ["grid"]}),
@@ -61,7 +63,25 @@ VARIANTS: dict[str, tuple[str, dict]] = {
     "C6": ("режим рынка меняется за 6 ч вместо 12", {"env": {"DESK_CONFIRM_H": "6"}}),
     # 03.12 Р-18 (брифинг): в падении 80% капитала у тренда и пробоя, а закон Т-3 «не догонять» режет вдвое их входы
     # после сильного хода — ровно там, где они по устройству входят. Двойник без Т-3 для этих двух; сравнение 10.12.
+    # 03.12 Р-21 (совещание): в обвал и отскок единственный плюс основного дала лесенка (+$16), а в падении её доля 0%.
+    # Двойник: лесенка ~10% в падении (0,111 к сумме долей 1,0 → после нормировки ≈10%), остальное пропорционально. Сравнение 10.12.
+    "L10": ("лесенка ~10% капитала в падении", {"env": {"BOOK_W_DOWN_LADDER": "0.111"}}),
     "T3": ("тренд и пробой без закона Т-3 «не догонять»", {"env": {"CODEX_T3_SKIP": "trend,breakout"}}),
+    # 03.12 (В-1, карточка Станислава «Заменить монетой»): у FET нет символа на Bybit — сетка основного торгует её по
+    # запасной цене Coinbase, зеркало повторить не может. Кандидат ALGO: связь с BTC 0,41 (у FET 0,70), ход 0,73%/ч.
+    # История года: IS −0,18%/мес, OOS +0,05% к main (в допуске); QNT хуже (IS −0,23%). Живой судья — этот двойник.
+    # 04.12: замена влита в main (PR 307, «да» Станислава) — двойник теперь контроль: прежняя FET вместо ALGO.
+    "FX": ("контроль: сетка основного с прежней FET вместо ALGO",
+           {"env": {"CRYPTO_GRID_COINS": "SOL,DOGE,PEPE,ETH,BNB,XRP,ADA,LINK,AVAX,SUI,SKY,ZEC,SEI,INJ,ICP,FET,NEAR,OP,"
+                                         "TIA,ARB"}}),
+    # 03.12 А-6 (разбор минуса ядра): обратная проверка — Т-3 жёсткий, отказ вместо половины после хода ≥5 диапазонов.
+    # История: IS +1,69 против +1,00%/мес, OOS +4,00 против +3,90; просадка IS −15,6 против −14,5, OOS −7,9 против −9,0.
+    "T3B": ("тренд и пробой: Т-3 жёсткий, не догонять после 5 диапазонов", {"env": {"CODEX_T3_BLOCK": "5"}}),
+    # 04.12 поздние шорты 01–03.12 (вход в 2,6–4,7 диапазона ниже средней за сутки, выбивало отскоком): тренд и CTA
+    # входят только на откате — не дальше 3 диапазонов от средней. История хуже main (IS −0,33, OOS −0,30%/мес) —
+    # поэтому только живой двойник; судья — живые сделки, сверка 11.12.
+    "STR3": ("тренд и CTA: вход только на откате (≤3 диапазона от средней за сутки)",
+             {"env": {"CODEX_STRETCH_ATR": "3", "CODEX_STRETCH_FAMILY": "trend,cta"}}),
 }
 
 
@@ -115,7 +135,7 @@ def replay(folder, start_ts: int, variant: dict, warm_h: int = WARM_H, end_ts: i
                 b.situ_react = bool(variant["situ_react"])
             if "grid_step" in variant and b.name == "grid":
                 b.step = float(variant["grid_step"])
-            for attr in ("trail_atr", "vol_size", "corr_units", "guard_be"):
+            for attr in ("trail_atr", "vol_size", "corr_units", "guard_be", "vol_parity"):
                 if attr in variant and b.name in variant.get("only", [b.name]):
                     setattr(b, attr, float(variant[attr]))
         if "situ_react" in variant:                   # книга только из свечей ДО старта прогона — без подглядывания
@@ -126,19 +146,24 @@ def replay(folder, start_ts: int, variant: dict, warm_h: int = WARM_H, end_ts: i
             s.wins = s.losses = 0
         eq0 = e.account.equity(e.prices)
         pk, dd, v = eq0, 0.0, eq0
+        g_sum = g_n = 0
         for t in live:
             for c in e.all_coins:
                 e.on_bar(c, data[c][t], 3600)
             e.end_of_slice(1.0)
             e.events.clear()
             v = e.account.equity(e.prices)
+            if v > 0:                                   # доля депозита в сделках (норма 90%, без плеча)
+                g_sum += e.account.notional(e.prices) / v
+                g_n += 1
             pk = max(pk, v)
             dd = min(dd, v / pk - 1)
         days = len(live) / 24
         return {"ret": v / eq0 - 1, "dd": dd, "days": days,
                 "month": (max(v, 1.0) / eq0) ** (30.4 / max(days, 1.0)) - 1,
                 "bots": {b: round(s.realized - s.fees, 2) for b, s in e.account.sleeves.items()},
-                "trades": sum(s.wins + s.losses for s in e.account.sleeves.values())}
+                "trades": sum(s.wins + s.losses for s in e.account.sleeves.values()),
+                "util": round(g_sum / g_n, 4) if g_n else 0.0}
     finally:
         brain.NET_CAP = saved
         for k, v in env_saved.items():
@@ -154,7 +179,9 @@ def _since_ts(since: str) -> int:
     return int(datetime.fromisoformat(since).replace(tzinfo=timezone.utc).timestamp())
 
 
-def run(folder, since: str = SINCE, windows: int = WINDOWS, variants=None) -> dict:
+def run(folder, since: str = SINCE, windows: int = WINDOWS, variants=None, on_step=None) -> dict:
+    """on_step(out) — после живого отрезка и после каждого окна истории (04.12 П-010: ночной прогон ~125 повторов
+    не укладывался в 4 ч службы отдела развития на сервере, twins.json не появлялся ни разу)."""
     variants = variants or VARIANTS
     folder = Path(folder)
     btc = sorted(_load(folder, "BTC"))
@@ -162,6 +189,8 @@ def run(folder, since: str = SINCE, windows: int = WINDOWS, variants=None) -> di
     s0 = _since_ts(since)
     for k, (_, kw) in variants.items():
         out["live"][k] = replay(folder, s0, kw)
+        if on_step:                      # после каждого варианта: локально 25 вариантов не уложились в 25 мин
+            on_step(out)
     # окна истории: равные доли года до начала бумаги (бумагу не смешиваем с историей)
     hist = [t for t in btc if t < s0]
     if len(hist) > WARM_H + 24 * 30 and windows:
@@ -173,6 +202,8 @@ def run(folder, since: str = SINCE, windows: int = WINDOWS, variants=None) -> di
             for k, (_, kw) in variants.items():
                 row[k] = replay(folder, st, kw, end_ts=s0)
             out["windows"].append(row)
+            if on_step:
+                on_step(out)
     return out
 
 
@@ -226,13 +257,20 @@ def markdown(res: dict) -> str:
 
 
 def nightly(folder, arena_dir: Path, now: float | None = None, since: str = SINCE, windows: int = WINDOWS) -> str:
-    res = run(folder, since=since, windows=windows)
     d = Path(arena_dir) / "lab"
     d.mkdir(parents=True, exist_ok=True)
     day = datetime.fromtimestamp(now or datetime.now(timezone.utc).timestamp(), timezone.utc).strftime("%Y-%m-%d")
-    res["day"] = day
-    (d / "twins.json").write_text(json.dumps(res, ensure_ascii=False, indent=1))
-    (d / "twins.md").write_text(markdown(res))
+
+    def save(res, partial=True):
+        res = dict(res, day=day, partial=partial, windows_done=len(res.get("windows") or []), windows_planned=windows)
+        (d / "twins.json").write_text(json.dumps(res, ensure_ascii=False, indent=1))
+        try:
+            (d / "twins.md").write_text(markdown(res))
+        except Exception as e:  # noqa: BLE001 — читаемая копия не важнее самих цифр
+            print(f"twins.md: {type(e).__name__}: {e}", flush=True)
+        return res
+
+    res = save(run(folder, since=since, windows=windows, on_step=save), partial=False)
     return text(res)
 
 

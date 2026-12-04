@@ -30,7 +30,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-MINUTE_UTC = 30          # 00:30 UTC — сутки закрыты, вечерний разбор и книга прибыли уже записаны
+MINUTE_UTC = 720         # 12:00 UTC = 7:00 NY (03.12: утреннее заседание с комитетом по капиталу перед торговым днём)
 SUB = "council_day"
 
 

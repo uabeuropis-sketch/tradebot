@@ -403,6 +403,9 @@ def score(trust, dec: dict, pnl: float) -> list[str]:
     side, _ = tally(vs)
     if side:
         trust.mark("спор: большинство", (side > 0) == win)
+    for d, v, _ in dec.get("advisory") or []:      # 03.12: справка альтернативных данных — прогноз → факт
+        if v:
+            trust.mark(f"справка: {d}", (v > 0) == win)
     out = []
     if right:
         out.append("правы: " + ", ".join(right))
@@ -418,8 +421,17 @@ def debate_table(trust) -> str:
         rows.append((d, trust.p(f"спор: {d}"), n))
     if not any(n for _, _, n in rows):
         return "🗣 Спор отделов: проверенных сделок со спором пока нет."
-    return "🗣 Спор отделов — кто оказывается прав: " + ", ".join(
-        f"{d} {p:.0%}/{n}" for d, p, n in sorted(rows, key=lambda x: -x[1]) if n)
+    from .altdata import ADVISORY
+    adv = [(d, trust.p(f"справка: {d}"), trust.n(f"справка: {d}")) for d in ADVISORY]
+    try:                                           # 04.12: рядом — честная мерка в деньгах (advisor.skill_map)
+        from .advisor import skill_map
+        money = "\n" + skill_map(trust)
+    except Exception:  # noqa: BLE001
+        money = ""
+    return money.lstrip("\n") + "\n" + "🗣 Спор отделов — кто угадывает знак (старая мерка): " + ", ".join(
+        f"{d} {p:.0%}/{n}" for d, p, n in sorted(rows, key=lambda x: -x[1]) if n) + (
+        "\n   справка данных как у фондов (гипотеза, в счёт пока не идёт): " + ", ".join(
+            f"{d} {p:.0%}/{n}" for d, p, n in adv if n) if any(n for *_, n in adv) else "")
 
 
 def log_debate(state_dir: Path, did: str, bot: str, coin: str, sign: int, vs, verdict: str) -> None:

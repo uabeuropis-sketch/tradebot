@@ -53,6 +53,22 @@ def rsi2(closes: list[float]) -> float:
     return 100.0 if dn == 0 else 100 - 100 / (1 + up / dn)
 
 
+def free_side(ctx, me: str, coin: str, side: int) -> bool:
+    """04.12: монету можно взять в сторону side — другие рукава счёта не держат её во встречную сторону. Иначе мозг
+    отклонит ногу («конфликт», Д-66) и нейтральная книга останется однобокой (03.12 sch_strong_weak: лонг NEAR —
+    у ядра шорт NEAR). Нейтральная книга сама берёт следующую по рейтингу монету. Только рукава учебного кошелька
+    (sch_*) — они на общем счёте основного; на арене у каждого бота свой счёт, встречные позиции там не мешают."""
+    if not str(me).startswith("sch_"):
+        return True
+    acc = getattr(ctx, "account", None)
+    sl = getattr(acc, "sleeves", None) or {}
+    try:
+        others = sum(s.pos(coin).qty for b, s in sl.items() if b != me)
+    except Exception:  # noqa: BLE001 — нет счёта (тест, история): не мешаем
+        return True
+    return others * side >= 0
+
+
 class BearBot(RiskBot):
     """Общая часть: держим позицию по стопу/тейку и стопу по времени, сигнал считаем раз в час."""
     hold_h = 48.0
@@ -130,9 +146,10 @@ class RallyShortBot(BearBot):
 class RetestShortBot(BearBot):
     name = "retest_short"
 
-    def __init__(self, coins, look_h=48, wait_h=12, rr=2.5, risk=0.01, hold_h=48.0):
+    def __init__(self, coins, look_h=48, wait_h=12, rr=2.5, risk=0.01, hold_h=48.0, stop_atr=1.0):
         super().__init__(coins)
         self.look, self.wait, self.rr, self.risk, self.hold_h = look_h, wait_h, rr, risk, hold_h
+        self.stop_atr = stop_atr                    # стоп над уровнем в часовых ATR (03.12: 1 ATR выбивало за минуты)
 
     def on_hour(self, coin, hist, ctx):
         if len(hist) < self.look + 20:
@@ -152,7 +169,7 @@ class RetestShortBot(BearBot):
                 s["lvl"], s["lvl_t"] = sup, ctx.now
             return
         if b.high >= lvl * 0.998 and b.close < lvl:                     # ретест уровня снизу и отказ
-            stop = lvl + a
+            stop = lvl + self.stop_atr * a
             take = b.close - self.rr * (stop - b.close)
             s.pop("lvl", None)
             s["sig"] = (-1, stop, take, f"шорт ретеста: поддержка {lvl:.6g} пробита, цена вернулась к ней снизу и отбита")
@@ -161,7 +178,9 @@ class RetestShortBot(BearBot):
 class StrongWeakBot(BearBot):
     name = "strong_weak"
 
-    def __init__(self, coins, short_k=3, long_k=1, lookback_h=168, stop_atr=3.0, risk=0.005, hold_h=72.0):
+    # 04.12 (Станислав: «мы идём одной ставкой»): было 3 шорта на 1 лонг — книга на ¾ шорт рынка. Как у фондов
+    # относительной стоимости — поровну ног: 2 лонга сильных против 2 шортов слабых.
+    def __init__(self, coins, short_k=2, long_k=2, lookback_h=168, stop_atr=3.0, risk=0.005, hold_h=72.0):
         super().__init__(coins)
         self.sk, self.lk, self.lb, self.stop_atr, self.risk, self.hold_h = short_k, long_k, lookback_h, stop_atr, risk, hold_h
         self.rel: dict = {}
@@ -184,9 +203,11 @@ class StrongWeakBot(BearBot):
             return
         b0 = self.rel["BTC"]
         ranked = sorted((c for c in self.rel if c != "BTC"), key=lambda c: self.rel[c] - b0)
-        for c in ranked[:self.sk]:
+        shorts = [c for c in ranked if free_side(ctx, self.name, c, -1)][:self.sk]
+        longs = [c for c in reversed(ranked) if c not in shorts and free_side(ctx, self.name, c, 1)][:self.lk]
+        for c in shorts:
             self._arm(c, -1, "слабейшая к BTC за 7 дней, BTC ниже средней недели")
-        for c in ranked[-self.lk:]:
+        for c in longs:
             self._arm(c, 1, "сильнейшая к BTC за 7 дней — держит удар в падении")
 
     def _arm(self, c, d, why):
@@ -269,6 +290,61 @@ class CapitulationBounceBot(BearBot):
                                                f"RSI(2) {rsi2(cl):.0f} — быстрый отскок, тесный стоп, {self.hold_h:g} ч")
 
 
+DAY_FROM_4H = 6 ** 0.5                                 # дневной размах из 4-часового: корень из 6
+
+
+class CtaTrendBot(BearBot):
+    """03.12 «берём у лучших» (Станислав): трендследование фондов управляемых фьючерсов (CTA — AQR, Man AHL; Moskowitz,
+    Ooi, Pedersen 2012 «Time series momentum») по всем монетам. Сигнал — ансамбль знаков доходности за 7, 20 и 50 дней
+    (история бота 58 дней; у фондов 1–12 мес, у крипто-CTA быстрее). Размер — по волатильности: риск сделки фиксирован,
+    стоп за 3 дневными диапазонами, значит позиция обратно пропорциональна волатильности монеты (vol targeting).
+    Шорт, когда не меньше двух из трёх горизонтов вниз; выход — сигнал развернулся (ансамбль ≥ 0) или скользящий стоп
+    (3 дневных диапазона за лучшей ценой). Пометка «гипотеза» до живой статистики (бэктест — только техосмотр)."""
+    name = "cta_trend"
+    hold_h = 24 * 30.0
+    max_side_open = 6
+
+    def __init__(self, coins, looks=(168, 480, 1200), stop_d=3.0, risk=0.005, side=-1, need=2 / 3):
+        super().__init__(coins)
+        self.looks, self.stop_d, self.risk, self.side = looks, stop_d, risk, side
+        self.need = need        # 2/3 — все три горизонта согласны; 1/3 — большинство (в рынке почти всегда, как у CTA)
+
+    def _signal(self, hist):
+        c = hist[-1].close
+        return sum((1 if c > hist[-1 - n].close else -1) for n in self.looks) / len(self.looks)
+
+    def on_hour(self, coin, hist, ctx):
+        if len(hist) <= max(self.looks) + 1:
+            return
+        sig = self._signal(hist)
+        # 03.12 (А-4, разбор «почему CTA почти не торгует»): дневной диапазон считался как 6 четырёхчасовых — это
+        # сумма, а не размах: стоп BNB уходил на 46% от цены (сторож всё равно держит ≤15%), а размер по риску 1% —
+        # $12–19 на позицию. Размах растёт как корень из времени (так считают волатильность CTA-фонды): × √6 ≈ 2,45.
+        a = atr4(hist) * DAY_FROM_4H
+        s = self.st[coin]
+        b = hist[-1]
+        q = ctx.account.sleeves[self.name].pos(coin).qty
+        if q and "entry" in s:
+            d = 1 if q > 0 else -1
+            if sig * d <= 0:                            # тренд развернулся — выходим, как CTA при смене знака
+                ctx.account.close(self.name, coin, b.close, f"{ARENA_NAMES[self.name]}: тренд развернулся "
+                                                           f"(ансамбль {sig:+.2f})")
+                self._flat(coin)
+                return
+            if a:
+                trail = b.close - d * self.stop_d * a   # скользящий стоп: назад не отпускается
+                if (trail > s["stop"]) if d > 0 else (trail < s["stop"]):
+                    s["stop"] = trail
+            return
+        d = self.side or (1 if sig > 0 else -1)        # side=0 — ядро: лонг и шорт, как у CTA
+        if not a or sig * d < self.need - 1e-9:
+            return
+        stop = b.close - d * self.stop_d * a
+        take = b.close * (1 + d * 0.9)                  # цели нет: тренд держим до разворота (формально далеко)
+        s["sig"] = (d, stop, take, f"тренд CTA: {'шорт' if d < 0 else 'лонг'}, ансамбль 7/20/50 дн {sig:+.2f}, "
+                                   f"стоп {self.stop_d:g} дневных диапазона (размер по волатильности)")
+
+
 def _named(b, name):
     b.name = name
     return b
@@ -277,9 +353,22 @@ def _named(b, name):
 BEAR_BOTS = {"rally_short": RallyShortBot,
              "rally_short50": lambda coins: _named(RallyShortBot(coins, fast=50, slow=200, swing_h=24, risk=0.005,
                                                                  hold_h=72.0, btc_filter=True, slope_h=24, be_r=1.0,
-                                                                 min_stop=0.004), "rally_short50"), "retest_short": RetestShortBot, "strong_weak": StrongWeakBot,
-             "alts_btc": AltsBtcBot, "capit_bounce": CapitulationBounceBot}
+                                                                 min_stop=0.004), "rally_short50"), "retest_short": RetestShortBot,
+             # 03.12 вечерний разбор: на арене 5 из 7 шортов ретеста выбило за 6–11 минут одним отскоком (стоп 1 ATR).
+             # История 308 дней: стоп 1 ATR −4,5%, 1,5 ATR −2,3%, 2 ATR +0,1%, 3 ATR +2,8% при том же риске на сделку.
+             "retest_short_w3": lambda coins: _named(RetestShortBot(coins, stop_atr=3.0), "retest_short_w3"),
+             "strong_weak": StrongWeakBot,
+             "alts_btc": AltsBtcBot, "capit_bounce": CapitulationBounceBot, "cta_trend": CtaTrendBot,
+             # 04.12 П-036: у фондов депозит загружен, потому что тренд CTA в рынке всегда (лонг или шорт по каждому
+             # рынку). cta_ls — как рукав ядра (лонг и шорт, риск 1%); cta_always — входит по большинству горизонтов
+             # (2 из 3), значит почти всегда в позиции. Контроль — cta_ls. На основной — только карточкой.
+             "cta_ls": lambda coins: _named(CtaTrendBot(coins, side=0, risk=0.01), "cta_ls"),
+             "cta_always": lambda coins: _named(CtaTrendBot(coins, side=0, risk=0.01, need=1 / 3), "cta_always")}
 ARENA_NAMES.update({"rally_short": "Медведь: шорт отскока к EMA20",
                     "rally_short50": "Медведь: шорт отскока к EMA50 при падающем BTC", "retest_short": "Медведь: шорт ретеста поддержки",
+                    "retest_short_w3": "Медведь: шорт ретеста, стоп 3 ATR",
                     "strong_weak": "Медведь: сила против слабости", "alts_btc": "Медведь: альты против BTC",
-                    "capit_bounce": "Медведь: отскок после капитуляции"})
+                    "capit_bounce": "Медведь: отскок после капитуляции",
+                    "cta_trend": "Тренд CTA по всем монетам (шорт)",
+                    "cta_ls": "Тренд CTA по всем монетам (лонг и шорт, как в ядре)",
+                    "cta_always": "Тренд CTA всегда в рынке (большинство горизонтов)"})

@@ -206,3 +206,50 @@ def test_resplit_on_new_day_without_restart():
     api.px["QQQ"] = 500.0
     e.step(ts(1, 9, 31))
     assert e.sleeves["orb"].capital == 30_000
+
+
+def test_restart_marks_resumed_so_group_is_not_spammed(tmp_path):
+    """03.12 Т-541: перезапуск процесса слал «Акции продолжаю…» в группу 4 раза за час."""
+    api, bot, _ = orb_setup()
+    e = engine(api, [bot], tmp_path)
+    assert e.resumed is False
+    e.save()
+    e2 = StockEngine(api, tmp_path, bots=[ORBBot("orb", "Пробой", 4.0, symbols=["QQQ"])])
+    e2.start()
+    assert e2.resumed is True
+
+
+def test_move_to_new_alpaca_account_starts_clean(tmp_path):
+    """03.12 Станислав: «торгуй на новом счёте на 100 000» — позиции и стоп-ордера старого счёта не тянем."""
+    api, bot, _ = orb_setup()
+    api.account = lambda: {**FakeAPI.account(api), "id": "old"}
+    e = engine(api, [bot], tmp_path)
+    api.px["QQQ"] = 501.5
+    e.step(ts(1, 9, 51))
+    assert e.sleeves["orb"].pos and e.account_id == "old"
+    e.stops.reg = {"orb|QQQ": {"id": "x1", "sym": "QQQ"}}
+    e.save()
+    new = FakeAPI(equity=100_000)
+    new.account = lambda: {**FakeAPI.account(new), "id": "new"}
+    e2 = StockEngine(new, tmp_path, bots=[ORBBot("orb", "Пробой", 4.0, symbols=["QQQ"])])
+    e2.acct = new.account()
+    e2.load()
+    e2.split()
+    assert e2.sleeves["orb"].capital == 100_000 and not e2.sleeves["orb"].pos
+    assert e2.stops.reg == {} and e2.account_id == "new"
+    assert any("другой счёт" in x for x in e2.events)
+
+
+def test_stocks_account_choice(monkeypatch):
+    from types import SimpleNamespace
+    from tradebot.stocks import api as sapi
+    st = SimpleNamespace(alpaca_key="old", alpaca_secret="olds")
+    monkeypatch.delenv("STOCKS_ALPACA_ACCOUNT", raising=False)
+    assert sapi.keys(st) == ("old", "olds")
+    monkeypatch.setenv("STOCKS_ALPACA_ACCOUNT", "new100k")
+    monkeypatch.setenv("ALPACA_CRYPTO_API_KEY", "k100")
+    monkeypatch.setenv("ALPACA_CRYPTO_SECRET", "s100")
+    assert sapi.keys(st) == ("k100", "s100")
+    from tradebot.crypto import alpaca_mirror
+    monkeypatch.setenv("ALPACA_CRYPTO_MIRROR", "on")
+    assert alpaca_mirror.from_env(__import__("pathlib").Path("/nonexistent")) is None

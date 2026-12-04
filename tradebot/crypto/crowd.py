@@ -50,10 +50,64 @@ def funding_1h(coin: str) -> float | None:
     return float(d["funding_1h"]) if d and d.get("funding_1h") is not None else None
 
 
+def warm(now: float, folder=None, hours: float = 96) -> int:
+    """03.12 А-3: история фандинга жила только в памяти, а сервер перезапускает процессы каждый час — арбитражу
+    фандинга (carry) нужно ≥48 часовых замеров за 72 ч, и он не набирал их никогда. После перезапуска поднимаем
+    последние hours часов из своего архива archive/funding.csv (читаем только хвост файла)."""
+    import csv
+    import io
+    from datetime import datetime
+    from pathlib import Path
+    if folder is None:
+        from .config import STATE_DIR
+        folder = STATE_DIR
+    p = Path(folder) / "archive" / "funding.csv"
+    if not p.exists():
+        return 0
+    try:
+        with p.open("rb") as f:
+            f.seek(0, 2)
+            size = f.tell()
+            f.seek(max(0, size - 4_000_000))
+            raw = f.read().decode("utf-8", "replace")
+    except OSError:
+        return 0
+    lines = raw.splitlines()
+    if size > 4_000_000:
+        lines = lines[1:]                      # первая строка обрезана посередине
+    if lines and lines[0].startswith("time_utc"):
+        lines = lines[1:]
+    n = 0
+    for r in csv.reader(io.StringIO("\n".join(lines))):
+        if len(r) < 4:
+            continue
+        try:
+            t = datetime.fromisoformat(r[0]).timestamp()
+            fa = float(r[3])
+        except ValueError:
+            continue
+        if now - t > hours * 3600 or t > now:
+            continue
+        fh = _f_hist.setdefault(r[1], [])
+        if not fh or t > fh[-1][0] + 600:       # не чаще замера в 10 мин, по порядку времени
+            fh.append((t, fa))
+            n += 1
+    for fh in _f_hist.values():
+        del fh[:-96]
+    return n
+
+
 def refresh(now: float | None = None) -> None:
     now = now or time.time()
     if now - _t < REFRESH_S or os.getenv("CROWD_LIVE", "on").lower() == "off":
         return
+    if not _f_hist:
+        try:
+            k = warm(now)
+            if k:
+                print(f"crowd: история фандинга из архива — {k} замеров", flush=True)
+        except Exception as e:  # noqa: BLE001
+            print(f"crowd warm failed: {type(e).__name__}: {e}", flush=True)
     try:
         from . import derivs
         data = derivs.hyperliquid()

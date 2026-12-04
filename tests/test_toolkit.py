@@ -81,9 +81,12 @@ def test_wallet_guard_pauses_only_wallet(tmp_path, monkeypatch):
     e = _main(tmp_path, monkeypatch)
     e.desk.state = -1
     toolkit.tick(e)
-    for n, s in e.account.sleeves.items():
-        if toolkit.is_school(n):
-            s.capital *= 0.85
+    w = toolkit.wallet(e.account, e.prices)
+    sch = [s for n, s in e.account.sleeves.items() if toolkit.is_school(n)]
+    for s in sch:
+        s.capital *= 0.5                                  # книга режимов забрала капитал — это не убыток
+    assert toolkit.tick(e) == "" and not toolkit.guard(e)
+    sch[0].realized -= 0.11 * w                           # настоящий убыток 11% кошелька
     assert "−10%" in toolkit.tick(e)
     c = e.cfg.coins[0]
     q, _, why = e.brain._check_open("sch_grid_short", c, -0.01, e.prices[c], False)
@@ -156,3 +159,72 @@ def test_school_size_and_risk_from_wallet_not_sleeve(tmp_path, monkeypatch):
     monkeypatch.setenv("SCHOOL_BOOK_RISK", "0")      # общий риск кошелька исчерпан — новых входов нет
     k, why = pilot.risk_room(e, "sch_grid_short", c, q0, p[c])
     assert k == 0 and "учебного кошелька" in why
+
+
+def test_false_pause_from_old_state_is_lifted(tmp_path, monkeypatch):
+    """03.12 вызов №381: пауза, поставленная старым расчётом по капиталу (без peak_pnl), снимается на первом tick."""
+    e = _main(tmp_path, monkeypatch)
+    e.school_st = {"peak": 1201.0, "until": (e.now or 0) + 19 * 3600}
+    assert toolkit.guard(e)
+    assert toolkit.tick(e) == ""
+    assert not toolkit.guard(e) and "peak_pnl" in e.school_st
+
+
+def test_school_open_risk_counts_bot_own_stop(tmp_path, monkeypatch):
+    """03.12: риск учебного рукава — до ближайшего защитного стопа (свой стоп бота ближе золотого)."""
+    from tradebot.crypto import pilot
+    e = _main(tmp_path, monkeypatch)
+    c = e.cfg.coins[0]
+    px = e.prices[c]
+    e.account.fill("sch_rally_short", c, -200 / px, px, True, "тест")
+    gold = pilot.open_risk(e, "sch_rally_short")
+    b = next(b for b in e.bots if b.name == "sch_rally_short")
+    b.st.setdefault(c, {})["stop"] = px * 1.02
+    own = pilot.open_risk(e, "sch_rally_short")
+    assert own < gold and abs(own - 4.0) < 1.0, (own, gold)
+def test_old_long_school_pause_shortened_to_setting(tmp_path, monkeypatch):
+    """03.12: «минута максимум» — пауза кошелька по старой длине 24 ч укорачивается сразу при проверке входа."""
+    from tradebot.crypto import drills, toolkit
+    monkeypatch.setenv("SCHOOL_DD_PAUSE_H", "0.0167")
+    e = drills._engine(tmp_path)
+    e.school_st = {"peak": 0.0, "until": e.now + 18 * 3600, "peak_pnl": 0.0}
+    toolkit.guard(e)
+    assert e.school_st["until"] <= e.now + 61
+
+
+def test_cta_trend_in_wallet_shorts_downtrend_with_stop(tmp_path, monkeypatch):
+    """03.12 «берём у лучших»: тренд CTA в учебном кошельке — шорт по ансамблю горизонтов, стоп у позиции."""
+    from tradebot.crypto import bear
+    from tradebot.crypto.strategies import Bar
+    e = _main(tmp_path, monkeypatch)
+    assert "sch_cta_trend" in [b.name for b in e.bots]
+    b = bear.CtaTrendBot(["X"])
+    h = [Bar(t=i * 3600, open=200 - i * 0.05, high=200 - i * 0.05 + 0.5, low=200 - i * 0.05 - 0.5,
+             close=200 - i * 0.05) for i in range(1300)]
+    assert b._signal(h) == -1
+    b.st["X"] = {}
+
+    class _Acc:
+        sleeves = {"cta_trend": type("S", (), {"pos": lambda self, c: type("P", (), {"qty": 0})()})()}
+
+    b.on_hour("X", h, type("C", (), {"account": _Acc()})())
+    d, stop, take, why = b.st["X"]["sig"]
+    assert d == -1 and stop > h[-1].close and "CTA" in why
+
+
+def test_cta_daily_range_scales_by_sqrt_time():
+    """03.12 А-4: дневной диапазон CTA = 4-часовой × √6, а не × 6 (стоп BNB был 46% от цены, позиции по $12–19)."""
+    from tradebot.crypto import bear
+    from tradebot.crypto.arena import atr4
+    from tradebot.crypto.strategies import Bar
+    b = bear.CtaTrendBot(["X"], side=0)
+    h = [Bar(t=i * 3600, open=200 - i * 0.05, high=200 - i * 0.05 + 0.5, low=200 - i * 0.05 - 0.5,
+             close=200 - i * 0.05) for i in range(1300)]
+    b.st["X"] = {}
+
+    class _Acc:
+        sleeves = {"cta_trend": type("S", (), {"pos": lambda self, c: type("P", (), {"qty": 0})()})()}
+
+    b.on_hour("X", h, type("C", (), {"account": _Acc()})())
+    d, stop, _, _ = b.st["X"]["sig"]
+    assert abs((stop - h[-1].close) - 3 * atr4(h) * 6 ** 0.5) < 1e-9

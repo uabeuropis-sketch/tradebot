@@ -48,7 +48,8 @@ def test_honest_trade_has_no_problems_and_pnl_net_of_all_fees():
     assert abs(r["net"] - (gross - 0.25)) < 0.05
 
 
-def test_pnl_mismatch_and_run_writes_files(tmp_path):
+def test_pnl_mismatch_and_run_writes_files(tmp_path, monkeypatch):
+    monkeypatch.setattr(audit, "FIX_UTC", "2000-01-01")     # сделка «после починки»: расхождение — новое
     fills, hist = _ladder()
     fills[-1]["result_usd"] = "5.00"                     # в журнале итог не сходится с ценами
     rec = tradedb.build("4", "ladder", "ladder", "X", fills, hist, T0 + 5 * H)
@@ -59,6 +60,24 @@ def test_pnl_mismatch_and_run_writes_files(tmp_path):
     assert (tmp_path / "audit.csv").exists() and "Ревизия всех сделок" in audit.text(res)
     ck = audit.check_result(tmp_path, T0 + 6 * H)
     assert not ck["ok"] and "расхождения" in ck["detail"]
+
+
+def test_legacy_mismatch_counted_apart_and_dust_row_not_checked(tmp_path, monkeypatch):
+    """03.12 (В-2): позиции, открытые до починки повтора, считаются «унаследованными» — чекап их показывает,
+    но не краснеет; строка-пыль ($0.00) не сверяется по средней."""
+    monkeypatch.setattr(audit, "FIX_UTC", "2100-01-01")
+    fills, hist = _ladder()
+    fills[-1]["result_usd"] = "5.00"
+    rec = tradedb.build("4", "ladder", "ladder", "X", fills, hist, T0 + 5 * H)
+    tradedb.save(tmp_path, rec)
+    res = audit.run(tmp_path, T0 + 6 * H)
+    assert res["books"]["основной"]["mismatch"] == 0 and res["books"]["основной"]["legacy"] == 1
+    ck = audit.check_result(tmp_path, T0 + 6 * H)
+    assert ck["ok"] and "унаследованных" in ck["detail"]
+    fills, hist = _ladder()
+    fills.append(dict(fills[-1], id="5", usd="0.00", avg_entry="1.0", result_usd="-0.00", fee="0"))
+    rec = tradedb.build("5", "ladder", "ladder", "X", fills, hist, T0 + 5 * H)
+    assert not [p for p in audit.check(rec)["problems"] if p.startswith("средняя")]
 
 
 def test_brain_acts_on_advisor_on_live_main_only(tmp_path, monkeypatch):

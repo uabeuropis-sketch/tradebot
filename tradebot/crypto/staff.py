@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 import csv
+import io
 import json
 import time
 from datetime import datetime, timedelta, timezone
@@ -47,9 +48,11 @@ ROSTER = [
       ("книга ситуаций с отработанной реакцией", "situations"),
       ("размер от волатильности, лимит связанных монет", "scenarios.vol_d / group_room"),
       ("цена ошибки: % счёта каждой убыточной сделки", "errcost"),
+      ("ширина стопов в суточных размахах, издержки в риске, стопы выбитые шумом (04.12)", "stopcheck"),
       ("обратная проверка ES: пробои сценариев по факту", "advisor.check → brain_trust.json"),
       ("дневной стоп −3% и тормоз 15/30% (стратегия v2)", "engine / brain")],
      [("снимок риска раз в час", "risk.csv", "осн", 2), ("сценарии на сутки", "scenarios.json", "осн", 2),
+      ("стопы и издержки", "stopcheck.json", "осн", 2),
       ("живые ситуации", "situations.csv", "осн", 2)],
      "/risk, тревоги в Telegram, вызовы Центра"),
     ("Центр обучения", "руководитель исследований (head of quant research)",
@@ -213,8 +216,74 @@ def execution(state_dir: Path, now: float | None = None, days: int = 7) -> dict:
     return out
 
 
+EXECQ_HEAD = ["id", "time_utc", "bot", "coin", "maker", "decided", "price", "usd", "slip_bps", "fee_bps"]
+
+
+def log_execq(state_dir: Path, tid: str, t_iso: str, f: dict) -> None:
+    """03.12 (план Е-1, как в отчётах исполнения фондов — TCA): по каждой сделке мейкер или тейкер, цена решения,
+    цена исполнения, проскальзывание в б.п. (против нас — плюс) и комиссия в б.п. Файл маленький, читается с конца."""
+    px, dec = float(f.get("price") or 0), float(f.get("decided") or f.get("price") or 0)
+    usd = abs(float(f.get("qty") or 0)) * px
+    sgn = 1 if float(f.get("qty") or 0) > 0 else -1
+    slip = sgn * (px / dec - 1) * 1e4 if dec else 0.0
+    fee_bps = float(f.get("fee") or 0) / usd * 1e4 if usd else 0.0
+    p = Path(state_dir) / "execq.csv"
+    new = not p.exists()
+    with p.open("a", newline="") as fh:
+        w = csv.writer(fh)
+        if new:
+            w.writerow(EXECQ_HEAD)
+        w.writerow([tid, t_iso, f.get("bot"), f.get("coin"), int(bool(f.get("maker"))), f"{dec:.8g}", f"{px:.8g}",
+                    f"{usd:.2f}", f"{slip:.2f}", f"{fee_bps:.2f}"])
+
+
+def _tail_rows(p: Path, since: str, max_bytes: int = 8_000_000) -> list[dict]:
+    """Строки CSV не старше since, читая файл с конца (не больше max_bytes) — память сервера бережём."""
+    try:
+        with Path(p).open("rb") as fh:
+            head = fh.readline().decode(errors="replace")
+            fh.seek(0, 2)
+            size = fh.tell()
+            start = max(len(head), size - max_bytes)
+            fh.seek(start)
+            body = fh.read().decode(errors="replace")
+    except OSError:
+        return []
+    if start > len(head):
+        body = body.split("\n", 1)[1] if "\n" in body else ""
+    return [r for r in csv.DictReader(io.StringIO(head + body)) if (r.get("time_utc") or "") >= since]
+
+
+def execq(state_dir: Path, now: float | None = None, days: int = 7) -> dict:
+    """Сводка качества исполнения: доля мейкера, среднее проскальзывание и комиссия в б.п. по ботам и в целом."""
+    now = now or time.time()
+    since = (datetime.fromtimestamp(now, timezone.utc) - timedelta(days=days)).isoformat(timespec="seconds")
+    out = {}
+    for name, d in (("основной", Path(state_dir)), ("арена", Path(state_dir) / "arena")):
+        rows = _tail_rows(d / "execq.csv", since)
+        if not rows:
+            continue
+        def agg(rs):
+            usd = sum(float(r["usd"] or 0) for r in rs) or 1.0
+            return {"fills": len(rs), "maker_share": round(sum(float(r["usd"] or 0) for r in rs if r["maker"] == "1") / usd, 3),
+                    "slip_bps": round(sum(float(r["slip_bps"] or 0) * float(r["usd"] or 0) for r in rs) / usd, 2),
+                    "fee_bps": round(sum(float(r["fee_bps"] or 0) * float(r["usd"] or 0) for r in rs) / usd, 2),
+                    "slip_usd": round(sum(float(r["slip_bps"] or 0) * float(r["usd"] or 0) for r in rs) / 1e4, 2)}
+        by: dict[str, list] = {}
+        for r in rows:
+            by.setdefault(r["bot"], []).append(r)
+        out[name] = dict(agg(rows), bots={b: agg(rs) for b, rs in sorted(by.items(), key=lambda kv: -len(kv[1]))[:15]})
+    return out
+
+
 def save_execution(state_dir: Path, now: float | None = None) -> dict:
     ex = execution(state_dir, now)
+    try:
+        q = execq(state_dir, now)
+        for k, v in q.items():
+            ex.setdefault(k, {}).update(quality=v)
+    except Exception as e:  # noqa: BLE001
+        print(f"execq summary failed: {type(e).__name__}: {e}", flush=True)
     try:
         (Path(state_dir) / "execution.json").write_text(json.dumps(ex, ensure_ascii=False, indent=1))
     except OSError as e:
@@ -227,7 +296,10 @@ def execution_text(ex: dict) -> str:
     for name, v in ex.items():
         if not v["fills"]:
             continue
+        q = v.get("quality") or {}
         parts.append(f"{name}: исполнений {v['fills']}, оборот ${v['turnover']:,.0f}, комиссии ${v['fees']:,.2f}"
                      + (f" ({v['fee_rate']:.3%} оборота)" if v["fee_rate"] is not None else "")
-                     + (f", комиссия съела {v['fee_share']:.0%} хода закрытых сделок" if v["fee_share"] is not None else ""))
+                     + (f", комиссия съела {v['fee_share']:.0%} хода закрытых сделок" if v["fee_share"] is not None else "")
+                     + (f"; мейкером {q['maker_share']:.0%} оборота, проскальзывание {q['slip_bps']:+.1f} б.п. "
+                        f"(${q['slip_usd']:,.2f}), комиссия {q['fee_bps']:.1f} б.п." if q else ""))
     return "⚙️ Отдел исполнения за 7 дней: " + ("; ".join(parts) if parts else "исполнений не было")

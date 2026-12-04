@@ -70,6 +70,8 @@ def on() -> bool:
 
 
 def family(bot) -> str:
+    if getattr(bot, "family", ""):          # 03.12: рукав CTA в ядре — семья «тренд» (в кошельке тот же класс — «bear»)
+        return bot.family
     for cls in type(bot).__mro__:
         f = FAMILY_BY_CLASS.get(cls.__name__)
         if f:
@@ -106,6 +108,16 @@ def main_key(e) -> str:
     return {1: "up", -1: "down"}.get(d.state, "range")
 
 
+def core_cta(key: str = "") -> float:
+    """Доля рукава тренда CTA в ядре основного (CORE_CTA_SHARE, 0 — выключен; не больше 0,2). Своя доля режима —
+    CORE_CTA_SHARE_UP / CORE_CTA_SHARE_DOWN (03.12 карточка «CTA 15%, осторожно»: в падении 15%)."""
+    v = os.getenv(f"CORE_CTA_SHARE_{key.upper()}") if key else None
+    try:
+        return max(0.0, min(0.2, float((v if v not in (None, "") else os.getenv("CORE_CTA_SHARE", "0")) or 0)))
+    except ValueError:
+        return 0.0
+
+
 def main_weights(key: str, e=None) -> dict:
     w = dict(MAIN_W.get(key) or MAIN_W["up"])
     for b in w:
@@ -114,6 +126,31 @@ def main_weights(key: str, e=None) -> dict:
             w[b] = float(v)
     tot = sum(w.values()) or 1.0
     out = {b: v / tot for b, v in w.items()}
+    C = core_cta(key) if core_cta() > 0 else 0.0
+    if C > 0:
+        # 03.12 карточка Станислава «Рукав 10% в ядро»: тренд CTA по всем монетам (лонг и шорт, гипотеза) — доля C
+        # в росте и падении за счёт остальных пропорционально; в боковике тренду не место — капитал у сетки/лесенки
+        c = C if key in ("up", "down") else 0.0
+        out = {b: v * (1 - c) for b, v in out.items()}
+        out["cta"] = c
+    if e is not None and getattr(e, "arena_names", None) is None:
+        from . import booktilt               # Б-2: доли по свежей результативности (BOOK_PERF=on только по карточке)
+        out = booktilt.apply(out)
+    # Г-3 после booktilt (порядок согласован с веткой капитала): книга → CTA → результативность → уверенность → перелив
+    if e is not None and key in ("up", "down"):
+        out = confidence(out, e)
+    if e is not None and getattr(e, "arena_names", None) is None and reflow_on():
+        br = getattr(e, "brain", None)
+        try:
+            bl = br.blocked() if br is not None else {}
+        except Exception as ex:  # noqa: BLE001 — перелив не должен ломать книгу
+            print(f"reflow error: {type(ex).__name__}: {ex}", flush=True)
+            bl = {}
+        out = reflow(out, bl)
+    if e is not None and getattr(e, "arena_names", None) is None:
+        from . import rights                 # 04.12 право мозга «share»: доли ×0,5…×2, рамки 5–50%
+        if rights.enabled():
+            out = rights.get(e).tilt(out, getattr(e, "now", 0) or 0)
     if e is not None:
         # 03.12 учебный кошелёк (toolkit.py): мозг выбрал стратегии под рынок — им доля SCHOOL_SHARE, ядру остальное.
         # Ни одна не подходит — вся доля у ядра (депозит не стоит). Рукава кошелька вне выбора — 0 (доводят позиции).
@@ -125,6 +162,103 @@ def main_weights(key: str, e=None) -> dict:
             out = {b: v * (1 - S) for b, v in out.items()}
             for n in names:
                 out[n] = sw.get(n, 0.0)
+    return out
+
+
+DIRECTED = ("trend", "breakout", "cta")
+
+
+def conf_mode() -> str:
+    """Г-3 (03.12): REGIME_CONF=on — урезка работает; shadow — только считается и пишется; off — выключено."""
+    v = os.getenv("REGIME_CONF", "shadow").lower()
+    return v if v in ("on", "shadow", "off") else "shadow"
+
+
+def conf_shift(w: dict, m: float) -> dict:
+    """Направленные стратегии ×m, освобождённое — сетке и лесенке (возврат к среднему) до потолка 50%;
+    не влезло — назад направленным пропорционально. Учебный кошелёк не трогаем."""
+    out = dict(w)
+    dirs = [b for b in DIRECTED if out.get(b, 0) > 0]
+    recv = [b for b in ("grid", "ladder") if out.get(b, 0) > 0]
+    if m >= 1 or not dirs or not recv:
+        return out
+    free = 0.0
+    for b in dirs:
+        free += out[b] * (1 - m)
+        out[b] *= m
+    for _ in range(3):
+        room = {b: CAP - out[b] for b in recv if CAP - out[b] > 1e-9}
+        if free <= 1e-9 or not room:
+            break
+        tot = sum(out[b] for b in room)
+        given = 0.0
+        for b in room:
+            g = min(free * out[b] / tot, room[b])
+            out[b] += g
+            given += g
+        free -= given
+    if free > 1e-9:
+        tot = sum(out[b] for b in dirs)
+        for b in dirs:
+            out[b] += free * out[b] / tot
+    return out
+
+
+def confidence(w: dict, e) -> dict:
+    """Г-3: у режима за 7 дней нет преимущества (ход BTC в его сторону ≤ 0) → направленные вдвое, доля — сетке.
+    Как у фондов: размер от уверенности в прогнозе. Только основной счёт (арена — свои доли)."""
+    if getattr(e, "arena_names", None) is not None or conf_mode() == "off":
+        return w
+    d = desk_of(e)
+    try:
+        m = d.conf_mult() if d is not None and hasattr(d, "conf_mult") else 1.0
+    except Exception as ex:  # noqa: BLE001
+        print(f"confidence error: {type(ex).__name__}: {ex}", flush=True)
+        return w
+    e.conf_would = m                      # для отчёта: что сделала бы урезка в режиме shadow
+    return conf_shift(w, m) if conf_mode() == "on" else w
+
+
+REFLOW_KEEP = 0.2       # заблокированной стратегии остаётся 20% её доли: она продолжает подавать заявки и «стучаться»
+CAP = 0.5               # #282: ни одна стратегия ядра не больше 50%
+
+
+def reflow_on() -> bool:
+    return os.getenv("BOOK_REFLOW", "on").lower() not in ("off", "no", "0")
+
+
+def reflow(w: dict, blocked: dict) -> dict:
+    """03.12 Станислав («доля стоит без дела — почему мозг не распределил? почини срочно»): динамический риск-бюджет,
+    как у фондов (капитал уходит от менеджера, который сейчас не может торговать, к тем, кто может). Стратегия ядра,
+    которую мозг не пускает (законы С-5, Т-2 и др., brain.blocked), держит REFLOW_KEEP своей доли; остальное —
+    работающим стратегиям этого режима пропорционально их весам, не выше 50% каждой. Лишнее сверх 50% — рукаву
+    CTA, если он работает; не влезло — остаётся у прежней. Блок снят — доля возвращается в следующую минуту.
+    Учебный кошелёк не трогаем (у него своя доля)."""
+    core = {b: v for b, v in w.items() if not b.startswith("sch_")}
+    stuck = [b for b in core if b in blocked and core[b] > 0]
+    live = [b for b in core if b not in blocked and core[b] > 0]
+    if not stuck or not live:
+        return dict(w)
+    out = dict(w)
+    free = 0.0
+    for b in stuck:
+        free += out[b] * (1 - REFLOW_KEEP)
+        out[b] = out[b] * REFLOW_KEEP
+    for _ in range(4):                       # раздаём по весам, упираясь в потолок 50%, пока есть кому
+        room = {b: CAP - out[b] for b in live if CAP - out[b] > 1e-9}
+        if free <= 1e-9 or not room:
+            break
+        tot = sum(core[b] for b in room)
+        given = 0.0
+        for b in room:
+            g = min(free * core[b] / tot, room[b])
+            out[b] += g
+            given += g
+        free -= given
+    if free > 1e-9:                          # никому не влезло — назад заблокированным поровну их весам
+        tot = sum(core[b] for b in stuck)
+        for b in stuck:
+            out[b] += free * core[b] / tot
     return out
 
 
@@ -266,6 +400,12 @@ def refuse(e, bot_name: str, coin: str | None = None, q: float = 0.0) -> str:
         return ""
     bp = plan_of(e).get("bots", {}).get(bot_name)
     if bp is None:
+        return ""
+    from .codex import is_neutral
+    if is_neutral(bot_name):
+        # 04.12 (Станислав: «мы идём одной ставкой»): план мозга «в падении только шорт» резал лонг-ноги книг
+        # «сила против слабости» и пар — нейтральная книга становилась ещё одним шортом рынка. Её стороны и монеты —
+        # её собственный рейтинг; семья книги в этом режиме уже проверена выше.
         return ""
     side = 1 if q > 0 else -1
     if side not in bp["sides"]:

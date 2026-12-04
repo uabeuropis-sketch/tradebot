@@ -139,6 +139,8 @@ def p_brain_passport(c):
 
 def p_brain_gates(c):
     e = c.get("eng")
+    if (getattr(e, "hard_only", False) if e is not None else _env_on("MAIN_HARD_ONLY", "off")):
+        return "ok", "MAIN_HARD_ONLY: на основном решают жёсткие проверки, справка мозга — совет с табелем (03.12)"
     if e is None:
         return ("ok" if _env_on("BRAIN_MAIN_GATES", "on") else "red"), "по настройке"
     return ("ok" if getattr(e, "brain_gates", False) else "red"), (
@@ -709,8 +711,8 @@ def p_incidents(c):
 def p_committee(c):
     files = sorted((c["sd"] / "committee").glob("*.md"))
     last = files[-1].stem if files else ""
-    ok = bool(last) and c["now"] - datetime.fromisoformat(last[:10]).replace(tzinfo=timezone.utc).timestamp() <= 8 * 86400
-    return _due(c, "2026-12-06", "недельный комитет по капиталу (вс 19:00 Минск)", ok,
+    ok = bool(last) and c["now"] - datetime.fromisoformat(last[:10]).replace(tzinfo=timezone.utc).timestamp() <= 2 * 86400
+    return _due(c, "2026-12-04", "ежедневный утренний комитет по капиталу (7:00 NY)", ok,
                 f"последний протокол {last}" if last else "протоколов ещё нет")
 
 
@@ -734,7 +736,7 @@ PROMISES += [
      "Риск-офис", p_crane),
     ("Д-54", "инциденты по уровням С1/С2 со сроком разбора + вечерняя книга прибыли: откуда каждый доллар",
      "01.12 вечер (срок 02.12)", "Риск-офис / Разборы сделок", p_incidents),
-    ("Д-55", "недельный комитет по капиталу: кому сколько, кого выключить, протокол", "01.12 вечер (первый 06.12)",
+    ("Д-55", "комитет по капиталу каждый день (с 03.12, было — раз в неделю): кому сколько, кого выключить, протокол", "01.12 вечер, ежедневно с 03.12",
      "Распределитель капитала", p_committee),
     ("Д-56", "бюджет волатильности на капсулу и лимит ликвидности", "01.12 вечер (срок 03.12)", "Риск-офис", p_budget),
     ("Д-57", "сверка счёта раз в час независимым пересчётом; до живых денег — сверка с биржей и стопы на бирже",
@@ -966,7 +968,7 @@ def p_deposit(c):
     u = _json(c["sd"] / "utilization.json")
     if not u:
         return "red", "utilization.json нет — загрузку капитала никто не считает"
-    g = u.get("gross1", u.get("gross"))
+    g = u.get("use", u.get("gross1", u.get("gross")))
     if g is None:
         return "red", "в utilization.json нет доли капитала в работе"
     if g >= UTIL_MIN:
@@ -1165,7 +1167,7 @@ def p_idle10(c):
     u = _json(c["sd"] / "utilization.json")
     if not u:
         return "red", "utilization.json нет — простой никто не считает"
-    g = u.get("gross1", u.get("gross"))
+    g = u.get("use", u.get("gross1", u.get("gross")))
     if g is None:
         return "red", "в utilization.json нет доли капитала в работе"
     since = u.get("low_since")

@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import time
 from pathlib import Path
 
@@ -352,7 +353,8 @@ def run_once(state_dir: Path, mkt, send, now: float | None = None, restart=resta
     moving = progressing(Path(state_dir), now, memo)      # память хода ведём всегда, чтобы при простое было с чем сравнить
     main = check(Path(state_dir), mkt, now)
     results = [("основной", main)]
-    if main["stale"]:
+    from . import arenaproc
+    if main["stale"] or arenaproc.enabled():     # 03.12: арена отдельной службой может встать сама по себе
         results.append(("арена", check(Path(state_dir) / "arena", mkt, now)))
     for label, r in results:
         for x in r["fills"]:

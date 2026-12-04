@@ -79,6 +79,23 @@ CATALOG: list[dict] = [
      "off": "рост рынка", "risk": "0,5% на ногу", "neutral": True,
      "note": "Станислав: «слабая, ставку не делать» — малая доля",
      "bot": ("bear", "StrongWeakBot", {})},
+    {"id": "relval", "name": "Относительная стоимость (D. E. Shaw)", "status": "school",
+     "regimes": {"range"}, "neutral": True,
+     "entry": "раз в сутки рейтинг монет по ходу за 7 дней к BTC: лонг 2 сильнейших, шорт 2 слабейших; монету, которую "
+              "ядро держит во встречную сторону, пропускаем — берём следующую",
+     "exit": "монета выпала из краёв рейтинга или 72 ч", "stop": "3 ATR у каждой ноги; нога без пары дольше часа — закрыть",
+     "off": "рост, падение, шок: проверка на истории 04.12 — во всех режимах книга теряла и забирала долю у тренда "
+            "(свежее окно −0,62%/мес к main), только в боковике — +0,16 / −0,13", "risk": "0,5% кошелька на ногу",
+     "note": "04.12 диверсификация («одна ставка», Станислав): всегда в рынке, связь с BTC близка к нулю. ГИПОТЕЗА: арена "
+             "03–04.12 13 сделок −$117 — мало для вывода; живое решит, конвейер снимет при минусе",
+     "bot": ("arena", "RelValBot", {})},
+    {"id": "pairs_rev", "name": "Пары на возврат к среднему", "status": "school",
+     "regimes": {"range"}, "neutral": True,
+     "entry": "раз в сутки: 3 отставшие за 7 дней монеты в лонг, 3 ушедшие вперёд — в шорт на равные доллары",
+     "exit": "пересмотр раз в 24 ч", "stop": "6% у ноги; нога без пары дольше часа — закрыть",
+     "off": "рост, падение, шок (как relval, проверка на истории 04.12)", "risk": "равные доллары ног",
+     "note": "04.12 диверсификация: лучшая из нейтральных книг арены (+$86 на 7 сделок 02.12) — ГИПОТЕЗА, мало сделок",
+     "bot": ("arena", "PairsBot", {"mode": -1})},
     {"id": "retest_short", "name": "Шорт пробоя с ретестом", "status": "school", "regimes": {"down", "shock"},
      "entry": "монета пробила поддержку вниз, вернулась к ней снизу (ретест) и закрылась под ней",
      "exit": "цель 2R или следующая поддержка", "stop": "над уровнем ретеста + 0,3 ATR",
@@ -95,6 +112,18 @@ CATALOG: list[dict] = [
      "exit": "цель — отскок к EMA 20 ч или 8 часов", "stop": "тесный: под минимумом пролива",
      "off": "второй пролив подряд в тот же день", "risk": "0,25% кошелька — ПРОТИВ РЫНКА, только учебный кошелёк",
      "bot": ("bear", "CapitulationBounceBot", {})},
+    {"id": "cta_trend", "name": "Тренд CTA по всем монетам (шорт)", "status": "school",
+     "regimes": {"down", "shock"},
+     "entry": "как у фондов управляемых фьючерсов (AQR, Man AHL): ансамбль знаков доходности монеты за 7/20/50 дней; "
+              "шорт, когда 2 из 3 горизонтов вниз; размер по волатильности (риск сделки фиксирован, стоп за 3 дневными "
+              "диапазонами)",
+     "exit": "ансамбль развернулся (≥ 0) или скользящий стоп 3 дневных диапазона за лучшей ценой",
+     "stop": "3 дневных диапазона от входа, дальше скользящий", "off": "рост рынка",
+     "risk": "0,5% кошелька на сделку, не больше 6 шортов",
+     "note": "ГИПОТЕЗА до живой статистики (03.12, «берём у лучших», Станислав). Техосмотр на истории Binance 2020–2026 "
+             "(scripts/cta_proof.py, дневки, 20 монет): в днях падения +1,33%/мес, Шарп 0,65, обе половины в плюсе; "
+             "в росте теряет (весь период −0,26%/мес) — поэтому только режимы падения",
+     "bot": ("bear", "BEAR_BOTS:cta_trend", {})},
     {"id": "news", "name": "Торговля на новостях (CPI, ФРС, разблокировки)", "status": "know", "regimes": set(),
      "entry": "не торгуем саму новость. Календарь (events.py): в окне события входы половиной размера",
      "exit": "—", "stop": "—", "off": "всегда выключена как отдельная стратегия",
@@ -102,6 +131,32 @@ CATALOG: list[dict] = [
 ]
 BY_ID = {s["id"]: s for s in CATALOG}
 PREFIX = "sch_"
+_SD: list = [None]      # папка состояния основного (для конвейера pipeline.py): ставят coins_default(cfg) и tick(e)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Конвейер арена → кошелёк → ядро (А-1, pipeline.py): к каталогу добавляются боты, пришедшие с арены, а снятые
+# конвейером рукава больше не входят (позиции доводятся своими стопами).
+# ---------------------------------------------------------------------------------------------------------------
+def promoted() -> dict:
+    try:
+        from . import pipeline
+        return pipeline.promoted_specs(_SD[0])
+    except Exception:  # noqa: BLE001 — конвейер не должен ломать кошелёк
+        return {}
+
+
+def dropped() -> set:
+    try:
+        from . import pipeline
+        return pipeline.dropped(_SD[0])
+    except Exception:  # noqa: BLE001
+        return set()
+
+
+def all_specs() -> dict:
+    """Каталог кошелька + пришедшие с арены: {id: паспорт}."""
+    return {**promoted(), **BY_ID}
 
 
 def on() -> bool:
@@ -162,7 +217,10 @@ def sid(name: str) -> str:
 
 
 def spec(name: str) -> dict | None:
-    return BY_ID.get(sid(name))
+    s = BY_ID.get(sid(name)) or (promoted().get(sid(name)) if is_school(name) else None)
+    if s is not None and is_school(name) and name in dropped():
+        s = {**s, "regimes": set(), "dropped": True}     # снят конвейером: ни в одном режиме новых входов нет
+    return s
 
 
 def against(name: str) -> bool:
@@ -175,11 +233,14 @@ def enabled_ids() -> list[str]:
     """Учебные стратегии, включённые настройкой (SCHOOL_BOTS — список через запятую; пусто — все учебные)."""
     want = [x.strip() for x in os.getenv("SCHOOL_BOTS", "").split(",") if x.strip()]
     ids = [s["id"] for s in CATALOG if s["status"] == "school"]
-    return [i for i in ids if not want or i in want]
+    ids = [i for i in ids if not want or i in want]
+    return ids + [k for k in promoted() if k not in ids]      # пришедшие с арены — всегда (их выбрал конвейер)
 
 
 def coins_default(cfg) -> list:
     """Монеты учебного кошелька: монеты основного + BTC (фильтры падения и пары «альты против BTC» смотрят на BTC)."""
+    if getattr(cfg, "state_dir", None) is not None:
+        _SD[0] = cfg.state_dir                  # движок зовёт coins_default(cfg) прямо перед make_bots
     cs = [x.strip() for x in os.getenv("SCHOOL_COINS", "").split(",") if x.strip()]
     if not cs:
         cs = list(getattr(cfg, "coins", []) or [])
@@ -188,12 +249,16 @@ def coins_default(cfg) -> list:
     return cs
 
 
-def make_bots(coins: list) -> list:
-    """Боты учебного кошелька. Класс не найден (бот ещё не подключён) — стратегия пропускается, торговля не ломается."""
+def make_bots(coins: list, only: set | None = None) -> list:
+    """Боты учебного кошелька. Класс не найден (бот ещё не подключён) — стратегия пропускается, торговля не ломается.
+    only — собрать только эти id (конвейер добавляет пришедших с арены на ходу)."""
     out = []
     rm = float(os.getenv("SCHOOL_RISK_MULT", "1") or 1)   # 03.12: база — кошелёк, 0,5% кошелька на сделку
+    specs = all_specs()
     for i in enabled_ids():
-        mod, cls, kw = BY_ID[i]["bot"]
+        if only is not None and i not in only:
+            continue
+        mod, cls, kw = specs[i]["bot"]
         try:
             importlib.import_module(f"{__package__}.arena")   # bear.py и arena.py импортируют друг друга: arena первой
             m = importlib.import_module(f"{__package__}.{mod}")
@@ -206,7 +271,7 @@ def make_bots(coins: list) -> list:
                     b = C(list(coins), **kw)
                 except TypeError:
                     b = C(list(coins))
-        except (ImportError, AttributeError, KeyError):
+        except (ImportError, AttributeError, KeyError, TypeError, ValueError):
             continue
         b.name = PREFIX + i
         b.school = True
@@ -214,7 +279,7 @@ def make_bots(coins: list) -> list:
             b.risk_mult = rm                                 # риск сделки — доля рукава × SCHOOL_RISK_MULT (0,5% кошелька)
         try:                                                 # причины стопов/тейков у ботов арены берутся по имени
             from .arena import ARENA_NAMES
-            ARENA_NAMES.setdefault(b.name, "Учебный: " + BY_ID[i]["name"])
+            ARENA_NAMES.setdefault(b.name, "Учебный: " + specs[i]["name"])
         except ImportError:
             pass
         out.append(b)
@@ -222,7 +287,33 @@ def make_bots(coins: list) -> list:
 
 
 def names() -> dict:
-    return {PREFIX + s["id"]: "🎓 " + s["name"] for s in CATALOG if s["status"] == "school"}
+    return {PREFIX + s["id"]: "🎓 " + s["name"] for s in all_specs().values() if s["status"] == "school"}
+
+
+def sync(e) -> list[str]:
+    """Раз в час (из tick): рукава, которые конвейер поднял с арены после запуска, — сразу в работу, без перезапуска.
+    Капитал рукава 0: долю ему даёт книга режимов из свободных денег в ту же минуту."""
+    if not on() or getattr(e, "arena_names", None) is not None or not getattr(e, "v2", True):
+        return []
+    have = {b.name for b in getattr(e, "bots", [])}
+    want = {k for k in promoted() if PREFIX + k not in have}
+    if not want:
+        return []
+    sb = make_bots(coins_default(e.cfg), only=want)
+    if not sb:
+        return []
+    from .paper import Sleeve
+    out = []
+    for b in sb:
+        if b.name not in e.account.sleeves:
+            e.account.sleeves[b.name] = Sleeve(0.0)
+        tw = getattr(e, "target_w", None)
+        if isinstance(tw, dict):
+            tw.setdefault(b.name, 0.0)
+        e.bots.append(b)
+        out.append(b.name)
+    e.names = {**getattr(e, "names", {}), **names()}
+    return [f"🏭 Конвейер: с арены в учебный кошелёк — {', '.join(out)} (стоп у каждой позиции, 0,5% кошелька на сделку)"]
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -262,10 +353,12 @@ def choose(e, key: str | None = None) -> dict:
         return {}
     have = {b.name for b in getattr(e, "bots", []) if is_school(b.name)}
     out = {}
+    off = dropped()
+    specs = all_specs()
     for i in enabled_ids():
-        s = BY_ID[i]
+        s = specs[i]
         n = PREFIX + i
-        if n in have and key in s["regimes"]:
+        if n in have and n not in off and key in s["regimes"]:
             out[n] = f"{s['name']}: рынок — {RN[key]}, стратегия для него"
     return out
 
@@ -284,7 +377,17 @@ def weights(e, key: str | None = None) -> dict:
     ch = choose(e, key)
     if not ch:
         return {}
-    w = {n: (0.5 if (spec(n) or {}).get("neutral") or (spec(n) or {}).get("against") else 1.0) for n in ch}
+    # 04.12 (Станислав: «мы идём одной ставкой»): при флаге «одна ставка» (factor.one_bet) нейтральным книгам можно дать
+    # больший вес — DIVERSIFY_BOOST, по умолчанию 1 (выключено). Проверка на истории 04.12: вес нейтральных 1,0 вместо 0,5
+    # забирал долю у ядра и стоил тренду на свежем окне −$680 (−1,6%/мес к main); с весом 0,5 — 0,00. «Против рынка» — 0,5.
+    boost = 1.0
+    try:
+        from . import factor
+        if factor.one_bet(e):
+            boost = float(os.getenv("DIVERSIFY_BOOST", "1") or 1)
+    except Exception:  # noqa: BLE001 — замер не мешает кошельку
+        pass
+    w = {n: (0.5 * boost if (spec(n) or {}).get("neutral") else 0.5 if (spec(n) or {}).get("against") else 1.0) for n in ch}
     for n in w:                              # этап 2 (03.12): база трейдера — полки ситуации и опыт по ним
         w[n] *= kb_fit(e, n)[0]
     tot = sum(w.values())
@@ -317,6 +420,8 @@ def sides(name: str, key: str) -> list[int]:
         return [-1, 1]
     if s.get("against"):
         return [1]
+    if s.get("promoted"):          # пришедшие с арены — по рынку: рост лонг, падение и шок шорт, боковик обе стороны
+        return {"up": [1], "range": [-1, 1]}.get(key, [-1])
     return [-1]
 
 
@@ -328,6 +433,8 @@ def refuse(e, name: str, q: float) -> str:
     s = spec(name)
     if s is None:
         return ""
+    if s.get("dropped"):
+        return f"учебный кошелёк: {s['name']} снят конвейером (минус с открытыми) — новых входов нет, позиции доводятся стопами"
     if key and key not in s["regimes"]:
         return f"учебный кошелёк: {s['name']} не для режима «{RN.get(key, key)}» — мозг её сейчас не включает"
     side = 1 if q > 0 else -1
@@ -347,10 +454,23 @@ def equity(e) -> float:
     return sum(s.equity(p) for b, s in e.account.sleeves.items() if is_school(b))
 
 
+def pnl(e) -> float:
+    """Результат кошелька: прибыль/убыток рукавов без выделенного им капитала. 03.12 (вызов №381): предохранитель
+    считал просадку по капиталу рукавов, а книга режимов перекладывает капитал между кошельком и ядром — кошелёк
+    «упал» с $1 201 до $480 без единого убытка и встал на паузу 24 ч. Перекладка денег — не убыток."""
+    p = getattr(e, "prices", {}) or {}
+    return sum(s.equity(p) - s.capital for b, s in e.account.sleeves.items() if is_school(b))
+
+
 def guard(e) -> str:
     """Кошелёк −SCHOOL_DD от своего пика → новые входы кошелька на паузу SCHOOL_DD_PAUSE_H часов, ядро не трогаем."""
     now = getattr(e, "now", 0) or 0
     st = e.__dict__.setdefault("school_st", {"peak": 0.0, "until": 0})
+    cap = now + int(float(os.getenv("SCHOOL_DD_PAUSE_H", "24")) * 3600)
+    if st.get("until", 0) > cap + 60:
+        # 03.12 «минута максимум»: пауза по старой длине (24 ч) укорачивается до текущей настройки сразу,
+        # а не на часовом шаге отдела режима
+        st["until"] = cap
     if st.get("until", 0) > now:
         return (f"учебный кошелёк на паузе до {int((st['until'] - now) // 3600)} ч: просадка кошелька "
                 f"−{float(os.getenv('SCHOOL_DD', '0.10')):.0%} от пика; позиции доводятся своими стопами")
@@ -361,24 +481,39 @@ def tick(e) -> str:
     """Раз в час из движка: пик кошелька и предохранитель. Возвращает событие для отчёта или ''."""
     if not on():
         return ""
-    eq = equity(e)
-    if eq <= 0:
-        return ""
+    sd = getattr(getattr(e, "cfg", None), "state_dir", None)
+    if sd is not None and getattr(e, "arena_names", None) is None:
+        _SD[0] = sd
+    evs = []
+    try:
+        evs = sync(e)                                       # конвейер: пришедшие с арены — в работу сразу
+        if sd is not None and getattr(e, "persist", False) and getattr(e, "arena_names", None) is None:
+            from . import honest                            # А-5: честная мерка раз в час (honest.json → reports)
+            honest.write(sd, getattr(e, "now", None), honest.book(e.account.sleeves, getattr(e, "prices", {}) or {}))
+    except Exception as ex:  # noqa: BLE001 — конвейер и мерка не должны мешать кошельку
+        print(f"pipeline sync error: {type(ex).__name__}: {ex}", flush=True)
+    base = wallet(e.account, getattr(e, "prices", {}) or {})
+    if base <= 0:
+        return "\n".join(evs)
+    pl = pnl(e)
     now = getattr(e, "now", 0) or 0
     st = e.__dict__.setdefault("school_st", {"peak": 0.0, "until": 0})
+    if "peak_pnl" not in st:                                # до 03.12 пик считался по капиталу (ложные паузы) — сброс
+        st["until"], st["peak_pnl"] = 0, pl
     if st.get("until", 0) and st["until"] <= now:
-        st["until"], st["peak"] = 0, eq                     # пауза кончилась — новый отсчёт пика
-    st["peak"] = max(st.get("peak", 0.0), eq)
+        st["until"], st["peak_pnl"] = 0, pl                 # пауза кончилась — новый отсчёт пика
+    st["peak_pnl"] = max(st.get("peak_pnl", pl), pl)
+    st["peak"] = base
     bz = st.setdefault("busy", {})
     for b, sl in e.account.sleeves.items():
         if is_school(b):
             bz[b] = (bz.get(b, []) + [1 if any(x.qty for x in sl.positions.values()) else 0])[-24:]
     dd = float(os.getenv("SCHOOL_DD", "0.10"))
-    if not st.get("until") and eq <= st["peak"] * (1 - dd):
+    if not st.get("until") and pl <= st["peak_pnl"] - dd * base:
         st["until"] = now + int(float(os.getenv("SCHOOL_DD_PAUSE_H", "24")) * 3600)
-        return (f"🎓 Учебный кошелёк −{dd:.0%} от пика (${eq:,.0f} из ${st['peak']:,.0f}): новые входы кошелька на паузе "
-                f"{os.getenv('SCHOOL_DD_PAUSE_H', '24')} ч, позиции доводятся стопами. Ядро торгует как раньше.")
-    return ""
+        return "\n".join(evs + [f"🎓 Учебный кошелёк −{dd:.0%} от пика (результат {pl - st['peak_pnl']:+,.0f}$ при кошельке ${base:,.0f}): новые входы кошелька на паузе "
+                f"{os.getenv('SCHOOL_DD_PAUSE_H', '24')} ч, позиции доводятся стопами. Ядро торгует как раньше."])
+    return "\n".join(evs)
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -431,7 +566,7 @@ def text(e) -> str:
         n = sum(1 for x in s.positions.values() if x.qty)
         lines.append(f"  {(spec(b.name) or {}).get('name', b.name)}: ${s.equity(p):,.0f}, позиций {n}, "
                      f"итог ${s.realized - s.fees:+,.0f}")
-    missing = [BY_ID[i]["name"] for i in enabled_ids() if PREFIX + i not in {b.name for b in have}]
+    missing = [all_specs()[i]["name"] for i in enabled_ids() if PREFIX + i not in {b.name for b in have}]
     if missing:
         lines.append("Ещё не подключены (мозг знает, бот в работе): " + ", ".join(missing) + ".")
     g = guard(e)

@@ -263,8 +263,43 @@ def test_golden_stop_never_beyond_max_dist(monkeypatch):
 
     import pytest
     monkeypatch.setattr(pilot, "GOLD_MAX_DIST", 0.15)
-    monkeypatch.setattr(pilot, "gold_floor", lambda eng, coin: 0.0)
+    monkeypatch.setattr(pilot, "gold_floor", lambda eng, coin, bot=None: 0.0)
     eng = SimpleNamespace()
     assert pilot.golden_stop(eng, "grid", 1e6, 3.3e-06, 96.0, "PEPE") == pytest.approx(3.3e-06 * 0.85)
     assert pilot.golden_stop(eng, "grid", -1.0, 100.0, 500.0, "ETH") == pytest.approx(115.0)
     assert pilot.golden_stop(eng, "grid", 10.0, 100.0, 5.0, "ETH") == pytest.approx(99.5)   # близкий стоп не трогаем
+
+
+def test_core_side_risk_caps_correlated_positions(tmp_path, monkeypatch):
+    """03.12 карточка «CTA 15%»: риск всех шортов (лонгов) ядра до стопов — не больше CORE_SIDE_RISK счёта.
+    Другая сторона и выключенный лимит не мешают."""
+    e, bot, coin, px = _grid(tmp_path)
+    eq = e.account.sleeves["grid"].equity(e.prices)
+    monkeypatch.setattr(pilot, "open_risk", lambda eng, b, side=0: (1e9 if side < 0 else 0.0) if b == "trend" else 0.0)
+    monkeypatch.setenv("CORE_SIDE_RISK", "0")
+    assert pilot.risk_room(e, "grid", coin, -0.01 * eq / px, px)[0] == 1.0
+    monkeypatch.setenv("CORE_SIDE_RISK", "0.03")
+    k, why = pilot.risk_room(e, "grid", coin, -0.01 * eq / px, px)
+    assert k == 0.0 and "шортов ядра" in why
+    assert pilot.risk_room(e, "grid", coin, 0.01 * eq / px, px)[0] == 1.0
+
+
+def test_arena_copy_has_its_own_min_stop(tmp_path):
+    """04.12 П-036: копия арены с gold_min_atr ставит стоп дальше, остальные — по GOLDEN_MIN_ATR."""
+    e, bot, coin, px = _grid(tmp_path)
+    base = pilot.gold_floor(e, coin, "grid")
+    bot.gold_min_atr = pilot.GOLD_MIN_ATR * 3
+    assert abs(pilot.gold_floor(e, coin, "grid") - 3 * base) < 1e-12 * max(1.0, base)
+    assert pilot.gold_floor(e, coin) == base
+
+
+def test_book_risk_own_limit_per_bot(monkeypatch):
+    """04.12: свой потолок риска бота (GOLDEN_BOOK_RISK_<СЕМЬЯ>) — открыто, не выше 4%; остальные боты — общий 2%."""
+    from tradebot.crypto import pilot
+    monkeypatch.setenv("GOLDEN_BOOK_RISK", "0.02")
+    monkeypatch.setenv("GOLDEN_BOOK_RISK_BREAKOUT", "0.03")
+    assert pilot.book_risk(None, "breakout") == 0.03
+    assert pilot.book_risk(None, "breakout_w45") == 0.03
+    assert pilot.book_risk(None, "trend") == 0.02
+    monkeypatch.setenv("GOLDEN_BOOK_RISK_BREAKOUT", "0.09")
+    assert pilot.book_risk(None, "breakout") == pilot.BOOK_RISK_MAX == 0.04

@@ -20,3 +20,15 @@ def test_crashloop_quiet_when_stable_or_no_systemd(tmp_path):
     for i in range(10):
         assert sentinel.crashloop(tmp_path, t + i * 60, lambda: (5, "success")) is None
     assert sentinel.crashloop(tmp_path, t, lambda: (None, "")) is None
+
+
+def test_service_restarts_reads_systemd(monkeypatch):
+    """03.12 15:40 UTC: в модуле не было import subprocess — service_restarts падал NameError каждую минуту,
+    и проверка «служба падает по кругу» молча не работала."""
+    import subprocess as sp
+    from tradebot.crypto import sentinel
+
+    class R:
+        stdout = "NRestarts=4\nResult=oom-kill\n"
+    monkeypatch.setattr(sp, "run", lambda *a, **k: R())
+    assert sentinel.service_restarts() == (4, "oom-kill")

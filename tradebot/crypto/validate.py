@@ -20,13 +20,16 @@
   * ШУМ ИСПОЛНЕНИЯ. Проверка 01.12: одна и та же v2 при «касание = исполнение» и при «цена должна пройти
     уровень на 0,1%» отличается на ~3%/мес в одном окне. Значит, разница меньше NOISE между вариантами — это
     не улучшение, а шум допущений. Вариант принимается, только если выигрывает и при строгом исполнении.
-  * ОДНО ИЗМЕНЕНИЕ ЗА РАЗ. Если за 72 ч в основной счёт влито больше одного изменения торговых правил,
-    по результату нельзя понять, что сработало. Чекап поднимает тревогу (исправления ошибок и защиты не считаются).
+  * ОДНО ИЗМЕНЕНИЕ ЗА РАЗ НА СТРАТЕГИЮ (03.12, ускорение сроков по «да» Станислава; было — одно на весь счёт за 72 ч).
+    Если в одну стратегию (колонка bot) за 24 ч влито больше одного изменения правил, по её результату нельзя понять,
+    что сработало. Разные стратегии меняются параллельно: у каждой свой итог. Строка без bot сравнивается со всеми.
+    Исправления ошибок и защиты не считаются.
 """
 from __future__ import annotations
 
 import csv
 import math
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -35,19 +38,24 @@ NOISE = 0.01              # 1%/мес — разница меньше этого
 FLOOR_MONTH = -0.05       # окно хуже −5%/мес …
 FLOOR_DD = -0.30          # … или просадка глубже −30% (тормоз) — катастрофа, вариант не проходит
 MIN_LIVE_TRADES = 30      # меньше сделок на живых данных — живой судья ещё молчит
-CHANGE_GAP_H = 72         # не больше одного изменения торговых правил основного счёта за это время
+CHANGE_ALERT_H = float(os.getenv("CHANGE_ALERT_H", "2"))   # тревога о слиянии двух правил — первые 2 ч, дальше справка
+CHANGE_GAP_H = 24         # не больше одного изменения правил ОДНОЙ стратегии основного счёта за это время (было 72 ч на весь счёт)
 RULE_SINCE = "2026-12-01"      # день, когда ввели правило «одно изменение за 72 ч»
 
 REGISTRY = Path(__file__).resolve().parents[2] / "config" / "experiments.csv"
 FIELDS = ["date", "id", "kind", "what", "why", "variants_tried", "windows", "expected", "decision", "check_on",
-          "result", "twin"]
+          "result", "twin", "bot"]
 # Выкладка как у фондов (разбор фондов 03.12, «да» Станислава): с честного старта каждое правило основного
-#  1) сначала не меньше TWIN_MIN_H часов работает двойником на арене — колонка twin: «<имя двойника> <дата начала>»;
+#  1) сначала не меньше TWIN_MIN_H часов и TWIN_MIN_TRADES сделок работает двойником на арене —
+#     колонка twin: «<имя двойника> <дата начала> n=<сделок двойника>» (03.12: было ≥24 ч без счёта сделок);
 #  2) записывает ожидаемый эффект (expected) и дату сверки (check_on) ДО вливания;
-#  3) вливается после недельного комитета (вс 19:00 Минск = 16:00 UTC) — в воскресенье или понедельник UTC.
+#  3) вливается в любой день (03.12: было — только вс/пн после недельного комитета; комитет теперь каждое утро).
+#  Сверка двойника идёт и после вливания: минус на живом — откат на ближайшем утреннем комитете.
 # Исключение — только явное «да» Станислава в decision («…Станислав…») и причина в twin («без двойника: …»).
 ROLLOUT_SINCE = "2026-12-04"
-TWIN_MIN_H = 24
+FAST_SINCE = "2026-12-04"   # с этого дня у двойника обязателен счёт сделок n=
+TWIN_MIN_H = 6
+TWIN_MIN_TRADES = 30
 KINDS = ("правило", "защита", "исправление", "арена")   # «правило» — меняет торговлю основного счёта
 
 
@@ -171,11 +179,19 @@ def check(now: float, path: Path = REGISTRY) -> dict:
     name = "изменения правил: одно за раз, у каждого проверка вперёд"
     if not rows:
         return {"name": name, "ok": False, "n": 0, "detail": "реестр изменений пуст (config/experiments.csv)"}
-    bad = []
+    bad, known = [], []
     rules = sorted((_ts(r["date"]), r) for r in rows if r.get("kind") == "правило" and r.get("decision", "").startswith("влито"))
-    for (t0, a), (t1, b) in zip(rules, rules[1:]):
-        if t1 - t0 < CHANGE_GAP_H * 3600 and now - t1 < CHANGE_GAP_H * 3600:
-            bad.append(f"{a['id']} и {b['id']} влиты с разницей {(t1 - t0) / 3600:.0f} ч — эффект не разделить")
+    for i, (t1, b) in enumerate(rules):
+        for t0, a in rules[:i]:
+            same = not (a.get("bot") or "").strip() or not (b.get("bot") or "").strip() or a["bot"] == b["bot"]
+            if same and t1 - t0 < CHANGE_GAP_H * 3600 and now - t1 < CHANGE_GAP_H * 3600:
+                if now - t1 > CHANGE_ALERT_H * 3600:
+                    # 04.12 (дебюрократизация): прошлое нарушение уже не исправить — сказали в первые часы,
+                    # дальше это справка в строке чекапа, а не ежечасная тревога до конца 24 ч
+                    known.append(f"{a['id']}/{b['id']}")
+                    continue
+                bad.append(f"{a['id']} и {b['id']} влиты с разницей {(t1 - t0) / 3600:.0f} ч в одну стратегию "
+                           f"({b.get('bot') or a.get('bot') or 'весь счёт'}) — эффект не разделить")
     for r in rows:
         if r.get("check_on") and not r.get("result") and _ts(r["check_on"]) + 86400 < now:
             bad.append(f"{r['id']}: проверка вперёд просрочена (срок {r['check_on']})")
@@ -186,6 +202,8 @@ def check(now: float, path: Path = REGISTRY) -> dict:
     bad += rollout_issues(rows)
     n_rule = len(rules)
     det = f"в реестре {len(rows)} записей, изменений правил {n_rule}"
+    if known:
+        det += f"; уже сообщено, уйдёт само за 24 ч: {', '.join(sorted(set(known))[:4])}"
     return {"name": name, "ok": not bad, "n": len(rows), "detail": det + ("; " + "; ".join(bad[:4]) if bad else "")}
 
 
@@ -208,12 +226,13 @@ def rollout_issues(rows: list[dict]) -> list[str]:
             if not yes:
                 out.append(f"{rid}: без двойника на арене можно только по «да» Станислава")
         else:
-            parts = twin.split()
+            parts = [p for p in twin.split() if not p.startswith("n=")]
+            n = next((p[2:] for p in twin.split() if p.startswith("n=")), "")
             t_twin = _ts_safe(parts[-1]) if len(parts) >= 2 else 0
             if not t_twin or t - t_twin < TWIN_MIN_H * 3600:
                 out.append(f"{rid}: двойник на арене меньше {TWIN_MIN_H} ч до вливания (twin: «{twin or 'нет'}»)")
-        if datetime.fromtimestamp(t, timezone.utc).weekday() not in (6, 0) and not yes:
-            out.append(f"{rid}: правило основного влито вне недельного комитета (вс/пн)")
+            if t >= _ts_safe(FAST_SINCE) and (not n.isdigit() or int(n) < TWIN_MIN_TRADES):
+                out.append(f"{rid}: у двойника меньше {TWIN_MIN_TRADES} сделок (twin: «{twin}», нужно n=<число>)")
     return out
 
 

@@ -214,6 +214,7 @@ class _BybHttp:
 def _byb(h, tmp_path):
     from tradebot.crypto.bybit_mirror import BybitDemoMirror
     m = BybitDemoMirror(tmp_path, "k", "s", session=h)
+    m.maker_check_s = 0
     m.base = "x"
     m.rules["SOLUSDT"] = {"step": 0.1, "min_qty": 0.1, "min_usd": 5, "tick": 0.01}
     m.rules["SHIB1000USDT"] = {"step": 10, "min_qty": 10, "min_usd": 5, "tick": 0.000001}
@@ -505,6 +506,7 @@ def test_bybit_maker_falls_back_to_market(tmp_path):
     assert posts[-1]["orderType"] == "Market" and posts[-1]["qty"] == "0.6"                   # остаток
     h2 = _BybBookHttp(status="Cancelled", done="0")                          # PostOnly пересёк цену — сразу рынок
     m2 = _byb(h2, tmp_path)
+    m2.maker_retries = 1                                                     # старое поведение: без перестановки
     m2.handle({"coin": "SOL", "bot": "grid", "price": 70, "qty": 1.0, "before_qty": 0, "after_qty": 1.0, "maker": True}, "1")
     assert m2.check_pending() == 1
     assert [c[2] for c in h2.calls if c[0] == "POST"][-1]["orderType"] == "Market"
@@ -512,6 +514,68 @@ def test_bybit_maker_falls_back_to_market(tmp_path):
     m3 = _byb(h3, tmp_path)
     m3.handle({"coin": "SOL", "bot": "grid", "price": 70, "qty": 1.0, "before_qty": 0, "after_qty": 1.0, "maker": True}, "1")
     assert m3.check_pending() == 0 and not m3.pending
+
+
+class _BybSeqHttp(_BybBookHttp):
+    """Статусы лимиток по очереди: первые отклонены PostOnly, потом встала."""
+    def __init__(self, statuses, execs=(), positions=()):
+        super().__init__(positions)
+        self.statuses, self.execs = list(statuses), list(execs)
+
+    def request(self, method, url, data=None, timeout=None, headers=None):
+        if "/v5/order/realtime" in url:
+            self.status = self.statuses.pop(0) if self.statuses else "New"
+        if "/v5/execution/list" in url:
+            self.calls.append((method, url, None, headers))
+            return _Resp(200, {"retCode": 0, "result": {"list": self.execs, "nextPageCursor": ""}})
+        return super().request(method, url, data, timeout, headers)
+
+
+def test_bybit_maker_requotes_after_postonly_reject(tmp_path):
+    """04.12: отклонённая PostOnly сразу переставляется по свежему стакану, рынок — только если отклонены все попытки."""
+    h = _BybSeqHttp(["Cancelled", "New"])
+    m = _byb(h, tmp_path)
+    m.handle({"coin": "SOL", "bot": "grid", "price": 70, "qty": 1.0, "before_qty": 0, "after_qty": 1.0, "maker": True}, "1")
+    posts = [c[2] for c in h.calls if c[0] == "POST"]
+    assert [p["orderType"] for p in posts] == ["Limit", "Limit"]
+    assert posts[1]["orderLinkId"].endswith("-r1") and m.stat["maker_requote"] == 1 and len(m.pending) == 1
+    h2 = _BybSeqHttp(["Cancelled"] * 3)
+    m2 = _byb(h2, tmp_path)
+    m2.handle({"coin": "SOL", "bot": "grid", "price": 70, "qty": 1.0, "before_qty": 0, "after_qty": 1.0, "maker": True}, "1")
+    posts = [c[2] for c in h2.calls if c[0] == "POST"]
+    assert [p["orderType"] for p in posts] == ["Limit", "Limit", "Limit", "Market"]
+    assert not m2.pending and m2.stat["maker_market"] == 1
+
+
+def test_bybit_maker_first_for_calm_orders_not_for_stops(tmp_path):
+    """04.12: несрочный вход тренда/CTA — лимиткой maker; стоп, защита, пробой — по рынку."""
+    h = _BybSeqHttp([], positions=[{"symbol": "SOLUSDT", "side": "Buy", "size": "5.0"}])
+    m = _byb(h, tmp_path)
+    base = {"coin": "SOL", "price": 70, "qty": 1.0, "before_qty": 0, "after_qty": 1.0, "maker": False}
+    m.handle(dict(base, bot="trend", _tag="trd.in.full.dn"), "1")           # вход тренда — maker
+    m.handle(dict(base, bot="breakout", _tag="brk.in.full.dn"), "2")        # пробой — рынок
+    ex = {"coin": "SOL", "price": 69, "qty": -1.0, "before_qty": 1.0, "after_qty": 0.0, "side_total_before": 1.0,
+          "maker": False}
+    m.handle(dict(ex, bot="trend", _tag="trd.out.sl.dn"), "3")              # стоп — рынок
+    m.handle(dict(ex, bot="trend", _tag="trd.out.risk.dn"), "4")            # защита счёта — рынок
+    m.handle(dict(ex, bot="ladder", _tag="lad.out.tp.flat"), "5")           # тейк — maker
+    types = [c[2]["orderType"] for c in h.calls if c[0] == "POST"]
+    assert types == ["Limit", "Market", "Market", "Market", "Limit"]
+    m.maker_first = False
+    assert not m.wants_maker(dict(base, _tag="trd.in.full.dn"))
+
+
+def test_bybit_tca_real_fees(tmp_path):
+    """04.12: настоящие комиссии и доля maker с биржи (TCA) — в mirror_bybit.json и в тексте пульта."""
+    ex = [{"execType": "Trade", "execFee": "0.02", "execValue": "100", "isMaker": True, "orderLinkId": "mrc-1-SOL-grd.in.half.flat"},
+          {"execType": "Trade", "execFee": "0.055", "execValue": "100", "isMaker": False, "orderLinkId": "mrc-2-SOL-trd.out.sl.dn"},
+          {"execType": "Funding", "execFee": "0.01", "execValue": "100", "isMaker": False, "orderLinkId": ""}]
+    h = _BybSeqHttp([], execs=ex)
+    m = _byb(h, tmp_path)
+    t = m.tca(now=1_800_000_000)
+    assert t["fills"] == 2 and t["maker_share"] == 0.5 and t["fees"] == 0.07 and t["fee_rate_bp"] == 3.75
+    assert t["by"]["grd"]["maker"] == 1 and t["by"]["trd"]["fills"] == 1
+    assert "maker 50%" in m.text()
 
 
 class _Byb34040Http(_BybHttp):
@@ -609,3 +673,16 @@ def test_farthest_stops_capped_for_exchange():
     assert abs(out[("BNB", "LONG")] - 540.0 * cap) < 1e-9
     assert abs(out[("ADA", "LONG")] - cap) < 1e-12
     assert out[("ETH", "SHORT")] == 2100.0                     # близкий стоп бота не трогаем
+
+
+def test_main_loss_cap_from_env(monkeypatch):
+    """04.12: предохранитель позиции сетки и лесенки основного — из MAIN_LOSS_CAP_<БОТ>, у прочих ботов нет."""
+    monkeypatch.setenv("MAIN_STRATEGY", "v2")
+    monkeypatch.setenv("MAIN_LOSS_CAP_LADDER", "0.005")
+    monkeypatch.setenv("MAIN_LOSS_CAP_GRID", "0.005")
+    monkeypatch.setenv("MAIN_LOSS_CAP_TREND", "0.005")
+    from tradebot.crypto.config import CryptoConfig
+    from tradebot.crypto.engine import Engine
+    e = Engine(CryptoConfig())
+    caps = {b.name: getattr(b, "loss_cap", 0) for b in e.bots}
+    assert caps["ladder"] == 0.005 and caps["grid"] == 0.005 and not caps.get("trend")

@@ -19,7 +19,7 @@ from pathlib import Path
 from .export import _git, git_env, scrub
 
 BRANCH = os.getenv("JOURNAL_BRANCH", "journal")
-NAME_RE = re.compile(r"^outbox/(\d{4}-\d{2}-\d{2})-(\d{4})-?([a-z]*)[^/]*\.md$")
+NAME_RE = re.compile(r"^outbox/(\d{4}-\d{2}-\d{2})[-T](\d{4})-?([a-z]*)[^/]*\.md$")
 ICONS = {"brief": "🌅 Утренний брифинг", "review": "🔎 Разбор ботов", "decision": "🧭 Решение", "update": "🛠 Изменения ботов",
          "evening": "🌙 Итог дня и план", "weekly": "🗓 Итог недели", "alert": "⚠️ Важно", "note": "🧠 Заметка",
          "answer": "💬 Вывод по вопросу", "vote": "🗳 Нужно решение",

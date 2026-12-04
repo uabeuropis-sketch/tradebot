@@ -22,15 +22,48 @@ FULL, HALF, SKIP = "войти полным размером", "войти по�
 MIN_TRUST_N = 20
 
 
+T_MIN = 2.0            # вес меняется, только если связь голоса с итогом значима (|корреляция|·√n ≥ 2)
+# голоса, чей вес не трогаем, пока методика не сверена (04.12: «режим рынка» — ветка режима по средней дня получила
+# плюс, честная мерка по среднему бота — минус; до сверки вес 1)
+W_KEEP = {x.strip() for x in __import__("os").getenv("BRAIN_W_KEEP", "режим рынка").split(",") if x.strip()}
+SHRINK_N = 30          # 04.12: поправка на малую выборку — вклад тянется к нулю, пока оценок мало
+EDGE_UNIT = 0.005      # наклон: голос «за» даёт +0,5 п.п. к итогу сделки против «воздержался» → вес 2 (потолок 1,5);
+                       # −0,5 п.п. → вес 0. Для голоса «за/против» это разница итогов в 1 п.п.
+
+
 def _w(trust, dept: str) -> float:
-    """Вес отдела по его правоте в прошлых спорах: 0.5 (часто ошибается) … 1.5 (часто прав)."""
+    """Вес голоса по его вкладу в деньги (04.12, честная мерка advisor.Trust.ew): 0 (голос вёл к сделкам хуже
+    обычных — молчит, но не переворачивается) … 1 (пользы не видно) … 1.5 (голос вёл к сделкам лучше обычных).
+    Раньше вес шёл от доли угаданных знаков (0.5…1.5) — на арене, где 78% сделок в плюсе, голос «против» выглядел
+    ошибающимся всегда, а голос, который реально вёл к убыткам, всё равно весил не меньше 0.5."""
     if trust is None:
         return 1.0
+    try:
+        e = trust.slope(f"вклад: {dept}") if hasattr(trust, "slope") else None
+    except Exception:  # noqa: BLE001
+        e = None
+    if e is not None:
+        b, c, n = e
+        if n < MIN_TRUST_N or dept in W_KEEP:
+            return 1.0
+        if abs(c) * n ** 0.5 < T_MIN:          # связь не отличима от случайной (|t| < 2, норма фондов) — вес обычный
+            return 1.0
+        w = max(0.0, min(1.5, 1 + b * n / (n + SHRINK_N) / EDGE_UNIT))
+        if dept.startswith("закон"):            # закон свода может только усилиться, но не замолчать (критик PR 313)
+            w = max(w, 1.0)
+        return round(w, 2)
     try:
         n, p = trust.n(f"спор: {dept}"), trust.p(f"спор: {dept}")
     except Exception:  # noqa: BLE001
         return 1.0
-    return 1.0 if n < MIN_TRUST_N else max(0.5, min(1.5, 2 * p))
+    w = 1.0 if n < MIN_TRUST_N else max(0.5, min(1.5, 2 * p))
+    try:                                       # 04.12 право мозга «task»: сорвал задачу — голос ×0,5 на сутки
+        from . import rights
+        if rights.enabled() and rights.CURRENT:
+            w *= rights.CURRENT[0].dept_mult(dept)
+    except Exception:  # noqa: BLE001
+        pass
+    return w
 
 
 def decide(ctx: dict) -> dict:

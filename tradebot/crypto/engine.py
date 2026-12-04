@@ -19,7 +19,7 @@ from .regime_desk import RegimeDesk
 from .strategies import BreakoutBot, Ctx, GridBot, LadderBot, TrendBot
 
 HIST_HOURS = 1400
-NAMES = {"ladder": "Лесенка", "grid": "Грид 2%", "breakout": "Пробой", "trend": "Тренд 4ч"}
+NAMES = {"ladder": "Лесенка", "grid": "Грид 2%", "breakout": "Пробой", "trend": "Тренд 4ч", "cta": "Тренд CTA (гипотеза)"}
 UTIL_SNAP_S = int(os.getenv("UTIL_SNAP_S", "300"))      # 03.12: снимок доли капитала в работе — раз в 5 мин
 
 
@@ -61,7 +61,12 @@ class Engine:
         # и риск-офиса (advisor.py), но и действует по ней: урезать вход ×0.5 или отказать. Увеличивать размер и
         # трогать выходы справка не может; лимиты мозга, стопы ботов и дневной стоп остаются последним рубежом.
         # Только живой счёт (прогоны на истории, экзамен и двойники — как раньше). Выключить: BRAIN_MAIN_GATES=off.
-        self.brain_gates = (persist and not hasattr(self, "arena_names")
+        # 03.12 (сверка с фондами): MAIN_HARD_ONLY=on — на основном решают только жёсткие проверки риска
+        # (Brain._check_open: стоп, размер, дневной стоп, кран, фильтры рынка, азбука, встречные позиции, объём,
+        # связанные монеты, бюджет). Отделы, учебник, совет, спор и ИИ-мозг пишут «урезал бы / отказал бы» в журнал.
+        self.hard_only = (persist and not hasattr(self, "arena_names")
+                          and os.getenv("MAIN_HARD_ONLY", "off").lower() in ("on", "yes", "1", "true"))
+        self.brain_gates = (persist and not hasattr(self, "arena_names") and not self.hard_only
                             and os.getenv("BRAIN_MAIN_GATES", "on").lower() not in ("off", "no", "0"))
         if self.brain_gates:
             for b in self.bots:
@@ -177,6 +182,42 @@ class Engine:
         self._trade_seq += 1
         return self._trade_seq
 
+    def _position_fills(self, bot: str, coin: str) -> list[dict]:
+        """Строки trades.csv текущей позиции бота по монете (как charts.position_fills), но из памяти.
+        03.12 скорость: раньше на КАЖДОЕ закрытие сделки весь trades.csv читался заново — у арены это 40+ МБ и
+        растёт без ротации; закрытие стоило 0,3–2 с, сотни закрытий на обвале стояли минутами. Теперь файл читается
+        один раз (при первом закрытии после запуска), дальше строки добавляются в память в момент записи."""
+        idx = self.__dict__.get("_fills_idx")
+        if idx is None:
+            import csv
+            idx = {}
+            try:
+                with (self.cfg.state_dir / "trades.csv").open(newline="") as fh:
+                    for r in csv.DictReader(fh):
+                        self._fills_add(idx, r)
+            except OSError:
+                pass
+            self._fills_idx = idx
+        got = idx.get((bot, coin))
+        if not got:
+            return []
+        has_open, rows = got
+        return list(rows) if has_open else rows[-1:]
+
+    @staticmethod
+    def _fills_add(idx: dict, r: dict) -> None:
+        k = (r.get("bot"), r.get("coin"))
+        got = idx.get(k)
+        if r.get("action") == "открыта" or (got and got[1] and got[1][-1].get("action") == "закрыта"):
+            # 03.12 (ревизия В-2): после «закрыта» — новая позиция, даже если первая строка не «открыта» (переворот):
+            # иначе сделки старой позиции попадали в паспорт новой и средняя в ревизии не сходилась
+            idx[k] = (True, [r])
+        else:
+            if got is None or not got[0]:
+                idx[k] = (False, [r])          # без «открыта» нужна только последняя строка
+            else:
+                got[1].append(r)
+
     def _on_fill(self, f: dict) -> None:
         """Каждая сделка получает номер и строку в базе trades.csv; в Telegram уходит микроотчёт."""
         self.fills_n = getattr(self, "fills_n", 0) + 1     # 01.12: мозг реагирует на событие (надзор в ту же минуту)
@@ -220,8 +261,15 @@ class Engine:
                 if new:
                     w.writerow(self.TRADES_HEADER)
                 w.writerow(row)
+            if self.__dict__.get("_fills_idx") is not None:     # строка уже в файле — и в памяти для разборов
+                self._fills_add(self._fills_idx, dict(zip(self.TRADES_HEADER, row)))
         except OSError as e:
             print(f"trades.csv write failed: {e}", flush=True)
+        try:                                     # 03.12 (Е-1): качество исполнения каждой сделки — мейкер, проскальзывание
+            from .staff import log_execq
+            log_execq(self.cfg.state_dir, row[0], row[1], f)
+        except Exception as ex:  # noqa: BLE001 — отчёт не мешает сделке
+            print(f"execq error: {type(ex).__name__}: {ex}", flush=True)
         mr = getattr(self, "mirror", None)       # 02.12: зеркало на демо Binance для дневника TradersDiaries
         if mr is not None and not hasattr(self, "arena_names"):
             try:                                 # 02.12 метка сделки в номере ордера (tags.order_tag)
@@ -281,9 +329,9 @@ class Engine:
     def _tradedb(self, f: dict, tid: str) -> dict | None:
         """Запись закрытой сделки в базу для разборов и моделей (tradedb.py) и разбор с уроком (postmortem.py).
         Возвращает урок для подписи. Сбой не мешает торговле."""
-        from . import charts, postmortem, tradedb
+        from . import postmortem, tradedb
         try:
-            fills = charts.position_fills(self.cfg.state_dir / "trades.csv", f["bot"], f["coin"])
+            fills = self._position_fills(f["bot"], f["coin"])
             if not fills:
                 return None
             base = (getattr(self, "desk_base", {}).get(f["bot"])            # быстрые копии арены: «fastbo·15м»
@@ -463,7 +511,7 @@ class Engine:
         bars = list(self.hist.get(f["coin"], []))
         if len(bars) < 5:
             return False
-        fills = charts.position_fills(self.cfg.state_dir / "trades.csv", f["bot"], f["coin"])
+        fills = self._position_fills(f["bot"], f["coin"])
         side = fills[0].get("side", "лонг") if fills else "лонг"
         title = f"№{tid} · {self.names.get(f['bot'], f['bot'])} · {f['coin']} {side}"
         self.charts.append({"bars": bars, "coin": f["coin"], "title": title, "fills": fills, "side": side,
@@ -478,7 +526,13 @@ class Engine:
         if self.v2:
             w = {b: float(os.getenv(f"V2_W_{b.upper()}", v)) for b, v in self.V2_WEIGHTS.items()}
             tot = sum(w.values()) or 1.0
-            return {b: v / tot for b, v in w.items()}       # лесенка — 0: её полка остаётся только для учёта
+            out = {b: v / tot for b, v in w.items()}        # лесенка — 0: её полка остаётся только для учёта
+            from .regime_book import core_cta
+            C = core_cta() if not hasattr(self, "arena_names") else 0.0
+            if C > 0:                                       # 03.12 рукав тренда CTA в ядре (карточка Станислава)
+                out = {b: v * (1 - C) for b, v in out.items()}
+                out["cta"] = C
+            return out
         w = self.cfg.weights
         return {b: w[b] / sum(w.values()) for b in ("ladder", "grid", "breakout", "trend")}
 
@@ -511,8 +565,24 @@ class Engine:
                     if b.name in ("grid", "ladder"):
                         b.range_exempt = True
             for b in bots:
+                # 04.12 (ветка «комиссии»): минус сетки и лесенки основного — не комиссии, а редкие крупные стопы
+                # (лесенка: 70 тейков +$157, 5 стопов −$290). Арена 28.11–04.12: предохранитель 1% своего счёта на
+                # позицию — ladder_cap +$204 против двойника ladder_same −$11, grid_cap +$13 против grid_same −$52.
+                # На основном база — весь счёт, поэтому 0,5% счёта ≈ 1% доли бота в боковике. Это ужесточение стопа.
+                cap = float(os.getenv(f"MAIN_LOSS_CAP_{b.name.upper()}", "0") or 0)
+                if cap > 0 and b.name in ("grid", "ladder"):
+                    b.loss_cap = cap
+            for b in bots:
                 if b.name == "grid":               # 02.12: стартовый запас сетки в боковике (GridBot.start_lots)
                     b.start_lots = int(os.getenv("GRID_START_LOTS", "3"))
+            if "cta" in self.target_w:
+                # 03.12 карточка Станислава «Рукав 10% в ядро»: тренд CTA по всем монетам, лонг и шорт (ГИПОТЕЗА)
+                from . import arena                         # bear.py и arena.py импортируют друг друга: arena первой
+                from .bear import CtaTrendBot
+                cb = CtaTrendBot(list(cfg.coins), side=0, risk=0.01)
+                cb.name, cb.family = "cta", "trend"
+                arena.ARENA_NAMES.setdefault("cta", "Тренд CTA (ядро)")
+                bots.append(cb)
             return bots
         return [LadderBot(cfg.coins, two_sided=ts),
                 GridBot(cfg.coins, two_sided=ts and os.getenv("CRYPTO_GRID_SHORT", "on") != "off",
@@ -622,6 +692,12 @@ class Engine:
                     self.fan.on_bar(self, coin, bar)
                 except Exception as e:  # noqa: BLE001 — веер вариантов не мешает торговле
                     print(f"fan error: {type(e).__name__}: {e}", flush=True)
+            if coin == "BTC":                     # 04.12 нейтральная книга не держит голую ногу (factor.orphans)
+                try:
+                    from . import factor
+                    factor.orphans(self)
+                except Exception as e:  # noqa: BLE001 — защита не мешает торговле
+                    print(f"factor error: {type(e).__name__}: {e}", flush=True)
             hb = self.cur[coin]
             hstart = bar.t - bar.t % 3600
             if hb is not None and hb.t != hstart:   # пропущены минуты на стыке часов: закрываем прошлый час
@@ -882,7 +958,14 @@ class Engine:
                 for t in missed[:-1]:
                     sub = {c: h[:bisect.bisect_right(ts[c], t)] for c, h in H.items()}
                     changed = d.update(sub, self.all_coins) or changed
-        return d.update(H, self.all_coins) or changed
+        return d.update(H, self.all_coins, ext=self._desk_ext()) or changed
+
+    def _desk_ext(self) -> dict | None:
+        """Г-2: последний снимок деривативов (insight.d: DVOL, фандинг, открытый интерес) для широкого режима.
+        Снимок берётся раз в час в своём потоке; нет его или старше 3 ч — голоса деривативов «без данных»."""
+        ins = getattr(self, "insight", None)
+        d = getattr(ins, "d", None) if ins is not None else None
+        return d if isinstance(d, dict) and d else None
 
     def _v2_hour(self) -> None:
         """Раз в час: отдел режима рынка пересчитывает режим, боты получают его; при первом запуске v2 —
@@ -894,11 +977,29 @@ class Engine:
             self._v2_migrate()
         fresh = self.desk.t is None
         changed = self._desk_catchup()
+        if self.persist and self.desk.t is not None:   # 03.12: точность режима прогноз → факт каждый час
+            try:
+                from . import regime_score
+                btc = self.hist.get("BTC") or []
+                regime_score.record(self.cfg.state_dir, self.desk.t, self.desk.state, self.desk.score,
+                                    next((b.close for b in reversed(btc) if b.t == self.desk.t), 0.0))
+                regime_score.save(self.cfg.state_dir, float(self.now or 0), desk=self.desk)
+            except Exception as e:  # noqa: BLE001
+                print(f"regime_score error: {type(e).__name__}: {e}", flush=True)
+            try:                                         # Б-2/Д-3: доли по свежей результативности, двойник
+                from . import booktilt
+                booktilt.hour(self)
+            except Exception as e:  # noqa: BLE001
+                print(f"booktilt error: {type(e).__name__}: {e}", flush=True)
         if fresh and self.desk.t is not None:
             # первый расчёт: не ждём суток подтверждения, берём режим по текущему счёту голосов
             d = self.desk
-            d.state = 1 if d.score >= d.up_th else (-1 if d.score <= -d.up_th else 0)
+            from .regime_desk import EXT_TH, votes_mode
+            rb = 1 if d.score >= d.up_th else (-1 if d.score <= -d.up_th else 0)
+            re_ = 1 if d.score_ext >= EXT_TH else (-1 if d.score_ext <= -EXT_TH else 0)
+            d.state, d.alt_state = (re_, rb) if votes_mode() == "ext" else (rb, re_)
             d.since, d.cand, d.cand_n = self.now, d.state, 0
+            d.alt_cand, d.alt_n = d.alt_state, 0
             self.events.append("🧭 Отдел режима рынка запущен. " + d.text())
         elif changed:
             self.events.append("🧭 Смена режима рынка. " + self.desk.text())
@@ -937,6 +1038,31 @@ class Engine:
                     self.events.append(msg)
             except Exception as e:  # noqa: BLE001 — тени не должны мешать торговле
                 print(f"turn shadows error: {type(e).__name__}: {e}", flush=True)
+
+    def _reflow_check(self) -> None:
+        """03.12 «минута — максимум»: каждую минуту смотрим, кого мозг не пускает. Состав сменился — книга режимов
+        сразу перекладывает свободный капитал (regime_book.reflow), не дожидаясь часа."""
+        from . import regime_book
+        if not regime_book.on() or not regime_book.reflow_on():
+            return
+        bl = self.brain.blocked() if getattr(self, "brain", None) is not None else {}
+        bl = {b: w for b, w in bl.items() if not b.startswith("sch_") and b in self.account.sleeves}
+        prev = getattr(self, "_reflow_prev", None)
+        if prev is not None and set(bl) == set(prev):
+            return
+        self._reflow_prev = bl
+        if prev is None and not bl:
+            return
+        self._book_alloc()
+        nm = lambda b: self.names.get(b, b)  # noqa: E731
+        gone = [b for b in (prev or {}) if b not in bl]
+        if bl:
+            self.events.append("🔀 Перелив доли: мозг не пускает " + ", ".join(f"«{nm(b)}» ({w})" for b, w in bl.items())
+                               + f". Их свободный капитал, кроме {regime_book.REFLOW_KEEP:.0%} доли, отдан работающим "
+                               "стратегиям режима (не больше 50% каждой).")
+        if gone:
+            self.events.append("🔀 Перелив снят: " + ", ".join(f"«{nm(b)}»" for b in gone)
+                               + " снова получает заявки — доля возвращается.")
 
     def _book_alloc(self) -> None:
         """02.12 книга режимов (regime_book.py, просьба Станислава): раз в час и сразу при смене режима свободный
@@ -1185,6 +1311,11 @@ class Engine:
                     self._scen_actions()
                 except Exception as e:  # noqa: BLE001 — сценарии не должны мешать торговле
                     print(f"scen actions error: {type(e).__name__}: {e}", flush=True)
+            if getattr(self, "v2", False) and not hasattr(self, "arena_names"):
+                try:
+                    self._reflow_check()
+                except Exception as e:  # noqa: BLE001 — перелив не должен мешать торговле
+                    print(f"reflow check error: {type(e).__name__}: {e}", flush=True)
             if self.persist:                      # стопы, которые сторож отработал, пока бот не отвечал
                 from . import sentinel
                 try:
@@ -1617,7 +1748,7 @@ class Engine:
         self.account.load(d["account"])
         from . import toolkit
         for b, sl_ in self.account.sleeves.items():
-            if toolkit.is_school(b) and b not in d["account"]:
+            if (toolkit.is_school(b) or b == "cta") and b not in d["account"]:
                 sl_.capital = 0.0        # кошелёк появился после сохранения: деньги придут книгой режимов из свободных
         self.school_st = d.get("school_st") or {"peak": 0.0, "until": 0}
         # сделки, которые попали в журнал после этого сохранения, при прогоне тех же минут не пишем второй раз
@@ -1638,6 +1769,13 @@ class Engine:
         ws = d.get("week_start")
         self.week_start = tuple(ws) if ws else None
         self.desk.load(d.get("desk"))
+        if self.v2 and self.desk.t is not None:
+            # 03.12: после перезапуска боты слушали «боковик» (desk=0 из __init__), пока отдел режима не пересчитается
+            # (до часа). В этот час сетка не закрывала лонги против падения (GRID_DESK_CLOSE) и брала сторону по своей
+            # монете. Теперь режим из сохранённого состояния сразу передаётся ботам.
+            for b in self.bots:
+                if b.desk is not None:
+                    b.desk = self.desk.state
         self.v2_migrated = bool(d.get("v2_migrated")) and d.get("strategy") == "v2"
         self.dstop_day, self.dstop_eq = (d.get("dstop") or [None, None])[:2]
         if self.v2 and d.get("fast"):

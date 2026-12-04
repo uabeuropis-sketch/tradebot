@@ -73,10 +73,23 @@ class BybitDemoMirror(AutoScale):
         # не исполнилась за BYBIT_MAKER_WAIT_S или биржа отклонила (цена ушла) — остаток по рынку. Стопы — всегда рынок.
         self.maker_mode = os.getenv("BYBIT_MAKER", "on").strip().lower() not in ("off", "no", "0")
         self.maker_wait = float(os.getenv("BYBIT_MAKER_WAIT_S", "60"))
+        # 04.12 (Станислав: «комиссии съедают сетку»): по журналу Bybit 81 из 164 лимиток PostOnly биржа отклонила
+        # (цена шла через наш уровень) и они сразу ушли по рынку — половина «maker» платила taker + проскальзывание.
+        # Теперь отклонённую лимитку сразу (через maker_check_s) переставляем по свежему стакану, до maker_retries раз;
+        # рынок — только если все попытки отклонены или лимитка не исполнилась за maker_wait.
+        self.maker_retries = int(os.getenv("BYBIT_MAKER_RETRIES", "3"))
+        self.maker_check_s = float(os.getenv("BYBIT_MAKER_CHECK_S", "0.3"))
+        # Несрочные заявки (вход, добор, тейк, шаг сетки) — лимиткой maker даже у ботов, которые в модели входят
+        # по рынку (тренд, CTA, учебный кошелёк). Срочные (стопы, защита, разворот, мозг, Центр, время) — всегда рынок.
+        # Быстрые пробойные (brk/fbo) — по рынку: у них лимитка ловит худшие сделки (отбор против нас). BYBIT_MAKER_FIRST=off.
+        self.maker_first = os.getenv("BYBIT_MAKER_FIRST", "on").strip().lower() not in ("off", "no", "0")
+        self.taker_only = {x.strip() for x in os.getenv("BYBIT_TAKER_ONLY", "brk,fbo").split(",") if x.strip()}
         self.pending: dict[str, dict] = {}   # orderLinkId -> лимитка, ждущая исполнения
         self.stat = {"sent": 0, "errors": 0, "skipped": 0, "no_coin": 0, "last_error": "", "last_order": "",
                      "base": "", "stops": 0, "positions": 0, "stops_placed": 0, "stops_error": "",
-                     "unprotected": [], "stops_t": 0, "maker_sent": 0, "maker_market": 0}
+                     "unprotected": [], "stops_t": 0, "maker_sent": 0, "maker_market": 0,
+                     "maker_requote": 0, "maker_first": 0, "tca": {}}
+        self.tca_t = 0.0                     # последний разбор исполнений биржи (настоящие комиссии)
         self.thread: threading.Thread | None = None
 
     # ---------- биржа ----------
@@ -217,15 +230,100 @@ class BybitDemoMirror(AutoScale):
             except Exception:  # noqa: BLE001 — нет стакана: по рынку
                 px = 0.0
             tick = (self.rules[sym] or {}).get("tick") or 0
-            if px > 0:
-                self._req("POST", "/v5/order/create", dict(body, orderType="Limit", timeInForce="PostOnly",
+            for attempt in range(max(1, self.maker_retries)):
+                if px <= 0:
+                    break
+                lid = cid if attempt == 0 else (cid[:32] + f"-r{attempt}")[:36]
+                self._req("POST", "/v5/order/create", dict(body, orderLinkId=lid, orderType="Limit",
+                                                           timeInForce="PostOnly",
                                                            price=f"{px:.{_decimals(tick) if tick else 8}f}"))
-                self.pending[cid] = {"sym": sym, "side": side, "pos_side": pos_side, "qty": n, "reduce": reduce,
-                                     "t": time.time()}
                 self.stat["maker_sent"] += 1
-                return f" лимиткой maker {px:g}"
+                if attempt:
+                    self.stat["maker_requote"] += 1
+                if self.maker_retries > 1 and self._postonly_rejected(sym, lid):
+                    try:                                 # цена прошла через уровень — встаём по свежему стакану
+                        px = self._best(sym, side)
+                    except Exception:  # noqa: BLE001
+                        px = 0.0
+                    continue
+                self.pending[lid] = {"sym": sym, "side": side, "pos_side": pos_side, "qty": n, "reduce": reduce,
+                                     "t": time.time()}
+                return f" лимиткой maker {px:g}" + (f" (попытка {attempt + 1})" if attempt else "")
+            if px > 0 and self.maker_retries > 1:
+                self.stat["maker_market"] += 1
+                self._req("POST", "/v5/order/create", dict(body, orderLinkId=(cid[:30] + "-mkt")[:36], orderType="Market"))
+                return " по рынку: лимитки maker отклонены биржей (цена шла через уровень)"
         self._req("POST", "/v5/order/create", dict(body, orderType="Market"))
         return ""
+
+    def _postonly_rejected(self, sym: str, lid: str) -> bool:
+        """Через maker_check_s после постановки: биржа отменила PostOnly (пересёк бы цену) и ничего не исполнилось."""
+        if self.maker_check_s > 0:
+            time.sleep(self.maker_check_s)
+        try:
+            lst = self._req("GET", "/v5/order/realtime", {"category": "linear", "symbol": sym,
+                                                           "orderLinkId": lid}).get("list", [])
+        except Exception:  # noqa: BLE001 — не знаем: пусть решит check_pending через минуту
+            return False
+        if not lst:
+            return False
+        return lst[0].get("orderStatus", "") in ("Cancelled", "Rejected") and not float(lst[0].get("cumExecQty") or 0)
+
+    def tca(self, now: float | None = None, hours: float = 24.0) -> dict:
+        """Разбор исполнений биржи (TCA, как у фондов): настоящие комиссии, доля maker, ставка — за последние сутки.
+        Модель на бумаге считает сетку maker всегда; здесь видно, сколько на деле ушло по рынку и во что обошлось."""
+        now = time.time() if now is None else now
+        start = int((now - hours * 3600) * 1000)
+        fees = notional = 0.0
+        n = n_maker = 0
+        by: dict[str, dict] = {}
+        cursor = ""
+        for _ in range(10):
+            q = {"category": "linear", "startTime": start, "limit": 100}
+            if cursor:
+                q["cursor"] = cursor
+            res = self._req("GET", "/v5/execution/list", q)
+            for x in res.get("list", []) or []:
+                if str(x.get("execType", "Trade")) != "Trade":
+                    continue
+                fee, val = float(x.get("execFee") or 0), float(x.get("execValue") or 0)
+                mk = str(x.get("isMaker")).lower() in ("true", "1")
+                fees += fee
+                notional += val
+                n += 1
+                n_maker += mk
+                fam = (str(x.get("orderLinkId") or "").split("-")[3:4] or ["?"])[0].split(".")[0] or "?"
+                b = by.setdefault(fam, {"fills": 0, "maker": 0, "fees": 0.0, "notional": 0.0})
+                b["fills"] += 1
+                b["maker"] += mk
+                b["fees"] += fee
+                b["notional"] += val
+            cursor = res.get("nextPageCursor") or ""
+            if not cursor:
+                break
+        out = {"hours": hours, "fills": n, "maker_share": round(n_maker / n, 3) if n else None,
+               "fees": round(fees, 2), "notional": round(notional, 2),
+               "fee_rate_bp": round(fees / notional * 1e4, 2) if notional else None,
+               "by": {k: dict(v, fees=round(v["fees"], 2), notional=round(v["notional"], 2)) for k, v in by.items()},
+               "t": int(now)}
+        self.stat["tca"] = out
+        return out
+
+    def wants_maker(self, f: dict) -> bool:
+        """Лимиткой maker: модель так считает (сетка, тейк лесенки) или заявка несрочная (по метке ордера)."""
+        if f.get("maker"):
+            return True
+        if not self.maker_first:
+            return False
+        tag = str(f.get("_tag") or "")
+        parts = tag.split(".")
+        if len(parts) < 3 or parts[0] in self.taker_only:
+            return False
+        act, kind = parts[1], parts[2]
+        if act in ("in", "add") or (act in ("out", "part") and kind in ("tp", "step")):
+            self.stat["maker_first"] += 1
+            return True
+        return False
 
     def check_pending(self, now: float | None = None) -> int:
         """Лимитки maker: исполнилась — забыть; отклонена (PostOnly пересёк цену) или ждёт дольше maker_wait —
@@ -282,10 +380,10 @@ class BybitDemoMirror(AutoScale):
             sym, mult = r
             self.last_fill[sym] = time.time()
             if (side == "SELL") == (pos_side == "LONG"):           # закрытие: доля позиции основного
-                self._close(sym, side, pos_side, close_fraction(qty, f), cid, bool(f.get("maker")))
+                self._close(sym, side, pos_side, close_fraction(qty, f), cid, self.wants_maker(f))
                 continue
             k = self.entry_scale()
-            self._order(sym, side, pos_side, qty * k / mult, float(f["price"]) * mult, cid, bool(f.get("maker")))
+            self._order(sym, side, pos_side, qty * k / mult, float(f["price"]) * mult, cid, self.wants_maker(f))
 
     # ---------- стопы у биржи ----------
     def set_stops(self, want: dict) -> None:
@@ -362,6 +460,23 @@ class BybitDemoMirror(AutoScale):
         self._save()
         return n
 
+    def cancel_all(self) -> int:
+        """Обнуление (04.12): снять все заявки на демо — обычные и условные (отдельные стоп-заявки). Сколько снято."""
+        if self.base is None:
+            return 0
+        n = 0
+        for flt in (None, "StopOrder", "tpslOrder"):
+            p = {"category": "linear", "settleCoin": "USDT"}
+            if flt:
+                p["orderFilter"] = flt
+            try:
+                res = self._req("POST", "/v5/order/cancel-all", p)
+                n += len((res or {}).get("list", []) or [])
+            except RuntimeError as e:
+                self.stat["last_error"] = f"{time.strftime('%m-%d %H:%M', time.gmtime())} reset cancel {flt}: {e}"[:300]
+        self._save()
+        return n
+
     def _sl_orders(self) -> set:
         """Стоп-заявки, которые биржа держит отдельно от поля stopLoss позиции (частичный режим TP/SL)."""
         out = set()
@@ -409,6 +524,12 @@ class BybitDemoMirror(AutoScale):
                 self.check_pending()
             except Exception as e:  # noqa: BLE001 — лимитки не мешают стопам
                 self.stat["last_error"] = f"{time.strftime('%m-%d %H:%M', time.gmtime())} лимитки: {e}"[:300]
+        if time.time() - self.tca_t > 900:
+            self.tca_t = time.time()
+            try:
+                self.tca()
+            except Exception as e:  # noqa: BLE001 — разбор исполнений не мешает стопам
+                self.stat["tca"] = dict(self.stat.get("tca") or {}, error=str(e)[:200])
         if self.targets is not None:         # пустой словарь — основной без позиций: всё лишнее на бирже закрыть
             try:
                 lst = self._req("GET", "/v5/position/list", {"category": "linear", "settleCoin": "USDT", "limit": 200})
@@ -549,6 +670,10 @@ class BybitDemoMirror(AutoScale):
         sy = f"\n   🔄 сверка позиций: {s.get('synced', 0)} заявок" + (f", последняя {s['last_sync']}" if s.get("last_sync") else "")
         if s.get("maker_sent"):
             sy += f"\n   💸 лимитками maker: {s['maker_sent']}, добрано по рынку {s.get('maker_market', 0)}"
+        tc = s.get("tca") or {}
+        if tc.get("fills"):
+            sy += (f"\n   🧾 биржа за {tc['hours']:g} ч: {tc['fills']} исполнений, maker {tc['maker_share']:.0%}, "
+                   f"комиссии ${tc['fees']:,.2f} ({tc['fee_rate_bp']} б.п. оборота)")
         return (f"🪞 Демо Bybit{sc}: {'связь есть' if self.base else 'нет связи'}, ордеров {s['sent']}, пропущено "
                 f"{s['skipped']} (монет нет на Bybit {s['no_coin']}), ошибок {s['errors']}"
                 f"\n   🛡 стопов у биржи {s.get('stops', 0)} из {s.get('positions', 0)} позиций"

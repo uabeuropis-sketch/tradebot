@@ -29,10 +29,10 @@ def test_completeness_thresholds():
     s = kb.stats()
     assert s["shelves"] >= 80 and len(s["shelf_groups"]) == 8
     assert s["detectable"] >= 30
-    assert s["strategies"] >= 120 and len(s["strategy_cats"]) == 12
+    assert s["strategies"] >= 120 and len(s["strategy_cats"]) == 13
     assert s["players"] >= 100
     assert s["styles"] >= 12 and s["risk"] >= 30 and s["traps"] >= 35 and s["trends"] >= 15
-    assert s["indicators"] >= 45 and s["stocks"] >= 10 and s["glossary"] >= 100 and s["sources"] >= 30
+    assert s["indicators"] >= 45 and s["stocks"] >= 10 and s["glossary"] >= 100 and s["sources"] >= 70
 
 
 def test_every_shelf_has_nine_sections():
@@ -209,3 +209,29 @@ def test_proof_exact_bot_specs_run():
     assert {r["id"] for r in rows} == set(proof.BOT_OF)
     assert all(r["all"]["n"] >= 0 and r["verdict"] for r in rows)
     assert decide.PROOF_OF["rally_short"] == "bot_rally_short50"
+
+
+def test_priority_levels_order_and_brief():
+    """03.12 иерархия доверия: ядро — проверенное, CTA — гипотеза лучших, опровергнутые шорты ниже; справка ≤ 2 КБ."""
+    from tradebot.kb import decide, priority
+    assert priority.level("grid")[0] == 2
+    assert priority.level("sch_cta_trend")[0] == 3
+    assert priority.level("rally_short")[0] >= 4
+    f_down, _ = decide.p_factor(decide.proof("cta_trend"), "down")
+    f_up, _ = decide.p_factor(decide.proof("cta_trend"), "up")
+    assert f_down > f_up
+    b = priority.brief()
+    assert len(b.encode()) <= 2000 and b.index("1 ЗАКОН") < b.index("2 ПРОВЕРЕНО") < b.index("3 ГИПОТЕЗА ЛУЧШИХ")
+    assert "cta_trend" in b
+
+
+def test_our_strategies_marked_and_linked_to_shelves():
+    from tradebot.kb.ours import NEEDS, OURS, SHELF_LINKS
+    ours = [s for s in kb.STRATEGIES if s["cat"] == "ours"]
+    assert len(ours) == len(OURS) >= 15 and "наши" in kb.CATEGORIES["ours"].lower()
+    for s in ours:
+        assert "наша" in s["who"] and s["status"] in ("know", "arena"), s["id"]
+        assert SHELF_LINKS[s["id"]] and s["id"] in NEEDS, s["id"]
+        assert set(kb.STRAT_SHELVES[s["id"]]) == set(SHELF_LINKS[s["id"]]), s["id"]
+    assert "·наша" in kb.brief("liq_cascade_long")
+    assert len([s for s in kb.STRATEGIES if s["cat"] == "ours"]) == len(OURS)   # повторный импорт не дублирует

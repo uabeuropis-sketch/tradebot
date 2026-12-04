@@ -44,7 +44,7 @@ def test_catastrophe_in_any_window_and_live_judge():
 
 
 def test_registry_flags_flood_and_overdue(tmp_path, monkeypatch):
-    monkeypatch.setattr(v, "ROLLOUT_SINCE", "2099-01-01")   # здесь проверяем «одно за 72 ч»; выкладку — test_rollout
+    monkeypatch.setattr(v, "ROLLOUT_SINCE", "2099-01-01")   # здесь проверяем «одно за раз»; выкладку — test_rollout
     reg = tmp_path / "e.csv"
     assert not v.check(NOW, reg)["ok"]                                          # пустой реестр — тревога
     v.record({"date": "2027-01-15T00:00", "id": "X", "kind": "правило", "decision": "влито"}, reg)
@@ -64,3 +64,44 @@ def test_registry_flags_flood_and_overdue(tmp_path, monkeypatch):
 def test_repo_registry_is_readable():
     rows = v.load()
     assert rows and all(x["kind"] in v.KINDS for x in rows)
+
+
+def test_parallel_changes_in_different_strategies_ok(tmp_path, monkeypatch):
+    # 03.12 (ускорение сроков): одно изменение за раз — на стратегию, разные стратегии меняются параллельно
+    monkeypatch.setattr(v, "ROLLOUT_SINCE", "2099-01-01")
+    reg = tmp_path / "e.csv"
+    v.record({"date": "2027-01-15T00:00", "id": "A", "kind": "правило", "decision": "влито", "bot": "grid"}, reg)
+    v.record({"date": "2027-01-15T02:00", "id": "B", "kind": "правило", "decision": "влито", "bot": "trend"}, reg)
+    t = v._ts("2027-01-15T02:00")
+    assert v.check(t + 3600, reg)["ok"]
+    v.record({"date": "2027-01-15T05:00", "id": "C", "kind": "правило", "decision": "влито", "bot": "grid"}, reg)
+    c = v.check(t + 4 * 3600, reg)
+    assert not c["ok"] and "A и C" in c["detail"]
+    assert v.check(t + 30 * 3600, reg)["ok"]                                     # прошло 24 ч — спокойно
+
+
+def test_registry_rule_rows_have_scope():
+    """04.12, вызов №532: строки без bot сравнивались со всеми — акции STOCKPOOL «конфликтовали» с крипто NOCONFLICT."""
+    import csv
+    for r in csv.DictReader(open(v.REGISTRY, newline="")):
+        if r.get("kind") == "правило" and (r.get("decision") or "").startswith("влито"):
+            assert (r.get("bot") or "").strip(), f"{r['id']}: не указана стратегия (колонка bot)"
+
+
+def test_stocks_and_crypto_changes_do_not_conflict(tmp_path):
+    reg = tmp_path / "e.csv"
+    v.record({"date": "2027-01-15T00:00", "id": "A", "kind": "правило", "decision": "влито", "bot": "основной"}, reg)
+    v.record({"date": "2027-01-15T07:00", "id": "B", "kind": "правило", "decision": "влито", "bot": "акции"}, reg)
+    assert "эффект не разделить" not in v.check(v._ts("2027-01-15T08:00"))["detail"]
+
+
+def test_past_rule_flood_is_reported_once_not_every_hour(tmp_path, monkeypatch):
+    """04.12 (дебюрократизация): R4/C6 влиты 03.12 с разницей 2 ч — тревога первые 2 ч, дальше справка до конца 24 ч."""
+    monkeypatch.setattr(v, "ROLLOUT_SINCE", "2099-01-01")
+    reg = tmp_path / "e.csv"
+    v.record({"date": "2027-01-15T00:00", "id": "A", "kind": "правило", "decision": "влито", "bot": "основной"}, reg)
+    v.record({"date": "2027-01-15T02:00", "id": "B", "kind": "правило", "decision": "влито", "bot": "основной"}, reg)
+    t = v._ts("2027-01-15T02:00")
+    assert not v.check(t + 3600, reg)["ok"]
+    late = v.check(t + 5 * 3600, reg)
+    assert late["ok"] and "уже сообщено" in late["detail"] and "A/B" in late["detail"]

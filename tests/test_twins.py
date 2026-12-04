@@ -62,3 +62,23 @@ def test_v1_twin_runs_old_strategy_and_restores_env(tmp_path, monkeypatch):
     assert "ret" in r and seen[0][0] == "v1" and seen[0][1] == 0.30 and "ladder" in seen[0][2]
     assert os.environ["MAIN_STRATEGY"] == "v2" and os.environ["BRAKE_HALF_DD"] == "0.15"
     assert "MAIN_ADAPT" not in os.environ
+
+
+def test_nightly_saves_partial_after_live(tmp_path, monkeypatch):
+    """04.12 П-010: прогон прервался после живого отрезка — twins.json уже есть с пометкой partial."""
+    _market(tmp_path / "m", hours=1700)
+    since = datetime.fromtimestamp(1_700_000_400 + 1600 * 3600, timezone.utc).strftime("%Y-%m-%d")
+    real = twins.run
+
+    def broken(*a, on_step=None, **k):
+        out = {"since": since, "live": {"base": {"ret": 0.0, "dd": 0.0}}, "windows": [], "variants": {"base": "как сейчас"}}
+        on_step(out)
+        raise TimeoutError("служба остановлена по таймауту")
+    monkeypatch.setattr(twins, "run", broken)
+    try:
+        twins.nightly(tmp_path / "m", tmp_path / "arena", since=since, windows=4)
+    except TimeoutError:
+        pass
+    r = json.loads((tmp_path / "arena" / "lab" / "twins.json").read_text())
+    assert r["partial"] is True and r["live"]["base"] and r["windows_planned"] == 4
+    monkeypatch.setattr(twins, "run", real)

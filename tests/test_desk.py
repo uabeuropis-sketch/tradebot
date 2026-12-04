@@ -247,7 +247,7 @@ def test_orb_off_money_by_default_and_sleeves_resplit(tmp_path, monkeypatch):
     monkeypatch.delenv("STOCK_BOTS", raising=False)
     monkeypatch.setenv("STOCK_OPTIONS", "off")
     names = [b.name for b in E.default_bots()]
-    assert "orb_4x" not in names and len(names) == 5
+    assert "orb_4x" not in names and len(names) == 6 and "pairs_stk" in names
     monkeypatch.setenv("STOCK_ORB", "on")
     assert "orb_4x" in [b.name for b in E.default_bots()]
     api = FakeAPI(10_000)
@@ -291,7 +291,7 @@ def test_desk_catches_up_missed_hours(tmp_path, monkeypatch):
     d.state, d.cand, d.cand_n = 9, 9, 0     # ни один реальный счёт не равен 9 — каждый час идёт в кандидаты
     calls = []
     orig = d.update
-    d.update = lambda h, c: calls.append(h["BTC"][-1].t) or orig(h, c)
+    d.update = lambda h, c, ext=None: calls.append(h["BTC"][-1].t) or orig(h, c, ext=ext)
     e._desk_catchup()
     assert calls == [last - 4 * 3600, last - 3 * 3600, last - 2 * 3600, last - 3600, last]
     assert d.t == last

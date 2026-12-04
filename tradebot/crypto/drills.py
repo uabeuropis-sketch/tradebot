@@ -102,6 +102,21 @@ def d_grid_lots(tmp):
                                                else f"сетка открыла встречный шорт {q:.4f} без стопа")
 
 
+def d_main_hard_only(tmp):
+    """03.12: при MAIN_HARD_ONLY отделы на основном только советуют, а жёсткая проверка (дневной стоп) по-прежнему режет."""
+    e = _engine(tmp, persist=True)
+    if not getattr(e, "hard_only", False):
+        return "off", "MAIN_HARD_ONLY=off: на основном голосуют отделы"
+    bot = next(b for b in e.bots if b.name in ("trend", "breakout", "grid"))
+    coin = bot.coins[0]
+    px = e.prices[coin]
+    e.day_start_equity = e.account.equity(e.prices) * 10                  # день уже −90% → дневной стоп наверняка
+    got = e.brain.review(bot.name, coin, 50 / px, px, True, "учебная тревога")
+    ok = abs(got) < 1e-12
+    return ("ok" if ok else "fail"), ("жёсткая проверка (дневной стоп) остановила вход и при режиме «отделы советуют»"
+                                      if ok else "в режиме MAIN_HARD_ONLY вход прошёл через исчерпанный дневной стоп")
+
+
 def d_brain_gate(tmp):
     e = _engine(tmp, persist=True)
     if not getattr(e, "brain_gates", False):
@@ -210,7 +225,7 @@ def d_no_chase(tmp):
         q, _, why = e.brain._check_open("trend", "SOL", 1.0, e.hist["SOL"][-1].close, False, maker=True)
     finally:
         bot.no_chase_atr = old
-    ok = q == 0 and "не догоняю" in why
+    ok = q == 0 and ("не догоняю" in why or "не догоняем" in why)   # 04.12: жёсткий Т-3 (#300) ловит раньше копии
     return ("ok" if ok else "fail"), ("рост +26% за сутки — вход в лонг не пущен" if ok else f"догоняет: {why}")
 
 
@@ -870,16 +885,18 @@ def d_codex(tmp):
         if "закон П-1" not in why:
             bad.append(f"месть: {why}")
         e.codex_cool = {}
-        e.codex_day = {"grid": (codex._day(e.now), -0.05 * e.account.sleeves["grid"].equity(e.prices))}
-        q, _, why = e.brain._check_open("grid", c, 1.0, e.prices[c], False, maker=True)
-        if "закон П-2" not in why:
-            bad.append(f"стоп-день: {why}")
+        if not codex._off("П-2"):              # 04.12: П-2 выключен осознанно (CODEX_OFF=П-2, #277) — не провал тревоги
+            e.codex_day = {"grid": (codex._day(e.now), -0.05 * e.account.sleeves["grid"].equity(e.prices))}
+            q, _, why = e.brain._check_open("grid", c, 1.0, e.prices[c], False, maker=True)
+            if "закон П-2" not in why:
+                bad.append(f"стоп-день: {why}")
     finally:
         if old is None:
             os.environ.pop("MARKET_SIDE_GUARD", None)
         else:
             os.environ["MARKET_SIDE_GUARD"] = old
-    return ("fail", "; ".join(bad)[:300]) if bad else ("ok", "Т-2, П-1, П-2: мозг не пустил все три нарушения")
+    laws = "Т-2, П-1" + ("" if codex._off("П-2") else ", П-2")
+    return ("fail", "; ".join(bad)[:300]) if bad else ("ok", f"{laws}: мозг не пустил нарушения (выключены осознанно: {os.getenv('CODEX_OFF', '') or 'нет'})")
 def d_add_against(tmp):
     """01.12 азбука: монета ушла против позиции ≥ ADD_AGAINST_ATR часовых диапазонов за сутки — добор не пускаем."""
     from .brain import _on_env
@@ -1164,6 +1181,8 @@ def d_think(tmp):
     if not any("Пачка входов" in c or "спорный" in c or "только что вошёл" in c for c in calls):
         return "fail", "вход не дошёл до ИИ"
     if abs(pos.qty) > abs(q0) * 0.75:
+        if getattr(e, "hard_only", False):      # 04.12: на основном ИИ только советует (MAIN_HARD_ONLY, 03.12) — не провал
+            return "ok", f"вход обдуман ИИ ({len(calls)} вызова), «урезать» — совет: основной решают жёсткие проверки"
         return "fail", "ИИ сказал «урезать», а позиция не урезана"
     return "ok", f"вход обдуман ИИ ({len(calls)} вызова), «урезать» исполнено, позиция {q0:.4g} → {pos.qty:.4g}"
 
@@ -1293,29 +1312,48 @@ def d_scen_guard(tmp):
 
 
 def d_rollout(tmp):
-    """Выкладка как у фондов (разбор фондов 03.12): правило основного без суток двойника на арене — тревога чекапа."""
+    """Выкладка как у фондов, ускоренная 03.12: правило основного с двойником на арене меньше 6 ч или без 30 сделок
+    двойника — тревога чекапа (день недели больше не важен: комитет каждое утро)."""
     from . import validate
     reg = tmp / "experiments.csv"
     validate.record({"date": "2026-12-09T18:00", "id": "R", "kind": "правило", "decision": "влито",
-                     "expected": "лучше", "check_on": "2026-12-16", "twin": "grid_x 2026-12-09T10:00"}, reg)
+                     "expected": "лучше", "check_on": "2026-12-16", "twin": "grid_x 2026-12-09T15:00 n=12"}, reg)
     r = validate.check(validate._ts("2026-12-09T19:00"), reg)
-    if r["ok"] or "R: двойник" not in r["detail"] or "комитета" not in r["detail"]:
-        return "fail", f"правило без суток двойника и вне комитета, а чекап молчит: {r['detail']}"
-    return "ok", "правило основного без суток двойника и вне комитета — чекап поднял тревогу"
+    if r["ok"] or "R: двойник" not in r["detail"] or "сделок" not in r["detail"]:
+        return "fail", f"правило с коротким двойником (3 ч, 12 сделок), а чекап молчит: {r['detail']}"
+    return "ok", "правило основного с двойником 3 ч и 12 сделками — чекап поднял тревогу"
+
+
+def d_arena_crowd(tmp):
+    """04.12 Р-20 (совещание 03.12): пять копий арены шортили ETH одной ставкой и вместе получили золотой стоп.
+    Третья направленная копия в ту же монету и сторону за час — отказ."""
+    from .arena import ArenaEngine
+    from .config import CryptoConfig
+    if int(os.getenv("ARENA_CROWD_MAX", "2") or 0) <= 0:
+        return "off", "ARENA_CROWD_MAX=0: лимит копий в одной ставке выключен"
+    e = ArenaEngine(CryptoConfig(state_dir=Path(tmp)), persist=False, bots=["trend_part", "pyramid", "pyramid_trail"])
+    e.now = 1_764_000_000
+    e.brain.__dict__.setdefault("crowd_log", {})[("ETH", -1)] = {"trend_part": e.now - 60, "pyramid": e.now - 30}
+    why = e.brain.crowd_cap("pyramid_trail", "ETH", -1.0)
+    ok = "Р-20" in why
+    return ("ok" if ok else "fail"), ("третья копия в шорт ETH за час — отказ" if ok
+                                      else "пять копий могут поставить на одно и то же")
 
 
 SIGNALS = [
     ("выключатель /kill", "Риск-офис", "закрыть всё, включая биржи, и не пускать входы", d_kill_switch),
     ("риск портфеля на сутки хуже −2,5% счёта (сценарии)", "Мозг (основной) по риск-офису",
      "новые входы вдвое, пока риск не вернётся выше −2%", d_scen_guard),
-    ("правило основного без двойника", "Центр (выкладка)", "не вливать: сутки двойника, ожидание, комитет", d_rollout),
+    ("правило основного без двойника", "Центр (выкладка)", "не вливать: двойник ≥6 ч и ≥30 сделок, ожидание заранее", d_rollout),
     ("бот с ожиданием < 0 за сутки", "Мозг (отсев)", "выключить бота директивой на 24 ч", d_expectancy),
     ("вход по сигналу не состоялся", "Тренд", "повторить вход, пока сигнал жив", d_trend_retry),
     ("позицию урезали снаружи", "Сетка", "сверить лоты, не продавать лишнее", d_grid_lots),
     ("похожие сделки убыточны", "Мозг", "урезать ×0.5 или отказать", d_brain_gate),
+    ("вход основного при «отделы советуют»", "Мозг", "решают только жёсткие проверки риска", d_main_hard_only),
     ("серия убытков бота", "Мозг", "пауза новых входов 4 ч", d_cooldown),
     ("сторона бота проигрывает против рынка", "Мозг (арена)", "выключить сторону, пока рынок против", d_side_ban),
     ("почти все монеты растут, а бот шортит", "Мозг (основной)", "не открывать против ширины рынка", d_breadth_gate),
+    ("три копии арены в одну монету и сторону за час", "Мозг (арена)", "третьей — отказ (Р-20)", d_arena_crowd),
     ("бот основного 3 ч без единого входа", "Надзор", "вызов Центра с причиной отказов", d_main_no_entries),
     ("реальный вход", "Центр обучения (веер)", "вести 11 теневых вариантов на живых ценах", d_fan),
     ("стратегия не подходит режиму рынка", "Мозг + движок основного (книга режимов)",
@@ -1446,6 +1484,12 @@ def due(state_dir: Path, now: float, hour_utc: int = 2) -> bool:
         failed = json.loads(p.read_text()).get("fail", 0) > 0
     except (OSError, ValueError):
         failed = False
+    if failed:                                        # 04.12 №566: новый выпуск после провала — прогон сразу, не ждать часа
+        try:
+            if Path(__file__).stat().st_mtime > p.stat().st_mtime:
+                return True
+        except OSError:
+            pass
     return failed and now - p.stat().st_mtime >= 3600
 
 

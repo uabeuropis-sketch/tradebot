@@ -126,8 +126,11 @@ class Lookout:
                 out.append((f"big_loss:{x['bot']}:{x['coin']}", f"сделка {x['bot']} {x['coin']} стоила {x['pct']:+.2%} "
                                                                f"счёта (больше 1%): {x['reason'][:60]}"))
             elif x["repeats"] >= 2:
-                out.append((f"repeat:{x['kind'][:40]}", f"ошибка повторилась {x['repeats'] + 1}-й раз за неделю: "
-                                                        f"{x['kind']} ({x['coin']} {x['pct']:+.2%})"))
+                # 04.12 дебюрократизация: повтор мелкой ошибки — данные для обучения (errcost, вечерний разбор), а не
+                # вызов Центра. Раньше каждый повтор с новым номером «3-й, 4-й…» и после каждого перезапуска был
+                # новым вызовом: ~600 вызовов «ошибка повторилась» за сутки, денег за ними — доли процента.
+                self._log(now, [(f"repeat:{x['kind'][:40]}", f"повтор {x['repeats'] + 1}-й за неделю: {x['kind']} "
+                                                            f"({x['coin']} {x['pct']:+.2%})")])
         by: dict = {}
         for x in day:
             by[x["bot"]] = by.get(x["bot"], 0.0) + x["pct"]
@@ -141,7 +144,7 @@ class Lookout:
         from . import utilization
         if hasattr(eng, "arena_names") or eq <= 0:
             return []
-        g1 = eng.account.notional(eng.prices or {}) / eq
+        g1 = utilization.load(eng)             # 04.12: доля риск-бюджета в работе (UTIL_MEASURE)
         if g1 >= utilization.util_min() or getattr(eng, "paused", None) or getattr(eng, "brake_level", 0):
             self.idle_since = None
             return []
@@ -169,7 +172,7 @@ class Lookout:
                     lifted.append(d["id"])
         except Exception as e:  # noqa: BLE001
             print(f"lookout idle lift error: {type(e).__name__}: {e}", flush=True)
-        t = (f"депозит простаивает {(now - self.idle_since) / 60:.1f} мин: в рынке {g1:.0%} (норма ≥ "
+        t = (f"депозит простаивает {(now - self.idle_since) / 60:.1f} мин: в работе {g1:.0%} {utilization.label()} (норма ≥ "
              f"{utilization.util_min():.0%}). Отказы за час: " + ("; ".join(f"{k} ×{v}" for k, v in why.most_common(4))
                                                                  or "боты не просят входов"))
         if lifted:

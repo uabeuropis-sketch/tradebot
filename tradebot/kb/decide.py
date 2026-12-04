@@ -44,6 +44,10 @@ def proof(strategy: str) -> dict:
         from .proven import STRATEGIES as PS
     except ImportError:                  # таблица ещё не сгенерирована
         PS = {}
+    from .priority import BEST            # 03.12 уровень 3: стратегии лучших с техосмотром в своей ситуации
+    if strategy in BEST:
+        b = BEST[strategy]
+        return {"verdict": "гипотеза лучших", "sits": [], "regimes": set(b["regimes"]), "line": b["line"]}
     r = PS.get(PROOF_OF[strategy]) if strategy in PROOF_OF else None if strategy in SIMILAR else PS.get(strategy)
     if r:
         return r
@@ -69,6 +73,10 @@ def p_factor(pr: dict, key: str, shelves: list[str] | None = None) -> tuple[floa
         return P_SIT, "проверено внутри действующей полки: " + "; ".join(pr["in_shelf"][sh] for sh in inside)
     if v == "проверено":
         return P_PROVEN, "проверено на истории"
+    if v == "гипотеза лучших":
+        if key in pr.get("regimes", ()):
+            return P_SIT, "как у лучших фондов, техосмотр истории в этой ситуации: " + pr["line"]
+        return P_SIT_OTHER, "как у лучших, но проверена для другой ситуации — учебный минимум"
     if v.startswith("работает в ситуации"):
         if SIT.get(key) in pr.get("sits", []):
             return P_SIT, f"проверено в ситуации «{SIT[key]}»"
@@ -181,7 +189,9 @@ def decide(e, key: str, hits: list[dict], table: dict | None = None, trust: floa
     if refuted:
         conf = round(conf * 0.5, 2)
     cands, off = {}, {}
-    for s in toolkit.CATALOG:
+    from . import live as _live
+    ld = _live.load(getattr(getattr(e, "cfg", None), "state_dir", None))
+    for s in toolkit.all_specs().values():
         if s["status"] != "school":
             continue
         n = toolkit.PREFIX + s["id"]
@@ -198,6 +208,10 @@ def decide(e, key: str, hits: list[dict], table: dict | None = None, trust: floa
             if c and c["n"] >= MIN_N:
                 lf *= 1.25 if c["pnl"] > 0 else 0.5 if c["pnl"] < 0 else 1.0
                 live += f"; вживую в «{h['id']}» {c['pnl']:+.0f}$ за {c['n']} сделок"
+        lv, lvwhy = _live.factor(ld, _live.strategy_of(s["id"]) or s["id"], key)   # 03.12 А-7: живое по режиму
+        if lvwhy:
+            lf *= lv
+            live += "; " + lvwhy
         w = pf * sf * lf
         why = pwhy + (f"; советуют полки {', '.join(h['id'] for h in adv)}" if adv else "") + live
         cands[n] = {"w": round(w, 3), "why": why, "proof": pr["verdict"], "line": pr.get("line", "")}
@@ -206,7 +220,7 @@ def decide(e, key: str, hits: list[dict], table: dict | None = None, trust: floa
         c["share"] = round(c["w"] / tot, 3)
     return {"key": key, "regime": RN.get(key, key), "shelves": [h["id"] for h in mk[:4]], "conf": conf,
             "trust": round(trust, 2), "scale": round(0.5 + 0.5 * conf, 2), "cands": cands, "off": off,
-            "forecast": forecast(key), "refute": ref, "refuted": refuted}
+            "forecast": forecast(key), "refute": ref, "refuted": refuted, "live": ld.get("cover", {})}
 
 
 def text(d: dict) -> str:
@@ -217,7 +231,12 @@ def text(d: dict) -> str:
              f"  Ситуация: {d['regime']}; полки {', '.join(d['shelves']) or '—'}; уверенность {d['conf']:.0%} "
              f"(доверие к прогнозу режима {d['trust']:.0%})"]
     for n, c in sorted(d["cands"].items(), key=lambda x: -x[1]["share"]):
-        lines.append(f"  ✓ {n} — {c['share']:.0%}: {c['why']}")
+        try:
+            from .priority import tag
+            lv = tag(n) + " "
+        except Exception:  # noqa: BLE001
+            lv = ""
+        lines.append(f"  ✓ {lv}{n} — {c['share']:.0%}: {c['why']}")
     for n, why in d["off"].items():
         lines.append(f"  ✗ {n}: {why}")
     lines.append(f"  Прогноз: {d['forecast']}. Опровергнет: {d['refute'] or '—'}"
@@ -240,6 +259,7 @@ def hour(e, hits: list[dict]) -> dict:
     h = _btc(e)
     t = int(getattr(e, "now", 0) or time.time()) // 3600 * 3600
     if h and persist:
+        st["live"] = d.get("live", {})            # А-7: доля стратегий базы с живым вердиктом (доказательство в плане)
         if not any(p["t"] == t for p in st["pending"]):
             st["pending"].append({"t": t, "key": key, "px": h[-1].close})
         _save(sd, st)

@@ -23,8 +23,8 @@ EPS = 0.01
 TARGET = {
     ("Мозг", "одобренные входы в плюс"): (0.5, True),
     ("Мозг", "верные отказы (виртуальные сделки)"): (0.5, True),
-    ("Мозг", "верные урезания"): (0.5, True),
-    ("Мозг", "спор отделов: большинство право"): (0.55, True),
+    ("Мозг", "урезания: польза в $"): (0.5, True),   # 04.12 новая мерка — новый ряд, старый 28–38% не продолжается
+    ("Мозг", "спор: связь большинства с итогом"): (0.55, True),
     ("Мозг", "быстрый цикл: подтверждено правил"): (None, True),
     ("Центр обучения", "прогноз похожих сделок верен"): (0.55, True),
     ("Центр обучения", "подтверждено гипотез"): (None, True),
@@ -100,6 +100,22 @@ def snapshot(state_dir: Path) -> list[tuple[str, str, float, int]]:
             miss += (t.get(src) or {}).get("miss", 0)
         return ((hit + 1) / (hit + miss + 2), hit + miss) if hit + miss else None
 
+    def money(src, fallback):
+        """04.12 честная мерка, основной и арена вместе. Урезания: доля пользы в $ (сберегли / (сберегли + недобрали)).
+        Голоса: (1 + корреляция голоса с итогом сделки) / 2 — 50% значит «пользы нет». Пока мерки нет — старая доля."""
+        from .advisor import reg_stats
+        pos = neg = n = 0.0
+        merged = None
+        for d in (sd, ar):
+            a = (_json(d / "brain_trust.json") or {}).get(src) or {}
+            pos, neg, n = pos + a.get("pos", 0.0), neg + a.get("neg", 0.0), n + a.get("n", 0.0)
+            if "svp" in a:
+                merged = a if merged is None else {k: merged[k] + a[k] for k in merged}
+        if merged is not None:
+            r = reg_stats(merged)
+            return ((1 + r[1]) / 2, round(r[2])) if r else None
+        return (pos / (pos + neg), round(n)) if pos + neg > 0 else trust(fallback)
+
     def virt():
         rows = [r for d in (sd, ar) for r in _csv(d / "virtual.csv") if r.get("status") == "закрыта"]
         return (sum(1 for r in rows if r.get("right") == "да") / len(rows), len(rows)) if rows else None
@@ -146,8 +162,8 @@ def snapshot(state_dir: Path) -> list[tuple[str, str, float, int]]:
 
     add("Мозг", "одобренные входы в плюс", lambda: trust("решения мозга"))
     add("Мозг", "верные отказы (виртуальные сделки)", virt)
-    add("Мозг", "верные урезания", lambda: trust("урезания мозга"))
-    add("Мозг", "спор отделов: большинство право", lambda: trust("спор: большинство"))
+    add("Мозг", "урезания: польза в $", lambda: money("урезания $", "урезания мозга"))
+    add("Мозг", "спор: связь большинства с итогом", lambda: money("вклад: большинство", "спор: большинство"))
 
     def fast():
         d = _json(ar / "fast_rules.json")

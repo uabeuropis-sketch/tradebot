@@ -95,13 +95,14 @@ def check_utilization(state_dir: Path, now: float) -> dict:
         u = json.loads((Path(state_dir) / "utilization.json").read_text())
     except (OSError, ValueError):
         return {"name": name, "ok": True, "n": 0, "detail": "снимка загрузки ещё нет", "soft": True}
-    g, since = float(u.get("gross1", 0) or 0), u.get("low_since")
+    g, since = utilization.use_of(u), u.get("low_since")
+    what = "риск-бюджета" if u.get("measure") == "risk" else "капитала"
     lim, hours = utilization.util_min(), float(os.getenv("UTIL_LOW_H", "0.25"))
     if not since:
-        return {"name": name, "ok": True, "n": 1, "detail": f"в рынке {g:.0%} капитала (норма ≥ {lim:.0%})"}
+        return {"name": name, "ok": True, "n": 1, "detail": f"в рынке {g:.0%} {what} (норма ≥ {lim:.0%})"}
     low_h = (now - float(since)) / 3600
     why = "; ".join(u.get("why") or []) or "отказов мозга за 2 ч нет — боты сами не просят входов"
-    d = (f"в рынке {g:.0%} капитала (норма ≥ {lim:.0%}) уже {low_h:.1f} ч. Главные причины отказов за 2 ч: {why}. "
+    d = (f"в рынке {g:.0%} {what} (норма ≥ {lim:.0%}) уже {low_h:.1f} ч. Главные причины отказов за 2 ч: {why}. "
          f"Центр: найти, какое правило держит депозит, и починить в этом обходе")
     return {"name": name, "ok": low_h < hours, "n": 1, "detail": d, "soft": bool(u.get("paused"))}
 
@@ -158,6 +159,12 @@ class Checkup:
         checks.append(drills.check_result(self.state_dir, now))   # видит — значит действует (учебные тревоги)
         checks.append(validate.check(now))                         # одно изменение правил за раз, проверки вперёд
         checks.append(alertq.check_result(self.state_dir, now))   # каждая тревога в Telegram закрыта Центром за час
+        try:                                                       # 03.12 (В-3…В-6): данные как у фондов свежие
+            from . import altdata
+            if getattr(eng, "insight", None) is not None:
+                checks.append(altdata.check(self.state_dir, now))
+        except Exception as e:  # noqa: BLE001
+            print(f"checkup altdata: {type(e).__name__}: {e}", flush=True)
         try:                                                       # опись: все на новой модели, старые — тенями
             st = getattr(eng, "stocks", None)              # акции на том же каркасе (01.12, docs/MARKETS_RU.md)
             rr = roster.build(eng, arena, stocks=st.roster_rows() if st is not None else None, now=now)

@@ -47,7 +47,10 @@ def test_committee_protocol(tmp_path):
     from datetime import datetime, timezone
     from tradebot.crypto import committee
     sun = datetime(2026, 12, 6, 16, 5, tzinfo=timezone.utc).timestamp()
-    assert committee.due(sun, tmp_path) and not committee.due(sun - 3600, tmp_path)
+    # 03.12: комитет каждый день утром в 12:00 UTC (7:00 NY), не только в воскресенье
+    wed = datetime(2026, 12, 9, 12, 5, tzinfo=timezone.utc).timestamp()
+    assert committee.due(wed, tmp_path) and not committee.due(wed - 3600, tmp_path)
+    assert committee.due(sun, tmp_path)
     (tmp_path / "arena").mkdir()
     with (tmp_path / "arena" / "journal.csv").open("w", newline="") as f:
         w = csv.writer(f)
@@ -65,7 +68,7 @@ def test_committee_protocol(tmp_path):
     assert "scalp" in body and ("вес вдвое" in body or "снять" in body)
     assert "fastbo" in body and "стоп-краном" in body
     assert "50% из 2" in body
-    assert "Недельный комитет" in txt and not committee.due(sun, tmp_path)
+    assert "Комитет по капиталу" in txt and not committee.due(sun, tmp_path)
 
 
 def test_deflation_bar_rejects_lucky_variant():

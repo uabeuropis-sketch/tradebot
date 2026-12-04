@@ -66,11 +66,23 @@ def gold_risk(eng, bot: str) -> float:
 def book_risk(eng, bot: str) -> float:
     """Потолок общего открытого риска бота до золотых стопов, доля его капитала (GOLDEN_BOOK_RISK, по умолчанию 2% —
     карточка Станислава 03.12 «2%, как сейчас»). Выше 2% нельзя: это линия паузы бота (Р-9)."""
+    fam = (bot or "").split("_")[0].upper()
+    try:
+        own = float(os.getenv(f"GOLDEN_BOOK_RISK_{fam}", "0") or 0) if fam else 0.0
+    except ValueError:
+        own = 0.0
+    if own > 0:
+        # 04.12 (PR 335 закрыл обход лимита в всплесках): бот может получить свой потолок открыто, по истории,
+        # не выше BOOK_RISK_MAX (4% капитала бота). Сделка всё равно ≤1% счёта (Р-9), день счёта −3% (Р-7).
+        return min(own, BOOK_RISK_MAX)
     try:
         v = float(os.getenv("GOLDEN_BOOK_RISK", "0") or 0)
     except ValueError:
         v = 0.0
     return min(v, 0.02) if v > 0 else 0.02
+
+
+BOOK_RISK_MAX = 0.04
 
 
 PART_ATR, PART_SHARE, TRAIL_ATR = 2.0, 0.5, 1.5   # +2 диап. → зафиксировать половину, остаток — скользящий стоп

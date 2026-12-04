@@ -190,3 +190,11 @@ def test_oversight_call_is_not_a_second_alert(tmp_path):
     out = alertq.capture(tmp_path, "📞 Вызов Центра №542: основной: мозг отклонил 34 из 34 заявок за час — причины: закон С-5 ×17")
     assert "📥 Т-" not in out
     assert not alertq.load(tmp_path)["rows"]
+
+
+def test_streak_words_outside_brain_pause_line_are_not_anomaly():
+    """04.12 Т-639/649/651: учение и сводки отказов с «6 убытков подряд … паузу» — не нарушение договорённости."""
+    drills = "🚨 Учебные тревоги: сработало 62\n✅ серия убытков → Мозг: 6 убытков подряд — мозг поставил паузу"
+    assert alertq.anomaly(drills) == ""
+    assert alertq.anomaly("в работе 8%. Держат: sch_dca_nochase: пауза после серии убытков ×6; 6 убытков подряд") == ""
+    assert alertq.anomaly("🧠⏸ Мозг (основной): «Сетка» 6 убытков подряд. Новые входы на паузе 4 ч.") != ""

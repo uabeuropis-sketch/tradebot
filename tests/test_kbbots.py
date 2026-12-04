@@ -33,7 +33,7 @@ def walk(n, seed, drift=0.0):
 
 def test_twenty_bots_registered_as_kb_strategies():
     ids = {s["id"]: s for s in STRATEGIES}
-    assert len(KB_BOTS) == 20
+    assert len(KB_BOTS) == 28
     for n, cls in KB_BOTS.items():
         assert n in ARENA_BOTS and n in ARENA_NAMES and n in ids, n
         assert live.strategy_of(n) == n
@@ -50,7 +50,7 @@ def test_agg_and_adx():
     assert x > 20 and pdi > mdi
 
 
-@pytest.mark.parametrize("name", sorted(KB_BOTS))
+@pytest.mark.parametrize("name", sorted(set(KB_BOTS) - {"liq_snap"}))
 def test_each_bot_enters_with_stop_on_right_side(tmp_path, name):
     coins = ["BTC", "ETH", "SOL", "XRP", "DOGE", "ADA", "LINK", "AVAX", "DOT", "LTC", "BNB"]
     e = ArenaEngine(CryptoConfig(coins=coins, trend_coins=["BTC"], state_dir=tmp_path), persist=False, bots=[name])
@@ -73,3 +73,17 @@ def test_each_bot_enters_with_stop_on_right_side(tmp_path, name):
                 s = b.st[c]
                 assert (s["stop"] - s["entry"]) * (1 if q1 > 0 else -1) < 0, (name, c, s)
     assert ent > 0, name
+
+
+def test_our_bots_are_our_strategies_and_liq_snap_buys_cascade():
+    """04.12: наши стратегии kb/ours.py с ботом — статус «arena», имя бота = id; каскад → лонг со стопом под тенью."""
+    from tradebot.kb.ours import OURS
+    from tradebot.crypto.kbbots import LiqSnapBot
+    ours = {s["id"]: s for s in OURS}
+    arena = {k for k in KB_BOTS if k in ours}
+    assert len(arena) == 8 and all(ours[k]["status"] == "arena" for k in arena)
+    h = walk(100, 7)
+    p = h[-1].close
+    h.append(Bar(h[-1].t + 3600, p, p * 1.002, p * 0.90, p * 0.99))
+    sig = LiqSnapBot(["BTC"]).signal("BTC", h, h, SimpleNamespace(now=h[-1].t))
+    assert sig and sig[0] == 1 and sig[1] < h[-1].low < h[-1].close < sig[2]

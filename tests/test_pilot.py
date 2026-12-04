@@ -291,3 +291,15 @@ def test_arena_copy_has_its_own_min_stop(tmp_path):
     bot.gold_min_atr = pilot.GOLD_MIN_ATR * 3
     assert abs(pilot.gold_floor(e, coin, "grid") - 3 * base) < 1e-12 * max(1.0, base)
     assert pilot.gold_floor(e, coin) == base
+
+
+def test_book_risk_own_limit_per_bot(monkeypatch):
+    """04.12: свой потолок риска бота (GOLDEN_BOOK_RISK_<СЕМЬЯ>) — открыто, не выше 4%; остальные боты — общий 2%."""
+    from tradebot.crypto import pilot
+    monkeypatch.setenv("GOLDEN_BOOK_RISK", "0.02")
+    monkeypatch.setenv("GOLDEN_BOOK_RISK_BREAKOUT", "0.03")
+    assert pilot.book_risk(None, "breakout") == 0.03
+    assert pilot.book_risk(None, "breakout_w45") == 0.03
+    assert pilot.book_risk(None, "trend") == 0.02
+    monkeypatch.setenv("GOLDEN_BOOK_RISK_BREAKOUT", "0.09")
+    assert pilot.book_risk(None, "breakout") == pilot.BOOK_RISK_MAX == 0.04

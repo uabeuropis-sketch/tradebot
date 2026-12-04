@@ -247,6 +247,7 @@ def test_idle_share_flows_to_entering(tmp_path, monkeypatch):
     from collections import deque
     e = _main(tmp_path, monkeypatch)
     t = e.now or 0
+    monkeypatch.setattr(regime_book, "IDLE_H", 2.0)
     regime_book._SEEN[id(e)] = t - 10 * 3600
     w = {"trend": 0.4, "breakout": 0.3, "grid": 0.3}
     for b in w:

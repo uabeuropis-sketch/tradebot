@@ -10,5 +10,6 @@ WorkingDirectory=/home/bot/tradebot
 ExecStart=/home/bot/tradebot/.venv/bin/python scripts/self_update.py
 TimeoutStartSec=3600
 Nice=10
-MemoryMax=600M
-CPUQuota=50%
+# 04.12 переезд на 8 ГБ / 4 ядра (mercury-ams, AMS3) + swap 2 ГБ: потолки подняты под рост модели.
+MemoryMax=1200M
+CPUQuota=150%

@@ -12,5 +12,6 @@ WorkingDirectory=/home/bot/tradebot
 ExecStart=/home/bot/tradebot/.venv/bin/python scripts/lab.py
 TimeoutStartSec=4h
 Nice=19
-CPUQuota=60%
-MemoryMax=800M
+CPUQuota=150%
+# 04.12 переезд на 8 ГБ / 4 ядра (mercury-ams, AMS3) + swap 2 ГБ: потолки подняты под рост модели.
+MemoryMax=1500M

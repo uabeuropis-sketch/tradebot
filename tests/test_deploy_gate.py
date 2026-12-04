@@ -45,6 +45,7 @@ def test_bot_service_has_memory_cap():
     upd = (root / "tradebot-update.service").read_text()
     cap = lambda t: int(re.search(r"^MemoryMax=(\d+)M$", t, re.M).group(1))
     brain = (root / "tradebot-brain.service").read_text()
-    # 03.12: сервер 4 ГБ (mercury-fra); при 1200M служба падала по памяти по кругу — боты + обновление + мозг ≤ 3,2 ГБ
-    assert cap(bots) >= 1600 and cap(upd) <= 800 and cap(bots) + cap(upd) + cap(brain) <= 3200
+    # 04.12: сервер 8 ГБ + swap 2 ГБ (mercury-ams); боты ≥1600 (пик 0,9 ГБ на сбросе), обновление ≤1,2 ГБ,
+    # боты + обновление + мозг ≤ 6,5 ГБ — остаток системе и арене
+    assert cap(bots) >= 1600 and cap(upd) <= 1200 and cap(bots) + cap(upd) + cap(brain) <= 6500
     assert "Restart=always" in bots

@@ -74,3 +74,20 @@ def test_neutral_book_golden_budget_per_pair():
     eng = SimpleNamespace(account=SimpleNamespace(sleeves={"pairs": sl, "grid": sl}), prices={})
     eng.prices = {c: 1000.0 for c in "ABCDEF"}
     assert pilot.gold_budget(eng, "pairs") == pytest.approx(2 * pilot.gold_budget(eng, "grid"))   # 3 пары, а не 6 ног
+
+
+def test_relval_shared_takes_legs_in_pairs_only():
+    """04.12 чекап 09:00 NY (Т-803/807): на общем счёте лонг-ноги заняты встречными шортами — книга не голый шорт."""
+    from tradebot.crypto.paper import PaperAccount
+    coins = ["BTC", "A", "B", "C", "D", "E", "F"]
+    b = RelValBot(coins)
+    b.shared = True
+    acc = PaperAccount({"relval": 5_000, "grid": 5_000}, 0.0, 0.0, 0.0)
+    px = {c: 100.0 for c in coins}
+    for c in ("A", "B", "C", "D", "E", "F"):            # ядро держит шорт почти везде
+        acc.sleeves["grid"].positions[c] = type(acc.sleeves["grid"].pos(c))(qty=-1.0, avg=100.0)
+    b.rel = {"BTC": -0.10, "A": -0.20, "B": -0.18, "C": -0.15, "D": -0.12, "E": -0.05, "F": -0.02}
+    ctx = SimpleNamespace(account=acc, prices=px, now=86400 * 30, can_open=True)
+    hist = [Bar(0, 1, 1, 1, 1)] * 200
+    b.on_hour("BTC", hist, ctx)
+    assert sum(1 for v in b.want.values() if v > 0) == sum(1 for v in b.want.values() if v < 0)

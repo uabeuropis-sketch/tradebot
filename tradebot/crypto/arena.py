@@ -469,8 +469,13 @@ class RelValBot(RiskBot):
             b = self.rel["BTC"]
             ranked = sorted((c for c in self.rel if c != "BTC"), key=lambda c: self.rel[c] - b)
             from .bear import free_side       # 04.12: не брать монету, которую другой рукав держит во встречную сторону
-            sh = [c for c in ranked if free_side(ctx, self.name, c, -1)][:self.k]
-            lg = [c for c in reversed(ranked) if c not in sh and free_side(ctx, self.name, c, 1)][:self.k]
+            shr = getattr(self, "shared", False)
+            sh = [c for c in ranked if free_side(ctx, self.name, c, -1, shr)][:self.k]
+            lg = [c for c in reversed(ranked) if c not in sh and free_side(ctx, self.name, c, 1, shr)][:self.k]
+            # 04.12 чекап 09:00 NY (Т-803, Т-807): в падении лонг-ноги заняты встречными шортами других рукавов —
+            # книга становилась голым шортом. Нейтральная книга — только парами: ног каждой стороны поровну.
+            n = min(len(sh), len(lg))
+            sh, lg = sh[:n], lg[:n]
             self.want = {c: -1 for c in sh}
             self.want.update({c: 1 for c in lg})
 
@@ -496,7 +501,7 @@ class RelValBot(RiskBot):
             return
         px = bar.close
         if self.enter(coin, w, px, px - w * self.stop_atr * a, px + w * 3 * self.stop_atr * a, ctx,
-                      f"относительная стоимость: {'сильнейшая' if w > 0 else 'слабейшая'} за 7 дней к BTC"):
+                      f"относительная стоимость: {'сильнейшая' if w > 0 else 'слабейшая'} из монет за 7 дней (ход к BTC)"):
             s["done_day"] = self.day
 
 

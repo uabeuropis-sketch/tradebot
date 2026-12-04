@@ -1,6 +1,6 @@
 # Сервер: версия и настройки
 
-- Стоит версия: 6a02c6c769e7; отклонённых версий: 21
+- Стоит версия: 196e18a6d715; отклонённых версий: 21
 - Службы и таймеры из репозитория ставятся сами: да
 - Команда замены ключей tradebot-key: есть
 
@@ -10,10 +10,13 @@
 Из репозитория (config/settings.env, меняет Claude):
   ACCOUNT_RESET = 2026-12-04@2026-12-04T06:00:00Z
   ALERTS_TO_GROUP = off
-  ALPACA_CRYPTO_MIRROR = off
+  ALPACA_CRYPTO_MIRROR = missing
   ARENA_CHART_SHARE = 0.003
   ARENA_PROC = on
   ARENA_TRADE_ALERTS = off
+  BETA_CAP_EQ = 0.30
+  BETA_CAP_MID = 0.30
+  BETA_CAP_TREND = 0.30
   BOOK_PERF = on
   BOOK_W_DOWN_BREAKOUT = 0.318
   BOOK_W_DOWN_GRID = 0.153
@@ -95,7 +98,7 @@
   TELEGRAM_PARTNER_CHAT_IDS = 293180331
   THINK_BUDGET_USD = 10
   THINK_LEARN_SHARE = 0.3
-  TREND_DECOUPLE = off
+  TREND_DECOUPLE = on
   UTIL_MEASURE = risk
   UTIL_MIN = 0.9
   UTIL_PLAN = 0.15

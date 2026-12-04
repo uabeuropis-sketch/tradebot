@@ -25,7 +25,7 @@
    "base_n": 0,
    "n": 0,
    "total": 0.0,
-   "hours": 11.6
+   "hours": 13.4
   },
   "sch_capit_bounce": {
    "since": 1796331060.0,
@@ -33,15 +33,15 @@
    "base_n": 0,
    "n": 0,
    "total": 0.0,
-   "hours": 11.6
+   "hours": 13.4
   },
   "sch_cta_trend": {
    "since": 1796331060.0,
    "base_total": -0.77,
    "base_n": 0,
-   "n": 8,
-   "total": -0.12,
-   "hours": 11.6
+   "n": 12,
+   "total": -0.14,
+   "hours": 13.4
   },
   "sch_grid_short": {
    "since": 1796331060.0,
@@ -49,7 +49,7 @@
    "base_n": 28,
    "n": -27,
    "total": -10.57,
-   "hours": 11.6
+   "hours": 13.4
   },
   "sch_rally_short": {
    "since": 1796331060.0,
@@ -57,15 +57,15 @@
    "base_n": 1,
    "n": -1,
    "total": -0.69,
-   "hours": 11.6
+   "hours": 13.4
   },
   "sch_retest_short": {
    "since": 1796331060.0,
    "base_total": 6.85,
    "base_n": 0,
    "n": 0,
-   "total": -6.85,
-   "hours": 11.6
+   "total": -6.44,
+   "hours": 13.4
   },
   "sch_strong_weak": {
    "since": 1796331060.0,
@@ -73,7 +73,7 @@
    "base_n": 2,
    "n": -2,
    "total": -0.2,
-   "hours": 11.6
+   "hours": 13.4
   },
   "sch_dca_nochase": {
    "since": 1796349033.5093594,
@@ -81,7 +81,7 @@
    "base_n": 11,
    "n": -5,
    "total": 3.61,
-   "hours": 6.6
+   "hours": 8.4
   },
   "sch_pairs_rev": {
    "since": 1796355360.5747092,
@@ -89,7 +89,7 @@
    "base_n": 0,
    "n": 6,
    "total": -0.14,
-   "hours": 4.9
+   "hours": 6.6
   },
   "sch_relval": {
    "since": 1796355360.5747092,
@@ -97,7 +97,7 @@
    "base_n": 0,
    "n": 4,
    "total": -1.78,
-   "hours": 4.9
+   "hours": 6.6
   },
   "sch_hunt_long": {
    "since": 1796360246.0327604,
@@ -105,15 +105,15 @@
    "base_n": 0,
    "n": 0,
    "total": 0.0,
-   "hours": 3.5
+   "hours": 5.3
   },
   "sch_hunt_short": {
    "since": 1796360246.0327604,
    "base_total": 0.0,
    "base_n": 0,
-   "n": 7,
-   "total": -10.28,
-   "hours": 3.5
+   "n": 11,
+   "total": -12.68,
+   "hours": 5.3
   },
   "sch_early_turn": {
    "since": 1796362636.4360445,
@@ -121,7 +121,7 @@
    "base_n": 0,
    "n": 0,
    "total": 0.0,
-   "hours": 2.9
+   "hours": 4.6
   },
   "sch_flush": {
    "since": 1796362636.4360445,
@@ -129,7 +129,7 @@
    "base_n": 0,
    "n": 0,
    "total": 0.0,
-   "hours": 2.9
+   "hours": 4.6
   },
   "sch_hedge_a1": {
    "since": 1796362636.4360445,
@@ -137,7 +137,7 @@
    "base_n": 0,
    "n": 0,
    "total": 0.0,
-   "hours": 2.9
+   "hours": 4.6
   },
   "sch_pairs": {
    "since": 1796365045.3509676,
@@ -145,7 +145,7 @@
    "base_n": 0,
    "n": 0,
    "total": 0.03,
-   "hours": 2.2
+   "hours": 3.9
   },
   "sch_liq_snap": {
    "since": 1796371204.2741098,
@@ -153,7 +153,7 @@
    "base_n": 0,
    "n": 0,
    "total": 0.0,
-   "hours": 0.5
+   "hours": 2.2
   }
  },
  "cards": [],

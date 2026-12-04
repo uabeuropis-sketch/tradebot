@@ -1008,3 +1008,27 @@ time_utc,client_order_id,symbol,side,position_side,qty,note
 2026-12-04T08:34:27,mrc-8224-PEPE-sch.out.brain.na,1000PEPEUSDT,BUY,SHORT,9900,отправлен (закрытие 100% позиции биржи)
 2026-12-04T08:34:37,mrc-8225-UNI-sch.out.brain.na,UNIUSDT,BUY,SHORT,34.5,отправлен (закрытие 100% позиции биржи)
 2026-12-04T08:35:02,mrc-8226-UNI-sch.in.half.na,UNIUSDT,SELL,SHORT,32.3,отправлен лимиткой maker 4.269
+2026-12-04T08:36:05,mrc-8227-UNI-sch.part.brain.na,UNIUSDT,BUY,SHORT,16.1,отправлен (закрытие 50% позиции биржи)
+2026-12-04T08:38:10,mrc-8249-STONK-sch.in.half.na,STONKUSDT,SELL,SHORT,1325,отправлен по рынку: лимитки maker отклонены биржей (цена шла через уровень)
+2026-12-04T08:39:06,mrc-8250-GRAM-sch.in.half.na,GRAMUSDT,SELL,SHORT,96.9,отправлен по рынку: лимитки maker отклонены биржей (цена шла через уровень)
+2026-12-04T08:39:29,mrc-8251-GRAM-sch.part.brain.na,GRAMUSDT,BUY,SHORT,48.4,отправлен (закрытие 50% позиции биржи)
+2026-12-04T09:01:02,mrc-8293-BNB-cta.in.half.na,BNBUSDT,SELL,SHORT,0.18,отправлен лимиткой maker 500.01
+2026-12-04T09:01:06,mrc-8294-BNB-sch.in.half.na,BNBUSDT,SELL,SHORT,0.04,отправлен по рынку: лимитки maker отклонены биржей (цена шла через уровень)
+2026-12-04T09:01:06,mrc-8295-BTC-sch.in.half.na,BTCUSDT,SELL,SHORT,0.000337445,пропуск: меньше минимума биржи, остаток копится
+2026-12-04T09:01:07,mrc-8296-DOGE-cta.in.half.na,DOGEUSDT,SELL,SHORT,1591,отправлен лимиткой maker 0.05515
+2026-12-04T09:01:22,mrc-8297-BNB-sch.out.brain.na,BNBUSDT,BUY,SHORT,0.04,отправлен (закрытие 20% позиции биржи)
+2026-12-04T09:10:01,mrc-8298-BNB-brk.in.half.na,BNBUSDT,SELL,SHORT,1.4,отправлен
+2026-12-04T09:10:19,mrc-8299-BNB-brk.part.brain.na,BNBUSDT,BUY,SHORT,0.69,отправлен (закрытие 44% позиции биржи)
+2026-12-04T09:24:15,mrc-8300-UNI-sch.out.brain.na,UNIUSDT,BUY,SHORT,16.2,отправлен (закрытие 100% позиции биржи)
+2026-12-04T09:39:17,mrc-8418-MAGMA-sch.out.brain.na,MAGMAUSDT,BUY,SHORT,154,отправлен (закрытие 100% позиции биржи)
+2026-12-04T09:47:02,mrc-8419-ALGO-grd.in.half.na,ALGOUSDT,SELL,SHORT,93.7,отправлен лимиткой maker 0.09954
+2026-12-04T09:47:03,mrc-8420-ARB-grd.in.half.na,ARBUSDT,SELL,SHORT,79.4,отправлен лимиткой maker 0.11728
+2026-12-04T09:47:05,mrc-8421-INJ-grd.in.half.na,INJUSDT,SELL,SHORT,1.5,отправлен лимиткой maker 6.178 (попытка 2)
+2026-12-04T09:49:02,mrc-8422-ALGO-grd.add.half.na,ALGOUSDT,SELL,SHORT,294.3,отправлен лимиткой maker 0.10159
+2026-12-04T09:51:04,mrc-8423-ALGO-grd.add.half.na,ALGOUSDT,SELL,SHORT,288.4,отправлен по рынку: лимитки maker отклонены биржей (цена шла через уровень)
+2026-12-04T10:01:06,mrc-8536-BNB-sch.in.half.na,BNBUSDT,SELL,SHORT,0.04,отправлен по рынку: лимитки maker отклонены биржей (цена шла через уровень)
+2026-12-04T10:01:07,mrc-8537-BTC-sch.in.half.na,BTCUSDT,SELL,SHORT,0.008,отправлен лимиткой maker 50445.5
+2026-12-04T10:01:22,mrc-8538-BNB-sch.out.brain.na,BNBUSDT,BUY,SHORT,0.04,отправлен (закрытие 5% позиции биржи)
+2026-12-04T10:02:02,mrc-8539-ALGO-grd.part.step.na,ALGOUSDT,BUY,SHORT,288.3,отправлен лимиткой maker 0.10187 (закрытие 43% позиции биржи)
+2026-12-04T10:21:17,mrc-8584-BNB-cta.out.brain.na,BNBUSDT,BUY,SHORT,0.18,отправлен (закрытие 21% позиции биржи)
+2026-12-04T10:21:32,mrc-8585-BTC-sch.out.brain.na,BTCUSDT,BUY,SHORT,0.000311755,пропуск: доля меньше шага биржи

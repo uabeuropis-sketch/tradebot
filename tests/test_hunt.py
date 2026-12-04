@@ -164,3 +164,20 @@ def test_listing_book_shorts_first_lower_high_only_for_fresh_non_meme_perps():
     p = hunt.listing_pattern(bars, launch)
     assert p and p["d"] == -1 and p["book"] == "hunt_listing" and p["stop"] > 1.9 > p["close"] > p["take"]
     assert hunt.listing_pattern(bars[:3], launch) is None    # пик ещё не позади
+
+
+def test_tiers_scale_size():
+    assert hunt.tier(4.5) == ("сильный", 1.0)
+    assert hunt.tier(3.2) == ("средний", 0.5)
+    assert hunt.tier(2.6) == ("слабый", 0.25)
+    assert hunt.tier(1.0) == ("", 0.0)
+
+
+def test_candidate_has_tier_and_size_drives_risk(tmp_path):
+    h = hunt.Hunt(tmp_path, FakeApi(_flat_then_run(1), {}))
+    h.tick(NOW)
+    c = h.cands[0]
+    assert c["tier"] and c["size"] in (1.0, 0.5, 0.25) and c["tf"] in (hunt.TF_MIN, hunt.TF_FAST)
+    o = h.books["hunt_long"].orders["RUNUSDT"]
+    risk = o["qty"] * (o["px"] - o["stop"])
+    assert risk <= hunt.CAPITAL * hunt.RISK * c["size"] * 1.0001

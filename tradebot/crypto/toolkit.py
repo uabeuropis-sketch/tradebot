@@ -156,11 +156,18 @@ _SD: list = [None]      # папка состояния основного (дл
 # конвейером рукава больше не входят (позиции доводятся своими стопами).
 # ---------------------------------------------------------------------------------------------------------------
 def promoted() -> dict:
+    out: dict = {}
+    try:                                     # 04.12 отборщик по полкам базы добавляет ботов арены рукавами
+        from ..kb import select
+        out.update(select.added_specs(_SD[0]))
+    except Exception:  # noqa: BLE001
+        pass
     try:
         from . import pipeline
-        return pipeline.promoted_specs(_SD[0])
+        out.update(pipeline.promoted_specs(_SD[0]))
     except Exception:  # noqa: BLE001 — конвейер не должен ломать кошелёк
-        return {}
+        pass
+    return out
 
 
 def dropped() -> set:
@@ -375,9 +382,24 @@ def choose(e, key: str | None = None) -> dict:
     for i in enabled_ids():
         s = specs[i]
         n = PREFIX + i
-        if n in have and n not in off and key in s["regimes"]:
+        if n not in have or n in off:
+            continue
+        sel = _sel(e, n)
+        if sel is not None:                  # 04.12 отборщик: полки рынка советуют стратегию
+            out[n] = f"{s['name']}: отборщик по полкам рынка"
+        elif s.get("selected") and getattr(e, "_kb_select", None):
+            continue                         # рукав отборщика без совета полок в этот час — без новых входов
+        elif key in s["regimes"]:
             out[n] = f"{s['name']}: рынок — {RN[key]}, стратегия для него"
     return out
+
+
+def _sel(e, n: str):
+    try:
+        from ..kb import select
+        return select.weight(e, n)
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def busy(e, name: str) -> float:
@@ -405,10 +427,24 @@ def weights(e, key: str | None = None) -> dict:
     except Exception:  # noqa: BLE001 — замер не мешает кошельку
         pass
     w = {n: (0.5 * boost if (spec(n) or {}).get("neutral") else 0.5 if (spec(n) or {}).get("against") else 1.0) for n in ch}
+    sel_on = bool(getattr(e, "_kb_select", None))
     for n in w:                              # этап 2 (03.12): база трейдера — полки ситуации и опыт по ним
-        w[n] *= kb_fit(e, n)[0]
-    tot = sum(w.values())
+        m = _sel(e, n)
+        if m is not None:                    # 04.12 отборщик: вес в книге × размер по живому доказательству
+            w[n] *= m
+        elif sel_on:
+            w[n] *= 0.5                      # режим подходит, но полки сейчас советуют другое
+        else:
+            w[n] *= kb_fit(e, n)[0]
     S = share()
+    if sel_on:
+        # 04.12 размер по доказательству — абсолютный: рукав книги получает S × вес × размер (×0,25 / ×0,5 / ×1 /
+        # ×1,25), без растяжки до полной доли; неиспользованное уходит ядру. Сумма ≤ S.
+        k = len(getattr(e, "_kb_select", {}).get("picks") or []) or 1
+        raw = {n: S * (v / k if _sel(e, n) is not None else 0.05 * v) for n, v in w.items()}
+        cut = min(1.0, S / (sum(raw.values()) or 1.0))
+        return {n: v * cut * (0.25 + 0.75 * busy(e, n)) for n, v in raw.items()}
+    tot = sum(w.values())
     return {n: S * v / tot * (0.25 + 0.75 * busy(e, n)) for n, v in w.items()}
 
 

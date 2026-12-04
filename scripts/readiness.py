@@ -398,7 +398,26 @@ def c_ai_budget(d, pts):
     if not t:
         return NA
     sp = t.get("spent", 0)
-    return (pts if sp <= 4.0 else 0, f"размышления мозга ${sp:.2f} из $4 за сутки")
+    cap = _ai_cap()
+    return (pts if sp <= cap else 0, f"размышления мозга ${sp:.2f} из ${cap:g} за сутки")
+
+
+def _ai_cap() -> float:
+    """04.12: потолок ИИ — тот же THINK_BUDGET_USD, что у think.py (окружение, иначе config/settings.env, иначе $4).
+    Был зашит $4 — после подъёма лимита до $10 (#387) балл снимал очко за законный расход."""
+    import os
+    v = os.getenv("THINK_BUDGET_USD")
+    if not v:
+        try:
+            for ln in (ROOT / "config" / "settings.env").read_text(encoding="utf-8").splitlines():
+                if ln.startswith("THINK_BUDGET_USD="):
+                    v = ln.split("=", 1)[1].split("#")[0].strip()
+        except OSError:
+            v = None
+    try:
+        return float(v or 4)
+    except ValueError:
+        return 4.0
 
 
 def c_committee(d, pts):
@@ -511,7 +530,7 @@ DIRECTIONS = [
     ("Управление и отчётность", 7, [
         ("договорённости без красных", 3, c_promises),
         ("план на завтра каждый вечер", 1, c_plan),
-        ("расход ИИ ≤$4/сутки", 1, c_ai_budget),
+        ("расход ИИ в пределах лимита THINK_BUDGET_USD", 1, c_ai_budget),
         ("ежедневный утренний комитет по капиталу", 1, c_committee),
         ("пакет внешнего аудита", 1, c_audit_pack),
     ]),

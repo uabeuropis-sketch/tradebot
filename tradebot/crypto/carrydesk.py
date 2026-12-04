@@ -138,11 +138,13 @@ def ann(rate: float, iv_h: float) -> float:
 class CarryDesk:
     """Виртуальная книга двух рукавов на живых ценах Bybit. Шаг — раз в минуту (step)."""
 
-    def __init__(self, folder: Path, market=None, capital: float | None = None, notify=None):
+    def __init__(self, folder: Path, market=None, capital: float | None = None, notify=None, executor=None):
         self.dir = Path(folder)
         self.dir.mkdir(parents=True, exist_ok=True)
         self.mkt = market
         self.notify = notify
+        self.ex = executor                                   # carry_exec.CarryExec (демо Bybit) или None — виртуально
+        self.need_exec = os.getenv("CARRY_EXEC", "off").lower() == "demo"
         cap = capital if capital is not None else _f(os.getenv("CARRY_CAPITAL", "10000"), 10000)
         self.enter_cash = _f(os.getenv("CARRY_CASH_ENTER", "0.15"), 0.15)       # годовых
         self.cash_n = int(_f(os.getenv("CARRY_CASH_N", "6"), 6))
@@ -322,7 +324,14 @@ class CarryDesk:
                         **({"next_t": r["next_t"], "rate": r["rate"]} if leg == "perp" else {})})
             fee += usd * (FEE_SPOT if leg == "spot" else FEE_PERP_MAKER)
         key = f"{sleeve}:{coin}"
+        info = None
+        if self.ex and sleeve == "cash":
+            info = self.ex.open(coin, legs[0][2], self.snap[coin]["mark"])
+            if not info:
+                return False
         self.st["pos"][key] = {"sleeve": sleeve, "coin": coin, "legs": out, "t0": now, "got": 0.0, "fee": fee}
+        if info:
+            self.st["pos"][key]["ex"] = info
         self.st["cash"] -= fee
         self.st["fees"] += fee
         self.st["n_trades"] += 1
@@ -330,7 +339,16 @@ class CarryDesk:
         return True
 
     def _close(self, now, key: str, why: str) -> float:
-        p = self.st["pos"].pop(key)
+        p = self.st["pos"][key]
+        if p.get("ex"):
+            if not self.ex:
+                return 0.0                                   # биржа не на связи — повторим через минуту
+            try:
+                self.ex.close(p["coin"], p["ex"], why)
+            except Exception as e:  # noqa: BLE001 — позиция остаётся в книге, повтор в следующую минуту
+                self.last_err = f"выход {p['coin']} на демо: {e}"[:200]
+                return 0.0
+        self.st["pos"].pop(key)
         pnl, fee = 0.0, 0.0
         for lg in p["legs"]:
             px = self._px(p["coin"], lg["leg"], lg["side"], exit_=True) or lg["px"]
@@ -403,6 +421,8 @@ class CarryDesk:
         for c in self.universe():
             r = self.snap[c]
             if f"cash:{c}" in self.st["pos"] or not self.cash_ok(c)[0]:
+                continue
+            if self.ex and not self.ex.supports(c):                     # на демо: только где есть спот и USDC-перп
                 continue
             a72, n72 = self.avg_ann(c, now, 72)
             pred = ann(r["rate"], r["iv_h"])
@@ -482,7 +502,8 @@ class CarryDesk:
                 self.notify(f"🔴 Кэрри: стоп-кран капсулы −7,5% от пика, всё закрыто, пауза 7 дней. Счёт ${self.equity():,.0f}")
         self.st["half"] = dd <= -0.05
         day_ok = eq / self.st["day_eq"] - 1 > -0.03 if self.st["day_eq"] else True
-        return day_ok and now >= self.st["paused_until"] and env_on("CARRY_OPEN", "on")
+        exec_ok = self.ex is not None or not self.need_exec   # исполнение на демо задумано, но не на связи — не входим
+        return day_ok and exec_ok and now >= self.st["paused_until"] and env_on("CARRY_OPEN", "on")
 
     # ---------- шаг
     def step(self, now: float | None = None) -> None:
@@ -496,6 +517,10 @@ class CarryDesk:
             return
         self._record_funding(now)
         self._accrue(now)
+        if self.ex:
+            book = {p["coin"]: p["ex"] for p in self.st["pos"].values() if p.get("ex")}
+            for c in self.ex.reconcile(book):
+                self._close(now, f"cash:{c}", "шорта на бирже нет (стоп у биржи) — спот продан")
         if hasattr(self.mkt, "launch_times") and now - self.st.get("launch_t", 0) > 12 * 3600:
             try:
                 self.st["launch"] = self.mkt.launch_times()
@@ -533,6 +558,7 @@ class CarryDesk:
                 "trades": self.st["n_trades"], "universe": len(self.universe()),
                 "top_funding": [[c, round(100 * a, 1)] for a, c in top[:5]],
                 "bottom_funding": [[c, round(100 * a, 1)] for a, c in top[-5:]],
+                "exec": ("demo" if self.ex else ("ждёт связи с демо" if self.need_exec else "виртуально")),
                 "error": self.last_err}
 
     def write_status(self, now: float | None = None) -> None:

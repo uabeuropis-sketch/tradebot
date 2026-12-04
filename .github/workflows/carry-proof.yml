@@ -1,0 +1,23 @@
+# 04.12: капсула «фандинг и базис» — техосмотр на истории Binance 2022–2026 (8 ч, фандинг, комиссии Bybit).
+name: carry-proof
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "scripts/carry_proof.py"
+      - ".github/workflows/carry-proof.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  carry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q pandas numpy
+      - run: python scripts/carry_proof.py --download ../carry | tee ../carry_out.txt
+      - run: sed -n '/^Период/,$p' ../carry_out.txt >> "$GITHUB_STEP_SUMMARY"

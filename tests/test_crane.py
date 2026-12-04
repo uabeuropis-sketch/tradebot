@@ -172,3 +172,18 @@ def test_same_twin_is_under_crane_while_control_is_not(tmp_path, monkeypatch):
     e.crane.tick(e)
     assert e.crane.mult("grid_same") == 0.5
     assert e.crane.level.get("orig_grid", 0) == 0
+
+
+def test_dust_capsule_no_false_minus_100(tmp_path):
+    """04.12 (Т-808, Т-811 С1): книга режимов оставила капсуле $0,2 — крошечный убыток давал «−100% от пика» и ложный С1.
+    Капсула без денег и без позиций кран не будит; когда ей дают капитал, пик считается заново."""
+    e = main_engine(tmp_path)
+    sl = e.account.sleeves["grid"]
+    total = sl.equity(e.prices)
+    e.crane.tick(e)
+    sl.capital, sl.realized = 0.21, -0.105
+    ev = e.crane.tick(e)
+    assert not [x for x in ev if "стоп-кран" in x] and e.crane.level.get("grid", 0) == 0
+    sl.capital, sl.realized = total, 0.0                  # капсуле вернули деньги — пик от них, без ложной просадки
+    e.crane.tick(e)
+    assert e.crane.level.get("grid", 0) == 0 and e.crane.peak["grid"] == pytest.approx(total)

@@ -79,6 +79,8 @@ def main(loops: int | None = None) -> None:
     from tradebot.crypto.arena import ArenaEngine
     arena = ArenaEngine(cfg)
     resumed = arena.load()
+    if resumed:
+        arena.fix_duty_0112()                      # 04.12: разовая поправка учёта (дежурство 01.12 у нейтральных и др.)
     mview = arenaproc.MainView(cfg)
     arena.main = mview.get()
     mkt = CoinbaseMarket()
@@ -124,6 +126,11 @@ def main(loops: int | None = None) -> None:
             if h:
                 pcheck.prev.setdefault(c, h[-1].close)
     stop: dict = {}
+    try:                                      # 04.12 разведка трендов и охотники лонг/шорт — свой поток (hunt.py)
+        from tradebot.crypto import hunt
+        hunt.start(adir)
+    except Exception as e:  # noqa: BLE001 — охотники не роняют арену
+        print(f"hunt start error: {type(e).__name__}: {e}", flush=True)
     signal.signal(signal.SIGTERM, lambda s, f: stop.update(sig=s))
     done = arena.now                          # минуты до сохранения уже исполнены — второй раз не исполнять
     last = {c: done - 60 for c in feed}

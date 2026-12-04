@@ -507,8 +507,8 @@ def handle(eng: Engine, text: str, state: dict, viewer: bool = False) -> str:
         from . import alertq, continuity
         return alertq.text(eng.cfg.state_dir, eng.now or None) + "\n\n" + continuity.text(eng.cfg.state_dir, eng.now or None)
     if cmd == "/scout":
-        from . import scout
-        return scout.text(eng.cfg.state_dir)
+        from . import arenaproc, hunt, scout
+        return scout.text(eng.cfg.state_dir) + "\n\n" + hunt.text(arenaproc.arena_dir(eng.cfg.state_dir))
     if cmd == "/case":
         from . import library
         return library.case_text(eng.cfg.state_dir, parts[1] if len(parts) > 1 else "")

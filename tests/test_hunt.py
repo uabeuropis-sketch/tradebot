@@ -1,0 +1,138 @@
+"""Разведка трендов и охотники лонг/шорт (hunt.py): паттерны, фильтр мусора, мейкер-вход, стоп у каждой позиции."""
+import json
+
+from tradebot.crypto import hunt
+
+NOW = 1_800_000_000.0
+
+
+def _bars(closes, vol=None, tf=900, end=NOW):
+    out = []
+    t0 = int(end) - tf * len(closes) - tf
+    prev = closes[0]
+    for i, c in enumerate(closes):
+        o = prev
+        out.append({"t": t0 + i * tf, "o": o, "h": max(o, c) * 1.001, "l": min(o, c) * 0.999, "c": c,
+                    "v": (vol[i] if vol else 1000.0)})
+        prev = c
+    return out
+
+
+def _flat_then_run(d=1, n_run=6, step=0.006):
+    base = [100 + (0.3 if i % 2 else -0.3) for i in range(80)]
+    run = [base[-1] * (1 + d * step * (k + 1)) for k in range(n_run)]
+    vol = [1000.0] * 80 + [3000.0] * n_run
+    return _bars(base + run, vol)
+
+
+def test_streak_long_and_short_found():
+    p = hunt.pattern(_flat_then_run(1))
+    assert p and p["d"] == 1 and "серия" in p["why"] and p["score"] >= hunt.SCORE_MIN
+    q = hunt.pattern(_flat_then_run(-1))
+    assert q and q["d"] == -1
+
+
+def test_no_signal_without_volume_or_when_flat():
+    b = _flat_then_run(1)
+    for x in b:
+        x["v"] = 1000.0
+    assert hunt.pattern(b) is None
+    flat = _bars([100 + (0.3 if i % 2 else -0.3) for i in range(100)])
+    assert hunt.pattern(flat) is None
+
+
+def test_no_chasing_blowoff():
+    b = _flat_then_run(1)
+    b[-1]["h"] = b[-1]["c"] * 1.2                       # свеча-выброс
+    assert hunt.pattern(b) is None
+
+
+def _ticker(sym, turn=2e7, bid=1.0, ask=1.0005, chg=0.1):
+    return {"symbol": sym, "turnover24h": str(turn), "bid1Price": str(bid), "ask1Price": str(ask),
+            "price24hPcnt": str(chg), "lastPrice": str(bid)}
+
+
+def test_universe_filters_junk():
+    inst = {"OLDUSDT": {"launchTime": str(int((NOW - 90 * 86400) * 1000))},
+            "NEWUSDT": {"launchTime": str(int((NOW - 3 * 86400) * 1000))},
+            "XAUUSDT": {"symbolType": "commodity"}}
+    t = [_ticker("OLDUSDT"), _ticker("NEWUSDT"), _ticker("XAUUSDT"), _ticker("THINUSDT", turn=1e6),
+         _ticker("WIDEUSDT", ask=1.01), _ticker("1000PEPEUSDT"), _ticker("BTCUSDT"), _ticker("FOOUSDC")]
+    u = {x["symbol"] for x in hunt.universe(t, inst, NOW)}
+    assert u == {"OLDUSDT"}
+
+
+class FakeApi:
+    def __init__(self, bars15, m1):
+        self.bars15, self.m1 = bars15, m1
+
+    def instruments(self, now):
+        return {}
+
+    def tickers(self):
+        return [_ticker("RUNUSDT", bid=self.bars15[-1]["c"], ask=self.bars15[-1]["c"] * 1.0003),
+                _ticker("DUMPUSDT", bid=90.0, ask=90.02, chg=-0.12)]
+
+    def klines(self, sym, minutes, limit=200):
+        if minutes == 1:
+            return self.m1.get(sym, [])
+        return self.bars15 if sym == "RUNUSDT" else _bars([100.0] * 100)
+
+    def depth(self, sym):
+        return 1e6, 1e6
+
+
+def test_books_enter_as_maker_with_stop_and_exit_on_stop(tmp_path):
+    b15 = _flat_then_run(1)
+    api = FakeApi(b15, {})
+    h = hunt.Hunt(tmp_path, api)
+    h.tick(NOW)
+    long_book = h.books["hunt_long"]
+    assert "RUNUSDT" in long_book.orders and not h.books["hunt_short"].orders   # лонг только у книги лонгов
+    o = long_book.orders["RUNUSDT"]
+    assert o["stop"] < o["px"]
+    risk = o["qty"] * (o["px"] - o["stop"])
+    assert risk <= hunt.CAPITAL * hunt.RISK * 1.0001                          # риск сделки ≤ 0,5% книги
+    # цена прошла сквозь заявку — вошли мейкером, стоп с первой минуты
+    px = o["px"]
+    api.m1 = {"RUNUSDT": [{"t": int(NOW) + 60, "o": px, "h": px * 1.001, "l": px * 0.999, "c": px, "v": 1}]}
+    h.tick(NOW + 180)
+    p = long_book.pos["RUNUSDT"]
+    assert p["stop"] < p["entry"]
+    # стоп выбило
+    api.m1 = {"RUNUSDT": [{"t": int(NOW) + 240, "o": px, "h": px, "l": p["stop"] * 0.99, "c": p["stop"] * 0.99, "v": 1}]}
+    h.tick(NOW + 360)
+    assert "RUNUSDT" not in long_book.pos and long_book.losses == 1
+    rows = (tmp_path / "hunt_trades.csv").read_text().splitlines()
+    assert len(rows) == 2 and "СТОП" in rows[1]
+    v = json.loads((tmp_path / "hunt.json").read_text())
+    assert v["books"]["hunt_long"]["losses"] == 1
+    assert "Разведка трендов" in hunt.text(tmp_path)
+
+
+def test_unfilled_maker_order_expires(tmp_path):
+    api = FakeApi(_flat_then_run(1), {})
+    h = hunt.Hunt(tmp_path, api)
+    h.tick(NOW)
+    assert h.books["hunt_long"].orders
+    h.tick(NOW + hunt.ORDER_TTL_S + 30)
+    assert not h.books["hunt_long"].orders and not h.books["hunt_long"].pos
+
+
+def test_day_loss_blocks_new_entries(tmp_path):
+    api = FakeApi(_flat_then_run(1), {})
+    h = hunt.Hunt(tmp_path, api)
+    b = h.books["hunt_long"]
+    b.day = "2027-01-15"
+    b.day_start, b.cash_pnl = hunt.CAPITAL, -hunt.CAPITAL * 0.031
+    b.day = __import__("time").strftime("%Y-%m-%d", __import__("time").gmtime(NOW))
+    h.tick(NOW)
+    assert not b.orders
+
+
+def test_state_survives_restart(tmp_path):
+    api = FakeApi(_flat_then_run(1), {})
+    h = hunt.Hunt(tmp_path, api)
+    h.tick(NOW)
+    h2 = hunt.Hunt(tmp_path, api)
+    assert h2.books["hunt_long"].orders.keys() == h.books["hunt_long"].orders.keys()

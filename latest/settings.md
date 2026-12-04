@@ -1,6 +1,6 @@
 # Сервер: версия и настройки
 
-- Стоит версия: 5bb0756b6a9d; отклонённых версий: 21
+- Стоит версия: 59e5b81cb2af; отклонённых версий: 21
 - Службы и таймеры из репозитория ставятся сами: да
 - Команда замены ключей tradebot-key: есть
 
@@ -36,6 +36,7 @@
   CODEX_T3_BLOCK = 5
   CORE_CTA_SHARE = 0.20
   CORE_CTA_SHARE_DOWN = 0.20
+  CORE_NEUTRAL_SHARE_RANGE = 0.10
   CORE_SIDE_RISK = 0.03
   COUNCIL = on
   COUNCIL_AI = on
@@ -56,6 +57,9 @@
   GRID_START_LOTS = 5
   GROUP_FEED = on
   IDLE_ALERT_S = 60
+  KB_SELECT = on
+  KB_SELECT_MAIN = on
+  KB_SENSE = on
   LAB = timer
   MAIN_GUARD_BE_TREND = 2
   MAIN_HALF_DD = on

@@ -1,0 +1,29 @@
+{
+ "tag": "2026-12-04",
+ "phase": "done",
+ "t_begin": 1796364003,
+ "usd": 10000.0,
+ "main_equity_before": 9349.31,
+ "exchanges_close": {
+  "bybit": {
+   "closed": 11,
+   "cancelled": 0
+  }
+ },
+ "t_done": 1796364028,
+ "archive": "/home/bot/tradebot/state/crypto/archive/reset_2026-12-04",
+ "moved": [
+  "state.json",
+  "crane.json",
+  "journal.csv",
+  "recon_state.json",
+  "pnl_snap.json",
+  "budget.json",
+  "guard.json"
+ ],
+ "balance": {
+  "bybit": "было 48472.99 USDT, стало 10000.00"
+ },
+ "balance_done": true,
+ "t_balance": 1796364041
+}

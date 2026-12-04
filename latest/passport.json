@@ -42,6 +42,14 @@
    "why": "набирает выборку: 4 из 30 сделок"
   },
   {
+   "bot": "relval",
+   "status": "",
+   "trades": 0,
+   "avg": null,
+   "verdict": "без паспорта",
+   "why": "стратегии нет в config/passports.csv"
+  },
+  {
    "bot": "sch_rally_short",
    "status": "учебная",
    "trades": 1,
@@ -68,18 +76,18 @@
   {
    "bot": "sch_relval",
    "status": "учебная",
-   "trades": 0,
-   "avg": null,
+   "trades": 2,
+   "avg": -0.03,
    "verdict": "держать",
-   "why": "набирает выборку: 0 из 30 сделок"
+   "why": "набирает выборку: 2 из 30 сделок"
   },
   {
    "bot": "sch_pairs_rev",
    "status": "учебная",
-   "trades": 0,
-   "avg": null,
+   "trades": 4,
+   "avg": -0.01,
    "verdict": "держать",
-   "why": "набирает выборку: 0 из 30 сделок"
+   "why": "набирает выборку: 4 из 30 сделок"
   },
   {
    "bot": "sch_retest_short",
@@ -124,20 +132,58 @@
   {
    "bot": "sch_hunt_short",
    "status": "учебная",
+   "trades": 3,
+   "avg": -2.06,
+   "verdict": "держать",
+   "why": "набирает выборку: 3 из 30 сделок"
+  },
+  {
+   "bot": "sch_flush",
+   "status": "",
    "trades": 0,
    "avg": null,
-   "verdict": "держать",
-   "why": "набирает выборку: 0 из 30 сделок"
+   "verdict": "без паспорта",
+   "why": "стратегии нет в config/passports.csv"
+  },
+  {
+   "bot": "sch_hedge_a1",
+   "status": "",
+   "trades": 0,
+   "avg": null,
+   "verdict": "без паспорта",
+   "why": "стратегии нет в config/passports.csv"
+  },
+  {
+   "bot": "sch_early_turn",
+   "status": "",
+   "trades": 0,
+   "avg": null,
+   "verdict": "без паспорта",
+   "why": "стратегии нет в config/passports.csv"
+  },
+  {
+   "bot": "sch_pairs",
+   "status": "",
+   "trades": 0,
+   "avg": null,
+   "verdict": "без паспорта",
+   "why": "стратегии нет в config/passports.csv"
   },
   {
    "bot": "sch_dca_nochase",
    "status": "учебная",
-   "trades": 8,
+   "trades": 11,
    "avg": 0.21,
    "verdict": "держать",
-   "why": "набирает выборку: 8 из 30 сделок"
+   "why": "набирает выборку: 11 из 30 сделок"
   }
  ],
  "retire": [],
- "no_passport": []
+ "no_passport": [
+  "relval",
+  "sch_flush",
+  "sch_hedge_a1",
+  "sch_early_turn",
+  "sch_pairs"
+ ]
 }

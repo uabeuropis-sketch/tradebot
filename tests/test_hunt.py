@@ -146,6 +146,26 @@ def test_watch_list_for_wallet(tmp_path):
     assert w[0] == "RUN" and "DUMP" in w and all(c.isalpha() for c in w)
 
 
+def test_listing_book_shorts_first_lower_high_only_for_fresh_non_meme_perps():
+    """04.12 listing_fade_fast: новые перпы 15 мин – 7 дней, не мемкоины; шорт первой нижней вершины, стоп над пиком."""
+    now = 1_800_000_000
+    launch = now - 3 * 3600
+    inst = {"NEWUSDT": {"launchTime": str(launch * 1000)}, "OLDUSDT": {"launchTime": str((now - 40 * 86400) * 1000)},
+            "PEPE2USDT": {"launchTime": str(launch * 1000)}}
+    tick = [{"symbol": s, "turnover24h": "5e7", "bid1Price": "1.0", "ask1Price": "1.001", "lastPrice": "1.0"}
+            for s in inst]
+    assert [u["coin"] for u in hunt.listings(tick, inst, now)] == ["NEW"]
+    px = [1.0, 1.4, 1.8, 1.75, 1.78, 1.7]                 # пик 1,9 на 3-й свече, затем вершина ниже и красная свеча
+    bars = []
+    for i, c in enumerate(px):
+        o = px[i - 1] if i else 1.0
+        bars.append({"t": launch + i * 900, "o": o, "h": (1.9 if i == 2 else max(o, c) * 1.01), "l": min(o, c) * 0.99,
+                     "c": c, "v": 1.0})
+    p = hunt.listing_pattern(bars, launch)
+    assert p and p["d"] == -1 and p["book"] == "hunt_listing" and p["stop"] > 1.9 > p["close"] > p["take"]
+    assert hunt.listing_pattern(bars[:3], launch) is None    # пик ещё не позади
+
+
 def test_tiers_scale_size():
     assert hunt.tier(4.5) == ("сильный", 1.0)
     assert hunt.tier(3.2) == ("средний", 0.5)

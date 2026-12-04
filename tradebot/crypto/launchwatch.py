@@ -74,9 +74,15 @@ def deviations(s: dict, now: float) -> list[str]:
     out = []
     t0 = start_ts() or now
     g1, ru = s.get("gross1"), s.get("risk_use")
-    if g1 is not None and now - t0 >= _f("LAUNCH_WATCH_RAMP_MIN", 15) * 60 and g1 < _f("LAUNCH_WATCH_UTIL", 0.65):
-        ru_t = f", риск-бюджет {ru:.0%}" if ru is not None else ""
-        out.append(f"загрузка: в сделках {g1:.0%} денег{ru_t} (норма запуска ≥ {_f('LAUNCH_WATCH_UTIL', 0.65):.0%})"
+    # 04.12 решение Станислава «как у фондов»: загрузка — доля риск-бюджета в работе (мерка utilization, UTIL_MEASURE);
+    # доллары в сделках — вторая цифра рядом
+    use = s.get("use", g1)
+    if use is not None and now - t0 >= _f("LAUNCH_WATCH_RAMP_MIN", 15) * 60 and use < _f("LAUNCH_WATCH_UTIL", 0.65):
+        if s.get("measure") == "risk":
+            txt = f"загрузка: {use:.0%} риск-бюджета, долларами в сделках {(g1 or 0):.0%}"
+        else:
+            txt = f"загрузка: в сделках {use:.0%} денег" + (f", риск-бюджет {ru:.0%}" if ru is not None else "")
+        out.append(f"{txt} (норма запуска ≥ {_f('LAUNCH_WATCH_UTIL', 0.65):.0%})"
                    + (f"; держит: {s['why']}" if s.get("why") else ""))
     p30, eq = s.get("pnl_30m"), s.get("equity")
     if p30 is not None and eq and p30 < -_f("LAUNCH_WATCH_PNL30", 0.0075) * eq:
@@ -137,7 +143,9 @@ class LaunchWatch:
         rows = [f"🚀 Новая версия модели запущена. {ver}",
                 f"Проверок сторожа: {len(self.checks)}, без отклонений {len(self.checks) - len(bad)}.",
                 f"Счёт ${eq:,.0f}" if isinstance(eq, (int, float)) else "Счёт: нет данных",
-                f"Загрузка: {g:.0%} депозита в сделках (цель 100%)" if isinstance(g, (int, float)) else "Загрузка: нет данных",
+                (f"Загрузка: {s.get('use', g):.0%} риск-бюджета (цель 90–100%), долларами в сделках {g:.0%}"
+                 if s.get("measure") == "risk" and isinstance(g, (int, float)) else
+                 f"Загрузка: {g:.0%} депозита в сделках (цель 100%)" if isinstance(g, (int, float)) else "Загрузка: нет данных"),
                 f"Заявок за 30 мин {s.get('asked_30m', 0)}, отклонено {s.get('rejected_30m', 0)}."]
         if bad:
             rows.append("Отклонения (Центр уже вызван и чинит): " + "; ".join(sorted({d for c in bad for d in c['devs']}))[:400])
@@ -155,7 +163,7 @@ class LaunchWatch:
         try:
             from . import utilization
             u = utilization.snapshot(eng, None)
-            s.update(gross1=u.get("gross1"), risk_use=u.get("risk_use"), why="; ".join(u.get("why", [])[:3]))
+            s.update(gross1=u.get("gross1"), risk_use=u.get("risk_use"), use=u.get("use"), measure=u.get("measure"), why="; ".join(u.get("why", [])[:3]))
         except Exception:  # noqa: BLE001
             pass
         try:

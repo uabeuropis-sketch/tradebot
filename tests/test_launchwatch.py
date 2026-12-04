@@ -58,3 +58,12 @@ def test_launch_announce_once_after_ten_checks(tmp_path, monkeypatch):
     assert "запущена" in got[0][1] and "90%" in got[0][1]
     w2 = lw.LaunchWatch(tmp_path)
     assert w2.announced
+
+
+def test_launch_util_by_risk_measure():
+    """04.12: мерка «риск» — судим по доле риск-бюджета, доллары рядом."""
+    s = {"gross1": 0.2, "risk_use": 0.95, "use": 0.95, "measure": "risk", "equity": 10000}
+    assert not [d for d in lw.deviations(s, T0 + 3600) if d.startswith("загрузка")]
+    s = {"gross1": 0.2, "risk_use": 0.4, "use": 0.4, "measure": "risk", "equity": 10000}
+    d = [d for d in lw.deviations(s, T0 + 3600) if d.startswith("загрузка")]
+    assert d and "риск-бюджета" in d[0] and "долларами" in d[0]

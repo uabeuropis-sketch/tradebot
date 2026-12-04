@@ -1316,6 +1316,11 @@ class Engine:
                 # приходят в разных проходах: час уже начался, а BTC свой час ещё не закрыл — отдел видел старую
                 # свечу, и час подтверждения терялся до следующего часа. Теперь — в первом проходе с новой свечой BTC.
                 run_v2 = self._desk_due() or (self._hour_now and (self.now or 0) - self.desk.t >= 3 * 3600)
+            elif getattr(self, "v2", False) and not run_v2 and (self.now or 0) - getattr(self, "_desk_try", 0) >= 60:
+                # 04.12 (запуск после сброса): отдел режима пуст — считаем сразу, а не на границе часа. Иначе до часа
+                # тренд и пробой v2 видели «боковик» (desk.state=0) и молчали в сильном падении BTC.
+                self._desk_try = self.now or 0
+                run_v2 = True
             if run_v2:
                 try:
                     self._v2_hour()

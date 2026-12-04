@@ -121,12 +121,32 @@ def test_wallet_parsers():
     rows = wallets.parse_leaderboard(board)
     assert rows[0]["addr"] == "0xaaa" and rows[0]["pnl_all"] == 500000
     day = 86_400_000
-    pf = [["allTime", {"accountValueHistory": [[0, "100"], [200 * day, "150"], [400 * day, "130"]],
-                       "pnlHistory": [[0, "0"], [200 * day, "50"], [400 * day, "30"]]}]]
+    pf = [["allTime", {"accountValueHistory": [[0, "100000"], [200 * day, "150000"], [400 * day, "130000"]],
+                       "pnlHistory": [[0, "0"], [200 * day, "50000"], [400 * day, "30000"]]}]]
     r = wallets.parse_portfolio(pf)
     assert r["life_d"] == 400 and 0.1 < r["dd"] < 0.2
     assert wallets.verdict(r["life_d"], r["dd"]) == "учиться"
     assert wallets.verdict(30, 0.7) == "антипример"
+
+
+def test_wallet_drawdown_ignores_tiny_start_and_deposits():
+    """04.12: ранний счёт $500 с минусом $2 тыс. и пополнение до $5 млн не делают просадку 100% — считаем TWR."""
+    day = 86_400_000
+    pf = [["allTime", {
+        "accountValueHistory": [[0, "500"], [10 * day, "50"], [20 * day, "5000000"], [400 * day, "5500000"],
+                                [500 * day, "5200000"], [700 * day, "6000000"]],
+        "pnlHistory": [[0, "0"], [10 * day, "-2000"], [20 * day, "-2000"], [400 * day, "498000"],
+                       [500 * day, "198000"], [700 * day, "998000"]]}]]
+    r = wallets.parse_portfolio(pf)
+    assert r["life_d"] == 700 and 0.04 < r["dd"] < 0.07          # 300 тыс. от 5,5 млн ≈ 5,5%, не 100%
+    assert wallets.verdict(r["life_d"], r["dd"]) == "учиться"
+
+
+def test_wallet_candidates_skip_dead_and_losers():
+    rows = [{"addr": f"0x{i}", "equity": e, "pnl_all": p, "roi_all": 1.0, "pnl_month": 0, "roi_month": 0}
+            for i, (e, p) in enumerate([(5e6, 9e7), (0, 8e7), (2e6, -1e6), (3e5, 5e6), (5e4, 7e7)])]
+    got = [w["addr"] for w in wallets.candidates(rows, 10)]
+    assert got == ["0x0", "0x3"]                                  # без вышедших (счёт 0 / $50 тыс.) и убыточных
 
 
 def test_stage2_fit_and_outcomes(tmp_path, monkeypatch):

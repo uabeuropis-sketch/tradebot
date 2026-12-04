@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -42,7 +43,10 @@ MACRO = {"dxy": ("DX-Y.NYB", None), "us10y": ("^TNX", "DGS10"), "spx": ("^GSPC",
 LIQ_COINS = ("BTC", "ETH", "SOL", "DOGE", "XRP")       # где ликвидации большие и есть на OKX
 TTL = {"etf": 3 * 3600, "macro": 1800, "liq": 600, "ratio": 1800, "wallets": 1800, "ctval": 86400}
 FAIL_BACKOFF_S = 600
-WALLETS_MAX = 20
+WALLETS_MAX = 100          # 04.12, Станислав: «100 реальных кошельков топовых»; голос — только с весом > 0
+WALLET_WORKERS = 8         # опрос в 8 потоков: 100 кошельков за ~3 с (вес запроса 2 из 1200/мин у Hyperliquid)
+WALLET_MIN_N = 5           # меньше 5 лучших в монете — не перевес, а мнение одного-двух
+FLASH_AGE_S = 300          # при тревоге дозора снимок не старше 5 мин
 
 _cache: dict[str, tuple[float, object]] = {}
 _failed: dict[str, float] = {}
@@ -232,19 +236,30 @@ def parse_positions(payload: dict) -> list[dict]:
     return out
 
 
-def aggregate(wallet_positions: list[list[dict]]) -> dict:
-    """Позиции кошельков → по монете: чистый $ (лонг − шорт), сколько кошельков в лонге и в шорте."""
+def aggregate(wallet_positions: list[list[dict]], weights: list[float] | None = None) -> dict:
+    """Позиции кошельков → по монете: чистый $ (лонг − шорт), сколько кошельков в лонге и в шорте, перевес bias
+    по весам качества (−1…+1; вес — wallets.weight, один кит не перевешивает: размер счёта в вес не входит)."""
+    weights = list(weights) if weights else [1.0] * len(wallet_positions)
     agg: dict[str, dict] = {}
-    for poss in wallet_positions:
+    for poss, wt in zip(wallet_positions, weights):
         for p in poss:
-            a = agg.setdefault(p["coin"], {"net_usd": 0.0, "long": 0, "short": 0})
+            a = agg.setdefault(p["coin"], {"net_usd": 0.0, "long": 0, "short": 0, "_wl": 0.0, "_ws": 0.0})
             a["net_usd"] += p["side"] * p["usd"]
             a["long" if p["side"] > 0 else "short"] += 1
+            a["_wl" if p["side"] > 0 else "_ws"] += wt
     for a in agg.values():
         a["net_usd"] = round(a["net_usd"])
+        wl, ws = a.pop("_wl"), a.pop("_ws")
         n = a["long"] + a["short"]
-        a["bias"] = round((a["long"] - a["short"]) / n, 2) if n else 0.0
+        a["bias"] = round((wl - ws) / (wl + ws), 2) if wl + ws > 0 else (round((a["long"] - a["short"]) / n, 2) if n else 0.0)
     return dict(sorted(agg.items(), key=lambda kv: -abs(kv[1]["net_usd"])))
+
+
+def book(wallet_positions: list[list[dict]]) -> dict:
+    """Общая книга лучших: сумма лонгов и шортов в $ по всем монетам — «рискуют или режут» (сравнение с прошлым часом)."""
+    lo = sum(p["usd"] for poss in wallet_positions for p in poss if p["side"] > 0)
+    sh = sum(p["usd"] for poss in wallet_positions for p in poss if p["side"] < 0)
+    return {"long_usd": round(lo), "short_usd": round(sh), "in_market": sum(1 for poss in wallet_positions if poss)}
 
 
 def _json_t(p: Path) -> float:
@@ -255,55 +270,131 @@ def _json_t(p: Path) -> float:
         return 0.0
 
 
-def wallets_hourly(state_dir: Path, session=None, pause: float = 0.2) -> dict:
-    """Раз в час: позиции лучших кошельков из ночного списка (kb_wallets.json) — «учиться» первыми, до 20.
-    Пишет в тот же kb_wallets.json блок positions и время t_pos (доказательство В-5: файл свежее 1 ч)."""
-    p = Path(state_dir) / "kb_wallets.json"
-    try:
-        stale = time.time() - p.stat().st_mtime > 26 * 3600 and not json.loads(p.read_text()).get("t_pos")
-    except (OSError, ValueError):
-        stale = True
-    if stale or time.time() - _json_t(p) > 26 * 3600:
-        # список лучших собирает ночной пакет; если его нет или он старше суток — соберём сами (раз в сутки)
-        def boot():
+_boot_lock = threading.Lock()
+
+
+def _boot_list(state_dir: Path, session=None) -> None:
+    """Список лучших собирает ночной пакет (scripts/lab.py). Нет файла, он старше суток или собран старым расчётом
+    просадки — пересобираем сами, раз в сутки, ОТДЕЛЬНЫМ потоком (150 историй счёта × 1,1 с ≈ 3 мин не держат цикл)."""
+    if time.time() - _cache.get("wallets_boot", (0.0, None))[0] < 24 * 3600 or not _boot_lock.acquire(blocking=False):
+        return
+    _cache["wallets_boot"] = (time.time(), None)
+
+    def run():
+        try:
             from ..kb import wallets
-            return wallets.nightly(state_dir, session)
-        _cached("wallets_list", 24 * 3600, boot)
-    try:
-        d = json.loads(p.read_text())
-    except (OSError, ValueError):
-        return {}
-    ws = sorted(d.get("wallets") or [], key=lambda w: (w.get("verdict") != "учиться", -float(w.get("pnl_all") or 0)))
-    ws = [w for w in ws if w.get("verdict") != "антипример" and w.get("addr")][:WALLETS_MAX]
-    if not ws:
-        return {}
+            print(wallets.nightly(state_dir, session), flush=True)
+        except Exception as e:  # noqa: BLE001
+            print(f"wallets boot: {type(e).__name__}: {e}", flush=True)
+        finally:
+            _boot_lock.release()
+    threading.Thread(target=run, name="wallets-boot", daemon=True).start()
+
+
+def _voters(d: dict) -> list[dict]:
+    from ..kb import wallets
+    ws = [dict(w, weight=w.get("weight", wallets.weight(w))) for w in d.get("wallets") or [] if w.get("addr")]
+    return sorted([w for w in ws if w["weight"] > 0], key=lambda w: -w["weight"])[:WALLETS_MAX]
+
+
+def _poll(ws: list[dict], session=None, deadline: float = 20.0) -> dict:
+    """Позиции кошельков сейчас — параллельно, весь проход не дольше deadline секунд (не ответившие — пропуск).
+    {"by_coin", "book", "wallets": ответило, "voters": всего}."""
+    from concurrent.futures import ThreadPoolExecutor, wait
     s = session or requests.Session()
 
-    def go():
-        got, ok = [], 0
-        for w in ws:
-            try:
-                r = s.post(HL_INFO, json={"type": "clearinghouseState", "user": w["addr"]}, timeout=15)
-                r.raise_for_status()
-                got.append(parse_positions(r.json()))
-                ok += 1
-            except (requests.RequestException, ValueError, TypeError):
-                continue
-            time.sleep(pause)
-        if not ok:
-            raise ValueError("ни один кошелёк не ответил")
-        return {"by_coin": aggregate(got), "wallets": ok, "learn": sum(1 for w in ws if w.get("verdict") == "учиться")}
-    res = _cached("wallets", TTL["wallets"] - 60, go)
-    if not res:
-        return {}
-    d["positions"], d["t_pos"] = res, int(time.time())
+    def one(w):
+        try:
+            r = s.post(HL_INFO, json={"type": "clearinghouseState", "user": w["addr"]}, timeout=min(10.0, deadline))
+            r.raise_for_status()
+            return parse_positions(r.json())
+        except (requests.RequestException, ValueError, TypeError):
+            return None
+    ex = ThreadPoolExecutor(max_workers=WALLET_WORKERS)
+    fs = [ex.submit(one, w) for w in ws]
+    wait(fs, timeout=deadline)
+    ex.shutdown(wait=False, cancel_futures=True)
+    got = [f.result() if f.done() and not f.cancelled() else None for f in fs]
+    pairs = [(g, w.get("weight", 1.0)) for g, w in zip(got, ws) if g is not None]
+    if not pairs:
+        raise ValueError("ни один кошелёк не ответил")
+    poss = [g for g, _ in pairs]
+    return {"by_coin": aggregate(poss, [wt for _, wt in pairs]), "book": book(poss), "wallets": len(pairs),
+            "voters": len(ws), "learn": sum(1 for w in ws if w.get("verdict") == "учиться")}
+
+
+def _store(p: Path, d: dict, res: dict, hourly: bool) -> None:
+    now = int(time.time())
+    if hourly and d.get("positions", {}).get("book") and now - int(d.get("t_pos") or 0) >= 1800:
+        d["prev"] = {"t": d.get("t_pos"), "book": d["positions"]["book"], "by_coin": d["positions"].get("by_coin", {})}
+    d["positions"], d["t_pos"] = res, now
     try:
-        tmp = p.with_suffix(".tmp")
+        tmp = p.with_suffix(f".{threading.get_ident()}.tmp")
         tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1))
         tmp.replace(p)
     except OSError as e:
         print(f"kb_wallets write failed: {e}", flush=True)
+
+
+def _load_list(state_dir: Path, session=None) -> tuple[Path, dict]:
+    p = Path(state_dir) / "kb_wallets.json"
+    try:
+        d = json.loads(p.read_text())
+    except (OSError, ValueError):
+        d = {}
+    if not d or time.time() - float(d.get("t") or 0) > 26 * 3600 or "TWR" not in str(d.get("source", "")):
+        _boot_list(state_dir, session)
+    return p, d
+
+
+def wallets_hourly(state_dir: Path, session=None, pause: float = 0.0) -> dict:
+    """Раз в час: позиции лучших кошельков (до 100 с весом > 0) → перевес по монетам и общая книга.
+    Пишет в kb_wallets.json блок positions, время t_pos и прошлый час prev (доказательство В-5: файл свежее 1 ч)."""
+    p, d = _load_list(state_dir, session)
+    ws = _voters(d)
+    if not ws:
+        return {}
+    res = _cached("wallets", TTL["wallets"] - 60, lambda: _poll(ws, session))
+    if not res:
+        return {}
+    _store(p, d, res, hourly=True)
     return res
+
+
+def flash(state_dir: Path, session=None, max_age: float = FLASH_AGE_S) -> dict:
+    """Снимок «что делают лучшие» за секунды — для тревоги дозора (обвал, каскад, рынок против нас).
+    Свежее max_age — берём готовый; иначе опрос сейчас (~3 с). Это справка к тревоге, не правило."""
+    p, d = _load_list(state_dir, session)
+    if time.time() - float(d.get("t_pos") or 0) <= max_age and d.get("positions"):
+        return {**d["positions"], "age_s": int(time.time() - d["t_pos"]), "prev": d.get("prev")}
+    ws = _voters(d)
+    if not ws:
+        return {}
+    res = _cached("wallets_flash", max_age, lambda: _poll(ws, session, deadline=8.0))   # дозор ждёт ≤ 8 с
+    if not res:
+        return {}
+    _store(p, d, res, hourly=False)
+    return {**res, "age_s": 0, "prev": d.get("prev")}
+
+
+def flash_text(res: dict, coins=("BTC", "ETH", "SOL")) -> str:
+    """Одна строка к тревоге: перевес лучших по главным монетам и режут ли они книгу против прошлого часа."""
+    if not res or not res.get("by_coin"):
+        return ""
+    bits = []
+    for c in coins:
+        a = res["by_coin"].get(c)
+        if a:
+            bits.append(f"{c} {a['long']} в лонге / {a['short']} в шорте (перевес {a['bias']:+.2f})")
+    bk, pv = res.get("book") or {}, ((res.get("prev") or {}).get("book") or {})
+    chg = ""
+    if bk and pv:
+        def pct(a, b):
+            return f"{(a / b - 1):+.0%}" if b else "н/д"
+        chg = f"; против прошлого часа лонги {pct(bk['long_usd'], pv.get('long_usd', 0))}, шорты {pct(bk['short_usd'], pv.get('short_usd', 0))}"
+    age = res.get("age_s", 0)
+    return (f"👛 лучшие кошельки ({res.get('wallets', 0)} из {res.get('voters', 0)}, снимок {age // 60} мин назад): "
+            + ("; ".join(bits) or "по BTC/ETH/SOL позиций нет") + chg + ". Справка, не правило.")
 
 
 # ---------------- В-6: макро ----------------
@@ -482,14 +573,16 @@ ADVISORY = ("кошельки лучших", "деривативы", "поток
 
 def advisory_votes(alt: dict, coin: str, sign: int) -> list[tuple[str, int, str]]:
     """[(источник, +1/−1/0, довод)] — что говорят альтернативные данные о входе. Пороги — как читают фонды:
-    кошельки — перевес ≥ 60% кошельков в одну сторону и чистые ≥ $1 млн; деривативы — толпа ≥ 65% в одну сторону
+    кошельки — ≥ WALLET_MIN_N кошельков в монете, перевес по весам качества ≥ 0,6 и чистые ≥ $1 млн (04.12: было ≥3
+    кошелька без весов — один кит решал); деривативы — толпа ≥ 65% в одну сторону
     (против толпы) или ликвидации одной стороны ≥ 3× другой за час (по ходу каскада); ETF — сумма за 5 дней ≥ $300 млн
     (только BTC и ETH и монеты, которые с ними ходят)."""
     alt = alt or {}
     out = []
     w = ((alt.get("wallets") or {}).get("by_coin") or {}).get(coin)
-    if w and (w.get("long", 0) + w.get("short", 0)) >= 3 and abs(w.get("bias", 0)) >= 0.6 and abs(w.get("net_usd", 0)) >= 1e6:
-        d = 1 if w["net_usd"] > 0 else -1
+    if w and (w.get("long", 0) + w.get("short", 0)) >= WALLET_MIN_N and abs(w.get("bias", 0)) >= 0.6 and abs(w.get("net_usd", 0)) >= 1e6 \
+            and (w["net_usd"] > 0) == (w["bias"] > 0):   # 04.12: деньги и голоса в одну сторону (кит против всех — не перевес)
+        d = 1 if w["bias"] > 0 else -1
         out.append(("кошельки лучших", d * sign, f"{coin}: лучшие кошельки {'в лонге' if d > 0 else 'в шорте'} "
                     f"({w['long']} против {w['short']}, чистые ${w['net_usd'] / 1e6:+.1f} млн)"))
     else:

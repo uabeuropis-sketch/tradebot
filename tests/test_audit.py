@@ -178,3 +178,33 @@ def test_flip_signature_after_fix_still_red(tmp_path, monkeypatch):
     flip = [dict(fills[-1], id="9", action="закрыта", usd="33.00", avg_entry="80", result_usd="-0.01", fee="0.01")]
     tradedb.save(tmp_path, tradedb.build("9", "ladder", "ladder", "X", flip, hist, T0 + 5 * H))
     assert audit.run(tmp_path, T0 + 6 * H)["books"]["основной"]["mismatch"] == 1
+
+
+def _stale_last_bar_trade(exit_px):
+    """Шорт сетки: вход в прошлом часе, выход по цели в текущем часе, а свеча текущего часа снята раньше выхода
+    и цену выхода не содержит (04.12, А-425027: выход 0.06951 при свече 0.07028–0.07095)."""
+    bars = [Bar(T0, 100.0, 100.4, 99.6, 100.0), Bar(T0 + H, 100.0, 100.5, 99.5, 99.8)]
+    side = "шорт"
+    fills = [_row(1, 0, "открыта", 100.0, 100, 0.02, 0, 100.0, side),
+             _row(2, 1, "закрыта", exit_px, 100 * exit_px / 100, 0.02, (100 - exit_px) - 0.02, 100.0, side)]
+    return fills, {"X": bars}
+
+
+def test_exit_beyond_stale_last_bar_is_not_false_best():
+    """Сторож класса: цена исполнения — факт рынка. Свеча, снятая раньше выхода, не делает «лучший момент» ложным —
+    ни в базе (tradedb.with_fills), ни в ревизии (recompute)."""
+    fills, hist = _stale_last_bar_trade(98.0)
+    rec = tradedb.build("2", "grid", "grid", "X", fills, hist, T0 + 2 * H)
+    assert rec["inside"]["mfe_pct"] >= 0.02 - 1e-9
+    assert rec["bars_1h"]["before"][-1][3] <= 98.0           # последняя (неполная) свеча расширена ценой выхода
+    assert rec["bars_1h"]["before"][0][3] == 99.6            # полные свечи не тронуты
+    r = audit.check(rec)
+    assert not r["problems"], r["problems"]
+
+
+def test_inflated_best_still_caught_with_fill_prices():
+    """Цена выхода не прячет настоящий ложный «лучший момент»: в базе +5%, а ни свечи, ни исполнения столько не дают."""
+    fills, hist = _stale_last_bar_trade(98.0)
+    rec = tradedb.build("2", "grid", "grid", "X", fills, hist, T0 + 2 * H)
+    rec["inside"]["mfe_pct"] = 0.05
+    assert any(p.startswith("лучший момент") for p in audit.check(rec)["problems"])

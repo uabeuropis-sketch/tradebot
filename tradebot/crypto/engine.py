@@ -15,6 +15,7 @@ from .config import CryptoConfig
 from .market import Bar
 from .brain import Brain
 from .paper import PaperAccount
+from . import memstore
 from .regime_desk import RegimeDesk
 from .strategies import BreakoutBot, Ctx, GridBot, LadderBot, TrendBot
 
@@ -696,7 +697,8 @@ class Engine:
             room = memo[1]
         else:
             eq = self.account.equity(self.prices) if self.prices else self.cfg.paper_capital
-            room = self.account.notional(self.prices) < 1.25 * self.mult * max(eq, 0)
+            from . import riskdial                 # 04.12 владелец валовой — riskdial (было скрытое 1,25 × плечо)
+            room = self.account.notional(self.prices) < riskdial.gross_cap_usd(self, eq)
             if memo is not None:
                 self._room_memo = (rev, room)
         ok = (not self.paused and not self.stale and room
@@ -853,6 +855,7 @@ class Engine:
             if coin == "BTC":                     # 04.12 нейтральная книга не держит голую ногу (factor.orphans)
                 try:
                     from . import factor
+                    factor.dust(self)
                     factor.orphans(self)
                 except Exception as e:  # noqa: BLE001 — защита не мешает торговле
                     print(f"factor error: {type(e).__name__}: {e}", flush=True)
@@ -1955,7 +1958,9 @@ class Engine:
                 "book_key": getattr(self, "book_key", ""), "school_st": getattr(self, "school_st", None),
                 # 04.12 (Т-794): память «о переливе уже сказано» переживает перезапуск службы (обновления каждые 10 мин)
                 "reflow_said": {"|".join(k): v for k, v in (self.__dict__.get("_reflow_said") or {}).items()},
-                "reflow_prev": getattr(self, "_reflow_prev", None)}
+                "reflow_prev": getattr(self, "_reflow_prev", None),
+                # 04.12 (дежурство Центра): память законов, которая жила только в процессе, переживает перезапуск
+                "mem": memstore.dump(self), "mem_brain": memstore.dump_brain(getattr(self, "brain", None))}
 
     def save(self):
         d = self.cfg.state_dir
@@ -2000,6 +2005,8 @@ class Engine:
         self._reflow_said = {tuple(k.split("|")) if k else (): v for k, v in (d.get("reflow_said") or {}).items()}
         if d.get("reflow_prev") is not None:
             self._reflow_prev = d["reflow_prev"]
+        memstore.restore(self, d.get("mem"))
+        memstore.restore_brain(getattr(self, "brain", None), d.get("mem_brain"))
         self.day_start_equity = d.get("day_start_equity", self.cfg.paper_capital)
         ws = d.get("week_start")
         self.week_start = tuple(ws) if ws else None

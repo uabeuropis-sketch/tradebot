@@ -76,7 +76,13 @@ class RiskBot(Bot):
         dist = abs(px - stop_px) / px
         if dist <= 0:
             return 0.0
-        return min(self.risk * getattr(self, "risk_mult", 1.0) * eq / dist, self.alloc(ctx) * ctx.mult)
+        cap = self.alloc(ctx) * ctx.mult
+        if getattr(self, "school", False):
+            # 04.12 аудитор (правило №11): место на монету кошелька (кошелёк / слоты ≈ $167) ниже порога ноги
+            # нейтральной книги ($200) — рукав не открылся бы никогда. Риск сделки держит первая часть min().
+            from .codex import neutral_min_leg
+            cap = max(cap, neutral_min_leg(self.name))
+        return min(self.risk * getattr(self, "risk_mult", 1.0) * eq / dist, cap)
 
     def enter(self, coin, d, px, stop_px, take_px, ctx, why, maker=False, **extra):
         if self.max_side_open:
@@ -556,6 +562,12 @@ class PairsBot(RiskBot):
             t0 = [s.get("t0") for s in self.st.values() if s and s.get("t0")]
             if t0:
                 self.last_rebal = max(t0) // 3600
+        if self.last_rebal is not None and hour - self.last_rebal < self.every:
+            # 04.12 аудитор (правило №11): пустая книга (не открылась, ноги ниже порога, мозг отказал, остались одни
+            # пылинки) пересмотр не ждёт сутки (every_h) — пробует снова через час. Пыль живой ногой не считается.
+            from .paper import is_live
+            if not any(is_live(p, ctx.prices.get(c) or p.avg) for c, p in ctx.account.sleeves[self.name].positions.items()):
+                self.last_rebal = hour - self.every
         if len(hist) > self.lookback and hist[-1 - self.lookback].close > 0:
             self.score[coin] = (hour, hist[-1].close / hist[-1 - self.lookback].close - 1)
         if self.beta_neutral and len(hist) > self.lookback:
@@ -576,6 +588,26 @@ class PairsBot(RiskBot):
         if self.last_rebal is None or hour - self.last_rebal >= self.every:
             self._rebalance(ctx, hour)
         self.last_hour = hour
+
+    def _legs(self, want: dict, eq: float, k: int) -> dict:
+        """Ноги книги: равные доллары (или равные бета-доллары), ужатые так, чтобы сумма стопов всех ног влезла в 85%
+        бюджета риска бота. Сумма, а не чистый риск: пара может проиграть обеими ногами (расхождение), и линия паузы
+        бота 2% (Р-9) считается по сумме стопов — её ослабление только по «да» Станислава."""
+        if not want:
+            return {}
+        legs = {c: eq * self.gross / (2 * k) for c in want}
+        if self.beta_neutral:
+            # нога_i = G / Σ(1/β) / β_i: бета-доллары каждой ноги равны, сумма ног — прежний валовой размер
+            inv = {c: 1 / self.beta.get(c, 1.0) for c in want}
+            tot = sum(inv.values()) or 1.0
+            legs = {c: eq * self.gross * inv[c] / tot for c in want}
+        # 04.12 (сервер 03:00 UTC): 6 ног по $1,4–2,6 тыс. не влезали в риск бота до золотых стопов (2% капитала, стоп
+        # не ближе 3 часовых диапазонов) — книга сама ужата в 85% бюджета риска, ноги идут попеременно лонг/шорт.
+        risk = sum(legs[c] * max(self.stop, RANGE_STOPS * self.rng.get(c, 0.0)) for c in want)
+        room = BOOK_RISK_SHARE * 0.02 * eq
+        if risk > room > 0:
+            legs = {c: v * room / risk for c, v in legs.items()}
+        return legs
 
     def _rebalance(self, ctx, hour):
         if self.last_rebal is not None and hour - self.last_rebal < self.every:
@@ -606,22 +638,22 @@ class PairsBot(RiskBot):
             return
         self.last_rebal = hour
         eq = max(sl.equity(ctx.prices), 0.0)
-        leg = eq * self.gross / (2 * self.k)
-        legs = {c: leg for c in want}
-        if self.beta_neutral:
-            # нога_i = G / Σ(1/β) / β_i: бета-доллары каждой ноги равны, сумма ног — прежний валовой размер
-            inv = {c: 1 / self.beta.get(c, 1.0) for c in want}
-            tot = sum(inv.values()) or 1.0
-            legs = {c: eq * self.gross * inv[c] / tot for c in want}
-        # 04.12 (сервер 03:00 UTC): 6 ног по $1,4–2,6 тыс. не влезали в риск бота до золотых стопов (2% капитала, стоп
-        # не ближе 3 часовых диапазонов) — мозг пропустил 2 лонга и отказал всем шортам: «нейтральная» книга стала
-        # ставкой в лонг. Теперь книга сама ужата так, чтобы все ноги влезли в 85% бюджета риска, а ноги идут
-        # попеременно лонг/шорт — если что-то урежут, урежут обе стороны.
-        risk = sum(legs[c] * max(self.stop, RANGE_STOPS * self.rng.get(c, 0.0)) for c in want)
-        room = BOOK_RISK_SHARE * 0.02 * eq
-        if risk > room > 0:
-            k = room / risk
-            legs = {c: v * k for c, v in legs.items()}
+        if getattr(self, "school", False):
+            # 04.12 (neutral_share 0 после PR 463): в учебном кошельке размер — от кошелька, как у всех учебных рукавов
+            # (Strategy.alloc, RiskBot.size_usd), а не от капитала рукава: у нейтральных рукавов было $6–72, ноги
+            # выходили $0,2–3,6 и не проходили порог ноги. Риск держат законы кошелька и счёта (pilot.risk_room).
+            from . import toolkit
+            eq = toolkit.base(self.name, acc, ctx.prices) or eq
+        from .codex import neutral_min_leg
+        mn = neutral_min_leg(self.name)
+        # 04.12: при малом бюджете риска (кошелёк $2 тыс., 2% до стопов) 3 пары по $190 не проходили порог ноги $200 —
+        # книга не открывалась вовсе. Как у фондов: меньше пар, но ноги достаточного размера (k → k−1 → … → 1).
+        for kk in range(self.k, 0, -1):
+            wk = {c: d for c, d in want.items() if c in lg[:kk] or c in sh[:kk]}
+            legs = self._legs(wk, eq, kk)
+            if not legs or not mn or min(legs.values()) >= mn:
+                break
+        want = wk
         lg_ok, sh_ok = [c for c in want if want[c] > 0], [c for c in want if want[c] < 0]
         seq = [c for pair in zip(lg_ok, sh_ok) for c in pair] + lg_ok[len(sh_ok):] + sh_ok[len(lg_ok):]
         what = "сильнейшие в лонг, слабейшие в шорт" if self.mode > 0 else "отставшие в лонг, ушедшие вперёд в шорт"

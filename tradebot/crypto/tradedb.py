@@ -37,6 +37,25 @@ def _bars(bars: list) -> list[list]:
     return [[b.t, b.open, b.high, b.low, b.close] for b in bars]
 
 
+def with_fills(bars: list, fills: list[dict]) -> list:
+    """04.12 (ревизия, 71 сделка арены «лучший момент ложный»): часовые свечи в памяти обновляются не каждую минуту —
+    последняя свеча (час выхода, ещё не закрыт) бывает снята раньше исполнения и не содержит его цену (выход сетки по
+    цели 0.06951 при свече 0.07028–0.07095). Цена исполнения — настоящая цена рынка в этот момент, поэтому свечу
+    этого часа расширяем ценами исполнений. Тогда свечи записи и сделка согласованы для всех разборов и ревизии."""
+    if not bars or not fills:
+        return bars
+    px_by_t: dict = {}
+    for f in fills:
+        t, px = _ts(f.get("time_utc")), float(f.get("price") or 0)
+        if t and px > 0:
+            px_by_t.setdefault(t - t % 3600, []).append(px)
+    b = bars[-1]                 # только текущий (неполный) час: полные свечи — факт рынка, их не правим
+    ps = px_by_t.get(b.t - b.t % 3600)
+    if ps and (max(ps) > b.high or min(ps) < b.low):
+        bars = bars[:-1] + [type(b)(b.t, b.open, max(b.high, *ps), min(b.low, *ps), b.close)]
+    return bars
+
+
 def _chg(bars: list, t: int, hours: int) -> float | None:
     past = [b for b in bars if b.t <= t]
     if len(past) <= hours:
@@ -142,7 +161,7 @@ def build(tid: str, bot: str, base: str, coin: str, fills: list[dict], hist: dic
           levels: dict | None = None) -> dict:
     """Запись о закрытой сделке. fills — строки trades.csv позиции (от «открыта» до «закрыта»)."""
     fills = drop_lost_closes(fills)
-    bars = list(hist.get(coin, []))
+    bars = with_fills(list(hist.get(coin, [])), fills)
     btc = list(hist.get("BTC", []))
     first, last = fills[0], fills[-1]
     t_in = _ts(first.get("time_utc")) or now

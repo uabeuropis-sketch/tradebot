@@ -519,6 +519,9 @@ class Thinker:
             return
         try:
             tmp = self.dir / "think.tmp"
+            # 04.12: потолок дня пишет его владелец — все читатели (балл, автопроверка, чекап Центра) берут его отсюда,
+            # а не держат свои умолчания ($4 в балле при лимите $16 — ложный минус).
+            self.st["budget"] = self.budget
             tmp.write_text(json.dumps(self.st, ensure_ascii=False))
             tmp.replace(self.dir / "think.json")
         except OSError as e:

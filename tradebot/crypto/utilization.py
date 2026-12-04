@@ -222,12 +222,15 @@ def line(folder: Path, book: str) -> str:
               f"риск до стопов {ex['risk_pct']:.1%} счёта")
     bt = u.get("beta")
     if bt:
-        from .factor import BETA_CAP_EQ, ONE_BET_SHARE
+        from .factor import ONE_BET_SHARE
+        from .riskdial import beta_caps
+        bc = beta_caps()
+        BETA_CAP_EQ = bc["weak"]
         cap = bt.get("cap", BETA_CAP_EQ)
         hot = abs(bt["beta_pct"]) > cap or (bt["gross_pct"] >= 0.03 and bt["beta_share"] >= ONE_BET_SHARE)
         mode = ("сильный тренд BTC — торгуем его как тренд" if bt.get("strong") else
-                "режим BTC, в сильном тренде до ±50%" if cap > BETA_CAP_EQ + 1e-9 else
-                "слабый рынок BTC, в режиме ±25%, в сильном тренде ±50%")
+                f"режим BTC, в сильном тренде до ±{bc['strong']:.0%}" if cap > BETA_CAP_EQ + 1e-9 else
+                f"слабый рынок BTC, в режиме ±{bc['neutral']:.0%}, в сильном тренде ±{bc['strong']:.0%}")
         s += (f"; {'⚠️ ' if hot else ''}бета к BTC {bt['beta_pct']:+.0%} счёта (потолок ±{cap:.0%}: {mode}), "
               f"{bt['beta_share']:.0%} денег в сделках — ставка на BTC (норма < {ONE_BET_SHARE:.0%}), "
               f"нейтральных {bt['neutral_share']:.0%}")

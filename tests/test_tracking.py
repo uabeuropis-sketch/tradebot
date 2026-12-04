@@ -49,3 +49,44 @@ def test_oversight_calls_center(tmp_path):
     M.stat = {"track": t.update(9_900, 10_000, T0 + 60), "tca": {"shortfall_top": {"ETHUSDT": 2.0}}}
     out = oversight.extra_from(None, None, [M()])
     assert out and out[0][0] == "call" and "ETHUSDT" in out[0][2]
+
+
+def test_track_visible_whatever_order_after_restart(tmp_path):
+    """Класс: после перезапуска капитал биржи приходит раньше капитала бумаги — сверка пропадала из пульса до
+    следующего опроса биржи (10 мин). В любом порядке прихода сверка видна, как только есть оба капитала."""
+    class M(AutoScale):
+        auto, name, sd = True, "bybit", tmp_path
+
+        def __init__(self):
+            self.stat = {}
+
+        def _exchange_equity(self):
+            return 9_900.0
+    m = M()
+    m._refresh_equity(force=True)          # биржа первой, бумаги ещё нет
+    assert "track" not in m.stat
+    m.set_ref_equity(10_000)               # бумага пришла минутой позже — сверка сразу
+    assert "gap_pct" in m.stat["track"]
+
+
+def test_partial_mirror_never_tracks_capital_against_whole_book(tmp_path):
+    """Вызов №628: зеркало части монет (alpaca_only, 0 позиций, счёт делят боты акций) сравнивалось капиталом со
+    всей бумагой — ложный «разрыв −0,63%». Класс: сверка капиталом у зеркала не всей книги. У любого зеркала с
+    ограничением монет (only) сверка капиталом не ведётся и тревоги нет; у зеркала всей книги — ведётся."""
+    class M(AutoScale):
+        auto, name, sd = True, "alpaca_only", tmp_path
+
+        def __init__(self, only):
+            self.stat, self.only = {}, only
+
+        def _exchange_equity(self):
+            return 9_800.0
+    part = M(set())
+    part._refresh_equity(force=True)
+    part.set_ref_equity(10_060)
+    assert part.stat["track"].get("skip") and not part.stat["track"]["alarm"] and "gap_pct" not in part.stat["track"]
+    full = M(None)
+    full.name = "bybit"
+    full._refresh_equity(force=True)
+    full.set_ref_equity(10_060)
+    assert "gap_pct" in full.stat["track"]

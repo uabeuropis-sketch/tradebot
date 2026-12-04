@@ -175,6 +175,10 @@ class AutoScale:
         if eq and eq > 0:
             self.ref_eq = float(eq)
             self.stat["equity_main"] = round(self.ref_eq, 2)
+            # 04.12 (дежурство 14:22 NY): после перезапуска капитал биржи приходил раньше капитала бумаги — _track
+            # выходил без ref_eq и сверка пропадала из пульса до следующего опроса биржи (10 мин; перезапусков до 6
+            # в час). Сверка — по любому свежему капиталу: пульс видит её с первой минуты.
+            self._track()
 
     def _refresh_equity(self, force: bool = False) -> None:
         if not self.auto or (not force and time.time() - self.ex_eq_t < EQUITY_EVERY_S):
@@ -186,10 +190,20 @@ class AutoScale:
             self._track()
         self.ex_eq_t = time.time()
 
+    def full_book(self) -> bool:
+        """Зеркало повторяет всю книгу основного (а не часть монет) — только тогда капитал сравним с бумагой."""
+        return getattr(self, "only", None) is None
+
     def _track(self) -> None:
         """04.12: сверка «решение → исполнение» — ход капитала биржи против бумаги (tracking.py), в stat['track']."""
         sd = getattr(self, "sd", None)
         if sd is None or not (self.ex_eq > 0 and self.ref_eq > 0):
+            return
+        if not self.full_book():
+            # 04.12 (вызов №628): зеркало «только монеты, которых нет на Bybit» (alpaca_only) держит 0 позиций, а его
+            # счёт делят боты акций — ход его капитала против ВСЕЙ бумаги давал ложный «разрыв −0,63%». Сверка
+            # капиталом верна только у зеркала всей книги; у частичного — сверка позиций (set_targets/recon).
+            self.stat["track"] = {"skip": "частичное зеркало: сверка по позициям, не по капиталу", "alarm": False}
             return
         if getattr(self, "_tracker", None) is None:
             from .tracking import Tracking

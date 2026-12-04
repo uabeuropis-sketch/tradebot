@@ -175,6 +175,10 @@ class AutoScale:
         if eq and eq > 0:
             self.ref_eq = float(eq)
             self.stat["equity_main"] = round(self.ref_eq, 2)
+            # 04.12 (дежурство 14:22 NY): после перезапуска капитал биржи приходил раньше капитала бумаги — _track
+            # выходил без ref_eq и сверка пропадала из пульса до следующего опроса биржи (10 мин; перезапусков до 6
+            # в час). Сверка — по любому свежему капиталу: пульс видит её с первой минуты.
+            self._track()
 
     def _refresh_equity(self, force: bool = False) -> None:
         if not self.auto or (not force and time.time() - self.ex_eq_t < EQUITY_EVERY_S):

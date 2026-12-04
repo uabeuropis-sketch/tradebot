@@ -234,6 +234,18 @@ def learning(eng, panel, arena=None) -> None:
         print(f"learn/council error: {type(e).__name__}: {e}", flush=True)
     if texts:
         panel.digest("\n\n".join(texts), "обучение и совет")
+    # 04.12 (П-037, балл «библиотека данных»): execution.json и growth.csv стояли 34 ч — ночная пачка доходила до
+    # ученика (learn/stats.csv свежий), а дальше центр обучения пересобирал brain.db 150+ МБ в памяти и процесс не
+    # доживал до табеля роста. Дешёвые и независимые шаги (цена исполнения, перекличка, табель) — первыми.
+    try:                                         # табель роста отделов (01.12): каждый отдел учится — видно ли это
+        from tradebot.crypto import growth, staff
+        ex = staff.save_execution(eng.cfg.state_dir, eng.now)      # отдел исполнения: цена исполнения за 7 дней
+        rc = staff.roll_call(eng.cfg.state_dir)                    # перекличка: кто отработал, кто простаивает
+        ass = growth.record(eng.cfg.state_dir, eng.now)
+        panel.digest(staff.roll_text(rc) + "\n\n" + staff.execution_text(ex) + "\n\n" + growth.text(ass), "отделы: перекличка и рост")
+        eng.growth_calls = growth.calls(ass) + staff.calls(rc)
+    except Exception as e:  # noqa: BLE001
+        print(f"growth error: {type(e).__name__}: {e}", flush=True)
     stocks = getattr(eng, "stocks", None)
     try:
         panel.digest(school.run(eng.cfg.state_dir, arena, stocks_text=stocks.table() if stocks else "",
@@ -251,15 +263,6 @@ def learning(eng, panel, arena=None) -> None:
         panel.digest(progress.daily(eng.cfg.state_dir, eng.now), "строительство модели")
     except Exception as e:  # noqa: BLE001
         print(f"progress error: {type(e).__name__}: {e}", flush=True)
-    try:                                         # табель роста отделов (01.12): каждый отдел учится — видно ли это
-        from tradebot.crypto import growth, staff
-        ex = staff.save_execution(eng.cfg.state_dir, eng.now)      # отдел исполнения: цена исполнения за 7 дней
-        rc = staff.roll_call(eng.cfg.state_dir)                    # перекличка: кто отработал, кто простаивает
-        ass = growth.record(eng.cfg.state_dir, eng.now)
-        panel.digest(staff.roll_text(rc) + "\n\n" + staff.execution_text(ex) + "\n\n" + growth.text(ass), "отделы: перекличка и рост")
-        eng.growth_calls = growth.calls(ass) + staff.calls(rc)
-    except Exception as e:  # noqa: BLE001
-        print(f"growth error: {type(e).__name__}: {e}", flush=True)
     if datetime.fromtimestamp(eng.now, timezone.utc).weekday() == 6:
         crit = learn.critic(learn.weekly_pack(dirs))
         if crit:

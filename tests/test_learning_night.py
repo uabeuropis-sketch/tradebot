@@ -56,4 +56,19 @@ def test_learner_crash_does_not_stop_growth_and_school(tmp_path, monkeypatch):
     panel = SimpleNamespace(digest=lambda *a, **k: None, send_photo=lambda *a, **k: None)
     eng = SimpleNamespace(cfg=SimpleNamespace(state_dir=tmp_path), now=calendar.timegm((2026, 12, 4, 1, 5, 0)))
     rc.learning(eng, panel, None)
-    assert hit == ["school", "growth"]
+    assert hit == ["growth", "school"]                       # 04.12: дешёвый табель — до тяжёлого центра обучения
+
+
+def test_braindb_build_streams_rows(tmp_path):
+    """04.12: brain.db собирается потоком (пачками в базу), счёт строк тот же, что у списков."""
+    from tradebot.crypto import braindb
+    (tmp_path / "arena").mkdir()
+    rows = "time_utc,id,bot,coin,action,side,usd,price,result_usd,fee,reason,brain\n" + "".join(
+        f"2026-12-04T00:{i % 60:02d}:00,{i},grid,BTC,сделка,лонг,10,100,0,0.01,x,\n" for i in range(12_345))
+    (tmp_path / "arena" / "trades.csv").write_text(rows)
+    braindb._Sink.BATCH = 1000
+    try:
+        counts = braindb.build(tmp_path)
+    finally:
+        braindb._Sink.BATCH = 5000
+    assert counts["fills"] == 12_345 == len(braindb._rows(tmp_path)["fills"])

@@ -151,4 +151,9 @@ class HuntWalletBot(BearBot):
         take = px + self.side * RR * dist
         why = f"разведка трендов: {c.get('why') or c.get('kind') or 'сильный тренд'} (балл {float(c.get('score', 0)):.1f})"
         s["sig"] = (self.side, stop, take, why)
-        super().on_bar(coin, bar, ctx)
+        base = getattr(self, "risk_mult", 1.0)          # 04.12 уровень силы сигнала: сильный ×1, средний ×0,5, слабый ×0,25
+        self.risk_mult = base * max(0.0, min(1.0, float(c.get("size", 1.0))))
+        try:
+            super().on_bar(coin, bar, ctx)
+        finally:
+            self.risk_mult = base

@@ -58,7 +58,7 @@ from tradebot.crypto.twins import _load
 end = max(_load(Path(data), "BTC")) + 3600
 s, e = cs.windows(end)[w]
 r = cs._job((data, "v2", w, s, e))[2]
-print("GATE " + json.dumps({"w": w, "month": r.get("month"), "dd": r.get("dd"), "trades": r.get("trades"), "bots": r.get("bots"), "util": r.get("util"), **{k: r.get(k) for k in ("fees", "gross_max", "net_max", "btc10", "om", "worst_day")}}))
+print("GATE " + json.dumps({"w": w, "month": r.get("month"), "dd": r.get("dd"), "trades": r.get("trades"), "bots": r.get("bots"), "util": r.get("util"), **{k: r.get(k) for k in ("fees", "gross_max", "net_max", "btc10", "om", "worst_day", "om_bc", "om_coin", "om_bc_coin")}}))
 """
 
 

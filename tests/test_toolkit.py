@@ -40,8 +40,8 @@ def test_brain_picks_by_regime_and_capital_moves(tmp_path, monkeypatch):
     monkeypatch.setattr(toolkit, "fast_down", lambda e: False)
     e.desk.state = 1                                  # рост: медвежьим стратегиям нечего делать — доля у ядра
     w = regime_book.main_weights("up", e)
-    # 04.12: в росте из кошелька работает только охотник разведки на лонг (по рынку)
-    assert all(v == 0 for n, v in w.items() if toolkit.is_school(n) and n != "sch_hunt_long")
+    # 04.12: в росте из кошелька работают только охотник разведки на лонг и тренд CTA на 15-мин (дополняющий рукав)
+    assert all(v == 0 for n, v in w.items() if toolkit.is_school(n) and n not in ("sch_hunt_long", "sch_cta15"))
     assert abs(sum(w.values()) - 1) < 1e-9
     c = e.cfg.coins[0]
     q, _, why = e.brain._check_open("sch_rally_short", c, -1.0, e.prices[c], False)
@@ -246,3 +246,12 @@ def test_school_arm_without_share_says_why_not_stop(tmp_path, monkeypatch):
     e.account.sleeves["grid"].realized = 0.0
     q, _, why = e.brain._check_open("grid", c, 0.01, e.prices[c], False)
     assert q == 0
+
+
+def test_grid_short_in_shock_and_no_orders_without_share(tmp_path, monkeypatch):
+    """04.12 чекап 06:30 NY: шорт-сетка кошелька работает и в шоке; рукав без доли не шлёт заявок (выходы — да)."""
+    e = _main(tmp_path, monkeypatch)
+    assert "sch_grid_short" in toolkit.choose(e, "shock")
+    e.account.sleeves["sch_grid_short"].capital = 0.0
+    assert e._ctx("sch_grid_short").can_open is False
+    assert e._ctx("grid").can_open is True

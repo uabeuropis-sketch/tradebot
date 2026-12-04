@@ -51,10 +51,14 @@ def test_gap_cap_by_tier_and_flag(tmp_path, monkeypatch):
     monkeypatch.setattr(riskdial, "tier", lambda eng, c: "B")
     monkeypatch.setattr(scamguard, "level", lambda c, hunt_level=None, now=None: (0, []))
     room, why = scamguard.gap_cap(e, coin, 1)
-    assert abs(room - 0.02 * acc / 0.4) < 1e-6 and "−40%" in why
+    assert abs(room - 0.02 * acc / 0.4 * 0.85) < 1e-6 and "−40%" in why   # вход до 85% потолка: запас на ход цены
     monkeypatch.setattr(scamguard, "level", lambda c, hunt_level=None, now=None: (2, ["тест"]))
     room2, _ = scamguard.gap_cap(e, coin, 1)
-    assert abs(room2 * 0.9 - 0.02 * acc) < 1e-6                           # OM-сценарий стоит ровно 2% счёта
+    assert abs(room2 * 0.9 - 0.02 * acc * 0.85) < 1e-6                    # OM-сценарий на входе 1,7% счёта
+    monkeypatch.setenv("GAP_STRESS_ENTRY", "1")
+    room3, _ = scamguard.gap_cap(e, coin, 1)
+    assert abs(room3 * 0.9 - 0.02 * acc) < 1e-6                           # без запаса — ровно 2% счёта
+    monkeypatch.delenv("GAP_STRESS_ENTRY")
     monkeypatch.setenv("GAP_STRESS_COIN", "0.5")
     assert scamguard.budget() == scamguard.GAP_MAX                         # настройкой выше 3% не поднять
     monkeypatch.setenv("SCAMGUARD", "off")

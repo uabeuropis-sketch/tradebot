@@ -218,7 +218,14 @@ def gap_cap(eng, coin: str, sign: int) -> tuple[float, str] | None:
         q = getattr(sl.positions.get(coin), "qty", 0) or 0
         if q * sign > 0:
             have += abs(q) * px
-    lim = budget() * acc / dp
+    # 04.12 аудитор (DOGE на истории 5,0% счёта при входе → 6,1% через сутки: шорт, цена против нас): потолок держится
+    # только на входе, а позиция дорожает вместе с ценой. Входим до GAP_STRESS_ENTRY (85%) потолка — запас на ход
+    # цены против позиции примерно 17%; дальше позицию ведёт стоп.
+    try:
+        ent = min(1.0, max(0.5, float(os.getenv("GAP_STRESS_ENTRY", "") or 0.85)))
+    except ValueError:
+        ent = 0.85
+    lim = budget() * acc / dp * ent
     tag = f"уровень {tr}" + (f", флаг скама {lv}" if lv else "") + (f" ({'; '.join(why[:2])})" if why else "")
     return max(0.0, lim - have), (f"гэп-стресс {coin}: обвал −{dp:.0%} ≤ {budget():.0%} счёта → позиция ≤ "
                                   f"{lim / max(acc, 1):.1%} счёта [{tag}]")

@@ -53,7 +53,8 @@ def t3_block_why(e, bot: str, coin: str, q: float) -> str:
     if lim <= 0 or not q:
         return ""
     fam = (getattr(e, "desk_base", {}).get(bot) or getattr(e, "bot_base", {}).get(bot, bot)).split("·")[0]
-    if fam.split("_")[0] not in T3_BLOCK_FAMILY:
+    extra = {x.strip() for x in os.getenv("CODEX_T3_EXTRA", "").split(",") if x.strip()}   # 04.12: «cta» — карточкой
+    if fam.split("_")[0] not in set(T3_BLOCK_FAMILY) | extra:
         return ""
     from . import codex
     run = codex.run_atr(list((getattr(e, "hist", None) or {}).get(coin) or []))
@@ -61,6 +62,37 @@ def t3_block_why(e, bot: str, coin: str, q: float) -> str:
         return ""
     return (f"Т-3 жёсткий: {coin} уже прошла {abs(run):.1f} диапазона за сутки в сторону входа "
             f"(порог {lim:g}) — не догоняем, ждём отката")
+
+
+def stretch_why(e, bot: str, coin: str, q: float) -> str:
+    """04.12 (разбор поздних шортов 01–03.12): тренд, CTA и пробой входили в шорт, когда цена уже ушла от средней за
+    сутки на 2,6–4,7 часовых диапазона вниз, — и их выбивало отскоком к средней (≈−3…−5% цены на сделку). Как у CTA с
+    входом на откате (Man AHL, «черепахи» с фильтром удалённости): вход по тренду, только пока цена не дальше
+    CODEX_STRETCH_ATR диапазонов от средней за 24 ч в сторону сделки; дальше — ждём возврата к средней.
+    0 — выключено (по умолчанию). Выходы не трогает."""
+    try:
+        lim = float(os.getenv("CODEX_STRETCH_ATR", "0") or 0)
+    except ValueError:
+        return ""
+    if lim <= 0 or not q:
+        return ""
+    fam = (getattr(e, "desk_base", {}).get(bot) or getattr(e, "bot_base", {}).get(bot, bot)).split("·")[0]
+    fams = {x.strip() for x in os.getenv("CODEX_STRETCH_FAMILY", "trend,cta").split(",") if x.strip()}
+    if fam.split("_")[0] not in fams:     # пробой по устройству входит на краю — на истории фильтр ему вредит
+        return ""
+    bars = list((getattr(e, "hist", None) or {}).get(coin) or [])
+    if len(bars) < 26:
+        return ""
+    tr = [max(b.high - b.low, abs(b.high - a.close), abs(b.low - a.close)) for a, b in zip(bars[-15:-1], bars[-14:])]
+    atr = sum(tr) / len(tr)
+    if atr <= 0:
+        return ""
+    ma = sum(b.close for b in bars[-24:]) / 24
+    ext = (bars[-1].close - ma) / atr * (1 if q > 0 else -1)
+    if ext < lim:
+        return ""
+    return (f"далеко от средней: {coin} уже на {ext:.1f} диапазона от средней за сутки в сторону входа "
+            f"(порог {lim:g}) — вход по тренду только на откате")
 
 
 STARVE_H, STARVE_MIN, STARVE_SHARE = 6, 20, 0.8    # 01.12 чекап: тревога «капитал простаивает»
@@ -580,6 +612,9 @@ class Brain:
         t3b = t3_block_why(e, bot, coin, q)
         if t3b:
             return 0.0, "отклонено", t3b
+        stw = stretch_why(e, bot, coin, q)
+        if stw:
+            return 0.0, "отклонено", stw
         vs = self.vol_spike() if not hasattr(e, "arena_names") else 0.0
         if vs >= float(os.getenv("VOL_SPIKE_X", "3")):
             return q * 0.5, "урезано", (f"всплеск волатильности: час BTC в {vs:.1f} раза шире среднего за сутки — "

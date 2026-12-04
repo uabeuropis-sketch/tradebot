@@ -1,6 +1,6 @@
 # Сервер: версия и настройки
 
-- Стоит версия: d599295a1a3b; отклонённых версий: 23
+- Стоит версия: ba0b4a139cb2; отклонённых версий: 23
 - Службы и таймеры из репозитория ставятся сами: да
 - Команда замены ключей tradebot-key: есть
 
@@ -56,6 +56,7 @@
   CRYPTO_NO_CONFLICT = on
   DESK_CONFIRM_H = 6
   DESK_SWEEP = on
+  EPOCH_UTC = 2026-12-04T06:00:00+00:00
   EVENTS = on
   EVENTS_CAPITAL = 2000
   GOLDEN_BOOK_GATE = on
@@ -103,7 +104,7 @@
   OVERSIGHT_SILENCE_H = 4
   PROFIT_LOCK_MAIN = off
   PULSE = on
-  RISK_CONV = down
+  RISK_CONV = on
   RISK_CORE_CAP = 0.03
   RISK_CORE_MODE = var
   RISK_DD = on
@@ -113,7 +114,9 @@
   RISK_POOL = on
   SCHOOL = on
   SCHOOL_BOOK_RISK = 0.04
+  SCHOOL_CRANE_SHARE = 0.125
   SCHOOL_DD_PAUSE_H = 0.0167
+  SCHOOL_NO_DUP = on
   SCHOOL_SHARE = 0.20
   SCHOOL_VAR_SHARE = 0.15
   STOCKS_ALPACA_ACCOUNT = new100k

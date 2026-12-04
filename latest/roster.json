@@ -1,5 +1,5 @@
 {
- "time_utc": "2026-12-04T20:17:57+00:00",
+ "time_utc": "2026-12-04T21:28:49+00:00",
  "rows": [
   {
    "book": "основной",
@@ -393,6 +393,23 @@
    "paused": false,
    "influence": "торгует счётом",
    "desk": true,
+   "brain": true,
+   "advice": false,
+   "cooldown": true,
+   "day_stop": true,
+   "protect": [],
+   "review": true
+  },
+  {
+   "book": "основной",
+   "bot": "sch_whale_follow",
+   "name": "🎓 отборщик: Следом за лучшими кошельками Hyperliquid",
+   "base": "sch_whale_follow",
+   "role": "выключен в v2",
+   "owner": "Отдел развития",
+   "paused": false,
+   "influence": "торгует счётом",
+   "desk": false,
    "brain": true,
    "advice": false,
    "cooldown": true,
@@ -3471,7 +3488,7 @@
  ],
  "count": {
   "основной|боевой v2": 4,
-  "основной|выключен в v2": 22,
+  "основной|выключен в v2": 23,
   "арена|эксперимент": 98,
   "арена|контроль v2": 4,
   "арена|кандидат v2": 61,

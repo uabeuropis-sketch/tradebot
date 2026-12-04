@@ -3,8 +3,89 @@
   "sideavg_2x": {
    "capital": 10000.0,
    "realized": 0.0,
-   "pos": {},
-   "peak": 10000.0,
+   "pos": {
+    "NVDA": {
+     "qty": 4.833,
+     "avg": 137.899654,
+     "H": 236.67,
+     "L": 124.31,
+     "M": 180.49,
+     "n": 1,
+     "last": 137.92,
+     "stop": 124.31,
+     "fills": [
+      {
+       "time_utc": "2026-12-04T20:45:38+00:00",
+       "price": "137.8997",
+       "usd": "666.47",
+       "fee": "0",
+       "reason": "вход 1/3: цена в нижней четверти коридора $124.31–$236.67",
+       "action": "открыта"
+      }
+     ]
+    },
+    "GOOGL": {
+     "qty": 2.341,
+     "avg": 284.737185,
+     "H": 359.375,
+     "L": 262.8,
+     "M": 311.0875,
+     "n": 1,
+     "last": 284.66,
+     "stop": 262.8,
+     "fills": [
+      {
+       "time_utc": "2026-12-04T20:45:43+00:00",
+       "price": "284.7372",
+       "usd": "666.57",
+       "fee": "0",
+       "reason": "вход 1/3: цена в нижней четверти коридора $262.80–$359.38",
+       "action": "открыта"
+      }
+     ]
+    },
+    "XOM": {
+     "qty": 4.106,
+     "avg": 162.307306,
+     "H": 187.29,
+     "L": 156.685,
+     "M": 171.9875,
+     "n": 1,
+     "last": 162.33,
+     "stop": 156.685,
+     "fills": [
+      {
+       "time_utc": "2026-12-04T20:45:48+00:00",
+       "price": "162.3073",
+       "usd": "666.43",
+       "fee": "0",
+       "reason": "вход 1/3: цена в нижней четверти коридора $156.69–$187.29",
+       "action": "открыта"
+      }
+     ]
+    },
+    "JPM": {
+     "qty": 2.098,
+     "avg": 317.72,
+     "H": 359.31,
+     "L": 309.195,
+     "M": 334.2525,
+     "n": 1,
+     "last": 317.67,
+     "stop": 309.195,
+     "fills": [
+      {
+       "time_utc": "2026-12-04T20:45:53+00:00",
+       "price": "317.7200",
+       "usd": "666.58",
+       "fee": "0",
+       "reason": "вход 1/3: цена в нижней четверти коридора $309.19–$359.31",
+       "action": "открыта"
+      }
+     ]
+    }
+   },
+   "peak": 10009.858898697,
    "paused": "",
    "trades": 0,
    "wins": 0,
@@ -14,8 +95,89 @@
   "sideavg_1x": {
    "capital": 10000.0,
    "realized": 0.0,
-   "pos": {},
-   "peak": 10000.0,
+   "pos": {
+    "NVDA": {
+     "qty": 2.415,
+     "avg": 137.944141,
+     "H": 236.67,
+     "L": 124.31,
+     "M": 180.49,
+     "n": 1,
+     "last": 137.97,
+     "stop": 124.31,
+     "fills": [
+      {
+       "time_utc": "2026-12-04T20:45:58+00:00",
+       "price": "137.9441",
+       "usd": "333.14",
+       "fee": "0",
+       "reason": "вход 1/3: цена в нижней четверти коридора $124.31–$236.67",
+       "action": "открыта"
+      }
+     ]
+    },
+    "GOOGL": {
+     "qty": 1.17,
+     "avg": 284.74,
+     "H": 359.375,
+     "L": 262.8,
+     "M": 311.0875,
+     "n": 1,
+     "last": 284.73,
+     "stop": 262.8,
+     "fills": [
+      {
+       "time_utc": "2026-12-04T20:46:01+00:00",
+       "price": "284.7400",
+       "usd": "333.15",
+       "fee": "0",
+       "reason": "вход 1/3: цена в нижней четверти коридора $262.80–$359.38",
+       "action": "открыта"
+      }
+     ]
+    },
+    "XOM": {
+     "qty": 2.053,
+     "avg": 162.29,
+     "H": 187.29,
+     "L": 156.685,
+     "M": 171.9875,
+     "n": 1,
+     "last": 162.31,
+     "stop": 156.685,
+     "fills": [
+      {
+       "time_utc": "2026-12-04T20:46:05+00:00",
+       "price": "162.2900",
+       "usd": "333.18",
+       "fee": "0",
+       "reason": "вход 1/3: цена в нижней четверти коридора $156.69–$187.29",
+       "action": "открыта"
+      }
+     ]
+    },
+    "JPM": {
+     "qty": 1.049,
+     "avg": 317.64,
+     "H": 359.31,
+     "L": 309.195,
+     "M": 334.2525,
+     "n": 1,
+     "last": 317.67,
+     "stop": 309.195,
+     "fills": [
+      {
+       "time_utc": "2026-12-04T20:46:08+00:00",
+       "price": "317.6400",
+       "usd": "333.20",
+       "fee": "0",
+       "reason": "вход 1/3: цена в нижней четверти коридора $309.19–$359.31",
+       "action": "открыта"
+      }
+     ]
+    }
+   },
+   "peak": 10004.935624485,
    "paused": "",
    "trades": 0,
    "wins": 0,
@@ -25,8 +187,89 @@
   "rsi2_1x": {
    "capital": 10000.0,
    "realized": 0.0,
-   "pos": {},
-   "peak": 10000.0,
+   "pos": {
+    "AAPL": {
+     "qty": 5.655,
+     "avg": 345.1,
+     "stop": 327.4078571428571,
+     "days": 0,
+     "fills": [
+      {
+       "time_utc": "2026-12-04T20:46:11+00:00",
+       "price": "345.1000",
+       "usd": "1951.54",
+       "fee": "0",
+       "reason": "откат в тренде: RSI(2) 0 < 10, цена выше 200-дневной средней",
+       "action": "открыта"
+      }
+     ]
+    },
+    "AMZN": {
+     "qty": 3.905,
+     "avg": 254.192561,
+     "stop": 228.57285714285715,
+     "days": 0,
+     "fills": [
+      {
+       "time_utc": "2026-12-04T20:46:15+00:00",
+       "price": "254.1926",
+       "usd": "992.62",
+       "fee": "0",
+       "reason": "откат в тренде: RSI(2) 0 < 10, цена выше 200-дневной средней",
+       "action": "открыта"
+      }
+     ]
+    },
+    "DIA": {
+     "qty": 3.938,
+     "avg": 507.82,
+     "stop": 486.1939285714286,
+     "days": 0,
+     "fills": [
+      {
+       "time_utc": "2026-12-04T20:46:18+00:00",
+       "price": "507.8200",
+       "usd": "1999.80",
+       "fee": "0",
+       "reason": "откат в тренде: RSI(2) 0 < 10, цена выше 200-дневной средней",
+       "action": "открыта"
+      }
+     ]
+    },
+    "MA": {
+     "qty": 3.002,
+     "avg": 666.08,
+     "stop": 633.4430357142857,
+     "days": 0,
+     "fills": [
+      {
+       "time_utc": "2026-12-04T20:46:21+00:00",
+       "price": "666.0800",
+       "usd": "1999.57",
+       "fee": "0",
+       "reason": "откат в тренде: RSI(2) 0 < 10, цена выше 200-дневной средней",
+       "action": "открыта"
+      }
+     ]
+    },
+    "MSFT": {
+     "qty": 2.591,
+     "avg": 448.0638589999999,
+     "stop": 409.41339285714287,
+     "days": 0,
+     "fills": [
+      {
+       "time_utc": "2026-12-04T20:46:25+00:00",
+       "price": "448.0639",
+       "usd": "1160.93",
+       "fee": "0",
+       "reason": "откат в тренде: RSI(2) 0 < 10, цена выше 200-дневной средней",
+       "action": "открыта"
+      }
+     ]
+    }
+   },
+   "peak": 10022.586885626,
    "paused": "",
    "trades": 0,
    "wins": 0,
@@ -36,8 +279,89 @@
   "rsi2_2x": {
    "capital": 10000.0,
    "realized": 0.0,
-   "pos": {},
-   "peak": 10000.0,
+   "pos": {
+    "AAPL": {
+     "qty": 5.655,
+     "avg": 345.11,
+     "stop": 327.41785714285714,
+     "days": 0,
+     "fills": [
+      {
+       "time_utc": "2026-12-04T20:46:29+00:00",
+       "price": "345.1100",
+       "usd": "1951.60",
+       "fee": "0",
+       "reason": "откат в тренде: RSI(2) 0 < 10, цена выше 200-дневной средней",
+       "action": "открыта"
+      }
+     ]
+    },
+    "AMZN": {
+     "qty": 3.905,
+     "avg": 254.16,
+     "stop": 228.54785714285714,
+     "days": 0,
+     "fills": [
+      {
+       "time_utc": "2026-12-04T20:46:33+00:00",
+       "price": "254.1600",
+       "usd": "992.49",
+       "fee": "0",
+       "reason": "откат в тренде: RSI(2) 0 < 10, цена выше 200-дневной средней",
+       "action": "открыта"
+      }
+     ]
+    },
+    "DIA": {
+     "qty": 4.615,
+     "avg": 507.77,
+     "stop": 486.1939285714286,
+     "days": 0,
+     "fills": [
+      {
+       "time_utc": "2026-12-04T20:46:36+00:00",
+       "price": "507.7700",
+       "usd": "2343.36",
+       "fee": "0",
+       "reason": "откат в тренде: RSI(2) 0 < 10, цена выше 200-дневной средней",
+       "action": "открыта"
+      }
+     ]
+    },
+    "MA": {
+     "qty": 3.065,
+     "avg": 665.86,
+     "stop": 633.4430357142857,
+     "days": 0,
+     "fills": [
+      {
+       "time_utc": "2026-12-04T20:46:40+00:00",
+       "price": "665.8600",
+       "usd": "2040.86",
+       "fee": "0",
+       "reason": "откат в тренде: RSI(2) 0 < 10, цена выше 200-дневной средней",
+       "action": "открыта"
+      }
+     ]
+    },
+    "MSFT": {
+     "qty": 2.591,
+     "avg": 447.95000000000005,
+     "stop": 409.3883928571429,
+     "days": 0,
+     "fills": [
+      {
+       "time_utc": "2026-12-04T20:46:43+00:00",
+       "price": "447.9500",
+       "usd": "1160.64",
+       "fee": "0",
+       "reason": "откат в тренде: RSI(2) 0 < 10, цена выше 200-дневной средней",
+       "action": "открыта"
+      }
+     ]
+    }
+   },
+   "peak": 10024.02092,
    "paused": "",
    "trades": 0,
    "wins": 0,
@@ -47,8 +371,24 @@
   "macro_rot": {
    "capital": 10000.0,
    "realized": 0.0,
-   "pos": {},
-   "peak": 10000.0,
+   "pos": {
+    "UUP": {
+     "qty": 111.129,
+     "avg": 30.000000000000004,
+     "stop": 29.68,
+     "fills": [
+      {
+       "time_utc": "2026-12-04T20:46:46+00:00",
+       "price": "30.0000",
+       "usd": "3333.87",
+       "fee": "0",
+       "reason": "ротация: UUP в тройке лучших, ход за 3 мес +6.9%",
+       "action": "открыта"
+      }
+     ]
+    }
+   },
+   "peak": 10000.555645,
    "paused": "",
    "trades": 0,
    "wins": 0,
@@ -58,8 +398,81 @@
   "pairs_stk": {
    "capital": 10000.0,
    "realized": 0.0,
-   "pos": {},
-   "peak": 10000.0,
+   "pos": {
+    "WMT": {
+     "qty": 8.0,
+     "avg": 126.76,
+     "stop": 118.54392857142858,
+     "mate": "COST",
+     "pair": "WMT/COST",
+     "days": 0,
+     "fills": [
+      {
+       "time_utc": "2026-12-04T20:46:48+00:00",
+       "price": "126.7600",
+       "usd": "1014.08",
+       "fee": "0",
+       "reason": "пара WMT/COST: спред z -2.4 (вход от ±2), связь 0.72; лонг дешёвой WMT, шорт дорогой COST",
+       "action": "открыта"
+      }
+     ]
+    },
+    "COST": {
+     "qty": -1.0,
+     "avg": 1103.97,
+     "stop": 1154.9282142857146,
+     "mate": "WMT",
+     "pair": "WMT/COST",
+     "days": 0,
+     "fills": [
+      {
+       "time_utc": "2026-12-04T20:46:50+00:00",
+       "price": "1103.9700",
+       "usd": "1103.97",
+       "fee": "0",
+       "reason": "пара WMT/COST: спред z -2.4 (вход от ±2), связь 0.72; шорт дорогой COST, лонг дешёвой WMT",
+       "action": "открыта"
+      }
+     ]
+    },
+    "HD": {
+     "qty": 3.0,
+     "avg": 357.32,
+     "stop": 334.5921428571429,
+     "mate": "LOW",
+     "pair": "HD/LOW",
+     "days": 0,
+     "fills": [
+      {
+       "time_utc": "2026-12-04T20:46:53+00:00",
+       "price": "357.3200",
+       "usd": "1071.96",
+       "fee": "0",
+       "reason": "пара HD/LOW: спред z -2.2 (вход от ±2), связь 0.96; лонг дешёвой HD, шорт дорогой LOW",
+       "action": "открыта"
+      }
+     ]
+    },
+    "LOW": {
+     "qty": -5.0,
+     "avg": 240.154,
+     "stop": 256.9503571428571,
+     "mate": "HD",
+     "pair": "HD/LOW",
+     "days": 0,
+     "fills": [
+      {
+       "time_utc": "2026-12-04T20:46:57+00:00",
+       "price": "240.1540",
+       "usd": "1200.77",
+       "fee": "0",
+       "reason": "пара HD/LOW: спред z -2.2 (вход от ±2), связь 0.96; шорт дорогой LOW, лонг дешёвой HD",
+       "action": "открыта"
+      }
+     ]
+    }
+   },
+   "peak": 10003.325,
    "paused": "",
    "trades": 0,
    "wins": 0,
@@ -187,30 +600,15 @@
   },
   "last30": {
    "capital": 4999.99,
-   "realized": 0.0,
-   "pos": {
-    "QQQ": {
-     "qty": -7.0,
-     "avg": 653.704286,
-     "stop": 660.6546869862149,
-     "day": "2026-12-04",
-     "fills": [
-      {
-       "time_utc": "2026-12-04T20:30:20+00:00",
-       "price": "653.7043",
-       "usd": "4575.93",
-       "fee": "0",
-       "reason": "ход утра -2.12% (вчерашнее закрытие → 10:00) → шорт на последние полчаса",
-       "action": "открыта"
-      }
-     ]
-    }
-   },
+   "realized": -14.379994999999553,
+   "pos": {},
    "peak": 5004.010002,
    "paused": "",
-   "trades": 0,
+   "trades": 1,
    "wins": 0,
-   "results": [],
+   "results": [
+    -14.38
+   ],
    "day_eq": 4999.99
   }
  },
@@ -218,14 +616,14 @@
  "account_id": "96e1ad33-f492-450c-b277-43ebe03b071f",
  "day_start": 100000.0,
  "paused": "",
- "summary_day": "2026-12-03",
+ "summary_day": "2026-12-04",
  "bot_day": {
-  "sideavg_2x": "2026-12-03",
-  "sideavg_1x": "2026-12-03",
-  "rsi2_1x": "2026-12-03",
-  "rsi2_2x": "2026-12-03",
-  "macro_rot": "",
-  "pairs_stk": "",
+  "sideavg_2x": "2026-12-04",
+  "sideavg_1x": "2026-12-04",
+  "rsi2_1x": "2026-12-04",
+  "rsi2_2x": "2026-12-04",
+  "macro_rot": "2026-12-04",
+  "pairs_stk": "2026-12-04",
   "etf_trend": "2026-12-04",
   "last30": "",
   "opt_wheel": ""
@@ -284,8 +682,179 @@
    "tif": "gtc",
    "booked": 0.0
   },
+  "sideavg_2x|NVDA|gtc": {
+   "id": "dbec818e-eeb1-42d8-96a6-8c2c79e7e7b1",
+   "sym": "NVDA",
+   "bot": "sideavg_2x",
+   "qty": -4.0,
+   "stop": 124.31,
+   "tif": "gtc",
+   "booked": 0.0
+  },
+  "sideavg_1x|NVDA|gtc": {
+   "id": "abd30271-aa29-46ba-9a77-2af07daf2ae5",
+   "sym": "NVDA",
+   "bot": "sideavg_1x",
+   "qty": -2.0,
+   "stop": 124.31,
+   "tif": "gtc",
+   "booked": 0.0
+  },
+  "sideavg_2x|GOOGL|gtc": {
+   "id": "b8462ec9-5d96-4b8d-ba1d-16cb5c8e60d8",
+   "sym": "GOOGL",
+   "bot": "sideavg_2x",
+   "qty": -2.0,
+   "stop": 262.8,
+   "tif": "gtc",
+   "booked": 0.0
+  },
+  "sideavg_1x|GOOGL|gtc": {
+   "id": "3ce667e5-254b-4acc-8385-45e22f39ae25",
+   "sym": "GOOGL",
+   "bot": "sideavg_1x",
+   "qty": -1.0,
+   "stop": 262.8,
+   "tif": "gtc",
+   "booked": 0.0
+  },
+  "sideavg_2x|XOM|gtc": {
+   "id": "b6a00844-e842-48b8-a3e9-1bc420c42ad3",
+   "sym": "XOM",
+   "bot": "sideavg_2x",
+   "qty": -4.0,
+   "stop": 156.68,
+   "tif": "gtc",
+   "booked": 0.0
+  },
+  "sideavg_1x|XOM|gtc": {
+   "id": "b93fabfd-e9a9-4714-8d56-f7b2af238717",
+   "sym": "XOM",
+   "bot": "sideavg_1x",
+   "qty": -2.0,
+   "stop": 156.68,
+   "tif": "gtc",
+   "booked": 0.0
+  },
+  "sideavg_2x|JPM|gtc": {
+   "id": "68b50a97-d228-4a0b-aaba-27374ce913ef",
+   "sym": "JPM",
+   "bot": "sideavg_2x",
+   "qty": -2.0,
+   "stop": 309.19,
+   "tif": "gtc",
+   "booked": 0.0
+  },
+  "sideavg_1x|JPM|gtc": {
+   "id": "34f5cecb-c098-46ca-b476-a79fa0515e88",
+   "sym": "JPM",
+   "bot": "sideavg_1x",
+   "qty": -1.0,
+   "stop": 309.19,
+   "tif": "gtc",
+   "booked": 0.0
+  },
+  "rsi2_2x|AAPL|gtc": {
+   "id": "a494fcc1-e7a3-4576-894b-7a516ecf4c4f",
+   "sym": "AAPL",
+   "bot": "rsi2_2x",
+   "qty": -5.0,
+   "stop": 327.41,
+   "tif": "gtc",
+   "booked": 0.0
+  },
+  "rsi2_1x|AAPL|gtc": {
+   "id": "d1f7be88-4b9d-4d64-acff-814aff639f2d",
+   "sym": "AAPL",
+   "bot": "rsi2_1x",
+   "qty": -5.0,
+   "stop": 327.4,
+   "tif": "gtc",
+   "booked": 0.0
+  },
+  "rsi2_1x|AMZN|gtc": {
+   "id": "833d5bb5-d5ad-4cde-b68c-d9d30ef29811",
+   "sym": "AMZN",
+   "bot": "rsi2_1x",
+   "qty": -3.0,
+   "stop": 228.57,
+   "tif": "gtc",
+   "booked": 0.0
+  },
+  "rsi2_2x|AMZN|gtc": {
+   "id": "866ca97d-48f5-4761-bc74-30bf3685a117",
+   "sym": "AMZN",
+   "bot": "rsi2_2x",
+   "qty": -3.0,
+   "stop": 228.54,
+   "tif": "gtc",
+   "booked": 0.0
+  },
+  "rsi2_1x|DIA|gtc": {
+   "id": "ed6fab21-8426-44e9-bd7a-ae7d89b59aff",
+   "sym": "DIA",
+   "bot": "rsi2_1x",
+   "qty": -3.0,
+   "stop": 486.19,
+   "tif": "gtc",
+   "booked": 0.0
+  },
+  "rsi2_2x|DIA|gtc": {
+   "id": "d06094ee-2652-4beb-90e7-8ede37c2a23f",
+   "sym": "DIA",
+   "bot": "rsi2_2x",
+   "qty": -4.0,
+   "stop": 486.19,
+   "tif": "gtc",
+   "booked": 0.0
+  },
+  "rsi2_1x|MA|gtc": {
+   "id": "2ddeff85-2846-4df6-94d8-b6159c9cd920",
+   "sym": "MA",
+   "bot": "rsi2_1x",
+   "qty": -3.0,
+   "stop": 633.44,
+   "tif": "gtc",
+   "booked": 0.0
+  },
+  "rsi2_2x|MA|gtc": {
+   "id": "cb96e25c-d8cf-440d-98da-0daede4713e3",
+   "sym": "MA",
+   "bot": "rsi2_2x",
+   "qty": -3.0,
+   "stop": 633.44,
+   "tif": "gtc",
+   "booked": 0.0
+  },
+  "rsi2_1x|MSFT|gtc": {
+   "id": "7e000f33-350e-48e0-b5ba-4227f61a186a",
+   "sym": "MSFT",
+   "bot": "rsi2_1x",
+   "qty": -2.0,
+   "stop": 409.41,
+   "tif": "gtc",
+   "booked": 0.0
+  },
+  "rsi2_2x|MSFT|gtc": {
+   "id": "c9148df2-8550-46e7-b630-395fe1bada0e",
+   "sym": "MSFT",
+   "bot": "rsi2_2x",
+   "qty": -2.0,
+   "stop": 409.38,
+   "tif": "gtc",
+   "booked": 0.0
+  },
+  "macro_rot|UUP|gtc": {
+   "id": "b48e14f4-7cbc-4928-a93e-f296b237a925",
+   "sym": "UUP",
+   "bot": "macro_rot",
+   "qty": -111.0,
+   "stop": 29.68,
+   "tif": "gtc",
+   "booked": 0.0
+  },
   "etf_trend|UUP|gtc": {
-   "id": "848cbac5-d0fb-432a-b03f-7204e36f6787",
+   "id": "e91c02d2-307e-443b-b1d5-ca8085425fc0",
    "sym": "UUP",
    "bot": "etf_trend",
    "qty": -190.0,
@@ -293,15 +862,213 @@
    "tif": "gtc",
    "booked": 0.0
   },
-  "last30|QQQ|gtc": {
-   "id": "cda2f230-0a3c-43fe-b727-9ed467f4f5fd",
-   "sym": "QQQ",
-   "bot": "last30",
-   "qty": 7.0,
-   "stop": 660.66,
+  "pairs_stk|WMT|gtc": {
+   "id": "8c37d675-ede4-449c-a2a0-60d2da832833",
+   "sym": "WMT",
+   "bot": "pairs_stk",
+   "qty": -8.0,
+   "stop": 118.54,
    "tif": "gtc",
+   "booked": 0.0
+  },
+  "pairs_stk|COST|gtc": {
+   "id": "29c890c4-ca14-4cfd-b7b7-61a5e2081cb0",
+   "sym": "COST",
+   "bot": "pairs_stk",
+   "qty": 1.0,
+   "stop": 1154.93,
+   "tif": "gtc",
+   "booked": 0.0
+  },
+  "pairs_stk|HD|gtc": {
+   "id": "1adb4dc1-74fb-4cc0-b193-a21471b2dced",
+   "sym": "HD",
+   "bot": "pairs_stk",
+   "qty": -3.0,
+   "stop": 334.59,
+   "tif": "gtc",
+   "booked": 0.0
+  },
+  "pairs_stk|LOW|gtc": {
+   "id": "9cb7b552-21fb-41ae-a432-3e642400576b",
+   "sym": "LOW",
+   "bot": "pairs_stk",
+   "qty": 5.0,
+   "stop": 256.96,
+   "tif": "gtc",
+   "booked": 0.0
+  },
+  "sideavg_2x|NVDA|day": {
+   "id": "818d16e2-b208-4987-9420-81e64678cdda",
+   "sym": "NVDA",
+   "bot": "sideavg_2x",
+   "qty": -0.833,
+   "stop": 124.31,
+   "tif": "day",
+   "booked": 0.0
+  },
+  "sideavg_1x|NVDA|day": {
+   "id": "43a396ca-b0ca-45fe-8cc0-392feafca9a7",
+   "sym": "NVDA",
+   "bot": "sideavg_1x",
+   "qty": -0.415,
+   "stop": 124.31,
+   "tif": "day",
+   "booked": 0.0
+  },
+  "sideavg_2x|GOOGL|day": {
+   "id": "cdd00bf4-5995-419a-b483-7747492d38cb",
+   "sym": "GOOGL",
+   "bot": "sideavg_2x",
+   "qty": -0.341,
+   "stop": 262.8,
+   "tif": "day",
+   "booked": 0.0
+  },
+  "sideavg_1x|GOOGL|day": {
+   "id": "daa85185-36dc-4e43-b7a5-c1ddf17465b0",
+   "sym": "GOOGL",
+   "bot": "sideavg_1x",
+   "qty": -0.17,
+   "stop": 262.8,
+   "tif": "day",
+   "booked": 0.0
+  },
+  "sideavg_2x|XOM|day": {
+   "id": "fbc570e9-f570-4e3e-b8dd-24cc27fb5839",
+   "sym": "XOM",
+   "bot": "sideavg_2x",
+   "qty": -0.106,
+   "stop": 156.68,
+   "tif": "day",
+   "booked": 0.0
+  },
+  "sideavg_1x|XOM|day": {
+   "id": "793b824a-3224-48e6-94f4-d28cf66630ec",
+   "sym": "XOM",
+   "bot": "sideavg_1x",
+   "qty": -0.053,
+   "stop": 156.68,
+   "tif": "day",
+   "booked": 0.0
+  },
+  "sideavg_2x|JPM|day": {
+   "id": "28e2c375-ada9-4809-aa07-4eb7f0bd4bbc",
+   "sym": "JPM",
+   "bot": "sideavg_2x",
+   "qty": -0.098,
+   "stop": 309.19,
+   "tif": "day",
+   "booked": 0.0
+  },
+  "sideavg_1x|JPM|day": {
+   "id": "fb5d2a1b-daa0-459c-93ec-34a88c6f22f0",
+   "sym": "JPM",
+   "bot": "sideavg_1x",
+   "qty": -0.049,
+   "stop": 309.19,
+   "tif": "day",
+   "booked": 0.0
+  },
+  "rsi2_2x|AAPL|day": {
+   "id": "bd002963-3959-415e-a9eb-81df588c5c04",
+   "sym": "AAPL",
+   "bot": "rsi2_2x",
+   "qty": -0.655,
+   "stop": 327.41,
+   "tif": "day",
+   "booked": 0.0
+  },
+  "rsi2_1x|AAPL|day": {
+   "id": "b0fc3cb2-a299-47fe-adb7-95eb8a84ca0a",
+   "sym": "AAPL",
+   "bot": "rsi2_1x",
+   "qty": -0.655,
+   "stop": 327.4,
+   "tif": "day",
+   "booked": 0.0
+  },
+  "rsi2_1x|AMZN|day": {
+   "id": "31ef80e9-320f-49a4-8e98-342c33fc4ca0",
+   "sym": "AMZN",
+   "bot": "rsi2_1x",
+   "qty": -0.905,
+   "stop": 228.57,
+   "tif": "day",
+   "booked": 0.0
+  },
+  "rsi2_2x|AMZN|day": {
+   "id": "b4775bf3-98e6-4055-bb8d-934a2cf62c82",
+   "sym": "AMZN",
+   "bot": "rsi2_2x",
+   "qty": -0.905,
+   "stop": 228.54,
+   "tif": "day",
+   "booked": 0.0
+  },
+  "rsi2_1x|DIA|day": {
+   "id": "f0133b83-2590-49b8-8fcf-57ab88fad899",
+   "sym": "DIA",
+   "bot": "rsi2_1x",
+   "qty": -0.938,
+   "stop": 486.19,
+   "tif": "day",
+   "booked": 0.0
+  },
+  "rsi2_2x|DIA|day": {
+   "id": "6b075e91-17dd-493c-879a-dd00573c7680",
+   "sym": "DIA",
+   "bot": "rsi2_2x",
+   "qty": -0.615,
+   "stop": 486.19,
+   "tif": "day",
+   "booked": 0.0
+  },
+  "rsi2_1x|MA|day": {
+   "id": "4c4390ac-ec43-47cf-8b47-8847a359a349",
+   "sym": "MA",
+   "bot": "rsi2_1x",
+   "qty": -0.002,
+   "stop": 633.44,
+   "tif": "day",
+   "booked": 0.0
+  },
+  "rsi2_2x|MA|day": {
+   "id": "88e014e6-2698-4076-974a-43eeaf9711f9",
+   "sym": "MA",
+   "bot": "rsi2_2x",
+   "qty": -0.065,
+   "stop": 633.44,
+   "tif": "day",
+   "booked": 0.0
+  },
+  "rsi2_1x|MSFT|day": {
+   "id": "ae6030e2-0ac9-4d43-88a7-4515587eedd2",
+   "sym": "MSFT",
+   "bot": "rsi2_1x",
+   "qty": -0.591,
+   "stop": 409.41,
+   "tif": "day",
+   "booked": 0.0
+  },
+  "rsi2_2x|MSFT|day": {
+   "id": "148b6874-8bc8-4e82-a348-d4d429a64b54",
+   "sym": "MSFT",
+   "bot": "rsi2_2x",
+   "qty": -0.591,
+   "stop": 409.38,
+   "tif": "day",
+   "booked": 0.0
+  },
+  "macro_rot|UUP|day": {
+   "id": "ecd92627-22eb-44a7-96b8-b7691ff5a087",
+   "sym": "UUP",
+   "bot": "macro_rot",
+   "qty": -0.129,
+   "stop": 29.68,
+   "tif": "day",
    "booked": 0.0
   }
  },
- "saved": "2026-12-04T20:35:42+00:00"
+ "saved": "2026-12-04T21:34:38+00:00"
 }

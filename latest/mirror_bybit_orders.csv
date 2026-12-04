@@ -1459,3 +1459,34 @@ time_utc,client_order_id,symbol,side,position_side,qty,note
 2026-12-04T20:35:07,mrc-12167-SKY-grd.in.half.na,SKYUSDT,SELL,SHORT,520,отправлен лимиткой maker 0.0416
 2026-12-04T20:35:09,mrc-12168-SUI-grd.in.half.na,SUIUSDT,SELL,SHORT,30,отправлен лимиткой maker 0.6103 (попытка 2)
 2026-12-04T20:35:10,mrc-12169-XRP-grd.in.half.na,XRPUSDT,SELL,SHORT,27.7,отправлен лимиткой maker 0.7753
+2026-12-04T20:36:07,mrc-12170-ADA-grd.in.half.na,ADAUSDT,SELL,SHORT,159,отправлен по рынку: лимитки maker отклонены биржей (цена шла через уровень)
+2026-12-04T20:36:08,mrc-12171-ALGO-grd.add.half.na,ALGOUSDT,SELL,SHORT,225.7,отправлен лимиткой maker 0.09484
+2026-12-04T20:36:09,mrc-12172-ETH-grd.in.half.na,ETHUSDT,SELL,SHORT,0.01,отправлен лимиткой maker 1539.65
+2026-12-04T20:36:12,mrc-12173-ICP-grd.in.half.na,ICPUSDT,SELL,SHORT,12.6,отправлен по рынку: лимитки maker отклонены биржей (цена шла через уровень)
+2026-12-04T20:36:13,mrc-12174-LINK-grd.in.half.na,LINKUSDT,SELL,SHORT,2.6,отправлен лимиткой maker 8.142
+2026-12-04T20:36:16,mrc-12175-SEI-grd.in.half.na,SEIUSDT,SELL,SHORT,665,отправлен по рынку: лимитки maker отклонены биржей (цена шла через уровень)
+2026-12-04T20:36:19,mrc-12176-ZEC-grd.add.half.na,ZECUSDT,SELL,SHORT,0.02,отправлен лимиткой maker 958.21 (попытка 3)
+2026-12-04T20:36:19,mrc-12167-SKY-grd.in.half.na-mkt,SKYUSDT,SELL,SHORT,520,лимитка не исполнилась — остаток по рынку
+2026-12-04T20:37:02,mrc-12177-BNB-grd.in.half.na,BNBUSDT,SELL,SHORT,0.04,отправлен лимиткой maker 479.5
+2026-12-04T20:38:06,mrc-12177-BNB-grd.in.half.na-mkt,BNBUSDT,SELL,SHORT,0.04,лимитка не исполнилась — остаток по рынку
+2026-12-04T20:43:02,mrc-12592-DOGE-sch.out.exit.na,DOGEUSDT,BUY,SHORT,2,отправлен (закрытие 0% позиции биржи)
+2026-12-04T20:43:02,mrc-12593-ETH-sch.out.exit.na,ETHUSDT,BUY,SHORT,8.89628e-05,пропуск: доля меньше шага биржи
+2026-12-04T20:43:02,mrc-12594-NEAR-sch.out.exit.na,NEARUSDT,BUY,SHORT,0.0284018,пропуск: доля меньше шага биржи
+2026-12-04T20:43:02,mrc-12595-BNB-sch.out.exit.na,BNBUSDT,BUY,SHORT,2.09357e-18,пропуск: доля меньше шага биржи
+2026-12-04T20:43:03,mrc-12596-BTC-sch.out.exit.na,BTCUSDT,BUY,SHORT,1.99003e-20,пропуск: доля меньше шага биржи
+2026-12-04T20:43:03,mrc-12597-SEI-sch.out.exit.na,SEIUSDT,BUY,SHORT,3.19305e-14,пропуск: доля меньше шага биржи
+2026-12-04T20:44:03,mrc-12598-ZEC-grd.part.step.na,ZECUSDT,BUY,SHORT,0.02,отправлен лимиткой maker 943.45 (попытка 2) (закрытие 15% позиции биржи)
+2026-12-04T20:47:02,mrc-12599-ALGO-grd.part.step.na,ALGOUSDT,BUY,SHORT,225.3,отправлен лимиткой maker 0.09302 (закрытие 49% позиции биржи)
+2026-12-04T20:49:03,mrc-12600-SKY-grd.add.half.na,SKYUSDT,SELL,SHORT,500,отправлен лимиткой maker 0.04222
+2026-12-04T20:51:04,mrc-12601-ZEC-grd.add.half.na,ZECUSDT,SELL,SHORT,0.02,отправлен лимиткой maker 962.05 (попытка 3)
+2026-12-04T20:57:06,mrc-12647-OP-grd.add.half.na,OPUSDT,SELL,SHORT,302.4,отправлен по рынку: лимитки maker отклонены биржей (цена шла через уровень)
+2026-12-04T20:58:03,mrc-12648-ALGO-grd.add.half.na,ALGOUSDT,SELL,SHORT,224.8,отправлен лимиткой maker 0.09511
+2026-12-04T21:03:04,mrc-12649-NEAR-grd.add.half.na,NEARUSDT,SELL,SHORT,8.4,отправлен лимиткой maker 3.257
+2026-12-04T21:04:06,mrc-12650-ARB-grd.add.half.na,ARBUSDT,SELL,SHORT,222.1,отправлен лимиткой maker 0.12317 (попытка 3)
+2026-12-04T21:06:04,mrc-12651-ZEC-grd.add.half.na,ZECUSDT,SELL,SHORT,0.02,отправлен лимиткой maker 972.87
+2026-12-04T21:20:05,mrc-12760-ARB-grd.part.step.na,ARBUSDT,BUY,SHORT,221.9,отправлен по рынку: лимитки maker отклонены биржей (цена шла через уровень) (закрытие 56% позиции биржи)
+2026-12-04T21:25:05,mrc-12761-ZEC-grd.part.step.na,ZECUSDT,BUY,SHORT,0.02,отправлен лимиткой maker 957.21 (попытка 3) (закрытие 16% позиции биржи)
+2026-12-04T21:26:05,mrc-12762-INJ-grd.out.step.na,INJUSDT,BUY,SHORT,3.5,отправлен лимиткой maker 5.909 (попытка 2) (закрытие 24% позиции биржи)
+2026-12-04T21:26:07,mrc-12763-NEAR-grd.part.step.na,NEARUSDT,BUY,SHORT,8.4,отправлен лимиткой maker 3.189 (попытка 2) (закрытие 16% позиции биржи)
+2026-12-04T21:28:04,mrc-12764-ETH-grd.out.step.na,ETHUSDT,BUY,SHORT,0.01,отправлен лимиткой maker 1509.76 (закрытие 4% позиции биржи)
+2026-12-04T21:30:03,mrc-12765-ETH-trd.part.brain.na,ETHUSDT,BUY,SHORT,0.08,отправлен (закрытие 27% позиции биржи)

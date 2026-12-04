@@ -259,7 +259,10 @@ def overdue(q: dict, now: float, hours: float = ANSWER_H) -> list[dict]:
     return [r for r in q["rows"] if r["status"] == "open" and now - _ts(r["time_utc"]) > hours * 3600]
 
 
-ACK_RE = re.compile(r"^!ack\s+(все|all|[ТT]-\d+(?:\s*\.\.\s*[ТT]-\d+)?)\s+(.+)$", re.I)
+# 04.12 (Т-690, Т-694): «!ack Т-689 Т-690 Т-694 причина…» закрывал только Т-689, а Т-690 и Т-694 уходили в текст
+# ответа и висели «без ответа >1 ч». Теперь номеров может быть несколько подряд (через пробел или запятую).
+_ID = r"[ТT]-\d+(?:\s*(?:\.\.|…)\s*[ТT]?-?\d+)?"
+ACK_RE = re.compile(r"^!ack\s+(все|all|" + _ID + r"(?:[\s,]+" + _ID + r")*)\s+(.+)$", re.I)
 
 
 def _num(s: str) -> int:
@@ -280,11 +283,15 @@ def apply_acks(state_dir: Path, text: str, now: float | None = None, by: str = "
         what, ans = m.group(1), m.group(2).strip()[:300]
         if what.lower() in ("все", "all"):
             ids = None
-        elif ".." in what:
-            a, b = (_num(x) for x in what.split(".."))
-            ids = {f"Т-{i}" for i in range(a, b + 1)}
         else:
-            ids = {f"Т-{_num(what)}"}
+            ids = set()
+            for part in re.findall(_ID, what):
+                ends = re.split(r"\.\.|…", part)
+                if len(ends) == 2:
+                    a, b = (_num(x) for x in ends)
+                    ids |= {f"Т-{i}" for i in range(a, b + 1)}
+                else:
+                    ids.add(f"Т-{_num(part)}")
         hit = [r for r in q["rows"] if r["status"] == "open" and (ids is None or r["id"] in ids)]
         # 02.12 (вызов №200): С1, закрытый ответом без «причина/исправление», раньше нельзя было дописать —
         # !ack брал только открытые строки, и инцидент висел красным в чекапе навсегда. Именной !ack дописывает разбор.

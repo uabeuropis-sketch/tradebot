@@ -239,12 +239,6 @@ class AutoScale:
         # меряет только своё: капитал счёта минус ход денег других отделов с той же отправной точки.
         if self.foreign_since is not None and self._tracker.t0_for(now) != self.foreign_since:
             self._update_foreign(now)               # новые сутки или обнуление — чужой ход считаем с новой точки
-        if self.foreign_since is not None and self._tracker.base.get("ex0") and not self._tracker.base.get("own"):
-            # отправная точка записана старым кодом — с чужими деньгами внутри (стоимость опционов на тот момент
-            # неизвестна): один раз берём новую точку по своему капиталу, иначе разрыв до конца суток смещён
-            self._tracker.rebase(self._own_eq(), self.ref_at_ex or self.ref_eq, now, why="сверка без денег других отделов")
-            self._update_foreign(now)
-            self._tracker.rebase(self._own_eq(), self.ref_at_ex or self.ref_eq, now, why="сверка без денег других отделов")
         try:
             # 05.12 (вызов №634, разрыв −$62 → −$100 за 6 мин): капитал биржи опрашивается раз в 10 мин, бумаги — раз в
             # минуту; на быстром рынке свежая бумага против биржи 10-минутной давности давала ложный разрыв. Сравниваем

@@ -159,3 +159,10 @@ def test_call_echo_of_open_alert_is_not_new_alert():
     assert alertq.classify(echo) is None
     own = "📞 Вызов Центра №335: чекап: «сделки пересчитаны независимо» не выполнено — расхождения: арена 51"
     assert alertq.classify(own) is not None
+
+
+def test_brain_refusal_after_block_is_not_anomaly():
+    """04.12 Т-621/623: отказ мозга «11 убытков подряд — мозг перекрыл входы сразу» — перекрытие сработало,
+    11 лотов закрылись одной минутой (дневной стоп); входов после 5-го убытка не было."""
+    assert alertq.anomaly("sch_grid_short: 11 убытков подряд — мозг перекрыл входы сразу, ставлю паузу ×45") == ""
+    assert alertq.anomaly("🧠⏸ Мозг: «Пробой» 9 убытков подряд. Новые входы на паузе 4 ч.") != ""

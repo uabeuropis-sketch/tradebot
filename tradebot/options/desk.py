@@ -158,6 +158,9 @@ class OptionsDesk:
                 note = self.mirror.open(p)
             except Exception as e:  # noqa: BLE001 — мост не должен ронять отдел
                 note = f"демо Bybit: сбой {type(e).__name__}: {str(e)[:80]}"
+            if note and ("нет опциона" in note or "меньше лота" in note) and hasattr(self.mirror, "save"):
+                self.mirror.legs[pid] = []                       # на Bybit такой ноги нет — больше не пробуем
+                self.mirror.save()
             if note:
                 self._event(f"🔁 Опционы · {pid} {p.under}: догоняю на демо Bybit — {note}")
 
@@ -257,7 +260,7 @@ class OptionsDesk:
                          for p in b.pos.values()],
                 "closed": len(b.closed), "by_strategy": by,
                 "sources": {u: m.venue for u, m in self.markets.items()},
-                "bybit_demo": dict(self.mirror.stat, open=len(self.mirror.legs)) if self.mirror else "выключен",
+                "bybit_demo": dict(self.mirror.stat, open=sum(1 for v in self.mirror.legs.values() if v)) if self.mirror else "выключен",
                 "errors": {**getattr(self.crypto, "errors", {}), **getattr(self.us, "errors", {})}}
 
     def write_status(self, now: float) -> None:

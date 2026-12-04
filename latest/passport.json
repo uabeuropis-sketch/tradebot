@@ -36,18 +36,18 @@
   {
    "bot": "cta",
    "status": "боевая (10%/15% в падении)",
-   "trades": 0,
-   "avg": null,
+   "trades": 3,
+   "avg": 0.38,
    "verdict": "держать",
-   "why": "набирает выборку: 0 из 30 сделок"
+   "why": "набирает выборку: 3 из 30 сделок"
   },
   {
    "bot": "sch_rally_short",
    "status": "учебная",
-   "trades": 0,
-   "avg": null,
+   "trades": 1,
+   "avg": 0.89,
    "verdict": "держать",
-   "why": "набирает выборку: 0 из 30 сделок"
+   "why": "набирает выборку: 1 из 30 сделок"
   },
   {
    "bot": "sch_grid_short",
@@ -60,10 +60,26 @@
   {
    "bot": "sch_strong_weak",
    "status": "учебная",
+   "trades": 2,
+   "avg": 0.61,
+   "verdict": "держать",
+   "why": "набирает выборку: 2 из 30 сделок"
+  },
+  {
+   "bot": "sch_relval",
+   "status": "",
    "trades": 0,
    "avg": null,
-   "verdict": "держать",
-   "why": "набирает выборку: 0 из 30 сделок"
+   "verdict": "без паспорта",
+   "why": "стратегии нет в config/passports.csv"
+  },
+  {
+   "bot": "sch_pairs_rev",
+   "status": "",
+   "trades": 0,
+   "avg": null,
+   "verdict": "без паспорта",
+   "why": "стратегии нет в config/passports.csv"
   },
   {
    "bot": "sch_retest_short",
@@ -92,10 +108,10 @@
   {
    "bot": "sch_cta_trend",
    "status": "учебная",
-   "trades": 0,
-   "avg": null,
+   "trades": 2,
+   "avg": 0.29,
    "verdict": "держать",
-   "why": "набирает выборку: 0 из 30 сделок"
+   "why": "набирает выборку: 2 из 30 сделок"
   },
   {
    "bot": "sch_dca_nochase",
@@ -107,5 +123,8 @@
   }
  ],
  "retire": [],
- "no_passport": []
+ "no_passport": [
+  "sch_relval",
+  "sch_pairs_rev"
+ ]
 }

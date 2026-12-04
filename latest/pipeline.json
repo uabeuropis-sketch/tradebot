@@ -25,7 +25,7 @@
    "base_n": 0,
    "n": 0,
    "total": 0.0,
-   "hours": 6.0
+   "hours": 6.9
   },
   "sch_capit_bounce": {
    "since": 1796331060.0,
@@ -33,15 +33,15 @@
    "base_n": 0,
    "n": 0,
    "total": 0.0,
-   "hours": 6.0
+   "hours": 6.9
   },
   "sch_cta_trend": {
    "since": 1796331060.0,
    "base_total": -0.77,
    "base_n": 0,
-   "n": 6,
-   "total": -1.57,
-   "hours": 6.0
+   "n": 8,
+   "total": -1.84,
+   "hours": 6.9
   },
   "sch_grid_short": {
    "since": 1796331060.0,
@@ -49,15 +49,15 @@
    "base_n": 28,
    "n": 11,
    "total": -29.74,
-   "hours": 6.0
+   "hours": 6.9
   },
   "sch_rally_short": {
    "since": 1796331060.0,
    "base_total": 0.69,
    "base_n": 1,
-   "n": 2,
-   "total": -2.46,
-   "hours": 6.0
+   "n": 3,
+   "total": -2.84,
+   "hours": 6.9
   },
   "sch_retest_short": {
    "since": 1796331060.0,
@@ -65,23 +65,39 @@
    "base_n": 0,
    "n": 2,
    "total": -18.44,
-   "hours": 6.0
+   "hours": 6.9
   },
   "sch_strong_weak": {
    "since": 1796331060.0,
    "base_total": 0.2,
    "base_n": 2,
-   "n": 0,
-   "total": 2.16,
-   "hours": 6.0
+   "n": 2,
+   "total": 1.24,
+   "hours": 6.9
   },
   "sch_dca_nochase": {
    "since": 1796349033.5093594,
    "base_total": -5.17,
    "base_n": 11,
    "n": 0,
+   "total": 0.27,
+   "hours": 1.9
+  },
+  "sch_pairs_rev": {
+   "since": 1796355360.5747092,
+   "base_total": 0.0,
+   "base_n": 0,
+   "n": 0,
    "total": 0.0,
-   "hours": 1.0
+   "hours": 0.2
+  },
+  "sch_relval": {
+   "since": 1796355360.5747092,
+   "base_total": 0.0,
+   "base_n": 0,
+   "n": 0,
+   "total": 0.0,
+   "hours": 0.2
   }
  },
  "cards": [],

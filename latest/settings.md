@@ -1,6 +1,6 @@
 # Сервер: версия и настройки
 
-- Стоит версия: f93650858018; отклонённых версий: 21
+- Стоит версия: 29393f6dc565; отклонённых версий: 21
 - Службы и таймеры из репозитория ставятся сами: да
 - Команда замены ключей tradebot-key: есть
 
@@ -24,7 +24,10 @@
   BOOK_W_UP_TREND = 0.45
   BRAIN_AUTOPAUSE_H = 0.0167
   BRAIN_COIN_CAP = 0.25
+  BRAIN_FAST_MAIN = off
+  BRAIN_MODE = fast
   BRAIN_NET_CAP = 0.25
+  BRAIN_RIGHTS = on
   BRAKE_HALF_DD = 0.15
   BRAKE_STOP_DD = 0.20
   CODEX_EXP_SINCE_MAIN = ladder=2026-12-02T00:00
@@ -61,6 +64,7 @@
   OVERSIGHT_SIDE_BAN_H = 0.0167
   OVERSIGHT_SILENCE_H = 4
   PROFIT_LOCK_MAIN = off
+  PULSE = on
   SCHOOL = on
   SCHOOL_BOOK_RISK = 0.03
   SCHOOL_DD_PAUSE_H = 0.0167
@@ -68,8 +72,11 @@
   STOCKS_ALPACA_ACCOUNT = new100k
   TELEGRAM_GROUP_CHAT_ID = -5316192564
   TELEGRAM_PARTNER_CHAT_IDS = 293180331
+  THINK_LEARN_SHARE = 0.3
   UTIL_MEASURE = gross
   UTIL_MIN = 0.9
+  UTIL_PLAN = 0.15
+  UTIL_PLAN_H = 1
   WS_BYBIT = on
 
 Только на сервере (.env):

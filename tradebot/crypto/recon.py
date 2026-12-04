@@ -76,6 +76,10 @@ class Recon:
                     continue
                 k = f"{r['bot']}|{r['coin']}"
                 self.st["qty"][k] = self.st["qty"].get(k, 0.0) + q
+                try:                          # 04.12 В10: последняя цена монеты из журнала — для оценки пыли
+                    self.st.setdefault("px", {})[r["coin"]] = float(r.get("price") or 0) or self.st.get("px", {}).get(r["coin"], 0.0)
+                except ValueError:
+                    pass
                 self.st["fees"][r["bot"]] = self.st["fees"].get(r["bot"], 0.0) + fee
                 self.st["pnl"][r["bot"]] = self.st["pnl"].get(r["bot"], 0.0) + pnl
             self.st["offset"] = f.tell()
@@ -112,10 +116,15 @@ class Recon:
             if k.startswith("q|"):
                 b, c = k.split("|")[1:]
                 ref = max(abs(eng.account.sleeves[b].pos(c).qty), 1e-9)
-                px = (getattr(eng, "prices", None) or {}).get(c) or 0.0
+                px = (getattr(eng, "prices", None) or {}).get(c) or (self.st.get("px") or {}).get(c) or 0.0
+                # 04.12 В10 (чекап 05:30 NY): монеты охотников (GRASS) после закрытия выпадают из цен движка — px=0, и
+                # пыль 3,5e-06 штуки красила сверку 5+ ч. Цена берётся из последней строки журнала по этой монете.
                 # 02.12: после закрытия позиции счёт = 0, а журнал хранит 8 значащих цифр — остаток-пыль ($0.000002
                 # по BNB) красил сверку в красный. Пыль дешевле цента — не расхождение.
-                if abs(dv) > max(TOL_QTY * ref, 1e-9) and not (px and abs(dv) * px < TOL_DUST_USD):
+                # Цены нет нигде (монету закрыли до этой правки — журнал уже прочитан): закрытая позиция и остаток
+                # меньше 1e-4 штуки — тоже пыль.
+                closed_dust = not px and eng.account.sleeves[b].pos(c).qty == 0 and abs(dv) < 1e-4
+                if abs(dv) > max(TOL_QTY * ref, 1e-9) and not (px and abs(dv) * px < TOL_DUST_USD) and not closed_dust:
                     bad.append(f"{b} {c}: позиция по счёту и по журналу расходится на {dv:+.6g}")
             elif abs(dv) > TOL_USD:
                 b = k.split("|")[1]

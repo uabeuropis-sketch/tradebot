@@ -310,3 +310,13 @@ def test_school_sleeve_family_and_flush_is_mean_reversion():
     assert not codex.against_trend(codex.family("sch_flush"), 1, 1.0, -1)       # слабый тренд против — можно
     assert codex.against_trend(codex.family("sch_flush"), 1, 99.0, -1)          # сильный — нельзя
     assert codex.against_trend(codex.family("sch_rally_short"), 1, 1.0, -1)     # направленный — как раньше
+
+
+def test_guard_t2_respects_strategy_horizon():
+    """04.12 карта конфликтов №3: медленный тренд (CTA, окно недель) Т-2 по 72 ч режет только при сильном ходе против.
+    Сторож класса: каждая семья из SLOW_TREND и MEAN_REV — слабый ход против можно, сильный — нельзя; направленные — как раньше."""
+    for fam in codex.SLOW_TREND + codex.MEAN_REV:
+        assert not codex.against_trend(fam, 1, 1.0, -1), fam
+        assert codex.against_trend(fam, 1, 99.0, -1), fam
+    assert codex.family("sch_cta_trend") in codex.SLOW_TREND and codex.family("cta") in codex.SLOW_TREND
+    assert codex.against_trend(codex.family("trend"), 1, 1.0, -1)

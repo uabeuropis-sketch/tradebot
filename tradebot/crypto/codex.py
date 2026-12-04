@@ -92,7 +92,9 @@ LAWS = [
     ("С-3", "стратегия", "Комиссии не должны съедать сделку: ожидаемый ход ≥3× стоимости входа и выхода", "азбука",
      "мозг, с v1.8"),
     ("С-5", "стратегия", "Положительное ожидание с учётом комиссий: если за 7 дней 20+ закрытий бота дали минус "
-     "(мелкие тейки не покрывают крупные стопы), новых входов нет, пока минус не уйдёт из окна", "азбука",
+     "(мелкие тейки не покрывают крупные стопы), новых входов нет. Снимается условием: ≥8 свежих закрытий или "
+     "теней бота (виртуальные сделки по отказам С-5) после запрета в плюсе — или минус ушёл из окна. На демо — "
+     "учебная ставка ×0,25 вместо отказа", "азбука",
      "мозг, все счета, с 02.12 (аудит: средний плюс $0,75–2,9 против минуса $13,7–30)"),
 ]
 NEAR_MA = float(os.getenv("CODEX_NEAR_MA", "0.002"))     # BTC в ±0.2% от средней — рынок ровный: в разборах это шум
@@ -272,10 +274,58 @@ def exp_since(eng, bot: str) -> float:
     return t_cut
 
 
+C5_LIFT_N = int(os.getenv("CODEX_C5_LIFT_N", "8"))   # С-5: сколько свежих доказательств нужно, чтобы снять запрет
+
+
+def c5_lifted_at(eng, bot: str) -> float:
+    """Когда с бота сняли С-5 по условию (0 — не снимали). После снятия бота судят заново, только по сделкам с этой минуты."""
+    s = (eng.__dict__.get("codex_c5") or {}).get(bot) or {}
+    return float(s.get("lift") or 0.0)
+
+
+def c5_lift(eng, bot: str, since: float) -> str:
+    """04.12 (правила №10/11, сверка торговли с правилами): С-5 снимался только тем, что минус «уходил из окна» 7 дней,
+    то есть таймером. Заблокированный бот не даёт новых закрытий и выйти по делу не может. Условие вместо таймера:
+    с начала запрета набралось ≥ C5_LIFT_N свежих доказательств и они в плюсе после комиссий:
+      * настоящие закрытия бота (на демо С-5 — учебная ставка ×0,25, fastmode; на основном счёте — только по карточке),
+      * или виртуальные сделки по отказам «закон С-5» (virtual.csv: вход по цене заявки, стоп 2 ATR, итог за 24 ч,
+        минус комиссии) — тень бота, которая работает и там, где проб нет (основной счёт, живые деньги).
+    Возвращает причину снятия или ''."""
+    now = float(getattr(eng, "now", 0) or 0)
+    book = _exp_book(eng).get(bot) or []
+    from . import fastmode
+    if fastmode.applies(eng, bot):
+        # Настоящие закрытия считаем только там, где после запрета бот входит учебной ставкой (демо): на основном
+        # счёте после запрета закрываются лишь старые позиции, а у сетки и лесенки это почти всегда мелкие тейки
+        # (история 04.12: снятие по ним вернуло сетку ядра в минус, IS −0,33%/мес). И плюс должен покрыть хотя бы
+        # один средний стоп окна — суть С-5 «тейки не покрывают стопы».
+        real = [x[1] for x in book if since <= x[0] <= now]
+        lo = [x[1] for x in book if x[0] < since and x[1] < 0]
+        need = -sum(lo) / len(lo) if lo else 0.0
+        if len(real) >= C5_LIFT_N and sum(real) > need:
+            return (f"после запрета {len(real)} закрытий дали {sum(real):+,.2f}$ после комиссий — больше среднего "
+                    f"стопа окна {need:,.2f}$")
+    if os.getenv("CODEX_C5_SHADOW", "on").lower() in ("off", "no", "0"):
+        return ""
+    vb = getattr(eng, "virtual", None)
+    vv = []
+    for r in (getattr(vb, "rows", None) or []):
+        if r.get("bot") != bot or r.get("status") != "закрыта" or not str(r.get("reason", "")).startswith("закон С-5"):
+            continue
+        try:
+            if datetime.fromisoformat(r["time_utc"]).timestamp() >= since:
+                vv.append(float(r["result_pct"]))
+        except (KeyError, ValueError, TypeError):
+            continue
+    if len(vv) >= C5_LIFT_N and sum(vv) / len(vv) > 0:
+        return f"тень: {len(vv)} несыгранных из-за С-5 сделок в среднем {sum(vv) / len(vv):+.2%} после комиссий"
+    return ""
+
+
 def expectancy(eng, bot: str, key: str | None = None) -> tuple[int, float, float, float]:
     """С-5 за окно EXP_DAYS: (закрытий, итог $, средний плюс $, средний минус $). key — только закрытия в этом режиме."""
     now = float(getattr(eng, "now", 0) or 0)
-    since = exp_since(eng, bot)
+    since = max(exp_since(eng, bot), c5_lifted_at(eng, bot))
     rows = _exp_book(eng).get(bot, [])
     rows[:] = [x for x in rows if now - x[0] <= EXP_DAYS * 86400 and x[0] >= since]
     rr = [x for x in rows if key is None or (len(x) > 2 and x[2] == key)]
@@ -284,7 +334,7 @@ def expectancy(eng, bot: str, key: str | None = None) -> tuple[int, float, float
     return len(rr), sum(x[1] for x in rr), (sum(w) / len(w) if w else 0.0), (sum(lo) / len(lo) if lo else 0.0)
 
 
-def check(brain, bot: str, coin: str, q: float, price: float) -> tuple[str, str] | None:
+def check(brain, bot: str, coin: str, q: float, price: float, skip: tuple = ()) -> tuple[str, str] | None:
     """Азбука на входе и доборе. Возвращает (закон, почему) — мозг отклоняет; None — законы не против."""
     e = brain.eng
     now = float(getattr(e, "now", 0) or 0)
@@ -309,7 +359,7 @@ def check(brain, bot: str, coin: str, q: float, price: float) -> tuple[str, str]
             return "П-1", (f"без мести рынку: {coin} {word} только что закрыт в убыток, "
                            f"повторный вход не раньше чем через {int((until - now) // 60) + 1} мин")
     # С-5: положительное ожидание с учётом комиссий (контроль-«монетка» — мерило, его не трогаем)
-    if not _off("С-5") and fam not in CONTROL and not no_c5(bot):
+    if not _off("С-5") and "С-5" not in skip and fam not in CONTROL and not no_c5(bot):
         n, net, aw, al = expectancy(e, bot)
         # 04.12 Станислав: «нет плохих ботов, есть плохое назначение». Судим бота в ТЕКУЩЕМ режиме рынка: в режиме,
         # где он доказал плюс (≥ EXP_MIN_N закрытий), он работает и при общем минусе; где доказал минус — стоит.
@@ -318,11 +368,25 @@ def check(brain, bot: str, coin: str, q: float, price: float) -> tuple[str, str]
         rn, rnet, raw, ral = expectancy(e, bot, key) if key and REGIME_EXP else (0, 0.0, 0.0, 0.0)
         if rn >= EXP_MIN_N:
             n, net, aw, al = rn, rnet, raw, ral
+        c5 = e.__dict__.setdefault("codex_c5", {})
+        if n >= EXP_MIN_N and net < 0:
+            st = c5.setdefault(bot, {})
+            st.setdefault("since", now)
+            got = c5_lift(e, bot, st["since"])
+            if got:                                  # условие выполнено — снимаем, дальше бота судят с чистого листа
+                c5[bot] = {"lift": now, "why": got}
+                ev = getattr(e, "events", None)
+                if isinstance(ev, list):
+                    ev.append(f"⚖️ С-5 снят с «{bot}» по условию: {got}. Дальше судим только сделки с этой минуты.")
+                n = 0
+        elif c5.get(bot, {}).get("since"):
+            c5.pop(bot, None)                        # запрет ушёл сам (режим, окно) — отметку начала стираем
         if n >= EXP_MIN_N and net < 0:
             return "С-5", (f"ожидание отрицательное{f' в режиме «{key}»' if rn >= EXP_MIN_N else ''}: "
                            f"за {EXP_DAYS:g} дн. {n} закрытий дали {net:+,.0f}$ после комиссий "
                            f"(средний плюс {aw:+,.2f}$, средний минус {al:+,.2f}$) — мелкие тейки не покрывают стопы, "
-                           "новых входов нет, пока минус не уйдёт из окна")
+                           "новых входов нет, пока свежие сделки или тень бота не покажут плюс (≥"
+                           f"{C5_LIFT_N}) или минус не уйдёт из окна")
     if is_neutral(bot) or fam in CONTROL:
         return None
     from . import toolkit

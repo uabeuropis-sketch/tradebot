@@ -828,6 +828,14 @@ class Brain:
                                           f"{abs(run):.1f} часовых диапазона против позиции (порог {ADD_AGAINST_ATR:g})")
         from . import codex                     # 01.12 свод законов: азбука трейдинга — жёстко, без теней
         law = codex.check(self, bot, coin, q, price)
+        if law and law[0] == "С-5":
+            # 04.12 (правила №10/11): С-5 — закон стратегии (ожидание), а не риска счёта. На демо (арена, учебный
+            # кошелёк) — учебная ставка ×0,25 вместо отказа: только так бот даёт свежие закрытия и выходит из запрета по
+            # условию (codex.c5_lift). Основной счёт — BRAIN_FAST_MAIN по карточке, живые деньги — всегда отказ.
+            r_ = fastmode.soften(e, bot, "С-5 проба", f"закон {law[0]}: {law[1]}", soft)
+            if r_:
+                return r_
+            law = codex.check(self, bot, coin, q, price, skip=("С-5",))   # остальные законы азбуки — как всегда
         if law:
             return 0.0, "отклонено", f"закон {law[0]}: {law[1]}"
         bobj0 = next((b for b in getattr(e, "bots", []) if b.name == bot), None)

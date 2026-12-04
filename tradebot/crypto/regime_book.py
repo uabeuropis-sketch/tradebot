@@ -673,3 +673,84 @@ def text(e) -> str:
                      f"${s['usd_off']:,.0f} из ${s['usd']:,.0f} — только выходят, новых входов нет.")
     lines.append(plan_text(e))
     return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# 04.12 (аудитор, правило №12): сетка в шоке ведётся как у маркетмейкера — короткая жизнь лота, выход за минуты
+# при ускорении против нас, шаг шире. Только для позиций, открытых в шоке; лоты до шока ведут свои правила.
+# ---------------------------------------------------------------------------------------------------------------
+def _atr_pct(e, coin: str) -> float:
+    h = (getattr(e, "hist", {}) or {}).get(coin) or []
+    if len(h) < 16 or not h[-1].close:
+        return 0.0
+    tr = [max(b.high - b.low, abs(b.high - a.close), abs(b.low - a.close)) for a, b in zip(h[-15:-1], h[-14:])]
+    return sum(tr) / len(tr) / h[-1].close
+
+
+def shock_keeper(e, coin: str, bar, seconds: int) -> list[str]:
+    """Каждую свечу из движка. Возвращает события (для журнала/теста):
+    — шаг сетки в шоке: не меньше GRID_SHOCK_STEP_ATR (2) часовых ATR, после шока — прежний;
+    — жизнь лота, открытого в шоке, ≤ GRID_SHOCK_LIFE_MIN (60) минут — потом закрываем;
+    — быстрый выход: две 5-минутные свечи подряд против позиции, каждая с диапазоном ≥ GRID_SHOCK_FAST_K (2) средних
+      5-минутных диапазонов за час (объёма в минутных свечах нет — ускорение меряем размахом)."""
+    out = []
+    if not grid_shock_on():
+        return out
+    shock = regime(e) == "shock"
+    st = e.__dict__.setdefault("grid_shock_keep", {"born": {}, "m5": {}, "stats": {"life": 0, "fast": 0}})
+    k_step = float(os.getenv("GRID_SHOCK_STEP_ATR", "2") or 0)
+    for b in getattr(e, "bots", []):
+        if family(b) not in MEANREV or coin not in (getattr(b, "coins", None) or []):
+            continue
+        if hasattr(b, "step") and k_step > 0:              # шаг шире в шоке (как мейкеры раздвигают котировку)
+            if shock:
+                if "_base_step" not in b.__dict__:
+                    b._base_step = b.step
+                b.step = max(b._base_step, k_step * _atr_pct(e, coin))
+            elif "_base_step" in b.__dict__:
+                b.step = b.__dict__.pop("_base_step")
+    # 5-минутные свечи из минутных (живой режим); на часовых свечах (история) быстрый выход не считается
+    m5 = st["m5"].setdefault(coin, [])
+    if seconds < 3600:
+        t5 = bar.t - bar.t % 300
+        if m5 and m5[-1][0] == t5:
+            o = m5[-1]
+            m5[-1] = (t5, o[1], max(o[2], bar.high), min(o[3], bar.low), bar.close)
+        else:
+            m5.append((t5, bar.open, bar.high, bar.low, bar.close))
+            del m5[:-14]
+    acc, now = e.account, getattr(e, "now", 0) or 0
+    life = float(os.getenv("GRID_SHOCK_LIFE_MIN", "60")) * 60
+    kf = float(os.getenv("GRID_SHOCK_FAST_K", "2"))
+    for b in getattr(e, "bots", []):
+        if family(b) not in MEANREV or b.name not in acc.sleeves:
+            continue
+        key = f"{b.name}|{coin}"
+        q = acc.sleeves[b.name].pos(coin).qty
+        if not q:
+            st["born"].pop(key, None)
+            continue
+        if key not in st["born"]:
+            st["born"][key] = (now - seconds, shock)          # первая свеча с позицией: родилась ли она в шоке
+        t0, born_shock = st["born"][key]
+        if not born_shock:
+            continue
+        why = ""
+        if life > 0 and now - t0 >= life:
+            why, kind = f"сетка в шоке: лот живёт не дольше {life / 60:.0f} мин (как у мейкера)", "life"
+        elif len(m5) >= 4 and seconds < 3600:
+            done = m5[:-1]                                    # последняя 5-мин свеча ещё не закрыта
+            rng = [x[2] - x[3] for x in done[:-2]] or [0.0]
+            avg = sum(rng) / len(rng)
+            a, c = done[-2], done[-1]
+            against = all(((x[4] < x[1]) if q > 0 else (x[4] > x[1])) for x in (a, c))
+            if avg > 0 and against and all((x[2] - x[3]) >= kf * avg for x in (a, c)):
+                why, kind = "сетка в шоке: две 5-мин свечи против с размахом ×2 — выходим за минуты", "fast"
+        if why:
+            acc.close(b.name, coin, bar.close, why)
+            st["stats"][kind] += 1
+            st["born"].pop(key, None)
+            if isinstance(getattr(b, "st", None), dict):
+                b.st[coin] = {}
+            out.append(f"{b.name} {coin}: {why}")
+    return out

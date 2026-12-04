@@ -106,16 +106,19 @@ BTC_STRONG, BTC_WEAK = 0.05, 0.02
 # сделки отдельных монет, а то, что ездит на BTC (пробой, шорт падения), — назад. Потолок беты держит factor.py.
 BTC_TILT = {"strong": {"trend": 1.25, "breakout": 1.25, "momentum": 1.25},
             "weak": {"neutral": 1.25, "mean_rev": 1.25, "grid": 1.15, "breakout": 0.75, "bear": 0.75}}
-BETA_CAP = {"strong": 0.50, "neutral": 0.25, "weak": 0.15}
+def _beta_cap(state: str) -> float:
+    """Потолок беты для отчёта — от единственного владельца чисел riskdial.beta_caps (04.12)."""
+    from tradebot.crypto import riskdial
+    return riskdial.beta_caps()[state]
 
 
 def btc_state(e) -> dict:
     """Сила рынка BTC по часовым свечам: ход за 72 ч, EMA24 против EMA72 и цена по ту же сторону.
     strong — |ход| ≥ 5% и всё в одну сторону; weak — |ход| < 2% или средние спорят; иначе neutral.
-    beta_cap — потолок чистой беты к BTC для ветки диверсификации (15/25/50%)."""
+    beta_cap — потолок чистой беты к BTC (числа — riskdial.beta_caps)."""
     h = list((getattr(e, "hist", None) or {}).get("BTC") or [])
     if len(h) < 80:
-        return {"state": "neutral", "dir": 0, "r72": None, "beta_cap": BETA_CAP["neutral"]}
+        return {"state": "neutral", "dir": 0, "r72": None, "beta_cap": _beta_cap("neutral")}
     cl = [b.close for b in h[-200:]]
 
     def ema(xs, n):
@@ -128,7 +131,7 @@ def btc_state(e) -> dict:
     d = 1 if r72 > 0 else -1
     aligned = (e24 - e72) * d > 0 and (cl[-1] - e24) * d > 0
     st = "strong" if abs(r72) >= BTC_STRONG and aligned else "weak" if abs(r72) < BTC_WEAK or not aligned else "neutral"
-    return {"state": st, "dir": d if st == "strong" else 0, "r72": round(r72, 4), "beta_cap": BETA_CAP[st]}
+    return {"state": st, "dir": d if st == "strong" else 0, "r72": round(r72, 4), "beta_cap": _beta_cap(st)}
 
 
 def book(hits: list[dict], key: str, live: dict | None = None, have: set | None = None,

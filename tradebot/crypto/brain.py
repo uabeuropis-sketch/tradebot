@@ -121,10 +121,11 @@ class Brain:
 
     # ---------- лимиты (зависят от текущего плеча) ----------
     def limits(self, eq: float) -> dict:
+        from . import riskdial as _rd
         m = self.eng.mult
         return {
             "order": 0.10 * m * eq,          # одна сделка не больше 10% счёта на каждый 1x плеча
-            "gross": 1.25 * m * eq,          # все позиции вместе
+            "gross": _rd.gross_cap_usd(self.eng, eq),   # все позиции вместе (владелец — riskdial, было 1,25 × плечо)
             "coin": COIN_CAP * m * eq,       # все боты по одной монете (Р-2, проверка 29.11)
             "net": NET_CAP * m * eq,         # перекос в одну сторону (лонг минус шорт)
             "day_loss": 0.04 * self.eng.lev_target,   # 4x → новые входы стоп при −16% за день
@@ -963,7 +964,8 @@ class Brain:
             sl = acc.sleeves[bot]
             base = sl.equity(prices) if getattr(e, "loss_cap_sleeve", False) else eq
             book = {c_: (p_.qty, prices.get(c_, 0.0)) for c_, p_ in sl.positions.items()}
-            room_b = scenarios.beta_room(e, book, coin, sign, bobj.beta_cap * base)
+            from . import riskdial
+            room_b = scenarios.beta_room(e, book, coin, sign, riskdial.twin_beta_cap_usd(bobj, base))
             if room_b is not None:
                 caps["зависимость от BTC (бета)"] = room_b
         if not hasattr(e, "arena_names") and not _neutral(bot):

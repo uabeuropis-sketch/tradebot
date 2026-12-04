@@ -41,3 +41,18 @@ def test_cooldown_drill_passes_after_v2_epoch(tmp_path):
     from tradebot.crypto import drills
     st, _ = drills.d_cooldown(tmp_path)
     assert st in ("ok", "off")
+
+
+def test_failed_drills_rerun_right_after_new_release(tmp_path):
+    """04.12 №566: провал прогона на старом коде висел до следующего часа после установки исправления."""
+    import json, os, time
+    from tradebot.crypto import drills
+    p = tmp_path / "drills.json"
+    p.write_text(json.dumps({"fail": 1}))
+    now = time.time()
+    old = os.path.getmtime(drills.__file__) - 60          # прогон был до установки нового кода
+    os.utime(p, (old, old))
+    assert drills.due(tmp_path, now)
+    p.write_text(json.dumps({"fail": 0}))                 # без провала — только по расписанию
+    os.utime(p, (old, old))
+    assert drills.due(tmp_path, now, hour_utc=25) is False

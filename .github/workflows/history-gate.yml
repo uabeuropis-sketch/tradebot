@@ -1,8 +1,11 @@
 # 03.12: каждая торговая правка проходит прогон на истории до вливания в main (не хуже main на окнах IS и OOS).
+# 04.12 (Станислав): это техосмотр, а не запрет — хуже с записанной причиной («Причина history-gate: …») проходит.
 name: history-gate
 on:
   pull_request:
     branches: [main]
+    # edited: дописал «Причина history-gate: …» в описание — проверка перезапускается сама
+    types: [opened, synchronize, reopened, edited]
     paths:
       - "tradebot/crypto/**"
       - "tradebot/desk/**"
@@ -30,4 +33,6 @@ jobs:
           git worktree add ../base origin/main
           mkdir -p ../mkt && git archive origin/reports market/1h | tar -x -C ../mkt
       - name: прогон
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
         run: python scripts/history_gate.py --data ../mkt/market/1h --base ../base --head .

@@ -1484,6 +1484,12 @@ def due(state_dir: Path, now: float, hour_utc: int = 2) -> bool:
         failed = json.loads(p.read_text()).get("fail", 0) > 0
     except (OSError, ValueError):
         failed = False
+    if failed:                                        # 04.12 №566: новый выпуск после провала — прогон сразу, не ждать часа
+        try:
+            if Path(__file__).stat().st_mtime > p.stat().st_mtime:
+                return True
+        except OSError:
+            pass
     return failed and now - p.stat().st_mtime >= 3600
 
 

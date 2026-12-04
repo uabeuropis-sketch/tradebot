@@ -108,7 +108,11 @@ def learning_night_tick(eng, panel, arena=None, now: float | None = None) -> boo
         return False
     h = time.gmtime(now).tm_hour
     start = int(os.getenv("LEARN_HOUR_UTC", "1"))
-    if not (start <= h < 6):
+    try:                                         # П-037 (04.12): разбор прошёл днём (мозг-процесс был выключен) —
+        age = now - float(json.loads(mark.read_text()).get("t", now))   # отметка ждала до следующей ночи, база мозга
+    except (OSError, ValueError, TypeError, AttributeError):            # и табель роста стояли 30+ ч. Старше 6 ч — сразу.
+        age = 0.0
+    if not (start <= h < 6) and age < float(os.getenv("LEARN_MAX_WAIT_H", "6")) * 3600:
         return False
     try:
         mark.unlink()

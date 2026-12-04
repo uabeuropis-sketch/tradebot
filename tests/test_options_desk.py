@@ -1,0 +1,203 @@
+"""Отдел опционов (04.12): греки, цепочки, сборка конструкций, законы мозга, правила выхода, бумажный счёт."""
+import math
+import time
+
+from tradebot.options import bs
+from tradebot.options import brain as B
+from tradebot.options.book import Book
+from tradebot.options.chain import Opt, parse_bybit, parse_deribit, parse_name, by_delta, pick_exp
+from tradebot.options.desk import OptionsDesk
+from tradebot.options.strategies import CATALOG, build, exit_reason
+
+NOW = 1796380000.0          # 2026-12-04
+
+
+def synth_chain(und=100000.0, iv=0.5, now=NOW, venue="deribit", under="BTC", lot=0.1, spread=0.02, ivs=None):
+    out = []
+    for days in (3, 7, 14, 30):
+        exp = now + days * 86400
+        v = (ivs or {}).get(days, iv)
+        for k in [und * (0.6 + 0.02 * i) for i in range(41)]:
+            k = round(k, -2)
+            for kind in ("C", "P"):
+                t = days / 365
+                p = bs.price(und, k, t, v, kind)
+                o = Opt(f"{under}-{days}-{k:g}-{kind}", venue, under, exp, k, kind, max(p * (1 - spread), 0),
+                        p * (1 + spread) if p > 0 else 0, p, v, und, lot=lot)
+                o.delta = bs.delta(und, k, t, v, kind)
+                out.append(o)
+    return out
+
+
+def closes(n=80, start=100000.0, drift=0.0, vol=0.02, seed=3):
+    import random
+    random.seed(seed)
+    c, px = [], start
+    for _ in range(n):
+        px *= 1 + drift + random.gauss(0, vol)
+        c.append(px)
+    return c
+
+
+def test_bs_parity_and_delta():
+    s, k, t, v = 100.0, 95.0, 0.1, 0.6
+    c, p = bs.price(s, k, t, v, "C"), bs.price(s, k, t, v, "P")
+    assert abs((c - p) - (s - k)) < 1e-9                    # паритет пут-колл при r=0
+    assert 0 < bs.delta(s, k, t, v, "C") < 1 and -1 < bs.delta(s, k, t, v, "P") < 0
+    assert bs.theta_day(s, k, t, v, "C") < 0
+
+
+def test_parse_names_and_deribit_inverse():
+    assert parse_name("BTC-27DEC26-100000-C")["strike"] == 100000
+    assert parse_name("SOL_USDC-5DEC26-200-P")["under"] == "SOL"
+    assert parse_name("BTC-27DEC26-100000-C-USDT")["kind"] == "C"
+    items = [{"instrument_name": "BTC-27DEC26-100000-P", "bid_price": 0.01, "ask_price": 0.012, "mark_price": 0.011,
+              "mark_iv": 50, "underlying_price": 95000}]
+    o = parse_deribit(items, NOW)[0]
+    assert abs(o.bid - 950) < 1e-6 and abs(o.iv - 0.5) < 1e-9 and o.delta < 0   # цена в монете → доллары
+    b = parse_bybit([{"symbol": "ETH-27DEC26-4000-C-USDT", "bid1Price": "100", "ask1Price": "110", "markPrice": "105",
+                      "markIv": "0.6", "underlyingPrice": "3800", "delta": "0.4"}], NOW)[0]
+    assert b.delta == 0.4 and b.ask == 110
+
+
+def test_build_all_strategies_defined_risk():
+    ch = synth_chain(ivs={3: 0.75, 7: 0.7, 14: 0.55, 30: 0.5})
+    m = B.market("BTC", ch, closes(), NOW)
+    for bot in CATALOG:
+        p = build(bot, ch, NOW, m)
+        assert p is not None, bot
+        assert p.risk_unit > 0
+        if bot in ("opt_pcs", "opt_ccs", "opt_ic"):
+            assert p.credit_unit > 0 and p.risk_unit < p.width_unit       # ограниченный риск: ширина − премия
+            assert sum(s for _, s in p.legs) == 0                       # каждая проданная нога закрыта купленной
+
+
+def test_gate_laws():
+    ch = synth_chain()
+    book = Book(100000.0)
+    g = B.Gate(None)
+    m = B.market("BTC", ch, closes(), NOW)
+    m.regime, m.rv30, m.iv = "range", 0.40, 0.55
+    plan = build("opt_pcs", ch, NOW, m)
+    v = g.decide(plan, m, book, NOW, [])
+    assert v.ok and plan.risk_unit * v.units <= 0.01 * 100000 + 1e-6          # риск ≤ 1%
+    # волатильность дешёвая — продавать нельзя
+    m.iv = 0.30
+    assert not g.decide(plan, m, book, NOW, []).ok
+    m.iv = 0.55
+    # режим против стратегии
+    m.regime = "down"
+    assert not g.decide(plan, m, book, NOW, []).ok
+    m.regime = "range"
+    # день −3%
+    book.day_start = 100000.0
+    book.cash = 96500.0
+    assert not g.decide(plan, m, book, NOW, []).ok
+    book.cash = 100000.0
+    # пауза
+    assert not g.decide(plan, m, book, NOW, [], paused="тест").ok
+    # три убытка подряд — размер вдвое
+    v2 = g.decide(plan, m, book, NOW, [-1, -1, -1])
+    assert v2.ok and v2.mult == 0.5
+
+
+def test_credit_exits_take_profit_roll_and_stop():
+    ch = synth_chain()
+    m = B.market("BTC", ch, closes(), NOW)
+    plan = build("opt_pcs", ch, NOW, m)
+    book = Book(100000.0)
+    p = book.open("opt_pcs", "opt_pcs", [(o, s * 1.0) for o, s in plan.legs], plan.risk_unit, NOW)
+    assert exit_reason(p, NOW) is None
+    for lg in p.legs:                                        # опционы подешевели на 70% — премия собрана
+        lg.bid, lg.ask, lg.mark = lg.entry * 0.1, lg.entry * 0.1, lg.entry * 0.1
+    why, roll = exit_reason(p, NOW)
+    assert "фиксирую" in why and roll
+    for lg in p.legs:                                        # цена ушла под короткий страйк — стоп
+        lg.bid = lg.ask = lg.mark = lg.entry * 1.0
+    short = min(lg.strike for lg in p.legs if lg.qty < 0)
+    p.und = short * 0.99
+    why, roll = exit_reason(p, NOW)
+    assert why.startswith("стоп") and not roll
+    # за сутки до экспирации в минусе — выход, в плюсе — перекат
+    p.und = p.und0
+    late = p.exp - 3600 * 10
+    for lg in p.legs:
+        lg.bid, lg.ask, lg.mark = lg.entry * 1.2, lg.entry * 1.2, lg.entry * 1.2
+    assert exit_reason(p, late) is not None
+
+
+def test_long_vol_trailing_profit_not_timer():
+    ch = synth_chain()
+    m = B.market("BTC", ch, closes(), NOW)
+    plan = build("opt_strad", ch, NOW, m)
+    book = Book(100000.0)
+    p = book.open("opt_strad", "opt_strad", [(o, s * 0.1) for o, s in plan.legs], plan.risk_unit * 0.1, NOW)
+    debit = -p.entry_cf
+    for lg in p.legs:                                        # растёт: +60% — держим, не закрываем
+        lg.bid = lg.ask = lg.mark = lg.entry * 1.6
+    book.mark({}, {})
+    assert exit_reason(p, NOW + 86400) is None and p.peak > 0.3 * debit
+    for lg in p.legs:                                        # откат ниже половины лучшего — стоп прибыли
+        lg.bid = lg.ask = lg.mark = lg.entry * 1.2
+    why, _ = exit_reason(p, NOW + 2 * 86400)
+    assert "стоп прибыли" in why
+
+
+def test_book_accounting_settle():
+    ch = synth_chain()
+    m = B.market("BTC", ch, closes(), NOW)
+    plan = build("opt_pcs", ch, NOW, m)
+    book = Book(100000.0)
+    p = book.open("opt_pcs", "opt_pcs", [(o, s * 1.0) for o, s in plan.legs], plan.risk_unit, NOW)
+    assert p.kind == "credit" and book.cash > 100000.0
+    p.und = p.und0 * 1.2                                     # обе ноги истекли без стоимости
+    rec = book.close(p.id, p.exp + 1, "экспирация", settle=True)
+    assert abs(rec["pnl"] - (p.entry_cf - p.fees)) < 0.01
+    p2 = book.open("opt_pcs", "opt_pcs", [(o, s * 1.0) for o, s in plan.legs], plan.risk_unit, NOW)
+    p2.und = 1.0                                             # обвал — убыток не больше ширины − премии
+    rec2 = book.close(p2.id, p2.exp + 1, "экспирация", settle=True)
+    assert rec2["pnl"] >= -plan.risk_unit - p2.fees - 1e-6
+
+
+class FakeSrc:
+    def __init__(self, ch):
+        self.ch, self.errors = ch, {}
+
+    def get(self, u, now=None):
+        return [o for o in self.ch if o.under == u]
+
+    def daily_closes(self, u):
+        return closes()
+
+
+def test_desk_step_opens_and_persists(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPT_COINS", "BTC")
+    monkeypatch.setenv("OPT_US", "")
+    ch = synth_chain(iv=0.7)
+    d = OptionsDesk(tmp_path, 100000.0, crypto=FakeSrc(ch), us=None)
+    d.step(NOW)
+    assert (tmp_path / "status.json").exists() and (tmp_path / "decisions.csv").exists()
+    n = len(d.book.pos)
+    for p in d.book.pos.values():
+        assert p.risk <= 0.01 * 100000 + 1e-6 and p.decision.startswith("ОП-Р-")
+    d2 = OptionsDesk(tmp_path, 100000.0, crypto=FakeSrc(ch), us=None)
+    assert len(d2.book.pos) == n
+    assert "Отдел опционов" in d2.text()
+
+
+def test_desk_dd_stop_closes_all(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPT_COINS", "BTC")
+    monkeypatch.setenv("OPT_US", "")
+    d = OptionsDesk(tmp_path, 100000.0, crypto=FakeSrc(synth_chain(iv=0.7)), us=None)
+    d.step(NOW)
+    d.book.cash -= 25000                                    # просадка больше 20%
+    d.step(NOW + 60)
+    assert not d.book.pos and (tmp_path / "PAUSED").exists()
+    d.step(NOW + 400)
+    assert not d.book.pos                                    # на паузе новых входов нет
+
+
+def test_every_position_has_stop_rule():
+    for k, v in CATALOG.items():
+        ex = v["exits"]
+        assert ex.stop_x > 0, k                               # золотое правило: у каждой стратегии есть стоп

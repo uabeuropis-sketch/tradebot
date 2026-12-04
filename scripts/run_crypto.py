@@ -689,6 +689,14 @@ def departments_hour(eng, arena, panel, cfg, today, heads_hour: int, depts: bool
             hour = int(time.time() // 3600)
             if getattr(eng, "exp_hour", None) != hour:
                 eng.exp_hour = hour
+                try:                           # 04.12 «чинить сразу»: рукав кошелька в минусе снимается в тот же час
+                    from tradebot.crypto import pipeline
+                    if pipeline.on():
+                        _st, dropped_now = pipeline.run(cfg.state_dir, time.time(), eng, promote=False)
+                        if dropped_now:
+                            panel.alert("🎓 Конвейер (раз в час, снятие):\n" + "\n".join(dropped_now), whole=True)
+                except Exception as e:  # noqa: BLE001 — конвейер не мешает отделам
+                    print(f"pipeline hour error: {type(e).__name__}: {e}", flush=True)
                 from tradebot.crypto import expectancy
                 culled = []
                 for e_, bk in ((eng, "основной"), (arena, "арена")):

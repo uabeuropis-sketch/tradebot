@@ -133,11 +133,31 @@ class OptionsDesk:
             for u in self.markets:
                 for bot in self.bots:
                     self.try_entry(bot, u, now)
+        self.adopt(now)
         self.write_status(now)
         self.save()
         if self.events:
             self.notify("\n".join(self.events))
             self.events = []
+
+    def adopt(self, now: float) -> None:
+        """Повтор на демо Bybit позиций, открытых до включения моста или пропущенных из-за сбоя: раз в час на позицию,
+        только если до экспирации больше 2 суток (короткую гамму в последние дни не догоняем)."""
+        if not self.mirror or now < float(os.getenv("OPT_ADOPT_FROM", "0") or 0):
+            return
+        tried = self.__dict__.setdefault("_adopt_tried", {})
+        for pid, p in list(self.book.pos.items()):
+            if p.venue == "alpaca" or pid in self.mirror.legs or now - tried.get(pid, 0) < 3600:
+                continue
+            if p.exp - now < 2 * 86400:
+                continue
+            tried[pid] = now
+            try:
+                note = self.mirror.open(p)
+            except Exception as e:  # noqa: BLE001 — мост не должен ронять отдел
+                note = f"демо Bybit: сбой {type(e).__name__}: {str(e)[:80]}"
+            if note:
+                self._event(f"🔁 Опционы · {pid} {p.under}: догоняю на демо Bybit — {note}")
 
     def manage(self, now: float) -> list[tuple[str, str]]:
         rolls = []
@@ -151,6 +171,13 @@ class OptionsDesk:
             if not r:
                 continue
             why, roll = r
+            # рваная котировка: цена закрытия дальше половины риска от маркировки биржи — ждём до QUOTE_DEFER минут
+            gap = abs(p.pnl_liq() - p.pnl_mark()) if hasattr(p, "pnl_mark") else 0.0
+            if gap > 0.5 * max(p.risk, 1.0) and p.defer < int(os.getenv("OPT_QUOTE_DEFER", "3")):
+                p.defer += 1
+                self._event(f"⏸ Опционы · {p.id} {p.under}: «{why}», но котировка рваная (разрыв с маркировкой ${gap:,.0f}) — "
+                            f"жду минуту ({p.defer}/{os.getenv('OPT_QUOTE_DEFER', '3')})")
+                continue
             rec = self._close(pid, now, why)
             if why.startswith("стоп"):
                 self.gate.stopped(p.bot, p.under, now)

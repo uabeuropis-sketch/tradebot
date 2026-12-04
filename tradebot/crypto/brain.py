@@ -152,6 +152,9 @@ class Brain:
         if rights.enabled() and p.qty * open_part >= 0:
             # 04.12 право мозга «boost»: размер нового входа ×1…×1,5; дальше режут все лимиты как обычно
             open_part *= rights.boost_for(e, bot)
+        if p.qty * open_part >= 0:
+            from . import regime_book            # 04.12 закон «нет плохих ботов»: сетка в общем шоке — лот ×0,5
+            open_part *= regime_book.shock_lot(e, bot)
         self._conv = (1.0, "")
         try:                                     # 04.12 слой 2 динамичных лимитов (riskdial.py): размер от уверенности
             from . import riskdial
@@ -983,6 +986,13 @@ class Brain:
             tc = riskdial.tier_cap(e, coin, 1 if q > 0 else -1)
             if tc is not None:
                 caps[tc[1]] = tc[0]
+            xc = riskdial.exposure_cap(e, bot, coin, 1 if q > 0 else -1, usd, price)
+            if xc is not None:
+                caps[xc[1]] = xc[0]
+            from . import scamguard          # 04.12 гэп-стресс: обвал монеты (OM −90%) стоит ≤2% счёта
+            gc = scamguard.gap_cap(e, coin, 1 if q > 0 else -1)
+            if gc is not None:
+                caps[gc[1]] = gc[0]
             cm, cwhy = getattr(self, "_conv", (1.0, ""))
             if cm < 1:
                 caps[cwhy] = usd * cm

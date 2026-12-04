@@ -27,7 +27,8 @@ Claude-сессия; критик — отдельный вызов модели
     потом Claude (пропуск с пометкой);
   • 04.12 порядок трат: повторный пуш — только новые изменения с последней проверенной головы (метка head);
     механика — не больше CRITIC_MECH_SHARE (50%) бюджета суток, остаток — резерв правкам торговли;
-    правка торговли без бюджета — красная проверка «не вливать без ручной проверки», а не тихий пропуск;
+    без бюджета — серый пропуск: любая правка с зелёными тестами и history-gate вливается сама (правило
+    Станислава 04.12); красная только при ослаблении законов риска, живых деньгах, опционах (hard_checks);
   • польза: метка critic-value в каждом комментарии; scripts/critic_value.py считает за неделю «реальных проблем
     на $» — замечание, после которого автор доработал PR.
 
@@ -56,12 +57,15 @@ BIG_LINES = int(os.getenv("CRITIC_BIG_LINES", "150"))
 # пуш проверяется только по новым изменениям с последней проверенной головы; механика берёт не больше MECH_SHARE
 # бюджета суток, остаток — резерв правкам торговли; правка торговли без бюджета — красная проверка, а не тихий пропуск.
 MECH_SHARE = float(os.getenv("CRITIC_MECH_SHARE", "0.5"))
-TRADE_HINTS = ("tradebot/crypto/strategies.py", "tradebot/crypto/bear.py", "tradebot/crypto/toolkit.py",
-               "tradebot/crypto/regime_desk.py", "tradebot/crypto/booktilt.py", "tradebot/crypto/allocator.py",
-               "tradebot/stocks/")
+# 04.12 правило Станислава («Да конечно», 03:20 UTC): без бюджета критика правки арены, учебного кошелька и механики
+# с зелёными тестами и историей вливаются сами; ждут критика или Станислава только правила торговли ядра
+# (основной счёт крипты и счёт акций) — эти файлы.
 RISK_FILES = ("config/settings.env", "tradebot/crypto/regime_book.py", "tradebot/crypto/brain.py",
               "tradebot/crypto/crane.py", "tradebot/crypto/pilot.py", "tradebot/crypto/riskoffice.py",
               "tradebot/risk.py", "tradebot/crypto/engine.py", "tradebot/crypto/budget.py", "tradebot/crypto/codex.py")
+CORE_FILES = RISK_FILES + ("tradebot/crypto/strategies.py", "tradebot/crypto/regime_desk.py",
+                           "tradebot/crypto/booktilt.py", "scripts/run_crypto.py")
+CORE_PREFIXES = ("tradebot/stocks/",)
 LIVE_FILES = ["latest/summary.md", "latest/regime_accuracy.json", "latest/checkup.json", "latest/efficiency.json",
               "latest/book_perf.json", "latest/settings.md"]
 LAWS_DOCS = ["docs/CODEX_RU.md", "docs/STRATEGY_PROCESS_RU.md"]
@@ -165,10 +169,35 @@ def code_lines(d: str) -> tuple[int, list[str]]:
     return n, files
 
 
+# 04.12 правило Станислава: без него не вливается только то, что ослабляет законы риска (стопы, −3% в день, риск
+# сделки, потолок 50%), живые деньги и опционы. Ключи законов риска: больше значение — слабее закон.
+RISK_KEYS = {"DAY_STOP": 0.03, "DAILY_LOSS": 0.03, "RISK_PER_TRADE": 0.01, "TRADE_RISK": 0.01, "GOLDEN_RISK": 0.02,
+             "BASKET_DD": 0.15, "MAIN_DD_PAUSE": 0.20, "CAP": 0.5, "MAX_LEV": 4.0, "LEVERAGE": 4.0}
+
+
+def _risk_key(name: str) -> str:
+    return next((k for k in RISK_KEYS if name == k or name.startswith(k + "_") or name.endswith("_" + k)), "")
+
+
 def hard_checks(d: str) -> list[str]:
     """Законы, которые видно прямо в тексте разницы, — кодом, без ИИ и бесплатно."""
     import re
     out = []
+    old = {}
+    for ln in d.splitlines():
+        m = re.match(r"-\s*([A-Z][A-Z0-9_]*)\s*=\s*([0-9.]+)\s*$", ln)
+        if m and not ln.startswith("---"):
+            old[m.group(1)] = float(m.group(2))
+    for ln in d.splitlines():
+        if ln.startswith("+") and not ln.startswith("+++"):
+            m = re.match(r"\+\s*([A-Z][A-Z0-9_]*)\s*=\s*([0-9.]+)\s*$", ln)
+            k = _risk_key(m.group(1)) if m else ""
+            if k:
+                new, was = float(m.group(2)), old.get(m.group(1), RISK_KEYS[k])
+                if new > was:
+                    out.append(f"ослабление закона риска {m.group(1)}: {was:g} → {new:g} — только с «да» Станислава")
+            if re.search(r"\b(OPTIONS?_TRADING|asset_class\s*=\s*[\"']?(us_)?option)", ln, re.I):
+                out.append(f"опционы: «{ln[1:].strip()[:80]}» — только с «да» Станислава")
     for ln in d.splitlines():
         if not ln.startswith("+") or ln.startswith("+++"):
             continue
@@ -304,9 +333,10 @@ def render(r: dict, pr: str, cost: float) -> str:
     return "\n".join(lines)
 
 
-def is_trade(files: list[str], n_code: int) -> bool:
-    """Правка торговли (приоритет бюджета): файлы риска, книги, стратегий, настроек — или крупная."""
-    return n_code >= BIG_LINES or any(f in RISK_FILES or f.startswith(TRADE_HINTS) for f in files)
+def is_trade(files: list[str], n_code: int = 0) -> bool:
+    """Правило торговли ядра (приоритет бюджета и красная проверка без него): основной счёт и акции.
+    Арена, учебный кошелёк, отчёты и механика — нет, сколько бы строк ни было."""
+    return any(f in CORE_FILES or f.startswith(CORE_PREFIXES) for f in files)
 
 
 def last_head(repo: str, pr: str) -> str:
@@ -395,17 +425,18 @@ def main() -> int:
               f"осталось ${left:.2f}")
         return 0
     if not ok:
-        if trade:
-            md = (head_md + f"## 🔴 Правка торговли НЕ проверена ИИ: бюджет суток ${DAY_USD:g} исчерпан "
-                  f"(потрачено ${spent:.2f}). Не вливать без ручной проверки Центра — или перезапустить проверку "
-                  "после 00:00 UTC (Re-run в Actions).\n\n" + value_mark(0.0, {}, [], "бюджет-торговля"))
+        if hard:
+            md = (head_md + f"## 🔴 Правка задевает законы риска / живые деньги / опционы, а ИИ не проверил: бюджет "
+                  f"суток ${DAY_USD:g} исчерпан (потрачено ${spent:.2f}). Не вливать без «да» Станислава — "
+                  "или перезапустить проверку после 00:00 UTC (Re-run в Actions).\n\n" + value_mark(0.0, {}, [], "бюджет-торговля"))
         else:
-            md = (head_md + f"## ⚪ ИИ-критик пропущен: механика, её доля бюджета ${DAY_USD * MECH_SHARE:g} исчерпана "
-                  "(остаток — резерв правкам торговли). Проверка кодом пройдена.\n\n"
-                  + value_mark(0.0, {}, [], "бюджет"))
+            who = "правило ядра" if trade else "арена/механика"
+            md = (head_md + f"## ⚪ ИИ-критик пропущен ({who}): бюджет суток исчерпан. Законы риска проверены кодом — "
+                  "ослаблений, живых денег и опционов нет. По правилу Станислава 04.12 с зелёными тестами и "
+                  "history-gate вливается без критика и без карточки.\n\n" + value_mark(0.0, {}, [], "бюджет"))
         dest.write_text(md, encoding="utf-8")
         print(md)
-        return 1 if (hard or trade) else 0
+        return 1 if hard else 0
     r, cost = call(user)
     verdicts = {"claude": r["verdict"]}
     issues = list(r["issues"])

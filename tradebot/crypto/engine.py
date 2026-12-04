@@ -698,6 +698,7 @@ class Engine:
               and (bot is None or bot not in self.bot_paused)
               and (bot is None or not bot.startswith("sch_") or self._school_has_share(bot))
               and (bot is None or bot.startswith("sch_") or not self._core_book_off(bot, coin))
+              and (bot is None or not self._book_full_now(bot))
               and (coin is None or self.blocked.get(coin, 0) <= self.now))
         return Ctx(self.account, self.prices, self.mult, ok, self.now)
 
@@ -706,6 +707,25 @@ class Engine:
         шлёт заявок, которые мозг заведомо отклонит; выходы и стопы работают как прежде (can_open — только входы)."""
         sl = self.account.sleeves.get(bot)
         return sl is None or sl.capital > 1e-9
+
+    BOOK_FULL_S = 600
+
+    def _book_full_now(self, bot: str) -> bool:
+        """04.12 Р-22: мозг ответил «нет места для риска» — книга бота исчерпана. До освобождения риска (выход, стоп)
+        или 10 минут (растёт капитал, меняется лимит счёта) бот новых заявок не шлёт; выходы работают."""
+        bf = self.__dict__.get("_book_full")
+        if not bf or bot not in bf:
+            return False
+        r0, t0 = bf[bot]
+        try:
+            from .pilot import open_risk
+            if (self.now or 0) - t0 >= self.BOOK_FULL_S or open_risk(self, bot) < r0 - 1e-6:
+                del bf[bot]
+                return False
+        except Exception:  # noqa: BLE001
+            del bf[bot]
+            return False
+        return True
 
     def _core_book_off(self, bot: str, coin: str | None) -> bool:
         """04.12 чекап 07:20 NY (grid: «книга режимов» ×30 за полчаса, 0 одобрено): бот ядра, которого книга режимов

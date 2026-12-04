@@ -46,7 +46,9 @@ folder = sys.argv[1] if len(sys.argv) > 1 else str(Path(os.getenv("REPORTS_DIR",
                                                     / "market" / "1h")
 if not (Path(folder) / "BTC.csv").exists():
     sys.exit(f"нет свечей в {folder}")
-print(lab.nightly(folder, CryptoConfig().state_dir / "arena"))
+# Д-34 (04.12): тренажёр на истории (все сделки базовых ботов) шёл внутри lab.nightly до отчёта дня и съедал 4 ч службы —
+# 02–03.12 служба убита по таймауту: нет отчёта дня, книги ситуаций, двойников (twins.json ни разу). Тренажёр — последним.
+print(lab.nightly(folder, CryptoConfig().state_dir / "arena", trainer=False))
 try:                                  # книга ситуаций (situations.py): история + прожитые вживую случаи
     from tradebot.crypto import situations  # noqa: E402
     print()
@@ -93,3 +95,10 @@ if os.getenv("KB_WALLETS", "on").lower() not in ("off", "no", "0"):
 sys.stdout.flush()
 _out.close()
 (_lab_dir / "last_run.md.tmp").replace(_lab_dir / "last_run.md")
+if os.getenv("LAB_TRAINER", "on").lower() not in ("off", "no", "0"):
+    try:                              # тренажёр последним: самый долгий шаг, его сбой или таймаут не стирают отчёты выше
+        hist = lab.history_trades(folder)
+        lab.write_history(CryptoConfig().state_dir / "arena", hist)
+        print(f"Тренажёр на истории: {len(hist)} размеченных сделок базовых ботов", file=sys.__stdout__)
+    except Exception as e:  # noqa: BLE001
+        print(f"Тренажёр на истории не прошёл: {type(e).__name__}: {e}", file=sys.__stdout__)

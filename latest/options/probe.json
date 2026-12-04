@@ -1,5 +1,5 @@
 {
- "time_utc": "2026-12-04T13:33:24Z",
+ "time_utc": "2026-12-04T14:22:49Z",
  "deribit": {
   "ok": true,
   "instruments": {
@@ -41,6 +41,6 @@
    "options_trading_level": "3",
    "options_buying_power": "100000"
   },
-  "spy_options": 3580
+  "spy_options": 3582
  }
 }

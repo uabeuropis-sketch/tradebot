@@ -51,8 +51,17 @@ def run(state_dir: Path, bots: list[str] | None = None, now: float | None = None
     off = _crane_off(state_dir)
     names = list(dict.fromkeys(list(bots or []) + list(pp)))
     rows = []
+    from . import toolkit
     for b in names:
         p = pp.get(b)
+        if p is None and toolkit.is_school(b):
+            # 04.12 (Центр, Ж4): рукав учебного кошелька включает отборщик базы или конвейер — его паспорт и есть
+            # паспорт кошелька (toolkit.py): мерка конвейера ≥30 сделок с открытыми, снятие — конвейер. Строку в
+            # passports.csv под каждый новый рукав не ждём, иначе любой новый рукав снова красит Ж4.
+            sp = toolkit.spec(b) or {}
+            p = {"bot": b, "status": "учебная", "backtest": "паспорт кошелька: конвейер арены (pipeline.py)",
+                 "oos": "мерка honest: закрытые + открытые, ≥30 сделок", "paper_since": "учебный кошелёк",
+                 "family": sp.get("name", "")}
         pnl = [t["pnl"] for t in trades if t["bot"] == b]
         n = len(pnl)
         avg = sum(pnl) / n if n else None

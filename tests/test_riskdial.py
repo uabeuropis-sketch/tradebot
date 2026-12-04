@@ -287,3 +287,11 @@ def test_var_mode_day_risk_and_gap(tmp_path, monkeypatch):
     assert ok == 0.0 and "дневной риск книги" in why
     monkeypatch.setenv("RISK_CORE_CAP", "0.03")
     assert riskdial.core_room(e, "grid", other, 1, 0.001 * eq, 0.01 * eq)[0] > 0
+
+
+def test_var_risk_per_capsule(tmp_path, monkeypatch):
+    e, other, eq = _grid_full(tmp_path, monkeypatch)
+    whole, _ = riskdial.var_risk(e)
+    grid, _ = riskdial.var_risk(e, bots={"grid"})
+    none, _ = riskdial.var_risk(e, bots={"trend"})
+    assert none == 0.0 and 0 < grid <= whole + 1e-9

@@ -744,6 +744,26 @@ def d_liquidity(tmp):
         crowd._snap.clear(); crowd._snap.update(saved)
 
 
+def d_scam_gap(tmp):
+    """Гэп-стресс (04.12, OM): монета с флагом скама — позиция не больше той, чей обвал −90% стоит 2% счёта."""
+    from . import riskdial, scamguard
+    e = _engine(tmp, persist=False)
+    coin = next(c for c in e.bots[0].coins if c not in ("BTC", "ETH", "SOL", "BNB", "XRP"))
+    px = e.prices[coin]
+    acc = e.account.equity(e.prices)
+    old_t, old_l = riskdial.tier, scamguard.level
+    try:
+        riskdial.tier = lambda eng, c: "B"
+        scamguard.level = lambda c, hunt_level=None, now=None: (2, ["учебная тревога"])
+        q, v, why = e.brain._check_open("grid", coin, 0.3 * acc / px, px, False)
+        lim = scamguard.budget() * acc / 0.9
+        if abs(q) * px > lim + 1:
+            return "fail", f"позиция ${abs(q) * px:,.0f} в монете со скам-флагом прошла (предел ${lim:,.0f})"
+        return "ok", f"заявка {0.3:.0%} счёта в монете с флагом 2: {v} до ${abs(q) * px:,.0f} ({why[:90]})"
+    finally:
+        riskdial.tier, scamguard.level = old_t, old_l
+
+
 def d_starve(tmp):
     """Капитал простаивает: мозг отказывает боту в ≥80% заявок за 6 ч — тревога (01.12: сетка основного, 312 отказов)."""
     e = _engine(tmp, persist=False)
@@ -1411,6 +1431,8 @@ SIGNALS = [
     ("закончились сутки", "Совет модели → мозг → Центр", "отчёты всех отделов, проверка по данным, оценки, план на "
      "завтра, проверка вчерашнего плана, сверка Центра", d_day_council),
     ("позиция больше 1% суточного объёма монеты", "Риск-офис (ликвидность)", "урезать заявку до 1% объёма", d_liquidity),
+    ("монета с признаками скама (OM 13.04.2025)", "Риск-офис (гэп-стресс) + разведка (флаг)",
+     "вход не запрещать, позиция так, чтобы обвал −90% стоил ≤2% счёта", d_scam_gap),
     ("мозг отказывает боту почти во всём", "Риск-офис → Центр", "тревога «капитал простаивает», разбор противоречия", d_starve),
     ("позиция без стопа бота ушла в убыток", "Мозг (золотой стоп)", "закрыть при убытке 2% капитала бота, пауза 24 ч", d_golden_stop),
     ("сделка закрылась", "Мозг (учитель)", "урок, испытание и память похожих — в ту же минуту", d_live_brain),

@@ -51,3 +51,33 @@ def test_recon_readded_bot_starts_from_base(tmp_path):
     e.account.sleeves["grid"].pos("ETH").qty = 0.3          # а вот новое расхождение после возвращения — тревога
     res, ev = Recon(tmp_path).run(e, 4.0)
     assert not res["ok"] and "grid ETH" in res["detail"]
+
+
+def test_recon_dust_on_coin_without_engine_price(tmp_path):
+    """04.12 В10: монета охотника (GRASS) закрыта и выпала из цен движка — пыль 3,5e-06 по цене журнала не расхождение."""
+    e = prep(Engine(CryptoConfig(coins=["SOL", "ETH"], trend_coins=["SOL", "ETH"], state_dir=tmp_path), persist=True))
+    e.prices["GRASS"] = 1.0
+    e.account.fill("grid", "GRASS", -5.0, 1.0, False, "тест")
+    e.account.fill("grid", "GRASS", 5.0, 0.99, False, "тест")
+    r = Recon(tmp_path)
+    assert r.run(e, 1.0)[0]["ok"]
+    e.prices.pop("GRASS")                                   # монета больше не в ценах движка
+    e.account.sleeves["grid"].pos("GRASS").qty += 3.5e-6    # пыль округления
+    res, ev = Recon(tmp_path).run(e, 2.0)
+    assert res["ok"] and not ev, res
+    e.account.sleeves["grid"].pos("GRASS").qty += 2.0       # настоящее расхождение по той же монете ловится
+    res, ev = Recon(tmp_path).run(e, 3.0)
+    assert not res["ok"] and "GRASS" in res["detail"]
+
+
+
+def test_recon_dust_closed_coin_no_price_anywhere(tmp_path):
+    """04.12 В10: журнал прочитан до правки — цены монеты нет ни в движке, ни в состоянии сверки; закрытая позиция с
+    остатком 3,5e-06 — пыль."""
+    e = prep(Engine(CryptoConfig(coins=["SOL", "ETH"], trend_coins=["SOL", "ETH"], state_dir=tmp_path), persist=True))
+    r = Recon(tmp_path)
+    assert r.run(e, 1.0)[0]["ok"]
+    r.st["qty"]["grid|GRASS"] = -3.5e-6                     # журнал помнит пыль, счёт закрыт, цены нет
+    r._save()
+    res, ev = Recon(tmp_path).run(e, 2.0)
+    assert res["ok"] and not ev, res

@@ -126,6 +126,11 @@ def main(loops: int | None = None) -> None:
             if h:
                 pcheck.prev.setdefault(c, h[-1].close)
     stop: dict = {}
+    try:                                      # 04.12 разведка трендов и охотники лонг/шорт — свой поток (hunt.py)
+        from tradebot.crypto import hunt
+        hunt.start(adir)
+    except Exception as e:  # noqa: BLE001 — охотники не роняют арену
+        print(f"hunt start error: {type(e).__name__}: {e}", flush=True)
     signal.signal(signal.SIGTERM, lambda s, f: stop.update(sig=s))
     done = arena.now                          # минуты до сохранения уже исполнены — второй раз не исполнять
     last = {c: done - 60 for c in feed}

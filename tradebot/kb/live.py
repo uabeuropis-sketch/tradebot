@@ -205,6 +205,14 @@ def build(sd, folder, now: float | None = None, days: int = DAYS) -> dict:
     acc: dict = {}
     n = _scan(sd / "arena" / "journal.csv", "арена", regs, since, ids, acc)
     n += _scan(sd / "journal.csv", "основной", regs, since, ids, acc)
+    # 04.12 эпоха (Станислав: «новая версия — новые данные»): «работает» доказывают все 30 дней, а приговор
+    # «не работает» (урезает уверенность и выводит из книги) — только сделки после сброса счёта / эпохи основного.
+    from tradebot.crypto import epoch
+    t_cut = int(epoch.cut(sd, main=True))
+    acc_new: dict = {}
+    if t_cut > since:
+        _scan(sd / "arena" / "journal.csv", "арена", regs, t_cut, ids, acc_new)
+        _scan(sd / "journal.csv", "основной", regs, t_cut, ids, acc_new)
     bots = _bots(sd, ids)
     out = {}
     for s in STRATEGIES:
@@ -212,8 +220,12 @@ def build(sd, folder, now: float | None = None, days: int = DAYS) -> dict:
         by = {}
         for k, c in (acc.get(sid) or {}).items():
             top = sorted(c["bots"].items(), key=lambda x: -x[1])
+            v = verdict(c)
+            if v == "не работает" and t_cut > since:
+                cn = (acc_new.get(sid) or {}).get(k)
+                v = verdict(cn) if cn else "мало сделок"
             by[k] = {"n": c["n"], "wins": c["wins"], "pnl": round(c["pnl"], 2),
-                     "pf": round(c["gw"] / c["gl"], 2) if c["gl"] else None, "verdict": verdict(c),
+                     "pf": round(c["gw"] / c["gl"], 2) if c["gl"] else None, "verdict": v,
                      "best": top[:2], "worst": top[-2:] if len(top) > 2 else []}
         has = sid in bots or sid in acc
         out[sid] = {"name": s["name"], "cat": s["cat"], "status": status(acc.get(sid) or {}, has),

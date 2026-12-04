@@ -291,4 +291,6 @@ def main_tilt(e, w: dict) -> dict:
         fs = sum(w2[b] for b in free) or 1.0
         for b in free:
             w2[b] += extra * w2[b] / fs
-    return {b: (max(lo, v) if w.get(b, 0) > 0 else v) for b, v in w2.items()}
+    w3 = {b: (max(lo, v) if w.get(b, 0) > 0 else v) for b, v in w2.items()}
+    k = tot0 / (sum(w3.values()) or 1.0)          # пол 5% не должен раздувать сумму долей ядра
+    return {b: v * k for b, v in w3.items()}

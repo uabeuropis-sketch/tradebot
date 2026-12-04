@@ -60,3 +60,11 @@ def test_wallet_weight_and_main_tilt_flag(monkeypatch):
     e._kb_select = {"picks": [{"sid": "grid", "w": 1.0, "size": 1.0}]}
     t = select.main_tilt(e, w)
     assert abs(sum(t.values()) - 1.0) < 1e-6 and max(t.values()) <= 0.5 + 1e-6 and t["grid"] >= t["trend"]
+
+
+def test_main_tilt_never_grows_core_total(monkeypatch):
+    monkeypatch.setenv("KB_SELECT_MAIN", "on")
+    e = types.SimpleNamespace(_kb_select={"picks": [{"sid": "grid", "w": 1.0, "size": 1.25}]})
+    w = {"grid": 0.5, "trend": 0.02, "breakout": 0.02, "ladder": 0.1}
+    t = select.main_tilt(e, w)
+    assert abs(sum(t.values()) - sum(w.values())) < 1e-9

@@ -1,16 +1,244 @@
 {
  "основной": {
-  "fills": 135,
-  "turnover": 43883.18,
-  "fees": 13.7,
-  "fee_rate": 0.000312,
-  "fee_share": 0.0217
+  "fills": 723,
+  "turnover": 116031.62,
+  "fees": 38.25,
+  "fee_rate": 0.00033,
+  "fee_share": 0.0319,
+  "quality": {
+   "fills": 231,
+   "maker_share": 0.221,
+   "slip_bps": 3.89,
+   "fee_bps": 4.34,
+   "slip_usd": 6.26,
+   "bots": {
+    "sch_dca_nochase": {
+     "fills": 64,
+     "maker_share": 0.686,
+     "slip_bps": 1.57,
+     "fee_bps": 2.94,
+     "slip_usd": 0.24
+    },
+    "cta": {
+     "fills": 31,
+     "maker_share": 0.0,
+     "slip_bps": 5.0,
+     "fee_bps": 5.0,
+     "slip_usd": 0.76
+    },
+    "sch_cta_trend": {
+     "fills": 30,
+     "maker_share": 0.0,
+     "slip_bps": 5.0,
+     "fee_bps": 5.0,
+     "slip_usd": 0.45
+    },
+    "grid": {
+     "fills": 23,
+     "maker_share": 0.532,
+     "slip_bps": 2.34,
+     "fee_bps": 3.4,
+     "slip_usd": 0.43
+    },
+    "sch_hunt_short": {
+     "fills": 20,
+     "maker_share": 0.0,
+     "slip_bps": 5.0,
+     "fee_bps": 5.0,
+     "slip_usd": 1.26
+    },
+    "sch_grid_short": {
+     "fills": 17,
+     "maker_share": 0.122,
+     "slip_bps": 4.39,
+     "fee_bps": 4.64,
+     "slip_usd": 0.7
+    },
+    "sch_pairs_rev": {
+     "fills": 12,
+     "maker_share": 0.0,
+     "slip_bps": 5.0,
+     "fee_bps": 5.0,
+     "slip_usd": 0.03
+    },
+    "relval": {
+     "fills": 8,
+     "maker_share": 0.0,
+     "slip_bps": 5.0,
+     "fee_bps": 5.0,
+     "slip_usd": 0.14
+    },
+    "sch_relval": {
+     "fills": 8,
+     "maker_share": 0.0,
+     "slip_bps": 5.0,
+     "fee_bps": 5.0,
+     "slip_usd": 0.31
+    },
+    "sch_rally_short": {
+     "fills": 6,
+     "maker_share": 0.0,
+     "slip_bps": 5.0,
+     "fee_bps": 5.0,
+     "slip_usd": 0.35
+    },
+    "sch_strong_weak": {
+     "fills": 4,
+     "maker_share": 0.0,
+     "slip_bps": 5.0,
+     "fee_bps": 5.0,
+     "slip_usd": 0.21
+    },
+    "trend": {
+     "fills": 3,
+     "maker_share": 0.487,
+     "slip_bps": 2.57,
+     "fee_bps": 3.54,
+     "slip_usd": 0.71
+    },
+    "sch_pairs": {
+     "fills": 3,
+     "maker_share": 0.0,
+     "slip_bps": 5.0,
+     "fee_bps": 5.0,
+     "slip_usd": 0.0
+    },
+    "sch_retest_short": {
+     "fills": 1,
+     "maker_share": 0.0,
+     "slip_bps": 5.0,
+     "fee_bps": 5.0,
+     "slip_usd": 0.16
+    },
+    "breakout": {
+     "fills": 1,
+     "maker_share": 0.0,
+     "slip_bps": 5.0,
+     "fee_bps": 5.0,
+     "slip_usd": 0.52
+    }
+   }
+  }
  },
  "арена": {
-  "fills": 19296,
-  "turnover": 9536665.63,
-  "fees": 3843.47,
-  "fee_rate": 0.000403,
-  "fee_share": 0.0609
+  "fills": 40682,
+  "turnover": 12320046.53,
+  "fees": 4706.36,
+  "fee_rate": 0.000382,
+  "fee_share": 0.0713,
+  "quality": {
+   "fills": 3497,
+   "maker_share": 0.756,
+   "slip_bps": 1.22,
+   "fee_bps": 2.73,
+   "slip_usd": 53.13,
+   "bots": {
+    "ladder_brain": {
+     "fills": 370,
+     "maker_share": 0.816,
+     "slip_bps": 0.92,
+     "fee_bps": 2.55,
+     "slip_usd": 3.24
+    },
+    "ladder_sc": {
+     "fills": 304,
+     "maker_share": 0.819,
+     "slip_bps": 0.91,
+     "fee_bps": 2.54,
+     "slip_usd": 3.01
+    },
+    "dca_nochase": {
+     "fills": 250,
+     "maker_share": 0.988,
+     "slip_bps": 0.06,
+     "fee_bps": 2.04,
+     "slip_usd": 0.11
+    },
+    "ladder_confirm": {
+     "fills": 178,
+     "maker_share": 1.0,
+     "slip_bps": 0.0,
+     "fee_bps": 2.0,
+     "slip_usd": 0.0
+    },
+    "ladder_situ": {
+     "fills": 158,
+     "maker_share": 0.975,
+     "slip_bps": 0.13,
+     "fee_bps": 2.08,
+     "slip_usd": 0.26
+    },
+    "ladder_vol": {
+     "fills": 158,
+     "maker_share": 0.975,
+     "slip_bps": 0.13,
+     "fee_bps": 2.08,
+     "slip_usd": 0.26
+    },
+    "ladder_corr": {
+     "fills": 158,
+     "maker_share": 0.975,
+     "slip_bps": 0.13,
+     "fee_bps": 2.08,
+     "slip_usd": 0.26
+    },
+    "dca_noadd": {
+     "fills": 142,
+     "maker_share": 0.963,
+     "slip_bps": 0.18,
+     "fee_bps": 2.11,
+     "slip_usd": 0.28
+    },
+    "ladder_brake": {
+     "fills": 136,
+     "maker_share": 1.0,
+     "slip_bps": 0.0,
+     "fee_bps": 2.0,
+     "slip_usd": 0.0
+    },
+    "ladder_kb": {
+     "fills": 129,
+     "maker_share": 1.0,
+     "slip_bps": 0.0,
+     "fee_bps": 2.0,
+     "slip_usd": 0.0
+    },
+    "grid_brain": {
+     "fills": 121,
+     "maker_share": 0.644,
+     "slip_bps": 1.78,
+     "fee_bps": 3.07,
+     "slip_usd": 0.59
+    },
+    "grid1": {
+     "fills": 120,
+     "maker_share": 1.0,
+     "slip_bps": 0.0,
+     "fee_bps": 2.0,
+     "slip_usd": 0.0
+    },
+    "ladder_tight": {
+     "fills": 113,
+     "maker_share": 0.96,
+     "slip_bps": 0.2,
+     "fee_bps": 2.12,
+     "slip_usd": 0.36
+    },
+    "ladder_noadd": {
+     "fills": 111,
+     "maker_share": 1.0,
+     "slip_bps": 0.0,
+     "fee_bps": 2.0,
+     "slip_usd": 0.0
+    },
+    "grid_a5": {
+     "fills": 109,
+     "maker_share": 0.853,
+     "slip_bps": 0.74,
+     "fee_bps": 2.44,
+     "slip_usd": 0.23
+    }
+   }
+  }
  }
 }

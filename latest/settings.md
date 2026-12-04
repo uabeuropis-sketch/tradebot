@@ -1,6 +1,6 @@
 # Сервер: версия и настройки
 
-- Стоит версия: 259ce8fed189; отклонённых версий: 21
+- Стоит версия: 6a02c6c769e7; отклонённых версий: 21
 - Службы и таймеры из репозитория ставятся сами: да
 - Команда замены ключей tradebot-key: есть
 
@@ -62,12 +62,15 @@
   KB_SELECT_MAIN = on
   KB_SENSE = on
   LAB = timer
+  MAIN_BRAIN_EXIT = ladder
   MAIN_EPOCH_UTC = 2026-12-04T06:00:00+00:00
   MAIN_GUARD_BE_TREND = 2
   MAIN_HALF_DD = on
   MAIN_HARD_ONLY = on
   MAIN_LOSS_CAP_GRID = 0.005
   MAIN_LOSS_CAP_LADDER = 0.005
+  MAIN_STOP_BUDGET_BREAKOUT = 
+  MAIN_STOP_BUDGET_TREND = 0.005
   MAIN_STRATEGY = v2
   MAIN_TREND_GATES = on
   OPTIONS_DESK = on
@@ -79,6 +82,9 @@
   OVERSIGHT_SILENCE_H = 4
   PROFIT_LOCK_MAIN = off
   PULSE = on
+  RISK_CONV = down
+  RISK_DD = on
+  RISK_POOL = on
   SCHOOL = on
   SCHOOL_BOOK_RISK = 0.03
   SCHOOL_DD_PAUSE_H = 0.0167

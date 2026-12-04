@@ -33,16 +33,15 @@
   "включать": [
    "ladder",
    "grid",
-   "dca"
+   "dca",
+   "grid·адаптив 5м"
   ],
-  "выключать": [
-   "trend"
-  ],
+  "выключать": [],
   "неясно": [
+   "trend",
    "breakout",
    "flush",
    "pyramid",
-   "grid·адаптив 5м",
    "hedge",
    "retest_short",
    "coin",
@@ -52,12 +51,13 @@
    "fastbo·15м",
    "rally_short",
    "ladder·v1",
+   "edge",
    "trend_mtf",
    "fastbo",
    "dca·v1",
    "rally_short50",
-   "edge",
-   "turtle_soup"
+   "turtle_soup",
+   "early_turn"
   ]
  },
  "бурно, BTC растёт": {
@@ -148,8 +148,8 @@
   "неясно": [
    "dca·v1",
    "grid·адаптив 5м",
-   "scalp",
    "coin",
+   "scalp",
    "trend",
    "pyramid",
    "breakout",
@@ -213,6 +213,7 @@
    "ladder",
    "dca",
    "rsi2_crypto",
+   "grid",
    "fastbo",
    "pyramid",
    "coin",

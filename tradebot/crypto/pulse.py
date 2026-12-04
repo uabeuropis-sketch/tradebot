@@ -107,7 +107,7 @@ class Pulse:
             self.seen[code] = now
             diag = r["detail"]
             if code in ("Т4", "Т5"):
-                diag += "; главный тормоз: " + brake(eng)
+                diag += "; держит входы: " + brake(eng)
             did = act(thinker, code, r["name"], diag, now)
             self._log(now, code, r["name"], diag, did)
             self.acts.append({"t": now, "code": code, "what": diag[:200], "did": did})
@@ -163,14 +163,26 @@ def brake(eng) -> str:
     """Главная причина отказов мозга за последний час по журналу решений движка (если есть), иначе по статистике."""
     br = getattr(eng, "brain", None)
     c: Counter = Counter()
+    # 04.12 Т-659: строки Brain.recent — списки [время, бот, монета, сторона, $, $ одобрено, вердикт, причина, …],
+    # а не словари: d.get падал, и пульс всегда писал «журнала отказов нет». Читаем оба вида, запас — brain.starve.
     for d in list(getattr(br, "recent", []) or [])[-400:]:
-        try:
-            if d.get("verdict") == "отклонено":
-                c[f"{d.get('bot')}: {str(d.get('why', ''))[:50]}"] += 1
-        except AttributeError:
+        if isinstance(d, dict):
+            bot, verdict, why = d.get("bot"), d.get("verdict"), d.get("why", "")
+        elif isinstance(d, (list, tuple)) and len(d) >= 8:
+            bot, verdict, why = d[1], d[6], d[7]
+        else:
             continue
+        if verdict == "отклонено":
+            c[f"{bot}: {str(why)[:50]}"] += 1
     if not c:
-        return "журнала отказов за час нет"
+        for b, w in (getattr(br, "starve", None) or {}).items():
+            try:
+                for _k, (_a, _r, cc) in w.items():
+                    c.update({f"{b}: {str(r)[:50]}": n for r, n in cc.items()})
+            except (TypeError, ValueError, AttributeError):
+                continue
+    if not c:
+        return "отказов мозга за час нет — входов не просят боты"
     return "; ".join(f"{k} ×{v}" for k, v in c.most_common(3))
 
 

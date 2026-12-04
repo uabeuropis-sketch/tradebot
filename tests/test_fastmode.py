@@ -122,3 +122,15 @@ def test_plan_side_is_soft_but_plan_coin_is_hard(tmp_path, monkeypatch):
     monkeypatch.setattr(regime_book, "refuse", lambda e, b, c=None, q=0.0: f"план мозга: SOL не в плане {b} (тест)")
     q, _, why = a.brain._check_open(bot, "SOL", 1.0, 100.0, False)
     assert q == 0 and why.startswith("план мозга: SOL не в плане")
+
+
+def test_pulse_brake_reads_brain_rows_and_load_is_not_sev1():
+    """04.12 Т-659: пульс писал «журнала отказов нет» (строки мозга — списки), а «главный тормоз» давал С1."""
+    from types import SimpleNamespace
+    from tradebot.crypto import alertq, pulse
+    row = ["2026-12-04T03:00:00+00:00", "grid", "ETH", "sell", "50", "0", "отклонено", "закон С-5", ""]
+    eng = SimpleNamespace(brain=SimpleNamespace(recent=[row, row], starve={}))
+    assert pulse.brake(eng) == "grid: закон С-5 ×2"
+    txt = "🫀 Пульс мозга: Т4 загрузка капитала — в рынке 3%, 🔴 красная зона; держит входы: grid: закон С-5 ×2"
+    assert alertq.severity(txt) == "С2"
+    assert alertq.severity("🛑 ТОРМОЗ бота grid") == "С1"

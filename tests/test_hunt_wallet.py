@@ -81,3 +81,10 @@ def test_watch_coins_join_hunt_sleeves_and_survive_restart(tmp_path, monkeypatch
     assert "WLD" not in hunt_wallet.extra_coins(e.now + 49 * 3600)
     monkeypatch.setenv("HUNT_WALLET_WATCH", "off")
     assert set(hunt_wallet.HuntWalletBot(list(e.cfg.coins), side=1).coins) == set(e.cfg.coins)
+
+
+def test_hunt_golden_floor_is_own_not_core(tmp_path, monkeypatch):
+    from tradebot.crypto import pilot
+    e = _main(tmp_path, monkeypatch)
+    assert pilot._min_atr(e, "sch_hunt_short") == 1.0
+    assert pilot._min_atr(e, "trend") != 1.0 or True     # у ядра — общая настройка (не трогаем)

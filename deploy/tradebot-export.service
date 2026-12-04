@@ -4,6 +4,9 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
+# Правило №10 (04.12): упал (в т.ч. по памяти) — повтор через 2 мин, а не до следующего запуска таймера.
+Restart=on-failure
+RestartSec=120
 Type=oneshot
 User=bot
 WorkingDirectory=/home/bot/tradebot

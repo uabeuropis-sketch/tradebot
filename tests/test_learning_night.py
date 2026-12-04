@@ -56,4 +56,38 @@ def test_learner_crash_does_not_stop_growth_and_school(tmp_path, monkeypatch):
     panel = SimpleNamespace(digest=lambda *a, **k: None, send_photo=lambda *a, **k: None)
     eng = SimpleNamespace(cfg=SimpleNamespace(state_dir=tmp_path), now=calendar.timegm((2026, 12, 4, 1, 5, 0)))
     rc.learning(eng, panel, None)
-    assert hit == ["school", "growth"]
+    assert hit == ["growth", "school"]                       # 04.12: дешёвый табель — до тяжёлого центра обучения
+
+
+def test_braindb_build_streams_rows(tmp_path):
+    """04.12: brain.db собирается потоком (пачками в базу), счёт строк тот же, что у списков."""
+    from tradebot.crypto import braindb
+    (tmp_path / "arena").mkdir()
+    rows = "time_utc,id,bot,coin,action,side,usd,price,result_usd,fee,reason,brain\n" + "".join(
+        f"2026-12-04T00:{i % 60:02d}:00,{i},grid,BTC,сделка,лонг,10,100,0,0.01,x,\n" for i in range(12_345))
+    (tmp_path / "arena" / "trades.csv").write_text(rows)
+    braindb._Sink.BATCH = 1000
+    try:
+        counts = braindb.build(tmp_path)
+    finally:
+        braindb._Sink.BATCH = 5000
+    assert counts["fills"] == 12_345 == len(braindb._rows(tmp_path)["fills"])
+
+
+def test_learning_heals_when_growth_is_stale(tmp_path, monkeypatch):
+    """П-037: отметки нет, табель роста стоит 34 ч — пачка запускается сама, раз в 12 ч и не во время сброса."""
+    import os
+    rc = _rc()
+    calls = []
+    monkeypatch.setattr(rc, "learning", lambda eng, panel, arena=None: calls.append(1))
+    eng = SimpleNamespace(cfg=SimpleNamespace(state_dir=tmp_path))
+    now = calendar.timegm((2026, 12, 4, 5, 20, 0))
+    g = tmp_path / "growth.csv"
+    g.write_text("x\n")
+    os.utime(g, (now - 10 * 3600, now - 10 * 3600))
+    assert rc.learning_night_tick(eng, None, None, now=now) is False and not calls          # свежий — не трогаем
+    os.utime(g, (now - 34 * 3600, now - 34 * 3600))
+    quiet = calendar.timegm((2026, 12, 4, 5, 50, 0))
+    assert rc.learning_night_tick(eng, None, None, now=quiet) is False and not calls        # сброс счетов — ждём
+    assert rc.learning_night_tick(eng, None, None, now=now) is True and calls == [1]
+    assert rc.learning_night_tick(eng, None, None, now=now + 3600) is False and calls == [1]  # не чаще раза в 12 ч

@@ -1189,6 +1189,16 @@ def main() -> None:
                     panel.send(ac)
             except Exception as e:  # noqa: BLE001 — отчёт не мешает торговле
                 print(f"autocheck error: {type(e).__name__}: {e}", flush=True)
+            try:                               # 04.12 пульс мозга: самочекап каждый проход, действие по красному сразу
+                from tradebot.crypto import pulse as pulse_mod
+                if getattr(eng, "pulse", None) is None:
+                    eng.pulse = pulse_mod.Pulse(cfg.state_dir)
+                with eng.lock:
+                    pm = eng.pulse.step(eng, time.time(), eng.thinker)
+                if pm:
+                    panel.alert("\n".join(pm), rest="archive")
+            except Exception as e:  # noqa: BLE001 — пульс не мешает торговле
+                print(f"pulse error: {type(e).__name__}: {e}", flush=True)
             with eng.lock:
                 look = eng.lookout.extra(eng, time.time())
             # 01.12 «мозг в моменте»: новая сделка или новая беда дозора — надзор в ту же минуту, иначе раз в 5 минут

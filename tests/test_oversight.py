@@ -40,7 +40,8 @@ def test_main_streak_is_a_call_once_and_brain_only_shadows(tmp_path, monkeypatch
     assert "Надзор Центра" in ov.status()
 
 
-def test_arena_cooldown_is_live_and_brain_rejects(tmp_path):
+def test_arena_cooldown_is_live_and_brain_rejects(tmp_path, monkeypatch):
+    monkeypatch.setenv("BRAIN_MODE", "careful")   # 04.12: в боевом режиме — учебная ставка (tests/test_fastmode.py)
     a = ArenaEngine(CryptoConfig(coins=["SOL", "ETH"], trend_coins=["SOL", "ETH"], state_dir=tmp_path))
     sd = a.cfg.state_dir
     sd.mkdir(parents=True, exist_ok=True)

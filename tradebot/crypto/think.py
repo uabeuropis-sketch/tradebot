@@ -45,12 +45,26 @@ ENTRY_MIN = float(os.getenv("THINK_ENTRY_MIN", "5"))      # пачка вход�
 ENTRY_MAX = 10                                             # входов в одной пачке
 PLAN_EVERY = float(os.getenv("THINK_PLAN_MIN", "60")) * 60
 DIR_KINDS = ("half", "no_long", "no_short", "no_add", "lock")
+# 04.12 Станислав: «основа мозга — торговать; рассуждениями занимается отдел обучения, параллельно и долей».
+# Торговые случаи (план, позиция против плана, спорный вход, разбор входов, красный пункт самочекапа) идут первыми;
+# обучающие (разбор убытка, эффективность сделки и прочие уроки) — не больше THINK_LEARN_SHARE (30%) суточного бюджета.
+TRADE_KINDS = ("план режима", "позиция против плана", "позиция: спорный вход", "входы: разбор", "чекап: красный пункт")
+
+
+def learn_share() -> float:
+    try:
+        return min(1.0, max(0.0, float(os.getenv("THINK_LEARN_SHARE", "0.3"))))
+    except ValueError:
+        return 0.3
 DIR_MAX_H = 4
 ACTIONS = ("держать", "закрыть", "урезать", "ничего")
 HEAD = ["time_utc", "kind", "key", "cost_usd", "action", "guilty", "lesson", "rule", "did"]
 
 SYSTEM = """Ты — мозг торговой модели (бумажный счёт, крипта, плечо до 4x), опытный трейдер и риск-менеджер.
 Тебе приносят сложный случай. Ответь как профессионал фонда: коротко, по делу, по-русски.
+Ты главный трейдер, а не исследователь: решай быстро и действием. На демо (боевой режим) промедление дороже ошибки —
+сомнительный, но разумный вход лучше урезать, чем запретить; учишься по итогу сделки. На живых деньгах (осторожный
+режим) сомнение — урезать или не входить. Законы, стопы и риск-лимиты не обсуждаются ни в каком режиме.
 Не придумывай данных, которых нет в случае. Цель модели — прибыль с малыми ошибками; стопы — золотое правило.
 
 {book}
@@ -268,6 +282,10 @@ class Thinker:
         frac = (now % 86400) / 86400
         return self.budget * (1 - RESERVE) * min(1.0, frac + 2 / 24)
 
+    def learn_spent(self) -> float:
+        """Сколько за сутки ушло на обучающие случаи (всё, что не TRADE_KINDS)."""
+        return sum(v[1] for k, v in (self.st.get("kinds") or {}).items() if k not in TRADE_KINDS)
+
     def left(self, now: float) -> float:
         self._day(now)
         return self.budget - self.st["spent"]
@@ -282,6 +300,8 @@ class Thinker:
             return False
         if prio > 1 and self.st["spent"] >= self.pace(now):
             return False
+        if kind not in TRADE_KINDS and self.learn_spent() >= learn_share() * self.budget:
+            return False                       # 04.12 доля обучения исчерпана — бюджет торговле
         self.seen.add(key)
         if len(self.seen) > 2000:
             self.seen = set(list(self.seen)[-1000:])
@@ -585,6 +605,7 @@ class Thinker:
                 + (f", не успел {self.st.get('missed', 0)}" if self.st.get("missed") else "")
                 + f", ждут {len(self.entries)}; всего ${self.st.get('total', 0):.2f}, закрыл/урезал {self.st.get('acts', 0)},"
                 f" директив {self.st.get('dirs', 0)}, правил на испытание {self.st.get('rules', 0)}"
+                + f"; на обучение ${self.learn_spent():.2f} (доля до {learn_share():.0%}, торговля первой)"
                 + (f"\n   по видам: {kinds}" if kinds else "") + ("; лимит дня исчерпан." if left <= 0.05 else "."))
 
 

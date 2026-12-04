@@ -18,6 +18,8 @@ import csv
 from collections import Counter, deque
 from datetime import datetime, timezone
 
+from . import fastmode   # 04.12 боевой режим демо: мягкие отказы → учебная ставка
+
 # заявок на открытие в час на бота, выше считаем сбоем (грид в обвал делает много покупок)
 MAX_OPENS_PER_HOUR = {"grid": 40, "ladder": 20, "dca": 20, "breakout": 8, "trend": 8}
 MIN_ORDER_USD = 5.0
@@ -544,10 +546,14 @@ class Brain:
             self._anomaly(bot, "заявка на открытие, хотя бот на паузе")
             return 0.0, "отклонено", "бот на паузе"
         cd = getattr(e, "cooldown", None) or {}
+        soft: list = []                        # 04.12 мягкие отказы, ставшие учебной ставкой (fastmode.py)
         _relax_pauses(e, bot, coin)
         if cd.get(bot, 0) > (e.now or 0):
-            # право мозга (oversight.py, 01.12): пауза новых входов после серии убытков; не аномалия, бот исправен
-            return 0.0, "отклонено", "пауза после серии убытков"
+            # право мозга (oversight.py, 01.12): пауза новых входов после серии убытков; не аномалия, бот исправен.
+            # 04.12 боевой режим демо (fastmode.py): на арене и в учебном кошельке — учебная ставка ×0,25, не отказ
+            r_ = fastmode.soften(e, bot, "пауза после серии", "пауза после серии убытков", soft)
+            if r_:
+                return r_
         # 01.12: серия убытков видна сразу при закрытии сделки (engine.loss_run), а не раз в 5 минут надзора —
         # на 5-м убытке новые входы перекрыты в ту же секунду; пауза надзора обнулит счётчик.
         lr = (getattr(e, "loss_run", None) or {}).get(bot, 0)
@@ -561,9 +567,13 @@ class Brain:
             st = self.__dict__.setdefault("streak_block", {})
             t0 = st.setdefault(bot, e.now or 0)
             if (e.now or 0) - t0 < COOLDOWN_H * 3600:
-                return 0.0, "отклонено", f"{lr} убытков подряд — мозг перекрыл входы сразу, ставлю паузу"
-            st.pop(bot, None)
-            e.loss_run[bot] = 0
+                r_ = fastmode.soften(e, bot, "серия убытков",
+                                       f"{lr} убытков подряд — мозг перекрыл входы сразу, ставлю паузу", soft)
+                if r_:
+                    return r_
+            else:
+                st.pop(bot, None)
+                e.loss_run[bot] = 0
         else:
             (self.__dict__.get("streak_block") or {}).pop(bot, None)
         if e.stale:
@@ -592,7 +602,13 @@ class Brain:
         if rb:
             # 02.12 книга режимов (Станислав: «стратегия должна соответствовать состоянию рынка»): стратегия, которая
             # в этом режиме по устройству теряет (тренд в боковике, сетка в шоке), новых входов и доборов не делает.
-            return 0.0, "отклонено", rb
+            # 04.12 боевой режим демо: «семья не входит в этом режиме» — гипотеза книги, её проверяем учебной ставкой.
+            # План мозга (стороны, монеты), доля 0 у основного и паспорт/предохранитель учебного кошелька — жёсткие.
+            if not rb.startswith("книга режимов: рынок —"):
+                return 0.0, "отклонено", rb
+            r_ = fastmode.soften(e, bot, "книга режимов", rb, soft)
+            if r_:
+                return r_
         from . import toolkit
         sch_free = toolkit.against(bot)   # 03.12 учебный кошелёк: нейтральные и «против рынка» — по своему паспорту
         mkt = getattr(e, "mkt", 0) if (getattr(e, "adapt", False) or getattr(e, "v2", False)) else 0
@@ -665,8 +681,11 @@ class Brain:
             # nc часовых диапазонов — не догоняем. На годе истории такие входы лучшие, за 29.11–01.12 — худшие.
             run = self._run_atr(coin)
             if run is not None and run * (1 if q > 0 else -1) >= nc:
-                return 0.0, "отклонено", (f"не догоняю: {coin} за сутки уже прошла {abs(run):.1f} часовых диапазона "
-                                          f"в сторону сделки (порог {nc:g})")
+                r_ = fastmode.soften(e, bot, "не догоняю",
+                                       f"не догоняю: {coin} за сутки уже прошла {abs(run):.1f} часовых диапазона "
+                                       f"в сторону сделки (порог {nc:g})", soft)
+                if r_:
+                    return r_
         crowd_mult, crowd_why = 1.0, ""
         if getattr(bobj0, "crowd_filter", False) and acc.sleeves[bot].pos(coin).qty * q >= 0:
             # 01.12 фильтр толпы по фандингу (решение Станислава), только копии *_crowd на арене: crowd.py
@@ -675,7 +694,10 @@ class Brain:
                 crowd.refresh(e.now or None)
             crowd_mult, crowd_why = crowd.verdict(coin, 1 if q > 0 else -1, e.now or 0)
             if crowd_mult <= 0:
-                return 0.0, "отклонено", crowd_why
+                r_ = fastmode.soften(e, bot, "толпа", crowd_why, soft)
+                if r_:
+                    return r_
+                crowd_mult = 1.0                 # учебная ставка: край — в fastmode.caps, а не ноль толпы
         if getattr(bobj0, "no_add_against", False) and acc.sleeves[bot].pos(coin).qty * q > 0:
             # 1.12 надзор (сделка А-8667: 6 доборов шорта ARB на росте всего рынка): добор — это рост риска,
             # и когда BTC и 60%+ монет идут против позиции, мозг добор не пускает. Стоп и выходы бота не трогаем.
@@ -688,8 +710,11 @@ class Brain:
             # пока рынок идёт против неё, новых входов и доборов в неё нет. Выходы и стопы бота не трогаем.
             side, why = self._breadth()
             if side and side * q < 0:
-                return 0.0, "отклонено", (f"сторона «{'лонг' if q > 0 else 'шорт'}» выключена мозгом: {ban[2]}; "
-                                          f"рынок против неё ({why})")
+                r_ = fastmode.soften(e, bot, "сторона выключена",
+                                       f"сторона «{'лонг' if q > 0 else 'шорт'}» выключена мозгом: {ban[2]}; "
+                                       f"рынок против неё ({why})", soft)
+                if r_:
+                    return r_
         if e.cfg.no_conflict and not toolkit.is_school(bot):
             # 03.12 учебный кошелёк уступает ядру: встречная позиция кошелька по этой монете закрывается, ядро входит
             # (Д-66: лонг и шорт по одной монете не держим; прогон на истории: без уступки тренд ядра терял 90% итога)
@@ -814,9 +839,12 @@ class Brain:
             risk_k = 1.0
         from . import budget                     # 01.12 бюджет волатильности капсулы и лимит ликвидности (Д-56)
         caps.update(budget.caps(e, bot, coin, sign, price))
+        caps.update(fastmode.caps(e, bot, coin, usd, price, soft))
         if risk_k < 1:
             caps["риск бота до золотых стопов (стоп не ближе 1,5 часового диапазона)"] = usd * risk_k
         name, room = min(caps.items(), key=lambda kv: kv[1])
+        if soft and room >= MIN_ORDER_USD:
+            fastmode.note(e, bot, coin, sign * min(room, usd) / price, price, soft[0][0], soft[0][1])
         if room >= usd:
             return q, "одобрено", (f"в пределах всех лимитов: ${usd:,.0f}, ближе всего к краю «{name}» — "
                                    f"запас ${room - usd:,.0f}")

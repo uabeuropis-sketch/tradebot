@@ -496,8 +496,10 @@ def sides(name: str, key: str) -> list[int]:
     from .codex import is_neutral
     if s.get("neutral") or is_neutral(name):
         return [-1, 1]
+    if s.get("own_side") is not None and key in s["own_side"]:
+        return [-1, 1]              # 04.12 рукав отборщика, доказанный вживую в этом режиме: сторону решает стратегия
     if s.get("against"):
-        return [1]
+        return [1] if s.get("own_side") is None else [-1]
     if s.get("promoted"):          # пришедшие с арены — по рынку: рост лонг, падение и шок шорт, боковик обе стороны
         return {"up": [1], "range": [-1, 1]}.get(key, [-1])
     return [-1]

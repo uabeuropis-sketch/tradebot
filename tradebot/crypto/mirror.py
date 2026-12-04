@@ -516,6 +516,28 @@ class Mirror(AutoScale):
                 + (f"\n   ошибка: {s['last_error']}" if s["last_error"] else ""))
 
 
+def drain(m) -> int:
+    """04.12 (карта конфликтов №10): у каждого счёта биржи своя очередь заявок в памяти (self.q). На обнулении и
+    выключателе позиции закрывались, а заявки, уже стоявшие в очереди, уходили на биржу ПОСЛЕ закрытия и открывали
+    старые позиции снова (ALGO/ARB лонг 04.12). Bybit чистил очередь сам, Binance и Alpaca — нет. Один механизм для
+    всех: выбросить всё, что ещё не отправлено. Возвращает, сколько заявок выброшено."""
+    q = getattr(m, "q", None)
+    n = 0
+    if q is None:
+        return 0
+    while True:
+        try:
+            q.get_nowait()
+            n += 1
+        except queue.Empty:
+            break
+    try:
+        m.stat["dropped_on_kill"] = int(m.stat.get("dropped_on_kill") or 0) + n
+    except Exception:  # noqa: BLE001 — счётчик не мешает закрытию
+        pass
+    return n
+
+
 class MirrorSet:
     """Несколько счетов бирж сразу (03.12): каждая сделка основного — на каждый счёт, стопы — на каждый, учёт раздельный."""
 
@@ -546,6 +568,7 @@ class MirrorSet:
         """Выключатель: закрыть всё на каждом счёте биржи, который это умеет. {имя счёта: заявок или текст ошибки}."""
         out = {}
         for m in self.mirrors:
+            drain(m)                                     # очередь — у всех счетов, даже у тех, кто закрывать не умеет
             if hasattr(m, "close_all"):
                 try:
                     out[getattr(m, "name", type(m).__name__)] = m.close_all(why)

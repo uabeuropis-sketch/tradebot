@@ -161,3 +161,23 @@ def test_guard_every_neutral_wallet_sleeve_opens_both_sides(monkeypatch):
     for n in names:
         for key in ("down", "shock"):
             assert toolkit.sides("sch_" + n, key) == [-1, 1], n
+
+
+def test_selected_sleeve_side_belongs_to_strategy_where_proven_live(monkeypatch):
+    """04.12 сверка с правилами: отборщик брал «выкуп пролива» по полке «Капитуляция», а кошелёк давал ему «только
+    шорт» (24 отказа лонга). Сторож: в режиме, где стратегия доказана вживую, сторону решает стратегия; где не
+    доказана — по рынку, как раньше."""
+    from tradebot.kb import select, live
+    from tradebot.crypto import toolkit
+    monkeypatch.setattr(select, "enabled", lambda: True)
+    monkeypatch.setattr(select, "_load", lambda sd: {"added": {"flush": {"sid": "flush_buy", "name": "Выкуп пролива"},
+                                                               "hedge_a1": {"sid": "hedge", "name": "Страховщик"}}})
+    monkeypatch.setattr(live, "load", lambda sd: {"strategies": {
+        "flush_buy": {"by": {"down": {"verdict": "работает"}, "up": {"verdict": "мало сделок"}}},
+        "hedge": {"by": {"down": {"verdict": "мало сделок"}}}}})
+    sp = select.added_specs("x")
+    monkeypatch.setattr(toolkit, "spec", lambda n: sp.get(n.removeprefix("sch_")))
+    monkeypatch.setattr(toolkit, "is_school", lambda n: n.startswith("sch_"))
+    assert toolkit.sides("sch_flush", "down") == [-1, 1] and toolkit.against("sch_flush")
+    assert toolkit.sides("sch_flush", "up") == [-1]          # в росте не доказан — сторона по умолчанию кошелька
+    assert toolkit.sides("sch_hedge_a1", "down") == [-1, 1]  # страховщик — нейтральная книга (codex.is_neutral)

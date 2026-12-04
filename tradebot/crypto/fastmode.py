@@ -27,7 +27,7 @@ import os
 from datetime import datetime, timezone
 from pathlib import Path
 
-SOFT_KINDS = ("пауза после серии", "серия убытков", "книга режимов", "сторона выключена", "не догоняю", "толпа")
+SOFT_KINDS = ("пауза после серии", "серия убытков", "книга режимов", "сторона выключена", "не догоняю", "толпа", "С-5 проба")
 LOG = "fast_bets.csv"
 
 

@@ -1,0 +1,43 @@
+"""04.12 сверка торговли с правилами: учебный кошелёк — второе направление, а не копия ставки ядра.
+На сервере sch_grid_short открывал те же лоты, что сетка ядра (SEI, NEAR в одну минуту), sch_cta_* — те же шорты, что
+CTA ядра. Сторож класса: ни один направленный рукав кошелька не входит в монету, где ядро уже стоит в ту же сторону."""
+from tradebot.crypto.config import CryptoConfig
+from tradebot.crypto.engine import Engine
+from tradebot.crypto.market import Bar
+from tradebot.crypto.paper import Sleeve
+
+T0 = 1_764_000_000
+
+
+def _eng(tmp_path, monkeypatch):
+    monkeypatch.setenv("MARKET_SIDE_GUARD", "off")
+    e = Engine(CryptoConfig(coins=["SOL"], trend_coins=["SOL"], state_dir=tmp_path), persist=False)
+    bars = [Bar(T0 - (120 - i) * 3600, 100, 100.5, 99.5, 100 + (i % 2) * 0.1) for i in range(120)]
+    e.hist["SOL"] = bars
+    e.prices = {"SOL": bars[-1].close}
+    e.now = T0
+    for n in ("sch_grid_short", "sch_cta_trend", "sch_pairs"):
+        e.account.sleeves[n] = Sleeve(1000.0)
+    return e
+
+
+def test_school_sleeve_does_not_copy_core_side(tmp_path, monkeypatch):
+    e = _eng(tmp_path, monkeypatch)
+    e.account.sleeves["grid"].pos("SOL").qty = -1.0                      # ядро уже в шорте SOL
+    for bot in ("sch_grid_short", "sch_cta_trend"):
+        q, verdict, why = e.brain._check_open(bot, "SOL", -1.0, 100.0, False, maker=True)
+        assert q == 0 and "не дублирует ядро" in why, (bot, why)
+
+
+def test_neutral_leg_and_free_coin_not_blocked_by_dup_rule(tmp_path, monkeypatch):
+    e = _eng(tmp_path, monkeypatch)
+    e.account.sleeves["grid"].pos("SOL").qty = -1.0
+    _, _, why = e.brain._check_open("sch_pairs", "SOL", -1.0, 100.0, False, maker=True)
+    assert "не дублирует ядро" not in why                                 # нога пары — часть нейтральной книги
+    e.account.sleeves["grid"].pos("SOL").qty = 0.0
+    _, _, why = e.brain._check_open("sch_grid_short", "SOL", -1.0, 100.0, False, maker=True)
+    assert "не дублирует ядро" not in why                                 # монета свободна — рукав входит
+    monkeypatch.setenv("SCHOOL_NO_DUP", "off")
+    e.account.sleeves["grid"].pos("SOL").qty = -1.0
+    _, _, why = e.brain._check_open("sch_grid_short", "SOL", -1.0, 100.0, False, maker=True)
+    assert "не дублирует ядро" not in why

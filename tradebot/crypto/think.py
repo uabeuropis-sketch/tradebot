@@ -168,8 +168,8 @@ def open_sides(eng, bot: str) -> set:
     except Exception:  # noqa: BLE001
         pass
     try:
-        from .brain import MARKET_NEUTRAL
-        neutral = bot.split("_")[0] in MARKET_NEUTRAL
+        from .codex import is_neutral
+        neutral = is_neutral(bot)
     except Exception:  # noqa: BLE001
         neutral = False
     mkt = getattr(eng, "mkt", 0) if (getattr(eng, "adapt", False) or getattr(eng, "v2", False)) else 0

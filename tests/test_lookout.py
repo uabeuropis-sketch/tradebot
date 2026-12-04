@@ -52,3 +52,20 @@ def test_scenarios_attached_as_watch_not_call():
     src = inspect.getsource(lookout.Lookout.extra) if hasattr(lookout, "Lookout") else open(lookout.__file__).read()
     assert '("call", "основной", scenarios.text' not in src
     assert '("watch", "основной", scenarios.text' in src
+
+
+def test_repeat_small_error_is_logged_not_called(tmp_path, monkeypatch):
+    """04.12 дебюрократизация: повтор мелкой ошибки — в журнал для обучения, не вызов Центра; дорогая сделка — вызов."""
+    from datetime import datetime, timezone
+    from tradebot.crypto import errcost
+    now = 3_000_000
+    t = datetime.fromtimestamp(now - 60, timezone.utc).isoformat(timespec="seconds")
+    rows = [{"time": t, "bot": "grid", "coin": "SUI", "pct": -0.002, "repeats": 5, "kind": "grid: защита",
+             "reason": "защита"},
+            {"time": t, "bot": "trend", "coin": "BTC", "pct": -0.015, "repeats": 0, "kind": "trend: стоп",
+             "reason": "стоп"}]
+    monkeypatch.setattr(errcost, "losses", lambda *_a, **_k: rows)
+    lk = Lookout(tmp_path)
+    sig = lk._cost(SimpleNamespace(), now)
+    assert [k for k, _ in sig] == ["big_loss:trend:BTC"]
+    assert "повтор 6-й" in (tmp_path / "lookout.csv").read_text()

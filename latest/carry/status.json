@@ -1,5 +1,5 @@
 {
- "time_utc": "2026-12-04 22:34",
+ "time_utc": "2026-12-04 23:35",
  "equity": 9995.33,
  "capital": 10000.0,
  "pnl_pct": -0.047,
@@ -16,23 +16,23 @@
  "funding_usd": 0.0,
  "fees_usd": 2.93,
  "trades": 1,
- "universe": 57,
+ "universe": 67,
  "top_funding": [
   [
-   "EVAA",
-   612.7
-  ],
-  [
    "FIGHT",
-   69.7
+   78.6
   ],
   [
    "XMR",
-   34.7
+   36.3
   ],
   [
-   "XAG",
-   22.5
+   "ZRO",
+   10.9
+  ],
+  [
+   "ZEC",
+   10.9
   ],
   [
    "STRK",
@@ -41,24 +41,24 @@
  ],
  "bottom_funding": [
   [
-   "SKHYNIX",
-   -66.6
-  ],
-  [
-   "ANT",
-   -96.4
+   "XLM",
+   -87.3
   ],
   [
    "WLFI",
-   -117.4
+   -89.5
+  ],
+  [
+   "SKHYNIX",
+   -203.9
   ],
   [
    "STABLE",
-   -308.9
+   -413.4
   ],
   [
    "BIGTIME",
-   -1071.5
+   -857.7
   ]
  ],
  "exec": "demo",

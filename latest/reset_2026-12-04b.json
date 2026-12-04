@@ -1,0 +1,32 @@
+{
+ "tag": "2026-12-04b",
+ "phase": "done",
+ "t_begin": 1796388302,
+ "usd": 10000.0,
+ "main_equity_before": 9918.1,
+ "exchanges_close": {
+  "bybit": {
+   "closed": 11,
+   "cancelled": 0
+  },
+  "alpaca_only": {
+   "closed": "не умеет"
+  }
+ },
+ "t_done": 1796388328,
+ "archive": "/home/bot/tradebot/state/crypto/archive/reset_2026-12-04b",
+ "moved": [
+  "state.json",
+  "crane.json",
+  "journal.csv",
+  "recon_state.json",
+  "budget.json",
+  "guard.json"
+ ],
+ "balance": {
+  "bybit": "было 9914.78 USDT, стало 10000.00",
+  "alpaca_only": "баланс не меняется (не демо-счёт с виртуальными деньгами)"
+ },
+ "balance_done": true,
+ "t_balance": 1796388338
+}

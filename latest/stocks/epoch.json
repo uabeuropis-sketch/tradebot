@@ -1,0 +1,16 @@
+{
+ "epoch_ts": 1796388300.0,
+ "t_snap": 1796388338,
+ "broker_equity": 100000.0,
+ "bots": {
+  "sideavg_2x": 10000.0,
+  "sideavg_1x": 10000.0,
+  "rsi2_1x": 10000.0,
+  "rsi2_2x": 10000.0,
+  "macro_rot": 10000.0,
+  "pairs_stk": 10000.0,
+  "etf_trend": 30000.0,
+  "opt_wheel": 10000.0
+ },
+ "total": 100000.0
+}

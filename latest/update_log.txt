@@ -1,8 +1,3 @@
-## 2026-12-04 07:47 UTC 2486587d: поставлено, служба работает
-## 2026-12-04 07:56 UTC b419f75a: поставлено, служба работает
-## 2026-12-04 08:28 UTC 6a02c6c7: поставлено, служба работает
-## 2026-12-04 08:37 UTC 0b3cb126: поставлено, служба работает
-## 2026-12-04 08:47 UTC 14fed7ae: поставлено, служба работает
 ## 2026-12-04 09:45 UTC 14a4f528: поставлено, служба работает
 ## 2026-12-04 09:53 UTC 60f5326c: поставлено, служба работает
 ## 2026-12-04 10:12 UTC 7ca059ce: поставлено, служба работает
@@ -18,3 +13,53 @@
 ## 2026-12-04 12:13 UTC 67fb17fe: поставлено, служба работает
 ## 2026-12-04 12:22 UTC 9a91ced7: поставлено, служба работает
 ## 2026-12-04 12:32 UTC c1e7422a: поставлено, служба работает
+## 2026-12-04 12:43 UTC 6bad76ad: тесты не прошли дважды — версия отклонена
+.................................F
+=================================== FAILURES ===================================
+___________________ test_no_new_hour_pauses_in_trading_code ____________________
+
+    def test_no_new_hour_pauses_in_trading_code():
+        bad = []
+        for p in sorted((ROOT / "tradebot").rglob("*.py")):
+            rel = p.relative_to(ROOT).as_posix()
+            for i, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
+                if PAT.search(line) and not any(f == rel and frag in line for f, frag in ALLOW):
+                    bad.append(f"{rel}:{i}: {line.strip()}")
+>       assert not bad, "пауза торговли по часам/суткам (недопустимо, см. tradebot/crypto/pauses.py):\n" + "\n".join(bad)
+E       AssertionError: пауза торговли по часам/суткам (недопустимо, см. tradebot/crypto/pauses.py):
+E         tradebot/crypto/arena.py:740: self.cool_until = ctx.now + 24 * 3600
+E         tradebot/crypto/arena.py:799: self.cool_until = ctx.now + 24 * 3600
+E       assert not ['tradebot/crypto/arena.py:740: self.cool_until = ctx.now + 24 * 3600', 'tradebot/crypto/arena.py:799: self.cool_until = ctx.now + 24 * 3600']
+
+tests/test_no_pauses.py:64: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_no_pauses.py::test_no_new_hour_pauses_in_trading_code - Ass...
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+1 failed, 709 passed, 8 deselected in 83.87s (0:01:23)
+## 2026-12-04 12:54 UTC d460f045: тесты не прошли дважды — версия отклонена
+[ 59%]
+........................................................................ [ 64%]
+...........................................................F
+=================================== FAILURES ===================================
+_________________ test_pair_stop_and_leg_stop_close_both_legs __________________
+
+    def test_pair_stop_and_leg_stop_close_both_legs():
+        b, acc = _bot()
+        b._step(-1.5, _ctx(acc, 0))                               # ETH дешёвый: лонг ETH + шорт BTC
+        assert _legs(b, acc)[0] > 0
+        b._step(-4.1, _ctx(acc, 1))                               # ушло на 4 шага — стоп пары
+        assert not b.book and _legs(b, acc) == (0.0, 0.0)
+        b._step(-1.5, _ctx(acc, 2))
+>       assert not b.book                                         # пауза сутки после стопа
+        ^^^^^^^^^^^^^^^^^
+E       AssertionError: assert not {'d': 1, 'units': [(-1.5, 0.17708333333333334, -0.005902777777777778)], 't0': 1796004000, 'best': 0.0}
+E        +  where {'d': 1, 'units': [(-1.5, 0.17708333333333334, -0.005902777777777778)], 't0': 1796004000, 'best': 0.0} = <tradebot.crypto.arena.RatioGridBot object at 0x70b67e1ddc70>.book
+
+tests/test_ratio_grid.py:77: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_ratio_grid.py::test_pair_stop_and_leg_stop_close_both_legs
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+1 failed, 923 passed, 8 deselected in 89.56s (0:01:29)
+## 2026-12-04 13:12 UTC df8cd49c: поставлено, служба работает
+## 2026-12-04 13:22 UTC 305cdb1a: поставлено, служба работает
+## 2026-12-04 13:32 UTC 0cd52648: поставлено, служба работает

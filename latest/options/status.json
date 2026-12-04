@@ -1,13 +1,13 @@
 {
- "time_utc": "2026-12-04T12:35:21Z",
+ "time_utc": "2026-12-04T13:35:24Z",
  "capital": 100000.0,
- "equity": 99124.72,
- "pnl": -875.28,
- "pnl_pct": -0.0088,
+ "equity": 99129.11,
+ "pnl": -870.89,
+ "pnl_pct": -0.0087,
  "peak": 112964.66,
- "day_pnl": -875.28,
- "open_risk": 3791.2,
- "net_delta": -1523.01,
+ "day_pnl": -870.89,
+ "open_risk": 4742.2,
+ "net_delta": -432.28,
  "paused": "",
  "open": [
   {
@@ -17,7 +17,7 @@
    "venue": "deribit",
    "kind": "credit",
    "entry_cf": 109.03,
-   "pnl": -32.98,
+   "pnl": -25.55,
    "risk": 809.66,
    "days_left": 6.8,
    "why": "колл-спред 57000/60000, 7 дн., дельта 0.22, премия $363.43 из ширины $3,000.00",
@@ -30,7 +30,7 @@
    "venue": "deribit",
    "kind": "debit",
    "entry_cf": -939.7,
-   "pnl": -23.09,
+   "pnl": -20.1,
    "risk": 989.54,
    "days_left": 6.8,
    "why": "календарь 52000: продаём 7 дн. (IV 90%), покупаем 21 дн. (IV 74%), дебет $1,174.63",
@@ -43,7 +43,7 @@
    "venue": "deribit",
    "kind": "credit",
    "entry_cf": 114.24,
-   "pnl": 5.26,
+   "pnl": 17.5,
    "risk": 995.87,
    "days_left": 6.8,
    "why": "колл-спред 75/79, 7 дн., дельта 0.21, премия $0.42 из ширины $4.00",
@@ -56,11 +56,24 @@
    "venue": "deribit",
    "kind": "debit",
    "entry_cf": -964.32,
-   "pnl": -284.44,
+   "pnl": -262.88,
    "risk": 996.12,
    "days_left": 6.8,
    "why": "календарь 68: продаём 7 дн. (IV 89%), покупаем 21 дн. (IV 84%), дебет $2.46",
    "decision": "ОП-Р-68"
+  },
+  {
+   "id": "ОП7",
+   "bot": "opt_cal",
+   "under": "ETH",
+   "venue": "deribit",
+   "kind": "debit",
+   "entry_cf": -911.28,
+   "pnl": -39.84,
+   "risk": 951.0,
+   "days_left": 6.8,
+   "why": "календарь 1600: продаём 7 дн. (IV 83%), покупаем 21 дн. (IV 75%), дебет $43.39",
+   "decision": "ОП-Р-229"
   }
  ],
  "closed": 2,
@@ -82,13 +95,13 @@
   "SOL": "deribit"
  },
  "bybit_demo": {
-  "sent": 0,
-  "filled": 0,
-  "skipped": 0,
+  "sent": 8,
+  "filled": 8,
+  "skipped": 3,
   "errors": 0,
   "last_error": "",
-  "last": "",
-  "open": 0
+  "last": "ОП2: 2 из 2 ног",
+  "open": 4
  },
  "errors": {}
 }

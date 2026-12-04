@@ -1,6 +1,6 @@
 # Сервер: версия и настройки
 
-- Стоит версия: c1e7422a2b2b; отклонённых версий: 21
+- Стоит версия: 0cd5264880a9; отклонённых версий: 23
 - Службы и таймеры из репозитория ставятся сами: да
 - Команда замены ключей tradebot-key: есть
 
@@ -38,6 +38,7 @@
   CARRY_CASH_ENTER = 0.15
   CARRY_DESK = on
   CARRY_DISP = off
+  CARRY_EXEC = demo
   CARRY_SHARE_CASH = 1.0
   CODEX_EXP_SINCE_MAIN = ladder=2026-12-02T00:00
   CODEX_OFF = П-2

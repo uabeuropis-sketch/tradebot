@@ -46,6 +46,8 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import pauses
+
 API = "https://api.bybit.com"
 TF_MIN = int(os.getenv("HUNT_TF", "15"))                  # свеча сканера, минуты
 TF_FAST = int(os.getenv("HUNT_TF_FAST", "5"))             # 04.12: второй таймфрейм — быстрые тренды (0 — выкл)
@@ -65,7 +67,7 @@ FEE_MAKER, FEE_TAKER = 0.0002, 0.00055                    # Bybit перпы, о
 SLIP_MIN = 0.0005
 ORDER_TTL_S = int(os.getenv("HUNT_ORDER_TTL_S", "900"))   # 04.12: заявка на откате живёт 15 минут (было 3 мин у цены)
 PULLBACK_ATR = float(os.getenv("HUNT_PULLBACK_ATR", "0.25"))  # 04.12: вход на откате, а не на выдохе серии (×ATR от цены)
-COOL_S = 2 * 3600                                         # после стопа по монете — 2 часа отдыха
+COOL_S = pauses.after_stop_s()                            # после стопа ≤ 1 мин (04.12, было 2 ч; закон «паузы недопустимы»)
 TIME_STOP_S, MAX_HOLD_S = 4 * 3600, 12 * 3600
 STREAK = 5
 SCORE_MIN = float(os.getenv("HUNT_SCORE_MIN", "2.5"))

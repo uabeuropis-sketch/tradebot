@@ -22,17 +22,18 @@ import time
 from pathlib import Path
 
 from . import arena as _arena  # noqa: F401  (bear.py и arena.py импортируют друг друга: arena первой)
+from . import pauses
 from .bear import BearBot
 
 FRESH_S = 1800              # сигнал сканера живёт две свечи по 15 минут
 STOP_ATR, STOP_MIN, STOP_MAX = 1.5, 0.006, 0.04
 RR = 3.0
-COOL_S = 2 * 3600
+COOL_S = pauses.after_stop_s()  # после стопа ≤ 1 мин (04.12, было 2 ч; закон «паузы недопустимы»)
 # 04.12 (чекап 07:00 NY: 13 сделок −$14,3, 7 стопов, 4 — в первые 15 минут, средний R −0,41): рукав входил по рынку
 # на закрытии свечи сигнала — на выдохе серии. Как у тренд-фолловеров: ждём отката к сигналу (PULL_ATR диапазона против
 # движения) в пределах свежести сигнала, стоп — за структурой (экстремум 6 свечей сигнала + запас), а не по ATR от входа.
 PULL_ATR = float(os.getenv("HUNT_WALLET_PULL_ATR", "0.25"))
-SWING_PAD_ATR = 0.2           # после стопа монета у рукава отдыхает 2 ч (как hunt.COOL_S)
+SWING_PAD_ATR = 0.2           # запас стопа за экстремумом
 _CACHE: dict = {"p": None, "mt": 0.0, "v": {}}
 KEEP_S = 48 * 3600          # монета разведки остаётся у рукава 48 ч (позиция живёт ≤12 ч — открытая не теряется)
 MAX_EXTRA = int(os.getenv("HUNT_WALLET_COINS", "30"))

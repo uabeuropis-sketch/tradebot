@@ -1062,10 +1062,27 @@ class StockEngine:
         for sym, p in list(self.sleeves[bot.name].pos.items()):
             self.trade(bot, sym, -p["qty"], why)
 
+    def _epoch_snap(self, now: float) -> None:
+        from . import epoch
+        if epoch.start_ts() is None or not self.persist:
+            return
+        try:
+            d = epoch.read(self.state_dir)
+            if d and d.get("epoch_ts") == epoch.start_ts():
+                return
+            acct = self.api.account()
+            eq = float(acct.get("equity")) if acct.get("equity") is not None else None
+            got = epoch.snap(self.state_dir, now, eq, {n: s.equity(self.prices) for n, s in self.sleeves.items()})
+            if got:
+                self.events.append(f"📍 Акции: отсечка новой версии, счёт ${eq or got['total']:,.0f} — результат считаем от него.")
+        except Exception as e:  # noqa: BLE001 — снимок не должен останавливать торговлю
+            print(f"stocks epoch: {type(e).__name__}: {e}", flush=True)
+
     def step(self, now: float | None = None) -> None:
         with self.lock:
             self.clock = self.api.clock()
             now = now or self.clock["now"]
+            self._epoch_snap(now)                   # 04.12: отсечка новой версии (stocks/epoch.py), разово
             if not self.clock["open"]:
                 self.stops.sync()                   # ночью: сработавшее записать, GTC проверить, DAY — на завтра
                 self.after_close(now)

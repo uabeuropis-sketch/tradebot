@@ -99,9 +99,27 @@ def test_release_intro_once_per_version(tmp_path):
     e, p, sent = setup(tmp_path)
     assert p.release_intro("v1.14")
     txt = [kw["text"] for m, kw in sent if m == "sendMessage"]
-    assert txt and "обновлена до v1.14" in txt[0] and "Как устроено принятие решений" in txt[0]
+    assert txt and "Добро пожаловать в новую версию Mercury Trading" in txt[0] and "ЦИФРЫ СЕЙЧАС" in "".join(txt)
+    assert all(len(t) <= 3900 for t in txt) and not any("Т-" in t[:12] for t in txt)
     assert not p.release_intro("v1.14")
     assert p.release_intro("v1.15")
+
+
+def test_split_parts_keeps_paragraphs():
+    from tradebot.crypto.panel import split_parts
+    text = "\n\n".join(["а" * 1500, "б" * 1500, "в" * 1500, "г" * 9000])
+    parts = split_parts(text)
+    assert all(len(x) <= 3800 for x in parts) and "".join(parts).replace("\n", "") == text.replace("\n", "")
+    assert parts[0] == "а" * 1500 + "\n\n" + "б" * 1500
+
+
+def test_release_intro_falls_back_to_intro_without_doc(tmp_path, monkeypatch):
+    from tradebot.crypto import panel as panel_mod
+    monkeypatch.setattr(panel_mod, "RELEASE_DOC", tmp_path / "нет.md")
+    e, p, sent = setup(tmp_path)
+    assert p.release_intro("v9")
+    txt = [kw["text"] for m, kw in sent if m == "sendMessage"]
+    assert txt and "обновлена до v9" in txt[0] and "Как устроено принятие решений" in txt[0]
 
 
 def test_vote_buttons_owner_decides(tmp_path):

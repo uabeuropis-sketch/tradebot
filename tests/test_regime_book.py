@@ -445,3 +445,16 @@ def test_shock_keeper_life_fast_exit_and_step(tmp_path, monkeypatch):
     e.desk.shock_until = 0                                    # шок кончился — шаг прежний
     regime_book.shock_keeper(e, c, Bar(t + 60, px, px, px, px), 60)
     assert g.step == base_step
+
+
+def test_book_message_only_on_regime_change(tmp_path, monkeypatch):
+    """04.12 Т-784: «Книга режимов: рынок — …» в группу только при смене режима, не на каждый перелив внутри режима."""
+    e = _main(tmp_path, monkeypatch)
+    e.desk.state = 0
+    e.events = []
+    e._book_alloc()
+    assert sum(x.startswith("📚 Книга режимов") for x in e.events) == 1
+    p = e.prices
+    e.account.sleeves["grid"].capital += 0.1 * sum(s.equity(p) for s in e.account.sleeves.values())   # освободился капитал
+    e._book_alloc()
+    assert sum(x.startswith("📚 Книга режимов") for x in e.events) == 1

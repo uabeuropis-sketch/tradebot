@@ -300,3 +300,13 @@ def test_noc5_twin_skips_only_c5(monkeypatch):
             assert law and law[0] == "С-5"
         else:
             assert not law or law[0] != "С-5"
+
+
+def test_school_sleeve_family_and_flush_is_mean_reversion():
+    """04.12 вызов №613: рукав sch_<бот> — семья бота; выкуп пролива — возврат к среднему (Т-2 только против сильного тренда)."""
+    from tradebot.crypto import codex
+    assert codex.family("sch_flush") == "flush" and codex.family("sch_grid_short") == "grid"
+    assert codex.family("v1_trend") == "trend" and codex.family("trend·v1") == "trend"
+    assert not codex.against_trend(codex.family("sch_flush"), 1, 1.0, -1)       # слабый тренд против — можно
+    assert codex.against_trend(codex.family("sch_flush"), 1, 99.0, -1)          # сильный — нельзя
+    assert codex.against_trend(codex.family("sch_rally_short"), 1, 1.0, -1)     # направленный — как раньше

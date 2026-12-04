@@ -304,9 +304,28 @@ def test_neutral_wallet_risk_counts_net_pair_not_legs(tmp_path, monkeypatch):
     assert abs(used - max(lo, sh)) < 1e-6                     # не lo + sh
     # направленный рукав видит чистый риск пары
     used2, room2 = pilot.wallet_room(e, "sch_grid_short", -1, cap)
-    assert abs(used2 - max(lo, sh)) < 1e-6 and abs(room2 - (cap - used2)) < 1e-6
+    assert abs(used2 - max(lo, sh)) < 1e-6 and abs(room2 - min(cap - used2, 0.5 * cap)) < 1e-6
     # кошелёк исчерпан: нога, выравнивающая пару, место ещё получает (до равенства сторон)
     tight = max(lo, sh)
     _, r_lo = pilot.wallet_room(e, "sch_relval", 1, tight)
     _, r_sh = pilot.wallet_room(e, "sch_relval", -1, tight)
-    assert abs(r_lo - max(0.0, sh - lo)) < 1e-6 and abs(r_sh - max(0.0, lo - sh)) < 1e-6
+    assert abs(max(0.0, r_lo) - max(0.0, sh - lo)) < 1e-6 and abs(max(0.0, r_sh) - max(0.0, lo - sh)) < 1e-6
+
+
+def test_one_wallet_sleeve_takes_at_most_half_of_wallet_risk(tmp_path, monkeypatch):
+    """04.12 вызовы №616/617: sch_rally_short держал весь риск кошелька ($81 из $80) — охотникам места не было.
+    Рукав берёт ≤ SCHOOL_SLEEVE_SHARE (50%) риска кошелька, остальное место — другим рукавам; общий потолок тот же."""
+    from tradebot.crypto import pilot
+    e = _main(tmp_path, monkeypatch)
+    c = e.cfg.coins[0]
+    px = e.prices[c]
+    e.account.fill("sch_rally_short", c, -300 / px, px, True, "тест")
+    r = pilot.open_risk(e, "sch_rally_short")
+    cap = 1.5 * r                                    # рукав уже выше половины
+    _, mine = pilot.wallet_room(e, "sch_rally_short", -1, cap)
+    _, other = pilot.wallet_room(e, "sch_relval", -1, cap)
+    assert mine < 0 and abs(mine - (0.5 * cap - r)) < 1e-6
+    assert abs(other - (cap - r)) < 1e-6 and other > 0
+    monkeypatch.setenv("SCHOOL_SLEEVE_SHARE", "1")
+    _, mine1 = pilot.wallet_room(e, "sch_rally_short", -1, cap)
+    assert abs(mine1 - (cap - r)) < 1e-6

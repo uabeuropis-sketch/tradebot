@@ -342,6 +342,9 @@ def risk_room(eng, bot: str, coin: str, q: float, price: float) -> tuple[float, 
     if eq <= 0:
         return 1.0, ""
     cap = book_risk(eng, bot) * eq
+    if not w:                                  # 04.12 таргет загрузки: книга рукава ядра — от капитала × load_k
+        from . import loadtarget
+        cap *= loadtarget.k_of(eng, bot)
     pos = sl.pos(coin)
     q0 = getattr(pos, "qty", 0) or 0
     q0 = q0 if q0 * q > 0 else 0.0                  # встречная заявка закрывает, а не добирает

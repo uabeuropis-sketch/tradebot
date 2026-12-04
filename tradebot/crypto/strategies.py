@@ -94,7 +94,8 @@ class Bot:
             if w:
                 return w / toolkit.slots()
         eq = ctx.account.sleeves[self.name].equity(ctx.prices)
-        return max(eq, 0.0) / len(self.coins)
+        # 04.12 таргет загрузки (loadtarget.py): рукав, который торгует, считает размер от капитала × load_k
+        return max(eq, 0.0) * self.load_k / len(self.coins)
 
     def on_bar(self, coin: str, bar: Bar, ctx: Ctx) -> None: ...
 
@@ -117,6 +118,7 @@ class Bot:
         return self.mkt_override or market_regime(hist, ma_hours)
     scen_risk: bool = False                # слушает сценарный риск-офис (scenarios.py): размер и действия, только арена
     situ_react: bool = False               # применяет реакцию из книги ситуаций (situations.py), только арена
+    load_k: float = 1.0                    # 04.12 множитель капитала от таргета загрузки (loadtarget.py), 1 — выкл
     vol_size: float = 0.0                  # размер от волатильности: дневное колебание позиции ≤ доли счёта (0 — выкл)
     # 03.12 Б-3 (план «до фондов»): паритет риска как у CTA (Man AHL, Winton, «черепахи»). Размер позиции обратно
     # пропорционален дневной волатильности монеты: спокойная монета — крупнее, бешеная — мельче, каждая позиция несёт

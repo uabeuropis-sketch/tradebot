@@ -1348,6 +1348,11 @@ class Engine:
 
     def end_of_slice(self, hours: float) -> None:
         with self.lock:
+            try:                                 # 04.12 таргет загрузки портфеля (loadtarget.py), раз в проход
+                from . import loadtarget
+                loadtarget.tick(self)
+            except Exception as e:  # noqa: BLE001
+                print(f"loadtarget error: {type(e).__name__}: {e}", flush=True)
             self._hour_now = self.hour_tick()
             run_v2 = self._hour_now
             if getattr(self, "v2", False) and self.desk.t is not None:

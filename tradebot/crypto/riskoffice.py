@@ -81,10 +81,14 @@ def snapshot(eng, book: str) -> dict:
         by_coin[c] = by_coin.get(c, 0.0) + usd * betas[c] * -SHOCK
     worst = min(by_coin.items(), key=lambda kv: kv[1], default=("", 0.0))
     eq = eq or 1.0
+    beta_usd = sum((q * prices[c]) * betas.get(c, 1.0) for _b, c, q, _a in pos if prices.get(c))
     return {"book": book, "equity": round(eq, 2), "long_usd": round(long_usd, 2), "short_usd": round(short_usd, 2),
             "net_pct": round((long_usd - short_usd) / eq, 4), "gross_x": round((long_usd + short_usd) / eq, 3),
             "n_long": n_long, "n_short": n_short, "stress_down_pct": round(down / eq, 4),
-            "stress_up_pct": round(up / eq, 4), "worst_coin": f"{worst[0]} {worst[1] / eq:+.1%}" if worst[0] else ""}
+            "stress_up_pct": round(up / eq, 4), "worst_coin": f"{worst[0]} {worst[1] / eq:+.1%}" if worst[0] else "",
+            # 04.12 «одна ставка» (factor.py): какая доля денег в сделках — чистая ставка на BTC
+            "beta_share": round(abs(beta_usd) / (long_usd + short_usd), 3) if long_usd + short_usd else 0.0,
+            "beta_usd": round(beta_usd, 2)}
 
 
 def warnings(s: dict) -> list[str]:
@@ -94,6 +98,10 @@ def warnings(s: dict) -> list[str]:
         side = "вниз" if s["stress_down_pct"] <= s["stress_up_pct"] else "вверх"
         out.append(f"{s['book']}: если BTC за час уйдёт на {SHOCK:.0%} {side}, счёт потеряет {-worst:.1%} — "
                    f"больше дневного лимита {DAY_LIMIT:.0%}")
+    from .factor import ONE_BET_SHARE, ONE_BET_MIN_GROSS
+    if s.get("book") == "основной" and s.get("gross_x", 0) >= ONE_BET_MIN_GROSS and s.get("beta_share", 0) >= ONE_BET_SHARE:
+        out.append(f"{s['book']}: одна ставка — {s['beta_share']:.0%} денег в сделках держится на одном движении BTC "
+                   f"(бета ${s['beta_usd']:+,.0f}); капитал учебного кошелька — в нейтральные книги")
     if max(s["n_long"], s["n_short"]) >= SAME_SIDE_WARN.get(s["book"], 6):
         side, n = ("лонгов", s["n_long"]) if s["n_long"] >= s["n_short"] else ("шортов", s["n_short"])
         out.append(f"{s['book']}: {n} {side} одновременно — позиции ведут себя как одна большая ставка")

@@ -29,6 +29,11 @@ NET_CAP = float(os.getenv("BRAIN_NET_CAP", "1.00"))     # перекос все�
 FEE_EDGE_MULT = 3.0
 # 01.12 решение Станислава: входы против направления BTC не пускаем никому (MARKET_SIDE_GUARD=off выключает)
 MARKET_NEUTRAL = ("pairs", "hedge", "relval", "carry", "basis")   # 03.12 А-3: relval/carry/basis — тоже нейтральные книги
+
+
+def _neutral(bot: str) -> bool:
+    from .codex import is_neutral          # 04.12: одна проверка нейтральности на весь код (strong_weak, alts_btc, sch_*)
+    return is_neutral(bot)
 MARKET_SIDE_MIN_BETA = float(os.getenv("MARKET_SIDE_MIN_BETA", "0.3"))
 ADD_AGAINST_ATR = float(os.getenv("ADD_AGAINST_ATR", "2"))   # добор против хода ≥2 ATR за сутки не пускаем (арена 29.11–01.12: такие доборы −$17 на позицию, до 2 ATR +$5)
 
@@ -596,7 +601,7 @@ class Brain:
         from . import toolkit
         sch_free = toolkit.against(bot)   # 03.12 учебный кошелёк: нейтральные и «против рынка» — по своему паспорту
         mkt = getattr(e, "mkt", 0) if (getattr(e, "adapt", False) or getattr(e, "v2", False)) else 0
-        neutral = bot.split("_")[0] in MARKET_NEUTRAL
+        neutral = _neutral(bot)
         if mkt and (q > 0) != (mkt > 0) and not sch_free and not neutral:
             # 03.12 А-3: нога рыночно-нейтральной книги (пары, relval) — не ставка против рынка: без неё книга
             # остаётся с одними шортами в падении и становится направленной (pairs 02.12: лонги отсечены, 3 шорта)
@@ -630,7 +635,7 @@ class Brain:
         bside, bwhy = self._btc_side(coin)
         if bside and (q > 0) != (bside > 0) and self._range_exempt(bot):
             bside = 0           # 02.12 копии *_range: возврат к среднему в боковике работает от обоих краёв (см. ниже)
-        if bside and (q > 0) != (bside > 0) and bot.split("_")[0] not in MARKET_NEUTRAL and not sch_free:
+        if bside and (q > 0) != (bside > 0) and not _neutral(bot) and not sch_free:
             # 01.12 решение Станислава («чтобы я больше не видел сделок против рынка»): после −$2 066 тренд-шортов
             # на растущем рынке вход и добор против направления BTC не пускаем никому, а не только при ширине 60%.
             # Исключения: рыночно-нейтральные книги (пары, страховка) и монеты, почти не зависящие от BTC.
@@ -646,7 +651,7 @@ class Brain:
             if (q < 0 and br >= gate) or (q > 0 and br <= 1 - gate):
                 return 0.0, "отклонено", (f"против рынка: {br:.0%} монет выше средней за 10 дней — "
                                           f"{'шорт' if q < 0 else 'лонг'} не открываю")
-        if (_on_env("ADD_AGAINST_GUARD") and bot.split("_")[0] not in MARKET_NEUTRAL
+        if (_on_env("ADD_AGAINST_GUARD") and not _neutral(bot)
                 and acc.sleeves[bot].pos(coin).qty * q > 0):
             # 01.12 азбука (Станислав: «не детский садик»): не усредняемся против сильного хода. Монета за сутки ушла
             # против позиции на ADD_AGAINST_ATR+ часовых диапазонов — добор не пускаем, стоп и выходы работают.

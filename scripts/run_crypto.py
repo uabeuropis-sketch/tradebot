@@ -195,17 +195,13 @@ def _audit_repair(eng, now: float) -> None:
         print(f"audit repair error: {type(e).__name__}: {e}", flush=True)
 
 
-def learning(eng, panel, arena=None) -> None:
-    """Самообучение (29–30.11.2026): ученик на базе сделок → совет отделов → решение председателя → центр обучения
-    (единая база brain.db, реестр гипотез, математика входов, журнал обучения). learn.py, council.py, school.py.
-    Раз в неделю (вс) — независимый критик второй моделью, если CRITIC=on."""
-    from tradebot.crypto import council, learn, school
+def _learn_council(eng, panel, arena=None) -> tuple[list[str], str]:
+    """Ученик на базе сделок и совет отделов (часть ночной пачки learning)."""
+    from tradebot.crypto import council, learn
     texts = [learn.daily(eng.cfg.state_dir, " · основной портфель", eng.now)]
-    dirs = [("основной портфель", eng.cfg.state_dir)]
     ctext = ""
     if arena is not None:
         texts.append(learn.daily(arena.cfg.state_dir, " · арена", eng.now))
-        dirs.append(("арена", arena.cfg.state_dir))
         if os.getenv("COUNCIL", "on").lower() not in ("off", "no", "0"):
             ctext, props = council.run(arena.cfg.state_dir, arena, eng.now)
             texts.append(ctext)
@@ -222,7 +218,22 @@ def learning(eng, panel, arena=None) -> None:
                 st["proposals"] += 1
                 panel.post_vote(f"С-{st['proposals']}", "🏛 Совет предлагает для основного портфеля:\n" + prop)
             council.save_state(arena.cfg.state_dir, st)
-    panel.digest("\n\n".join(texts), "обучение и совет")
+    return texts, ctext
+
+
+def learning(eng, panel, arena=None) -> None:
+    """Самообучение (29–30.11.2026): ученик на базе сделок → совет отделов → решение председателя → центр обучения
+    (единая база brain.db, реестр гипотез, математика входов, журнал обучения). learn.py, council.py, school.py.
+    Раз в неделю (вс) — независимый критик второй моделью, если CRITIC=on."""
+    from tradebot.crypto import council, learn, school
+    dirs = [("основной портфель", eng.cfg.state_dir)] + ([("арена", arena.cfg.state_dir)] if arena is not None else [])
+    texts, ctext = [], ""
+    try:                                         # Д-12 (04.12): сбой ученика или совета больше не обрывает центр
+        texts, ctext = _learn_council(eng, panel, arena)   # обучения (brain.db) и табель роста — каждая часть отдельно
+    except Exception as e:  # noqa: BLE001
+        print(f"learn/council error: {type(e).__name__}: {e}", flush=True)
+    if texts:
+        panel.digest("\n\n".join(texts), "обучение и совет")
     stocks = getattr(eng, "stocks", None)
     try:
         panel.digest(school.run(eng.cfg.state_dir, arena, stocks_text=stocks.table() if stocks else "",
@@ -697,6 +708,11 @@ def departments_hour(eng, arena, panel, cfg, today, heads_hour: int, depts: bool
                             panel.alert("🎓 Конвейер (раз в час, снятие):\n" + "\n".join(dropped_now), whole=True)
                 except Exception as e:  # noqa: BLE001 — конвейер не мешает отделам
                     print(f"pipeline hour error: {type(e).__name__}: {e}", flush=True)
+                try:                           # 04.12: паспорта раз в час, а не только вечером — после выпуска
+                    from tradebot.crypto import passport   # новых рукавов чекап не видит старый «без паспорта»
+                    passport.run(cfg.state_dir, list(eng.account.sleeves), now=eng.now or None)
+                except Exception as e:  # noqa: BLE001
+                    print(f"passport hour error: {type(e).__name__}: {e}", flush=True)
                 from tradebot.crypto import expectancy
                 culled = []
                 for e_, bk in ((eng, "основной"), (arena, "арена")):

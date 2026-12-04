@@ -227,12 +227,12 @@ def test_deploy_lag_calls_center(tmp_path):
     f = tmp_path / "u.json"
     f.write_text(json.dumps({"main": "a" * 40, "main_ts": 1000, "deployed": "b" * 40, "checked": 4000}))
     assert oversight.deploy_lag(1000 + 20 * 60, f) == []
-    assert oversight.deploy_lag(1000 + 60 * 60, f) == []      # 02.12: обновление раз в час — час ожидания норма
-    out = oversight.deploy_lag(1000 + 80 * 60, f)
-    assert out and out[0][0] == "call" and "отстаёт от main 80 мин" in out[0][2]
+    assert oversight.deploy_lag(1000 + 40 * 60, f) == []      # 04.12: проверка каждые 10 мин + тесты — 45 мин норма
+    out = oversight.deploy_lag(1000 + 50 * 60, f)
+    assert out and out[0][0] == "call" and "отстаёт от main 50 мин" in out[0][2]
     f.write_text(json.dumps({"main": "a", "main_ts": 1000, "deployed": "a", "checked": 1000}))
-    assert oversight.deploy_lag(1000 + 90 * 60, f) == []
-    assert "не проверяло" in oversight.deploy_lag(1000 + 160 * 60, f)[0][2]
+    assert oversight.deploy_lag(1000 + 80 * 60, f) == []
+    assert "не проверяло" in oversight.deploy_lag(1000 + 100 * 60, f)[0][2]
 
 
 def test_alerts_go_to_center_not_group(tmp_path, monkeypatch):
@@ -350,3 +350,18 @@ def test_idle_call_key_ignores_changing_reasons():
     d = "чекап: «весь депозит работает (основной)» не выполнено — в рынке 18% капитала уже 1.7 ч. Главные причины отказов за 2 ч: y ×9"
     assert _key(c) == _key(d)
     assert _key("основной: PEPE застрял") != _key("основной: DOGE застрял")
+
+
+def test_short_streak_without_new_losses_is_not_a_hanging_call(tmp_path, monkeypatch):
+    """04.12 вызов №378: «Пробой 3 убытка подряд» висел вызовом 11 ч без единой новой сделки — теперь наблюдение."""
+    from datetime import datetime
+    e, t0 = _eng(tmp_path)
+    _trades(tmp_path / "trades.csv", [(f"2026-12-01T0{i}:00:00+00:00", "grid", "SOL", "закрыта", -10)
+                                      for i in range(3)])
+    now = datetime.fromisoformat("2026-12-01T02:30:00+00:00").timestamp()
+    ov = oversight.Oversight(tmp_path)
+    ov.tick([(e, "основной")], now)
+    assert json.loads((tmp_path / "oversight.json").read_text())["level"] == "call"     # свежая серия — вызов
+    ov.tick([(e, "основной")], now + 3 * 3600)
+    rep = json.loads((tmp_path / "oversight.json").read_text())
+    assert not any(i["level"] == "call" and "подряд" in i["text"] for i in rep["items"])

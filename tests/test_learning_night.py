@@ -38,3 +38,22 @@ def test_learning_does_not_wait_a_whole_day(tmp_path, monkeypatch):
     (tmp_path / rc.LEARN_MARK).write_text(json.dumps({"t": t0}))
     assert rc.learning_night_tick(eng, None, None, now=t0 + 3600) is False and not calls
     assert rc.learning_night_tick(eng, None, None, now=t0 + 6 * 3600 + 60) is True and calls == [1]
+
+
+def test_learner_crash_does_not_stop_growth_and_school(tmp_path, monkeypatch):
+    """Д-12 (04.12): сбой ученика/совета обрывал всю пачку — табель роста и brain.db стояли 32 ч."""
+    rc = _rc()
+    from tradebot.crypto import growth, school, staff
+    hit = []
+    monkeypatch.setattr(rc, "_learn_council", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")))
+    monkeypatch.setattr(school, "run", lambda *a, **k: hit.append("school") or "")
+    monkeypatch.setattr(staff, "save_execution", lambda *a, **k: {})
+    monkeypatch.setattr(staff, "roll_call", lambda *a, **k: [])
+    monkeypatch.setattr(staff, "roll_text", lambda *a, **k: "")
+    monkeypatch.setattr(staff, "execution_text", lambda *a, **k: "")
+    monkeypatch.setattr(staff, "calls", lambda *a, **k: [])
+    monkeypatch.setattr(growth, "record", lambda *a, **k: hit.append("growth") or [])
+    panel = SimpleNamespace(digest=lambda *a, **k: None, send_photo=lambda *a, **k: None)
+    eng = SimpleNamespace(cfg=SimpleNamespace(state_dir=tmp_path), now=calendar.timegm((2026, 12, 4, 1, 5, 0)))
+    rc.learning(eng, panel, None)
+    assert hit == ["school", "growth"]

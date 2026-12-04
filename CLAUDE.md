@@ -85,8 +85,8 @@
 - Выходы из позиций мозг не блокирует никогда. Новые проверки добавлять в `Brain._check_open` с тестом.
 - Счета бирж для крипты (03.12): `mirror.py` (демо Binance Сергея, стоп STOP_MARKET через Algo-сервис) `bybit_mirror.py` (демо Bybit Станислава: режим хеджа, стоп-лосс позиции у биржи, `tradebot-key bybit`, `set_balance` для обнуления) и `alpaca_mirror.py` (отдельный бумажный крипто-счёт Alpaca, только лонги, `tradebot-key alpaca_crypto`); сделки основного повторяются на каждом, стоп у биржи на самом дальнем стопе ботов, сверка раз в минуту. Жителю США Binance/Bybit не регистрировать.
 - `tradebot/crypto/export.py` + `scripts/export_reports.py` — раз в час отчёты в ветку `reports` репозитория (только белый список файлов, секреты вычищаются)
-- `tradebot/selfupdate.py` + `scripts/self_update.py` — сервер раз в час в :45 (решение Станислава 02.12; до tradebot-setup — 30 мин) ставит новый `main`: тесты → установка → проверка → откат.
-  Значит, всё, что попало в `main`, через 10–30 минут торгует. В `main` только код с зелёными тестами и по `docs/STRATEGY_PROCESS_RU.md`.
+- `tradebot/selfupdate.py` + `scripts/self_update.py` — сервер каждые 10 мин (в :10/:20/:30/:40/:50, решение Станислава 04.12 «не жди временных отрезков»; было раз в час в :45) ставит новый `main`, если он изменился: тесты → установка → проверка → откат.
+  Значит, всё, что попало в `main`, через 10–30 минут торгует. Пачку правок разных веток перед вливанием проверять вместе: `python scripts/batch_gate.py --data <market/1h> --all` (поверх свежего main, при провале сам находит виновный PR). В `main` только код с зелёными тестами и по `docs/STRATEGY_PROCESS_RU.md`.
   ПРОВЕРКА НА ИСТОРИИ (03.12, обещано Станиславу): правка торговли (`tradebot/crypto`, `tradebot/desk`, `config/settings.env`,
   `scripts/run_crypto.py`) вливается в `main` только с зелёным `history-gate` (CI на PR) или локальным
   `python scripts/history_gate.py --data <market/1h из reports> --base <папка с main>`: v2 с настройками не хуже main больше

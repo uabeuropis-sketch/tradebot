@@ -176,8 +176,8 @@ def run(folder, since: str = SINCE, windows: int = WINDOWS, variants=None, on_st
     s0 = _since_ts(since)
     for k, (_, kw) in variants.items():
         out["live"][k] = replay(folder, s0, kw)
-    if on_step:
-        on_step(out)
+        if on_step:                      # после каждого варианта: локально 25 вариантов не уложились в 25 мин
+            on_step(out)
     # окна истории: равные доли года до начала бумаги (бумагу не смешиваем с историей)
     hist = [t for t in btc if t < s0]
     if len(hist) > WARM_H + 24 * 30 and windows:

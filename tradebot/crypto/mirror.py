@@ -183,7 +183,30 @@ class AutoScale:
         if v > 0:
             self.ex_eq = v
             self.stat["equity"] = round(v, 2)          # капитал счёта биржи — виден в mirror_<имя>.json
+            self._track()
         self.ex_eq_t = time.time()
+
+    def _track(self) -> None:
+        """04.12: сверка «решение → исполнение» — ход капитала биржи против бумаги (tracking.py), в stat['track']."""
+        sd = getattr(self, "sd", None)
+        if sd is None or not (self.ex_eq > 0 and self.ref_eq > 0):
+            return
+        if getattr(self, "_tracker", None) is None:
+            from .tracking import Tracking
+            self._tracker = Tracking(sd, getattr(self, "name", "mirror"))
+        try:
+            self.stat["track"] = self._tracker.update(self.ex_eq, self.ref_eq)
+        except Exception as e:  # noqa: BLE001 — учёт не мешает торговле
+            self.stat["track"] = {"error": str(e)[:200]}
+
+    def rebase_tracking(self, why: str = "обнуление") -> None:
+        """Обнуление счетов: новая отправная точка сверки с бумагой."""
+        sd = getattr(self, "sd", None)
+        if sd is None or not (self.ex_eq > 0 and self.ref_eq > 0):
+            return
+        from .tracking import Tracking
+        self._tracker = Tracking(sd, getattr(self, "name", "mirror"))
+        self._tracker.rebase(self.ex_eq, self.ref_eq, why=why)
 
     def current_scale(self) -> float:
         if self.auto and self.ref_eq > 0 and self.ex_eq > 0:

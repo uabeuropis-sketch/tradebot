@@ -51,3 +51,15 @@ def test_new_bot_on_flat_account_resplits_to_account_size():
     e.bots.append(EtfTrendBot("t", "Тренд", 1.5))
     e.split()
     assert e.sleeves["t"].capital == 30_000 and e.sleeves["r"].capital == 70_000
+
+
+def test_unshortable_etf_remembered_and_skipped():
+    """Т-824: Alpaca «asset "FXE" cannot be sold short» — не сбой каждые 10 мин, а пропуск шорта этой бумаги."""
+    from tradebot.stocks.engine import unshortable
+    err = Exception('{"code":42210000,"message":"asset \\"DNX\\" cannot be sold short"}')
+    assert unshortable(err) == "DNX" and unshortable(Exception("other")) == ""
+    api, bot, e = setup()
+    e.no_short.add("DNX")
+    e.step(ts(1, 10, 5))
+    pos = e.sleeves["t"].pos
+    assert "DNX" not in pos and pos["UPX"]["qty"] > 0          # лонг идёт, шорт запрещённой бумаги пропущен

@@ -69,3 +69,21 @@ def test_duplicate_pods_halved(tmp_path):
     p.daily["pairs"] = dict(zip(days, [x * 1.1 + 0.001 for x in xs]))     # та же ставка, чуть лучше
     p.daily["orig_grid"] = dict(zip(days, [0.01, 0.01, -0.01, 0.0, -0.02, 0.03, -0.01, 0.0]))
     assert p.duplicates(["relval", "pairs", "orig_grid"]) == ["relval"]
+
+
+def test_pod_returns_when_twin_back_in_plus(tmp_path):
+    """04.12 Станислав: капсула после стопа −7,5% возвращается, когда двойник снова в плюсе (7 дней — потолок)."""
+    coins = ["BTC", "ETH", "SOL"]
+    hist = {c: _hist(900, 0.002) for c in coins}
+    pf = pods.Platform(tmp_path)
+    eq = {n: 10_000.0 for r in pods.BOOK.values() for n, _ in r}
+    now = hist["BTC"][-1].t + 3600
+    pf.tick(now, hist, coins, eq)
+    pf.tick(now + 3600, hist, coins, dict(eq, grid_long=9_000.0))
+    assert pf.cool["grid_long"] > now + 3600 and pf.cool_eq["grid_long"] == 9_000.0
+    pf.tick(now + 7200, hist, coins, dict(eq, grid_long=8_950.0))      # ещё в минусе — выключена
+    assert "grid_long" not in pf.weights
+    ev = pf.tick(now + 10800, hist, coins, dict(eq, grid_long=9_050.0))  # двойник в плюсе от момента стопа
+    assert pf.cool["grid_long"] <= now + 10800 and "grid_long" not in pf.cool_eq
+    assert any("снова в плюсе" in x for x in ev)
+    assert "grid_long" in pf.weights

@@ -488,3 +488,25 @@ def test_fills_index_starts_new_position_after_close():
         Engine._fills_add(idx, {"id": str(i), "bot": "g", "coin": "X", "action": a})
     has_open, rows = idx[("g", "X")]
     assert has_open and [r["id"] for r in rows] == ["3", "4"]
+
+
+def test_crash_block_lifts_when_calm_and_no_scam(tmp_path, monkeypatch):
+    """04.12 Станислав: блок после −20% за час снимается условием (вол в норме, нет скам-флага), 24 ч — потолок."""
+    from tradebot.crypto import scamguard
+    e = Engine(cfg(tmp_path), persist=False)
+    for c in e.all_coins:
+        e.seed_history(c, wave(300))
+    p = e.prices["ETH"]
+    e.on_bar("ETH", Bar(e.now, p, p, p * 0.7, p * 0.75), 3600)
+    assert e._crash_blocked("ETH")                          # первый час — всегда блок
+    q = p * 0.75
+    e.hist["ETH"].append(Bar(e.now + 3600, q, q * 1.001, q * 0.999, q))   # спокойный час
+    e.now += 2 * 3600
+    monkeypatch.setattr(scamguard, "level", lambda coin, **k: (1, ["тест"]))
+    assert e._crash_blocked("ETH")                          # скам-флаг держит блок
+    monkeypatch.setattr(scamguard, "level", lambda coin, **k: (0, []))
+    assert not e._crash_blocked("ETH") and e.blocked["ETH"] <= e.now
+    e.blocked["SOL"] = e.now + 23 * 3600                    # бурный час — блок держится
+    s = e.prices["SOL"]
+    e.hist["SOL"].append(Bar(e.now, s, s * 1.3, s * 0.8, s))
+    assert e._crash_blocked("SOL")

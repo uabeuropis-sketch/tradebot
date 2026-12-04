@@ -809,11 +809,123 @@ class WeekendGridThinBot(KbBot):
         return "" if self._weekend(bars[-1].t) else "выходные кончаются — закрыть до CME"
 
 
+class WhaleFollowBot(KbBot):
+    """Наша: следом за лучшими кошельками Hyperliquid (топ-100, вес по качеству — kb/wallets.py, PR #350).
+    Снимок позиций раз в час (altdata.wallets_hourly → kb_wallets.json, блок positions): по монете ≥ 3 кошельков в одну
+    сторону, перевес по весам качества |bias| ≥ 0,5 и он вырос с прошлого часа — вход по их стороне, свой стоп 1,5 ATR,
+    цель 2R; выход, если перевес упал ниже 0,2 или сменил знак; 72 ч. Снимок старше 2 ч — молчим."""
+    name, fam, need, hold_h = "whale_follow", "trend", 40, 72.0
+    live = False
+    MIN_N, MIN_BIAS, EXIT_BIAS, MAX_AGE = 3, 0.5, 0.2, 2 * 3600
+    _cache: dict = {"mt": 0.0, "d": {}}
+
+    @classmethod
+    def snap(cls) -> dict:
+        """kb_wallets.json основного счёта (общий для служб), с кэшем по времени изменения файла."""
+        from .config import STATE_DIR
+        import json
+        p = STATE_DIR / "kb_wallets.json"
+        try:
+            mt = p.stat().st_mtime
+            if mt != cls._cache["mt"]:
+                cls._cache = {"mt": mt, "d": json.loads(p.read_text()) or {}}
+        except (OSError, ValueError):
+            return {}
+        return cls._cache["d"]
+
+    def _view(self, coin, now):
+        d = self.snap()
+        if not d or now - float(d.get("t_pos") or 0) > self.MAX_AGE:
+            return None, None
+        cur = ((d.get("positions") or {}).get("by_coin") or {}).get(coin)
+        prev = ((d.get("prev") or {}).get("by_coin") or {}).get(coin) or {}
+        return cur, prev
+
+    def signal(self, coin, bars, hist, ctx):
+        cur, prev = self._view(coin, ctx.now)
+        if not cur:
+            return None
+        b = float(cur.get("bias") or 0)
+        d = 1 if b > 0 else -1
+        n = int(cur.get("long" if d > 0 else "short") or 0)
+        if n < self.MIN_N or abs(b) < self.MIN_BIAS or b * d <= float(prev.get("bias") or 0) * d:
+            return None
+        a, c = atr(bars, 14), bars[-1].close
+        if not a:
+            return None
+        return d, c - d * 1.5 * a, c + d * 3 * a, f"лучшие кошельки: {n} в {'лонге' if d > 0 else 'шорте'}, перевес {b:+.2f} (рос)"
+
+    def exit(self, bars, d, s):
+        cur, _ = self._view(self._coin, s.get("now", 0)) if getattr(self, "_coin", None) else (None, None)
+        if cur is None:
+            return ""
+        b = float(cur.get("bias") or 0)
+        return f"кошельки ушли: перевес {b:+.2f}" if b * d < self.EXIT_BIAS else ""
+
+    def on_hour(self, coin, hist, ctx):
+        self._coin = coin
+        self.st[coin]["now"] = ctx.now
+        super().on_hour(coin, hist, ctx)
+
+
+class BasisSnapBot(KbBot):
+    """Наша: возврат перекоса перп/индекс. Премия перпа Hyperliquid к индексу (crowd.py, раз в час) ушла > 3σ своих
+    48 ч и > 0,1% — встаём против перекоса (перп дорогой — шорт, дешёвый — лонг), стоп 1,5 ATR, выход при |z| < 0,5
+    или через 12 ч. Одна нога (перп), рыночно-нейтральную вторую ногу на арене не ведём — честно: это направленная
+    ставка на схождение. В прогонах истории молчит (нет истории премии)."""
+    name, fam, need, hold_h = "basis_snap", "meanrev", 30, 12.0     # одна нога — не нейтральная, законы режима действуют
+    live = False
+    Z_IN, Z_OUT, MIN_P, N = 3.0, 0.5, 0.001, 48
+
+    def __init__(self, coins):
+        super().__init__(coins)
+        self.prem: dict = {}                        # монета → [(час, премия)]
+
+    def _z(self, coin, now):
+        from . import crowd
+        d = crowd._snap.get(coin) or {}
+        if "premium" not in d:
+            return None, None
+        p, h = float(d["premium"]), int(now // 3600)
+        xs = self.prem.setdefault(coin, [])
+        if not xs or xs[-1][0] != h:
+            xs.append((h, p))
+            del xs[:-self.N]
+        if len(xs) < 24:
+            return None, p
+        vals = [v for _, v in xs[:-1]]
+        m = sum(vals) / len(vals)
+        sdv = (sum((v - m) ** 2 for v in vals) / len(vals)) ** 0.5
+        return ((p - m) / sdv if sdv else None), p
+
+    def on_hour(self, coin, hist, ctx):
+        if self.live:
+            from . import crowd
+            crowd.refresh(ctx.now)
+        self._zp = self._z(coin, ctx.now)
+        super().on_hour(coin, hist, ctx)
+
+    def signal(self, coin, bars, hist, ctx):
+        z, p = getattr(self, "_zp", (None, None))
+        if z is None or abs(z) < self.Z_IN or abs(p) < self.MIN_P:
+            return None
+        d = -1 if z > 0 else 1
+        a, c = atr(bars, 14), bars[-1].close
+        if not a:
+            return None
+        return d, c - d * 1.5 * a, c + d * 1.5 * a, f"премия перпа {p:+.2%} ушла на {z:+.1f}σ от 48 ч — ставка на схождение"
+
+    def exit(self, bars, d, s):
+        z, _ = getattr(self, "_zp", (None, None))
+        return f"перекос сошёлся (z {z:+.1f})" if z is not None and abs(z) < self.Z_OUT else ""
+
+
 KB_BOTS = {c.name: c for c in (Rsi2Bot, BollFadeBot, ZScoreBot, IbsBot, KeltnerFadeBot, TurtleSoupBot, HolyGrailBot,
                                ShortTermRevBot, MaCrossBot, TurtleBot, SupertrendBot, HmaTrendBot, AdxTrendBot,
                                IchimokuBot, TrendMtfBot, Nr7Bot, VolBreakoutBot, LondonBreakBot, BreakdownShortBot,
                                LowerHighShortBot, LiqSnapBot, NewsConfirmBot, SqueezeRideBot,
-                               StopHuntReclaimBot, GridToTrendBot, BtcLeadAltsBot, SessionHandoffBot, WeekendGridThinBot)}
+                               StopHuntReclaimBot, GridToTrendBot, BtcLeadAltsBot, SessionHandoffBot, WeekendGridThinBot,
+                               WhaleFollowBot, BasisSnapBot)}
 ARENA_NAMES.update({
     "rsi2_crypto": "База: откат RSI(2)", "boll_fade": "База: возврат от полос Боллинджера",
     "zscore": "База: z-оценка к средней", "ibs": "База: IBS дня", "keltner_fade": "База: возврат от канала Кельтнера",
@@ -826,7 +938,8 @@ ARENA_NAMES.update({
     "liq_snap": "Наша: выкуп каскада ликвидаций", "news_confirm": "Наша: событие с подтверждением",
     "squeeze_ride": "Наша: езда на шорт-сквизе", "stop_hunt_reclaim": "Наша: снятие стопов и возврат",
     "grid_to_trend": "Наша: сетка → тренд", "btc_lead_alts": "Наша: BTC ведёт альты",
-    "session_handoff": "Наша: пробой на смене сессий", "weekend_grid_thin": "Наша: сетка выходных"})
+    "session_handoff": "Наша: пробой на смене сессий", "weekend_grid_thin": "Наша: сетка выходных",
+    "whale_follow": "Наша: следом за лучшими кошельками", "basis_snap": "Наша: схождение перекоса перп/индекс"})
 
 # семья и по имени класса: конвейер арены (pipeline.py) и книга режимов читают regime_book.FAMILY_BY_CLASS
 from . import regime_book as _rb  # noqa: E402

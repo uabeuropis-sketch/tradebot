@@ -3,60 +3,60 @@
  "res": {
   "SPY": {
    "base": {
-    "days": 254,
-    "trades": 220,
-    "win": 0.477,
-    "sum_r": -6.95,
-    "avg_r": -0.032,
+    "days": 255,
+    "trades": 221,
+    "win": 0.48,
+    "sum_r": -5.94,
+    "avg_r": -0.027,
     "max_dd_r": -31.76,
-    "pct_month": -0.57
+    "pct_month": -0.49
    },
    "confirm15": {
-    "days": 254,
-    "trades": 119,
-    "win": 0.462,
-    "sum_r": -4.14,
-    "avg_r": -0.035,
+    "days": 255,
+    "trades": 120,
+    "win": 0.467,
+    "sum_r": -3.14,
+    "avg_r": -0.026,
     "max_dd_r": -6.81,
-    "pct_month": -0.34
+    "pct_month": -0.26
    },
    "close15": {
-    "days": 254,
-    "trades": 213,
-    "win": 0.479,
-    "sum_r": -0.59,
-    "avg_r": -0.003,
+    "days": 255,
+    "trades": 214,
+    "win": 0.481,
+    "sum_r": 0.34,
+    "avg_r": 0.002,
     "max_dd_r": -13.26,
-    "pct_month": -0.05
+    "pct_month": 0.03
    }
   },
   "QQQ": {
    "base": {
-    "days": 254,
-    "trades": 251,
-    "win": 0.494,
-    "sum_r": -13.84,
-    "avg_r": -0.055,
+    "days": 255,
+    "trades": 252,
+    "win": 0.496,
+    "sum_r": -13.47,
+    "avg_r": -0.053,
     "max_dd_r": -35.34,
-    "pct_month": -1.14
+    "pct_month": -1.11
    },
    "confirm15": {
-    "days": 254,
-    "trades": 138,
-    "win": 0.399,
-    "sum_r": -17.73,
-    "avg_r": -0.128,
+    "days": 255,
+    "trades": 139,
+    "win": 0.403,
+    "sum_r": -17.17,
+    "avg_r": -0.124,
     "max_dd_r": -20.47,
-    "pct_month": -1.47
+    "pct_month": -1.41
    },
    "close15": {
-    "days": 254,
-    "trades": 236,
-    "win": 0.504,
-    "sum_r": -7.08,
-    "avg_r": -0.03,
+    "days": 255,
+    "trades": 237,
+    "win": 0.506,
+    "sum_r": -6.41,
+    "avg_r": -0.027,
     "max_dd_r": -17.32,
-    "pct_month": -0.59
+    "pct_month": -0.53
    }
   }
  }

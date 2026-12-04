@@ -1,1 +1,1 @@
-{"t": 1796405609, "capital": 2000.0, "equity": 2000.0, "realized": 0.0, "fees": 3.12, "open": 4, "open_cost": 79.18, "paused": "", "day_pnl": 0.0, "calibration": {"n": 0}, "errors": 0, "last_error": "", "scans": 87, "markets_seen": 104052}
+{"t": 1796408986, "capital": 2000.0, "equity": 1992.72, "realized": -7.28, "fees": 3.64, "open": 3, "open_cost": 59.42, "paused": "", "day_pnl": -7.28, "calibration": {"n": 0}, "errors": 0, "last_error": "", "scans": 100, "markets_seen": 119600}

@@ -3,3 +3,4 @@ time,ticker,side,action,qty,px,p_model,edge,pnl,why
 1796384534,KXETHD-26DEC0417-T1499.99,yes,buy,24,0.81,0.925,0.095,,"Ethereum price at Dec 4, 2026 at 5pm EST?"
 1796384534,KXBTC-26DEC0417-T49500,no,buy,26,0.74,0.826,0.066,,"Bitcoin price range on Dec 4, 2026?"
 1796385136,KXETH-26DEC0417-B1560,yes,buy,80,0.23,0.323,0.073,,"Ethereum price at Dec 4, 2026 at 5pm EST?"
+1796407445,KXBTC-26DEC0417-T49500,no,sell,26,0.5,0.448,,-7.28,рынок переплачивает

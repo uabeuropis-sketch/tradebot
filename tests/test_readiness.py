@@ -52,3 +52,16 @@ def test_ai_budget_follows_think_budget(tmp_path, monkeypatch):
     monkeypatch.setenv("THINK_BUDGET_USD", "4")
     got, fact = r.c_ai_budget(d, 1)
     assert got == 0 and "из $4" in fact
+
+
+def test_pf_ignores_pre_reset_trades():
+    """04.12: табло без сделок эпохи показывало 7 дней до сброса (−$558) — балл не должен их считать."""
+    from scripts.readiness import c_pf
+    sb = {"note": "сделок эпохи с 04.12 ещё нет — показаны последние 7 дней", "rows": [{"sum": 500.0}]}
+    got, fact = c_pf({"scoreboard.json": sb}, 2)
+    assert got == 0 and "после сброса" in fact
+    h = {"main": {"grid": {"total": 3.0}, "trend": {"total": -4.3}}}
+    got, fact = c_pf({"scoreboard.json": sb, "honest.json": h}, 2)
+    assert got == 0 and "-1$" in fact
+    h["main"]["grid"]["total"] = 9.0
+    assert c_pf({"honest.json": h}, 2)[0] == 2

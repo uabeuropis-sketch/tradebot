@@ -161,6 +161,12 @@ def main_weights(key: str, e=None) -> dict:
         else:
             out = {b: v * (1 - n) for b, v in out.items()}
         out["relval"] = n
+    from . import betahedge
+    if e is not None and getattr(e, "arena_names", None) is None and betahedge.share() > 0:
+        # 04.12 бета-хедж книги (betahedge.py): своя доля во всех режимах за счёт остальных пропорционально
+        h = betahedge.share()
+        out = {b: v * (1 - h) for b, v in out.items()}
+        out["hedge"] = h
     if e is not None and getattr(e, "arena_names", None) is None:
         from . import booktilt               # Б-2: доли по свежей результативности (BOOK_PERF=on только по карточке)
         out = booktilt.apply(out)
@@ -300,7 +306,7 @@ def reflow(w: dict, blocked: dict, keep: dict | None = None) -> dict:
     работающим стратегиям этого режима пропорционально их весам, не выше 50% каждой. Лишнее сверх 50% — рукаву
     CTA, если он работает; не влезло — остаётся у прежней. Блок снят — доля возвращается в следующую минуту.
     Учебный кошелёк не трогаем (у него своя доля)."""
-    core = {b: v for b, v in w.items() if not b.startswith("sch_")}
+    core = {b: v for b, v in w.items() if not b.startswith("sch_") and b != "hedge"}   # хедж — не капитал для идей
     stuck = [b for b in core if b in blocked and core[b] > 0]
     live = [b for b in core if b not in blocked and core[b] > 0]
     if not stuck or not live:

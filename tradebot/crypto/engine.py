@@ -20,7 +20,7 @@ from .regime_desk import RegimeDesk
 from .strategies import BreakoutBot, Ctx, GridBot, LadderBot, TrendBot
 
 HIST_HOURS = 1400
-NAMES = {"ladder": "Лесенка", "grid": "Грид 2%", "breakout": "Пробой", "trend": "Тренд 4ч", "cta": "Тренд CTA (гипотеза)", "relval": "Относительная стоимость"}
+NAMES = {"ladder": "Лесенка", "grid": "Грид 2%", "breakout": "Пробой", "trend": "Тренд 4ч", "cta": "Тренд CTA (гипотеза)", "relval": "Относительная стоимость", "hedge": "Бета-хедж книги"}
 UTIL_SNAP_S = int(os.getenv("UTIL_SNAP_S", "300"))      # 03.12: снимок доли капитала в работе — раз в 5 мин
 
 
@@ -586,6 +586,11 @@ class Engine:
             if N > 0:                                       # 04.12 рыночно-нейтральный рукав ядра (relval)
                 out = {b: v * (1 - N) for b, v in out.items()}
                 out["relval"] = N
+            from . import betahedge
+            H = betahedge.share() if not hasattr(self, "arena_names") else 0.0
+            if H > 0:                                       # 04.12 бета-хедж книги (betahedge.py, «да» Станислава)
+                out = {b: v * (1 - H) for b, v in out.items()}
+                out["hedge"] = H
             return out
         w = self.cfg.weights
         return {b: w[b] / sum(w.values()) for b in ("ladder", "grid", "breakout", "trend")}
@@ -658,6 +663,13 @@ class Engine:
                 rb.shared = True                    # общий счёт: ноги — только на монеты без встречных позиций
                 arena.ARENA_NAMES.setdefault("relval", "Относительная стоимость (ядро)")
                 bots.append(rb)
+            if "hedge" in self.target_w:
+                # 04.12 бета-хедж книги: BTC-перп против чистой беты книги, коридор BETA_HEDGE_BAND (betahedge.py)
+                from . import arena, betahedge
+                hb = betahedge.BetaHedgeBot()
+                hb.eng = self
+                arena.ARENA_NAMES.setdefault("hedge", "Бета-хедж книги (ядро)")
+                bots.append(hb)
             return bots
         return [LadderBot(cfg.coins, two_sided=ts),
                 GridBot(cfg.coins, two_sided=ts and os.getenv("CRYPTO_GRID_SHORT", "on") != "off",
@@ -1985,7 +1997,7 @@ class Engine:
         self.account.load(d["account"])
         from . import toolkit
         for b, sl_ in self.account.sleeves.items():
-            if (toolkit.is_school(b) or b in ("cta", "relval")) and b not in d["account"]:
+            if (toolkit.is_school(b) or b in ("cta", "relval", "hedge")) and b not in d["account"]:
                 sl_.capital = 0.0        # кошелёк появился после сохранения: деньги придут книгой режимов из свободных
         self.school_st = d.get("school_st") or {"peak": 0.0, "until": 0}
         # сделки, которые попали в журнал после этого сохранения, при прогоне тех же минут не пишем второй раз

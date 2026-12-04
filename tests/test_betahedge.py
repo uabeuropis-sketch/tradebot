@@ -1,0 +1,80 @@
+"""04.12 бета-хедж книги (Станислав «да»): книга −27% беты к BTC упиралась в VaR −3% дня на 30% валовой. Хедж держит
+чистую бету в коридоре, VaR книги падает, законы не меняются. Сторожа: хедж только против беты книги, уменьшает
+VaR счёта, у хеджа есть стоп, без беты вне коридора — хеджа нет."""
+from tradebot.crypto import betahedge, riskdial
+from tradebot.crypto.charter import capsule_of
+from tradebot.crypto.strategies import Bar
+from tests.test_toolkit import _main
+
+
+def _eng(tmp_path, monkeypatch):
+    monkeypatch.setenv("BETA_HEDGE", "on")
+    monkeypatch.setenv("RISK_CORE_MODE", "var")
+    e = _main(tmp_path, monkeypatch)
+    hb = next(b for b in e.bots if b.name == "hedge")
+    e.account.sleeves["hedge"].capital = max(e.account.sleeves["hedge"].capital, 500.0)
+    return e, hb
+
+
+def _short_book(e, usd=2500.0):
+    px = e.prices
+    gate, e.account.gate = e.account.gate, None
+    for b, c in (("breakout", e.cfg.coins[0]), ("sch_cta_trend", e.cfg.coins[3]), ("grid", e.cfg.coins[4])):
+        e.account.fill(b, c, -usd / 3 / px[c], px[c], True, "тест")
+    e.account.gate = gate
+
+
+def _tick(e, hb, minutes=16):
+    p = e.prices["BTC"]
+    t = int(e.now) + minutes * 60
+    hb.on_bar("BTC", Bar(t, p, p, p, p), e._ctx("hedge", "BTC"))
+    e.now = t
+
+
+def test_hedge_sleeve_exists_only_when_on(tmp_path, monkeypatch):
+    e = _main(tmp_path, monkeypatch)
+    assert "hedge" not in e.account.sleeves                  # по умолчанию выключен: книга как была
+    e2, hb = _eng(tmp_path / "x", monkeypatch)
+    assert capsule_of("hedge") == "insurance"  # вне предела 50% на капсулу
+
+
+def test_hedge_goes_against_book_beta_and_lowers_var(tmp_path, monkeypatch):
+    e, hb = _eng(tmp_path, monkeypatch)
+    _short_book(e)
+    b0, eq = betahedge.book_beta(e)
+    assert b0 < -betahedge.band() * eq
+    v0, _ = riskdial.var_risk(e)
+    _tick(e, hb)
+    q = e.account.sleeves["hedge"].pos("BTC").qty
+    assert q > 0, "хедж шортовой книги — лонг BTC"
+    b1, _ = betahedge.book_beta(e, skip="")
+    assert abs(b1) < abs(b0) and b1 <= 0                      # бета ближе к нулю, знак не перевернулся
+    v1, _ = riskdial.var_risk(e)
+    assert v1 < v0, (v0, v1)                                  # VaR счёта ниже — место другим капсулам
+    st = hb.st["BTC"].get("stop")
+    assert st and st < e.prices["BTC"]                        # золотое правило: у хеджа стоп
+
+
+def test_hedge_removed_when_book_back_in_band(tmp_path, monkeypatch):
+    e, hb = _eng(tmp_path, monkeypatch)
+    _short_book(e)
+    _tick(e, hb)
+    assert e.account.sleeves["hedge"].pos("BTC").qty > 0
+    gate, e.account.gate = e.account.gate, None
+    for b in ("breakout", "sch_cta_trend", "grid"):
+        for c, p in list(e.account.sleeves[b].positions.items()):
+            if p.qty:
+                e.account.close(b, c, e.prices[c], "тест")
+    e.account.gate = gate
+    _tick(e, hb)
+    assert not e.account.sleeves["hedge"].pos("BTC").qty     # книга без беты — хеджа нет, он ничего не добавляет
+
+
+def test_hedge_never_adds_beta(tmp_path, monkeypatch):
+    e, hb = _eng(tmp_path, monkeypatch)
+    h, _ = betahedge.target(e)
+    assert h == 0.0                                           # пустая книга — хеджа нет
+    _short_book(e)
+    h, _ = betahedge.target(e)
+    b, _ = betahedge.book_beta(e)
+    assert h * b < 0 and abs(h) <= abs(b)

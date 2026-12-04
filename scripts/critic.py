@@ -25,6 +25,9 @@ Claude-сессия; критик — отдельный вызов модели
   • бюджет проверяющего слоя $2/сутки отдельно от $4 мозга: разбор «прогноз → факт» на сервере $0,5 (fcheck.py),
     правки в GitHub CRITIC_PR_DAY_USD $1,5 — по скрытым меткам в комментариях; не хватает — сначала отпадает GPT,
     потом Claude (пропуск с пометкой);
+  • 04.12 порядок трат: повторный пуш — только новые изменения с последней проверенной головы (метка head);
+    механика — не больше CRITIC_MECH_SHARE (50%) бюджета суток, остаток — резерв правкам торговли;
+    правка торговли без бюджета — красная проверка «не вливать без ручной проверки», а не тихий пропуск;
   • польза: метка critic-value в каждом комментарии; scripts/critic_value.py считает за неделю «реальных проблем
     на $» — замечание, после которого автор доработал PR.
 
@@ -49,6 +52,13 @@ GPT_PRICE = {"gpt-5": (1.25 / 1e6, 10 / 1e6), "gpt-4o": (2.5 / 1e6, 10 / 1e6)}
 DAY_USD = float(os.getenv("CRITIC_PR_DAY_USD", "1.5"))
 TRIVIAL_LINES = int(os.getenv("CRITIC_TRIVIAL_LINES", "15"))
 BIG_LINES = int(os.getenv("CRITIC_BIG_LINES", "150"))
+# 04.12: за полдня бюджет ушёл на повторы одних и тех же PR (310 — 6 раз, 313 — 5) и механику. Теперь: повторный
+# пуш проверяется только по новым изменениям с последней проверенной головы; механика берёт не больше MECH_SHARE
+# бюджета суток, остаток — резерв правкам торговли; правка торговли без бюджета — красная проверка, а не тихий пропуск.
+MECH_SHARE = float(os.getenv("CRITIC_MECH_SHARE", "0.5"))
+TRADE_HINTS = ("tradebot/crypto/strategies.py", "tradebot/crypto/bear.py", "tradebot/crypto/toolkit.py",
+               "tradebot/crypto/regime_desk.py", "tradebot/crypto/booktilt.py", "tradebot/crypto/allocator.py",
+               "tradebot/stocks/")
 RISK_FILES = ("config/settings.env", "tradebot/crypto/regime_book.py", "tradebot/crypto/brain.py",
               "tradebot/crypto/crane.py", "tradebot/crypto/pilot.py", "tradebot/crypto/riskoffice.py",
               "tradebot/risk.py", "tradebot/crypto/engine.py", "tradebot/crypto/budget.py", "tradebot/crypto/codex.py")
@@ -244,7 +254,7 @@ def call_gpt(user: str) -> tuple[dict | None, float, str]:
 
 
 def value_mark(usd: float, verdicts: dict, issues: list, kind: str, gpt: list | None = None,
-               gpt_usd: float = 0.0) -> str:
+               gpt_usd: float = 0.0, head: str = "") -> str:
     def sev(xs):
         d: dict = {}
         for x in xs:
@@ -252,7 +262,7 @@ def value_mark(usd: float, verdicts: dict, issues: list, kind: str, gpt: list | 
         return d
     return "<!-- critic-value " + json.dumps({"usd": round(usd, 4), "kind": kind, "verdicts": verdicts,
                                               "issues": sev(issues), "gpt_issues": sev(gpt or []),
-                                              "gpt_usd": round(gpt_usd, 4)}, ensure_ascii=False) + " -->"
+                                              "gpt_usd": round(gpt_usd, 4), "head": head}, ensure_ascii=False) + " -->"
 
 
 def build(d: str, body: str, laws: str, ctx: str = "", prs: str = "", live: str = "") -> str:
@@ -294,6 +304,34 @@ def render(r: dict, pr: str, cost: float) -> str:
     return "\n".join(lines)
 
 
+def is_trade(files: list[str], n_code: int) -> bool:
+    """Правка торговли (приоритет бюджета): файлы риска, книги, стратегий, настроек — или крупная."""
+    return n_code >= BIG_LINES or any(f in RISK_FILES or f.startswith(TRADE_HINTS) for f in files)
+
+
+def last_head(repo: str, pr: str) -> str:
+    """Голова, которую критик уже проверил ИИ в этом PR (по меткам), — чтобы повторный пуш не платил за всё заново."""
+    import re
+    if not (repo and pr):
+        return ""
+    try:
+        out = subprocess.run(["gh", "api", f"repos/{repo}/issues/{pr}/comments?per_page=100", "--jq", ".[].body"],
+                             capture_output=True, text=True, timeout=60).stdout
+    except Exception:  # noqa: BLE001
+        return ""
+    heads = [h for usd, h in re.findall(r'critic-value \{"usd": ([0-9.]+).*?"head": "([0-9a-f]*)"', out)
+             if float(usd) > 0 and h]
+    return heads[-1] if heads else ""
+
+
+def budget_gate(spent: float, est: float, trade: bool) -> tuple[bool, float]:
+    """Можно ли звать ИИ: механика — только в своей доле суток, торговля — до конца бюджета. → (можно, осталось)."""
+    cap = DAY_USD if trade else DAY_USD * MECH_SHARE
+    left = cap - spent
+    # запас ×1,3: параллельные проверки не видят расход друг друга (04.12 вышло $1,62 при лимите $1,5)
+    return left >= est * 1.3, left
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", default="origin/main")
@@ -307,6 +345,24 @@ def main() -> int:
     if not d.strip():
         print("правок торговли нет — критик не нужен")
         return 0
+    repo = os.getenv("GITHUB_REPOSITORY", "")
+    # в CI HEAD — коммит слияния с main, он меняется на каждый пуш; помним голову ветки PR
+    head_sha = os.getenv("PR_HEAD_SHA") or git("rev-parse", a.head).strip()
+    full_files = code_lines(d)[1]
+    prev = last_head(repo, a.pr)
+    delta_note = ""
+    if prev and prev != head_sha and subprocess.run(["git", "merge-base", "--is-ancestor", prev, head_sha],
+                                                    capture_output=True).returncode == 0:
+        nd = git("diff", f"{prev}..{head_sha}", "--", *PATHS)
+        delta_note = (f"ПОВТОРНАЯ ПРОВЕРКА: всё до {prev[:8]} уже проверено ИИ в этом PR. Ниже только новые "
+                      f"изменения {prev[:8]}..{head_sha[:8]}; оценивай их и их связь с остальной правкой.\n\n")
+        d = nd if nd.strip() else ""
+        if not d:
+            print("новых изменений торговли с прошлой проверки нет — ИИ не нужен")
+            return 0
+    elif prev == head_sha:
+        print("эта голова уже проверена — ИИ не нужен")
+        return 0
     body = Path(a.body_file).read_text(encoding="utf-8") if a.body_file and Path(a.body_file).exists() else ""
     laws = "\n\n".join(Path(p).read_text(encoding="utf-8")[:20000] for p in LAWS_DOCS if Path(p).exists())
     cm = Path("CLAUDE.md").read_text(encoding="utf-8") if Path("CLAUDE.md").exists() else ""
@@ -314,7 +370,6 @@ def main() -> int:
         laws = cm[cm.index("## Жёсткие правила"):cm.index("## Структура")] + "\n\n" + laws
     ctx = "\n\n".join(f"{p}:\n" + "\n".join(Path(p).read_text(encoding="utf-8").splitlines()[-60:])
                        for p in CONTEXT_FILES if Path(p).exists())
-    repo = os.getenv("GITHUB_REPOSITORY", "")
     n_code, files = code_lines(d)
     hard = hard_checks(d)
     out = Path(a.out)
@@ -323,24 +378,34 @@ def main() -> int:
     dest = out / f"{day}-pr{a.pr or 'local'}.md"
     head_md = ("### 🔴 Проверка кодом (без ИИ)\n" + "\n".join(f"- {h}" for h in hard) + "\n\n") if hard else ""
     if n_code < TRIVIAL_LINES and not hard:
-        md = (f"## ⚪ ИИ-критик: техправка ({n_code} строк кода), проверка кодом пройдена, ИИ не звали\n\n"
-              + value_mark(0.0, {}, [], "техправка"))
+        what = "новых строк кода с прошлой проверки" if delta_note else "строк кода"
+        md = (f"## ⚪ ИИ-критик: техправка ({n_code} {what}), проверка кодом пройдена, ИИ не звали\n\n"
+              + value_mark(0.0, {}, [], "техправка", head=head_sha))
         dest.write_text(md, encoding="utf-8")
         print(md)
         return 0
-    user = build(d, body, laws, ctx, open_prs(a.pr), live_metrics())
+    user = delta_note + build(d, body, laws, ctx, open_prs(a.pr), live_metrics())
     big = n_code >= BIG_LINES or any(f in RISK_FILES for f in files)
-    left = DAY_USD - spent_today(repo)
+    trade = is_trade(full_files, n_code)
+    spent = spent_today(repo)
     est = len(user) / 2.5 * PRICE_IN + 4000 * PRICE_OUT
+    ok, left = budget_gate(spent, est, trade)
     if a.dry_run:
-        print(f"кода {n_code} строк, крупная: {big}, запрос {len(user)} символов ≈ ${est:.2f}, осталось ${left:.2f}")
+        print(f"кода {n_code} строк, крупная: {big}, торговля: {trade}, запрос {len(user)} символов ≈ ${est:.2f}, "
+              f"осталось ${left:.2f}")
         return 0
-    if left < est:
-        md = (head_md + f"## ⚪ ИИ-критик пропущен: бюджет суток ${DAY_USD:g} исчерпан (осталось ${left:.2f}). "
-              "Нужна ручная проверка или повтор завтра.\n\n" + value_mark(0.0, {}, [], "бюджет"))
+    if not ok:
+        if trade:
+            md = (head_md + f"## 🔴 Правка торговли НЕ проверена ИИ: бюджет суток ${DAY_USD:g} исчерпан "
+                  f"(потрачено ${spent:.2f}). Не вливать без ручной проверки Центра — или перезапустить проверку "
+                  "после 00:00 UTC (Re-run в Actions).\n\n" + value_mark(0.0, {}, [], "бюджет-торговля"))
+        else:
+            md = (head_md + f"## ⚪ ИИ-критик пропущен: механика, её доля бюджета ${DAY_USD * MECH_SHARE:g} исчерпана "
+                  "(остаток — резерв правкам торговли). Проверка кодом пройдена.\n\n"
+                  + value_mark(0.0, {}, [], "бюджет"))
         dest.write_text(md, encoding="utf-8")
         print(md)
-        return 1 if hard else 0
+        return 1 if (hard or trade) else 0
     r, cost = call(user)
     verdicts = {"claude": r["verdict"]}
     issues = list(r["issues"])
@@ -362,7 +427,8 @@ def main() -> int:
             md += f"\n\n_Второе мнение GPT не получено: {gm}._"
     elif big:
         md += "\n\n_Правка крупная, но на второе мнение GPT не хватило бюджета суток._"
-    md += "\n\n" + value_mark(cost, verdicts, issues, "крупная" if big else "обычная", gpt_issues, gpt_usd)
+    md += "\n\n" + value_mark(cost, verdicts, issues, "крупная" if big else "обычная", gpt_issues, gpt_usd,
+                             head=head_sha)
     dest.write_text(md, encoding="utf-8")
     print(md)
     return 1 if ("ОТКЛОНИТЬ" in verdicts.values() or hard) else 0

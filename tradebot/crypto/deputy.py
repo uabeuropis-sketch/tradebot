@@ -423,7 +423,12 @@ def debate_table(trust) -> str:
         return "🗣 Спор отделов: проверенных сделок со спором пока нет."
     from .altdata import ADVISORY
     adv = [(d, trust.p(f"справка: {d}"), trust.n(f"справка: {d}")) for d in ADVISORY]
-    return "🗣 Спор отделов — кто оказывается прав: " + ", ".join(
+    try:                                           # 04.12: рядом — честная мерка в деньгах (advisor.skill_map)
+        from .advisor import skill_map
+        money = "\n" + skill_map(trust)
+    except Exception:  # noqa: BLE001
+        money = ""
+    return money.lstrip("\n") + "\n" + "🗣 Спор отделов — кто угадывает знак (старая мерка): " + ", ".join(
         f"{d} {p:.0%}/{n}" for d, p, n in sorted(rows, key=lambda x: -x[1]) if n) + (
         "\n   справка данных как у фондов (гипотеза, в счёт пока не идёт): " + ", ".join(
             f"{d} {p:.0%}/{n}" for d, p, n in adv if n) if any(n for *_, n in adv) else "")

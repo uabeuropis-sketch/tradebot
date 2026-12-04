@@ -234,14 +234,16 @@ def exp_since(eng, bot: str) -> float:
     CODEX_EXP_SINCE_MAIN=«бот=ГГГГ-ММ-ДДTЧЧ:ММ,…» — только для основного счёта (у арены свои боты с теми же именами)."""
     if hasattr(eng, "arena_names"):
         return 0.0
+    from . import epoch                                   # 04.12: сделки до сброса счёта С-5 не судит
+    t_cut = epoch.reset_ts(getattr(getattr(eng, "cfg", None), "state_dir", None) or ".")
     for part in os.getenv("CODEX_EXP_SINCE_MAIN", "").split(","):
         k, _, v = part.strip().partition("=")
         if k.strip() == bot and v.strip():
             try:
-                return datetime.fromisoformat(v.strip()).replace(tzinfo=timezone.utc).timestamp()
+                return max(t_cut, datetime.fromisoformat(v.strip()).replace(tzinfo=timezone.utc).timestamp())
             except ValueError:
-                return 0.0
-    return 0.0
+                return t_cut
+    return t_cut
 
 
 def expectancy(eng, bot: str, key: str | None = None) -> tuple[int, float, float, float]:

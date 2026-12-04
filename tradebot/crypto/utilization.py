@@ -96,6 +96,39 @@ def use_of(u: dict) -> float:
     return float(u.get("use", u.get("gross1", u.get("gross", 0))) or 0)
 
 
+def exposure(eng, risk_usd: float | None = None) -> dict:
+    """04.12 (Станислав: «1 к 1 на все деньги — глупо»; рамки карточки A: валовая до 500%, чистая ≤100%, залог ≤50%):
+    четыре цифры загрузки в долях счёта — экспозиция (валовая), чистая (лонг − шорт), залог (объём / плечо позиции)
+    и риск до стопов. Плечо позиции — riskdial.pos_leverage, если ветка лимитов его дала, иначе плечо счёта."""
+    p = eng.prices or {}
+    eq = eng.account.equity(p) or 1.0
+    lev_acc = max(1.0, float(getattr(eng, "mult", 1.0) or 1.0))
+    try:
+        from . import riskdial
+        pos_lev = getattr(riskdial, "pos_leverage", None)
+    except Exception:  # noqa: BLE001
+        pos_lev = None
+    gross = net = margin = 0.0
+    for name, sl in eng.account.sleeves.items():
+        for c, ps in sl.positions.items():
+            if not ps.qty or c not in p:
+                continue
+            n = ps.qty * p[c]
+            gross += abs(n)
+            net += n
+            lev = lev_acc
+            if pos_lev:
+                try:
+                    lev = max(1.0, min(float(pos_lev(eng, name, c)), lev_acc))
+                except Exception:  # noqa: BLE001
+                    lev = lev_acc
+            margin += abs(n) / lev
+    if risk_usd is None:
+        risk_usd = risk_budget(eng)[0]
+    return {"gross_pct": round(gross / eq, 4), "net_pct": round(net / eq, 4),
+            "margin_pct": round(margin / eq, 4), "risk_pct": round(risk_usd / eq, 4)}
+
+
 def snapshot(eng, folder: Path | None) -> dict:
     p = eng.prices or {}
     eq = eng.account.equity(p) or 1.0
@@ -131,6 +164,7 @@ def snapshot(eng, folder: Path | None) -> dict:
            "low_since": (prev.get("low_since") or eng.now) if low else None,
            "why": [f"{k} ×{v}" for k, v in why.most_common(5)],
            "paused": bool(getattr(eng, "paused", None)) or bool(getattr(eng, "brake_level", 0))}
+    out["exposure"] = exposure(eng, used)
     try:                                   # 04.12 динамичные лимиты (riskdial.py): займы пула, уверенность, просадка
         from . import riskdial
         if getattr(eng, "arena_names", None) is None:
@@ -167,6 +201,10 @@ def line(folder: Path, book: str) -> str:
     else:
         mark = "⚠️" if u["gross"] < LOW_GROSS or low else "✅"
         s = f"{mark} Капитал в работе ({book}): {u['gross']:.0%} от разрешённого"
+    ex = u.get("exposure")
+    if ex:
+        s += (f"; экспозиция {ex['gross_pct']:.0%}, чистая {ex['net_pct']:+.0%}, залог {ex['margin_pct']:.0%}, "
+              f"риск до стопов {ex['risk_pct']:.1%} счёта")
     bt = u.get("beta")
     if bt:
         from .factor import BETA_CAP_EQ, ONE_BET_SHARE

@@ -983,6 +983,9 @@ class Brain:
             tc = riskdial.tier_cap(e, coin, 1 if q > 0 else -1)
             if tc is not None:
                 caps[tc[1]] = tc[0]
+            xc = riskdial.exposure_cap(e, bot, coin, 1 if q > 0 else -1, usd, price)
+            if xc is not None:
+                caps[xc[1]] = xc[0]
             from . import scamguard          # 04.12 гэп-стресс: обвал монеты (OM −90%) стоит ≤2% счёта
             gc = scamguard.gap_cap(e, coin, 1 if q > 0 else -1)
             if gc is not None:

@@ -162,6 +162,7 @@ class Pulse:
         try:
             from ..kb import LAST as KBL, select as kbselect, sense
             seen = {"shelves": [h["id"] for h in KBL.get("hits") or []], "cover": sense.coverage()["auto"],
+                    "btc": (kbs or {}).get("btc"),
                     "of": sense.coverage()["shelves"], "book": kbselect.text(kbs) if kbs else ""}
         except Exception:  # noqa: BLE001
             seen = {}

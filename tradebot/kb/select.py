@@ -100,7 +100,39 @@ def arena_bot(sid: str, live: dict) -> str:
     return ""
 
 
-def book(hits: list[dict], key: str, live: dict | None = None, have: set | None = None) -> dict:
+BTC_STRONG, BTC_WEAK = 0.05, 0.02
+# 04.12 Станислав: «у битка сильный рынок — идём за ним (бета до 50%), слабый — не ориентируемся (15–25%)».
+# Множитель счёта стратегии по категории: сильный BTC — направленные семьи вперёд; слабый — нейтральные книги и
+# сделки отдельных монет, а то, что ездит на BTC (пробой, шорт падения), — назад. Потолок беты держит factor.py.
+BTC_TILT = {"strong": {"trend": 1.25, "breakout": 1.25, "momentum": 1.25},
+            "weak": {"neutral": 1.25, "mean_rev": 1.25, "grid": 1.15, "breakout": 0.75, "bear": 0.75}}
+BETA_CAP = {"strong": 0.50, "neutral": 0.25, "weak": 0.15}
+
+
+def btc_state(e) -> dict:
+    """Сила рынка BTC по часовым свечам: ход за 72 ч, EMA24 против EMA72 и цена по ту же сторону.
+    strong — |ход| ≥ 5% и всё в одну сторону; weak — |ход| < 2% или средние спорят; иначе neutral.
+    beta_cap — потолок чистой беты к BTC для ветки диверсификации (15/25/50%)."""
+    h = list((getattr(e, "hist", None) or {}).get("BTC") or [])
+    if len(h) < 80:
+        return {"state": "neutral", "dir": 0, "r72": None, "beta_cap": BETA_CAP["neutral"]}
+    cl = [b.close for b in h[-200:]]
+
+    def ema(xs, n):
+        k, v = 2 / (n + 1), xs[0]
+        for x in xs[1:]:
+            v = x * k + v * (1 - k)
+        return v
+    r72 = cl[-1] / cl[-73] - 1
+    e24, e72 = ema(cl, 24), ema(cl, 72)
+    d = 1 if r72 > 0 else -1
+    aligned = (e24 - e72) * d > 0 and (cl[-1] - e24) * d > 0
+    st = "strong" if abs(r72) >= BTC_STRONG and aligned else "weak" if abs(r72) < BTC_WEAK or not aligned else "neutral"
+    return {"state": st, "dir": d if st == "strong" else 0, "r72": round(r72, 4), "beta_cap": BETA_CAP[st]}
+
+
+def book(hits: list[dict], key: str, live: dict | None = None, have: set | None = None,
+         btc: str | None = None) -> dict:
     """Книга по полкам: {"picks": [...], "skipped": [...], "shelves": [...]}. Чистая функция (тест без движка).
     have — стратегии, которые можно исполнить (бот арены или рукав кошелька); None — все."""
     from . import SHELF, STRAT
@@ -129,7 +161,8 @@ def book(hits: list[dict], key: str, live: dict | None = None, have: set | None 
         if have is not None and sid not in have:
             skipped.append({"sid": sid, "why": "нет бота-исполнителя — задача арене"})
             continue
-        rows.append({"sid": sid, "name": STRAT[sid]["name"], "cat": STRAT[sid]["cat"], "score": round(base * k, 3),
+        bt = BTC_TILT.get(btc or "", {}).get(STRAT[sid]["cat"], 1.0)
+        rows.append({"sid": sid, "name": STRAT[sid]["name"], "cat": STRAT[sid]["cat"], "score": round(base * k * bt, 3),
                      "size": k, "level": lvl, "why": why, "shelves": via[sid][:3]})
     rows.sort(key=lambda r: -r["score"])
     picks, cats = [], {}
@@ -213,7 +246,9 @@ def hour(e, hits: list[dict]) -> dict:
     blocked = _blocked(e)                 # 04.12 мозг не пускает бота (закон) — слот отдаём следующей стратегии
     out_b = {sid for sid, b in exe.items() if (b and (b in blocked or toolkit.PREFIX + b in blocked))
              or toolkit.PREFIX + sid in blocked or sid in {kblive.strategy_of(x) for x in blocked}}
-    d = book(hits, key, lv, have=set(exe) - out_b)
+    bs = btc_state(e)
+    d = book(hits, key, lv, have=set(exe) - out_b, btc=bs["state"])
+    d["btc"] = bs
     for sid in out_b:
         for x in d["skipped"]:
             if x["sid"] == sid and x["why"].startswith("нет бота"):

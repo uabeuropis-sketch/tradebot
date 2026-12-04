@@ -114,3 +114,24 @@ def test_heal_due_only_when_low_and_changed(monkeypatch):
     assert not select.heal_due(e, {"blocked": {"x": "закон"}})
     monkeypatch.setattr(utilization, "load", lambda e: 0.95)
     assert not select.heal_due(e, {"blocked": {}})
+
+
+def test_btc_state_and_tilt():
+    from tradebot.kb import select
+    from tradebot.crypto.market import Bar
+    up = [Bar(i * 3600, 100 * 1.001 ** i, 100 * 1.001 ** i * 1.002, 100 * 1.001 ** i * 0.998, 100 * 1.001 ** i)
+          for i in range(150)]
+    flat = [Bar(i * 3600, 100, 100.5, 99.5, 100 + (0.3 if i % 2 else -0.3)) for i in range(150)]
+    s1 = select.btc_state(types.SimpleNamespace(hist={"BTC": up}))
+    s2 = select.btc_state(types.SimpleNamespace(hist={"BTC": flat}))
+    assert s1["state"] == "strong" and s1["beta_cap"] == 0.5 and s1["dir"] == 1
+    assert s2["state"] == "weak" and s2["beta_cap"] == 0.15
+    from tradebot.kb import SHELF
+    sh = next(h for h in SHELF if len(SHELF[h]["strategies"]) >= 4)
+    a = select.book([{"id": sh, "score": 1.0}], "up", {}, btc="strong")
+    b = select.book([{"id": sh, "score": 1.0}], "up", {}, btc=None)
+    sa = {r["sid"]: r["score"] for r in a["picks"]}
+    sb = {r["sid"]: r["score"] for r in b["picks"]}
+    for r in a["picks"]:
+        if r["cat"] in ("trend", "breakout", "momentum") and r["sid"] in sb:
+            assert sa[r["sid"]] > sb[r["sid"]]

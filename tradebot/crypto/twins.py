@@ -74,6 +74,11 @@ VARIANTS: dict[str, tuple[str, dict]] = {
     # 03.12 А-6 (разбор минуса ядра): обратная проверка — Т-3 жёсткий, отказ вместо половины после хода ≥5 диапазонов.
     # История: IS +1,69 против +1,00%/мес, OOS +4,00 против +3,90; просадка IS −15,6 против −14,5, OOS −7,9 против −9,0.
     "T3B": ("тренд и пробой: Т-3 жёсткий, не догонять после 5 диапазонов", {"env": {"CODEX_T3_BLOCK": "5"}}),
+    # 04.12 поздние шорты 01–03.12 (вход в 2,6–4,7 диапазона ниже средней за сутки, выбивало отскоком): тренд и CTA
+    # входят только на откате — не дальше 3 диапазонов от средней. История хуже main (IS −0,33, OOS −0,30%/мес) —
+    # поэтому только живой двойник; судья — живые сделки, сверка 11.12.
+    "STR3": ("тренд и CTA: вход только на откате (≤3 диапазона от средней за сутки)",
+             {"env": {"CODEX_STRETCH_ATR": "3", "CODEX_STRETCH_FAMILY": "trend,cta"}}),
 }
 
 
@@ -138,19 +143,24 @@ def replay(folder, start_ts: int, variant: dict, warm_h: int = WARM_H, end_ts: i
             s.wins = s.losses = 0
         eq0 = e.account.equity(e.prices)
         pk, dd, v = eq0, 0.0, eq0
+        g_sum = g_n = 0
         for t in live:
             for c in e.all_coins:
                 e.on_bar(c, data[c][t], 3600)
             e.end_of_slice(1.0)
             e.events.clear()
             v = e.account.equity(e.prices)
+            if v > 0:                                   # доля депозита в сделках (норма 90%, без плеча)
+                g_sum += e.account.notional(e.prices) / v
+                g_n += 1
             pk = max(pk, v)
             dd = min(dd, v / pk - 1)
         days = len(live) / 24
         return {"ret": v / eq0 - 1, "dd": dd, "days": days,
                 "month": (max(v, 1.0) / eq0) ** (30.4 / max(days, 1.0)) - 1,
                 "bots": {b: round(s.realized - s.fees, 2) for b, s in e.account.sleeves.items()},
-                "trades": sum(s.wins + s.losses for s in e.account.sleeves.values())}
+                "trades": sum(s.wins + s.losses for s in e.account.sleeves.values()),
+                "util": round(g_sum / g_n, 4) if g_n else 0.0}
     finally:
         brain.NET_CAP = saved
         for k, v in env_saved.items():

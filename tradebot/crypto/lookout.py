@@ -141,7 +141,7 @@ class Lookout:
         from . import utilization
         if hasattr(eng, "arena_names") or eq <= 0:
             return []
-        g1 = eng.account.notional(eng.prices or {}) / eq
+        g1 = utilization.load(eng)             # 04.12: доля риск-бюджета в работе (UTIL_MEASURE)
         if g1 >= utilization.util_min() or getattr(eng, "paused", None) or getattr(eng, "brake_level", 0):
             self.idle_since = None
             return []
@@ -169,7 +169,7 @@ class Lookout:
                     lifted.append(d["id"])
         except Exception as e:  # noqa: BLE001
             print(f"lookout idle lift error: {type(e).__name__}: {e}", flush=True)
-        t = (f"депозит простаивает {(now - self.idle_since) / 60:.1f} мин: в рынке {g1:.0%} (норма ≥ "
+        t = (f"депозит простаивает {(now - self.idle_since) / 60:.1f} мин: в работе {g1:.0%} {utilization.label()} (норма ≥ "
              f"{utilization.util_min():.0%}). Отказы за час: " + ("; ".join(f"{k} ×{v}" for k, v in why.most_common(4))
                                                                  or "боты не просят входов"))
         if lifted:

@@ -95,13 +95,14 @@ def check_utilization(state_dir: Path, now: float) -> dict:
         u = json.loads((Path(state_dir) / "utilization.json").read_text())
     except (OSError, ValueError):
         return {"name": name, "ok": True, "n": 0, "detail": "снимка загрузки ещё нет", "soft": True}
-    g, since = float(u.get("gross1", 0) or 0), u.get("low_since")
+    g, since = utilization.use_of(u), u.get("low_since")
+    what = "риск-бюджета" if u.get("measure") == "risk" else "капитала"
     lim, hours = utilization.util_min(), float(os.getenv("UTIL_LOW_H", "0.25"))
     if not since:
-        return {"name": name, "ok": True, "n": 1, "detail": f"в рынке {g:.0%} капитала (норма ≥ {lim:.0%})"}
+        return {"name": name, "ok": True, "n": 1, "detail": f"в рынке {g:.0%} {what} (норма ≥ {lim:.0%})"}
     low_h = (now - float(since)) / 3600
     why = "; ".join(u.get("why") or []) or "отказов мозга за 2 ч нет — боты сами не просят входов"
-    d = (f"в рынке {g:.0%} капитала (норма ≥ {lim:.0%}) уже {low_h:.1f} ч. Главные причины отказов за 2 ч: {why}. "
+    d = (f"в рынке {g:.0%} {what} (норма ≥ {lim:.0%}) уже {low_h:.1f} ч. Главные причины отказов за 2 ч: {why}. "
          f"Центр: найти, какое правило держит депозит, и починить в этом обходе")
     return {"name": name, "ok": low_h < hours, "n": 1, "detail": d, "soft": bool(u.get("paused"))}
 

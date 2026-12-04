@@ -2,7 +2,7 @@
 
 Сброс бумажного счёта Alpaca в кабинете меняет ключи API, поэтому счёт акций не обнуляем. Как у фондов: ставим
 отсечку результата — снимок баланса брокера и каждого бота в момент STOCKS_EPOCH_UTC (совпадает со сбросом крипты
-06:45 NY), дальше результат новой версии = баланс сейчас − снимок. Разово: файл epoch.json рядом с состоянием.
+07:45 NY), дальше результат новой версии = баланс сейчас − снимок. Разово: файл epoch.json рядом с состоянием.
 """
 from __future__ import annotations
 
@@ -54,7 +54,7 @@ def snap(state_dir, now: float, broker_equity: float | None, bots: dict[str, flo
 
 
 def line(state_dir, broker_equity: float | None) -> str:
-    """«С отсечки 06:45 NY: +$X (+Y%)» для отчётов; пусто, если снимка нет."""
+    """«С отсечки 07:45 NY: +$X (+Y%)» для отчётов; пусто, если снимка нет."""
     d = read(state_dir)
     base = (d or {}).get("broker_equity")
     if not base or broker_equity is None:

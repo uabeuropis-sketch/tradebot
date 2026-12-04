@@ -101,6 +101,19 @@ def regime(e) -> str:
     return {1: "up", -1: "down"}.get(d.state, "range")
 
 
+def regime_for(e, coin: str | None = None, hist=None) -> str:
+    """Режим для решения по конкретной монете (04.12): у TradFi — свой рынок (tradfi.own_key по её цене),
+    у крипты — отдел режима, как regime(e). Новые проверки «по режиму» по монете — только через эту функцию."""
+    if coin and not _is_main(e):
+        # на основном счёте TradFi — только запасные сетки на время шока крипты (shock_extra_coins): их допуск
+        # задаёт режим крипты, а сторону бот всё равно берёт по своему рынку (Engine._own_market)
+        from . import tradfi
+        if tradfi.is_tradfi(coin):
+            h = hist if hist is not None else (getattr(e, "hist", None) or {}).get(coin) or []
+            return tradfi.own_key(coin, h)
+    return regime(e)
+
+
 def main_key(e) -> str:
     d = desk_of(e)
     if d is None or d.t is None:
@@ -703,9 +716,16 @@ def refuse(e, bot_name: str, coin: str | None = None, q: float = 0.0) -> str:
     """Причина отказа в новом входе/доборе или пустая строка. Выходы сюда не попадают."""
     if not on():
         return ""
-    key = regime(e)
+    key = regime_for(e, coin)
     if not key:
         return ""
+    from . import tradfi
+    if coin and q and not _is_main(e) and tradfi.is_tradfi(coin):
+        # 04.12: арена — вход в TradFi только пока базовый рынок открыт на всю жизнь лота (гэп на открытии стоп не
+        # закроет; раньше это проверялось лишь у сетки основного в шоке). Строже по риску, выходы не трогает.
+        w = tradfi.lot_window(coin, getattr(e, "now", 0) or 0, float(os.getenv("TRADFI_LOT_MIN", "60")) * 60)
+        if w:
+            return w
     from . import toolkit
     if toolkit.is_school(bot_name):
         return toolkit.refuse(e, bot_name, q) if q else ""     # 03.12 учебный кошелёк: свой паспорт, свои режимы
@@ -732,6 +752,8 @@ def refuse(e, bot_name: str, coin: str | None = None, q: float = 0.0) -> str:
             return f"книга режимов: в режиме «{REGIME_NAMES[mk]}» доля бота 0, капитал у подходящих стратегий"
     if coin is None or not q or os.getenv("BRAIN_PLAN", "on").lower() in ("off", "no", "0"):
         return ""
+    if tradfi.is_tradfi(coin) and not _is_main(e):
+        return ""                # 04.12: план мозга «в падении только шорт» — про крипту; у TradFi арены своя сторона
     bp = plan_of(e).get("bots", {}).get(bot_name)
     if bp is None:
         return ""

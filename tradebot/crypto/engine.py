@@ -809,7 +809,10 @@ class Engine:
 
     def _safe(self, bot, method: str, coin: str, data) -> None:
         """Сбой кода одного бота не останавливает остальных (принцип 29.11: боты не мешают друг другу).
-        Ошибка — в журнал и дежурному; три ошибки подряд — этот бот на паузу с тревогой, остальные торгуют."""
+        Ошибка — в журнал и дежурному; три ошибки подряд — этот бот на паузу с тревогой, остальные торгуют.
+        04.12: по TradFi-монете бот видит СВОЙ режим инструмента (tradfi.own_regime), а не режим крипты: отдел режима
+        (desk) и поворот рынка (mkt_override) на время вызова подменяются и сразу возвращаются (_own_market)."""
+        own = self._own_market(bot, coin)
         try:
             getattr(bot, method)(coin, data, self._ctx(bot.name, coin))
             if self.bot_errors.get(bot.name):
@@ -831,6 +834,28 @@ class Engine:
                 self.events.append(f"⚠️ {self.names.get(bot.name, bot.name)}: три ошибки кода подряд "
                                    f"({type(e).__name__}). Его позиции закрыты (без кода бота стопы не работают), "
                                    f"бот на паузе, остальные торгуют дальше. Разберёт Центр.")
+        finally:
+            if own is not None:
+                bot.desk, bot.mkt_override = own
+
+    def _own_market(self, bot, coin: str):
+        """TradFi-монета: подставить боту режим её собственного рынка. Вернуть прежние (desk, mkt_override) или None.
+        Корень ошибки 04.12: режим крипты раздавался золоту/нефти/валюте/индексам. Сторож — tests/test_tradfi_regime.py."""
+        tf = self.__dict__.setdefault("_tf_memo", {})
+        is_tf = tf.get(coin)
+        if is_tf is None:
+            from . import tradfi
+            is_tf = tf[coin] = tradfi.is_tradfi(coin)
+        if not is_tf:
+            return None
+        desk, mo = getattr(bot, "desk", None), getattr(bot, "mkt_override", 0)
+        if desk is None and not mo:
+            return None
+        from . import tradfi
+        if desk is not None:
+            bot.desk = tradfi.own_regime(coin, self.hist.get(coin) or [])
+        bot.mkt_override = 0
+        return desk, mo
 
     def on_bar(self, coin: str, bar: Bar, seconds: int) -> None:
         """Подать закрытую свечу длиной seconds (60 в живом режиме, 3600 в бэктесте)."""
@@ -1069,11 +1094,12 @@ class Engine:
             b.mkt_override = s
         if not s:
             return
+        from . import tradfi
         for b in self.bots:
             sl = self.account.sleeves.get(b.name)
             for c, p in list(sl.positions.items()) if sl else []:
                 px = self.prices.get(c)
-                if p.qty and px and (p.qty > 0) != (s > 0):
+                if p.qty and px and (p.qty > 0) != (s > 0) and tradfi.market_of(c) == "crypto":   # 04.12: поворот крипты
                     self.account.close(b.name, c, px, f"рынок повернул ({why}): закрываю позицию против рынка")
                     if isinstance(getattr(b, "st", None), dict):
                         b.st[c] = {}

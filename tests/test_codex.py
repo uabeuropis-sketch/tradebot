@@ -248,6 +248,35 @@ def test_t2_lets_school_counter_trend_pass(tmp_path):
     assert codex.check(b, "sch_capit_bounce", "SOL", 1.0, bars[-1].close) is None
 
 
+def test_s5_judges_bot_in_current_regime(tmp_path, monkeypatch):
+    """04.12 «нет плохих ботов — есть плохое назначение»: С-5 по режиму рынка. В режиме, где бот доказал плюс,
+    он работает при общем минусе; в режиме, где доказал минус, стоит; мало сделок в режиме — общий итог."""
+    from types import SimpleNamespace
+    from tradebot.crypto import codex
+    now = 2_000_000_000.0
+    rows = [(now - 3600 - i, -10.0, "down") for i in range(25)] + [(now - 7200 - i, 2.0, "range") for i in range(25)]
+    e = SimpleNamespace(now=now, codex_exp={"grid": list(rows)})
+    assert codex.expectancy(e, "grid")[1] < 0                          # в целом минус
+    assert codex.expectancy(e, "grid", "range")[0] == 25 and codex.expectancy(e, "grid", "range")[1] > 0
+    assert codex.expectancy(e, "grid", "down")[1] < 0
+    from tradebot.crypto.config import CryptoConfig
+    from tradebot.crypto.engine import Engine
+    monkeypatch.setenv("CRYPTO_MODE", "paper")
+    monkeypatch.setenv("ALPACA_PAPER", "true")
+    eng = Engine(CryptoConfig(state_dir=tmp_path), persist=False)
+    eng.now = now
+    eng.codex_exp = {"grid": list(rows)}
+    coin = next(b for b in eng.bots if b.name == "grid").coins[0]
+    monkeypatch.setattr(codex, "_key", lambda e: "range")
+    r = codex.check(eng.brain, "grid", coin, 1.0, 100.0)
+    assert not r or r[0] != "С-5"
+    monkeypatch.setattr(codex, "_key", lambda e: "down")
+    r = codex.check(eng.brain, "grid", coin, 1.0, 100.0)
+    assert r and r[0] == "С-5" and "в режиме «down»" in r[1]
+    monkeypatch.setattr(codex, "_key", lambda e: "up")                 # в росте сделок нет — общий итог (минус)
+    r = codex.check(eng.brain, "grid", coin, 1.0, 100.0)
+    assert r and r[0] == "С-5" and "в режиме" not in r[1]
+
 def test_noc5_twin_skips_only_c5(monkeypatch):
     """04.12: двойник арены *_noc5 не попадает под С-5, остальные счета и копии — попадают."""
     from types import SimpleNamespace

@@ -54,6 +54,7 @@ CALL_REPEAT_H = 12                                       # та же беда в
 COOLDOWN_STREAK = int(os.getenv("OVERSIGHT_COOLDOWN_STREAK", "5"))
 COOLDOWN_H = float(os.getenv("OVERSIGHT_COOLDOWN_H", "4"))
 STREAK_CALL_FRESH_H = float(os.getenv("OVERSIGHT_STREAK_CALL_FRESH_H", "2"))   # короткая серия без новых убытков дольше — наблюдение
+STREAK_CALL_MIN_PCT = float(os.getenv("OVERSIGHT_STREAK_CALL_MIN_PCT", "0.001"))   # серия дешевле 0,1% счёта — наблюдение (№573)
 # 01.12 (тень dca24: 9 шортов подряд в убыток на растущем рынке): если сторона бота против рынка за неделю дала не
 # меньше SIDE_N закрытых сделок, в сумме минус и убыточных ≥ SIDE_LOSS_SHARE, мозг выключает эту сторону, пока рынок
 # против неё (проверка раз в 5 мин, срок SIDE_BAN_H, продлевается). Только арена: на основном v2 и так не входит против рынка.
@@ -188,7 +189,8 @@ def starve_level(why: str) -> str:
     """04.12 №570: бот без входов из-за «нет капитала» (распределитель дал рукаву 0) — не сбой, тихо.
     04.12 №438/№571: «закон С-5: ожидание отрицательное» — закон держит убыточную стратегию, как задумано; снимает её
     конвейер на комитете, Центру звонить не о чем — тихо. Иначе вызов."""
-    return "watch" if ("нет капитала" in why or "закон С-5" in why) else "call"
+    # 04.12 №572: «N убытков подряд — мозг перекрыл входы» — закон П-4 сработал как задумано, тоже тихо.
+    return "watch" if ("нет капитала" in why or "закон С-5" in why or "убытков подряд" in why) else "call"
 
 
 def starved(path: Path, now: float, hours: float) -> dict:
@@ -355,7 +357,14 @@ class Oversight:
             # 04.12 (вызов №378 висел 11 ч, №463 — 6 ч): серия без новых убытков дольше STREAK_CALL_FRESH_H — наблюдение.
             # Длинная серия тоже: пауза мозга уже стоит (ниже, _cooldown), новых убытков нет — звонить не о чем.
             stale = now - (_ts(last) or now) > STREAK_CALL_FRESH_H * 3600
-            if c_lvl and n >= c_lvl and not stale:
+            # 04.12 (вызов №573: «3 убытка подряд, убыток $0» сразу после сброса): серия на копейках — наблюдение;
+            # вызов — когда серия стоит хотя бы STREAK_CALL_MIN_PCT счёта (0,1%).
+            try:
+                eq_ = float(eng.account.equity(eng.prices or {}))
+            except Exception:  # noqa: BLE001
+                eq_ = 0.0
+            tiny = eq_ > 0 and -s < STREAK_CALL_MIN_PCT * eq_
+            if c_lvl and n >= c_lvl and not stale and not tiny:
                 add("call", f"«{nm(bot)}» {n} убыточных сделок подряд (убыток ${-s:,.0f})")
             elif n >= w_lvl:
                 long_ones.append(f"{nm(bot)} ×{n}")
@@ -480,7 +489,9 @@ class Oversight:
         sil, rej = self._silence(eng, book, now, cds, nm)
         lvl = "call" if book == "основной" else "watch"
         if rej:
-            add(lvl, rej)
+            # 04.12 (вызов №576: 28 из 28, «нет места для риска ×21»): главная причина — полный риск-бюджет,
+            # отказы законны, капитал уже в работе по риску — наблюдение
+            add("watch" if "причины: нет места" in rej else lvl, rej)
         if sil and prices:
             add(lvl, sil)
         # 8. все заявки бота отклоняются (01.12 вечер: основной 13 ч без входов — пауза мозга от убытков v1 считалась

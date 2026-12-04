@@ -126,6 +126,9 @@ class KbBot(BearBot):
     max_side_open = 4
     risk = 0.005
     no_standby = True                              # без «дежурства»: живой итог — только по сигналам стратегии
+    # мандат по режиму (04.12, ветка гибридов): режим отдела → разрешённые стороны входа; None — все режимы книги.
+    # Ставится по разбору года истории по режимам (docs/HYBRIDS_RU.md); только сужает входы, выходы не трогает.
+    mandate: dict | None = None
 
     def __init__(self, coins):
         super().__init__(coins)
@@ -153,8 +156,22 @@ class KbBot(BearBot):
         if len(bars) < self.need:
             return
         sig = self.signal(coin, bars, hist, ctx)
-        if sig:
+        if sig and self.allowed(ctx, sig[0]):
             s["sig"] = sig
+
+    def allowed(self, ctx, d: int) -> bool:
+        """Мандат по режиму: вход только в режимах и сторонах, где стратегия доказала плюс. Режим неизвестен — пускаем
+        (решает книга режимов и мозг); шок — не входим, если шока нет в мандате."""
+        if not self.mandate:
+            return True
+        try:
+            from . import regime_book
+            key = regime_book.regime(ctx)
+        except Exception:  # noqa: BLE001
+            return True
+        if not key:
+            return True
+        return d in self.mandate.get(key, ())
 
 
 # ------------------------------------------------------------------ возврат к среднему
@@ -618,6 +635,8 @@ class LiqSnapBot(KbBot):
     """Наша: быстрый выкуп каскада ликвидаций. Свеча ≥ 3 ATR с минимумом 48 ч и закрытием в верхней половине
     (ликвидации кончились) — лонг, стоп под тенью − 0,2 ATR, цель 1,5R, 6 ч. Зеркально — шорт после сквиза вверх."""
     name, fam, need, hold_h = "liq_snap", "meanrev", 60, 6.0
+    # год истории: падение — лонг +0,14R (291), шорт +0,42R (125); боковик и рост −0,14…−0,28R
+    mandate = {"down": {1, -1}}
 
     def signal(self, coin, bars, hist, ctx):
         a, b = atr(bars[:-1], 14), bars[-1]
@@ -706,7 +725,11 @@ class StopHuntReclaimBot(KbBot):
 class GridToTrendBot(KbBot):
     """Наша: гибрид сетки и тренда. Узкий коридор 5 дней (4 ч, ширина ≤ 6 ATR) и закрытие за краем — позиция по
     пробою с подтягиваемым стопом 2 ATR; возврат в коридор — выход (ложный пробой)."""
-    name, fam, tf, need, hold_h = "grid_to_trend", "breakout", 4, 60, 24 * 10.0
+    name, fam, tf, need, hold_h = "grid_to_trend", "grid", 4, 60, 24 * 10.0
+    # год истории: лонг в росте +0,35R (504) и боковике +0,35R (608); шорты и лонг в падении ≤ 0.
+    # Семья «сетка», а не «пробой»: книга режимов закрывала пробоям боковик — ровно тот режим, где гибрид в плюсе
+    # (выход из узкого коридора 5 дней — это конец боковика, а не пробой посреди тренда).
+    mandate = {"up": {1}, "range": {1}}
 
     def signal(self, coin, bars, hist, ctx):
         a, b, box = atr(bars[:-1], 14), bars[-1], bars[-31:-1]

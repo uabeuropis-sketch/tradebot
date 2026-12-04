@@ -163,8 +163,9 @@ SHELF_LINKS: dict[str, list[str]] = {
 # Боты арены (crypto/kbbots.py, имя бота = id): статус «arena», отборщик kb/select.py берёт их в учебный кошелёк.
 BOTS = {"liq_snap", "news_confirm", "squeeze_ride", "stop_hunt_reclaim", "grid_to_trend", "btc_lead_alts",
         "session_handoff", "weekend_grid_thin", "whale_follow", "basis_snap"}
+HUNT_BOOKS = {"listing_fade_fast": "hunt_listing"}   # не бот арены, а книга охотника (crypto/hunt.py), журнал hunt_trades.csv
 for _s in OURS:
-    if _s["id"] in BOTS:
+    if _s["id"] in BOTS or _s["id"] in HUNT_BOOKS:
         _s["status"] = "arena"
 
 # Механизмы портфеля, а не отдельные сделки: уже работают в коде модели (бот для них не нужен).
@@ -190,6 +191,6 @@ NEEDS = {
     "unlock_front": "календарь разблокировок: бесплатного надёжного источника нет (Tokenomist/CryptoRank — платный ключ), нужен выбор Станислава",
     "session_handoff": "бот есть (часовые свечи)",
     "weekend_grid_thin": "бот есть (возврат к средней, половинный риск)",
-    "listing_fade_fast": "лента листингов: публичные объявления Bybit (/v5/announcements) — план 05.12",
+    "listing_fade_fast": "книга hunt_listing есть (04.12): новые перпы Bybit по launchTime, 15-мин свечи; лента объявлений не нужна",
     "basis_snap": "бот есть: премия перпа Hyperliquid раз в час (crowd.py), одна нога; спот-нога и минутный поток — не подключены",
 }

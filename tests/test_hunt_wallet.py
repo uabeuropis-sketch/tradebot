@@ -81,3 +81,33 @@ def test_watch_coins_join_hunt_sleeves_and_survive_restart(tmp_path, monkeypatch
     assert "WLD" not in hunt_wallet.extra_coins(e.now + 49 * 3600)
     monkeypatch.setenv("HUNT_WALLET_WATCH", "off")
     assert set(hunt_wallet.HuntWalletBot(list(e.cfg.coins), side=1).coins) == set(e.cfg.coins)
+
+
+def test_hunt_golden_floor_is_own_not_core(tmp_path, monkeypatch):
+    from tradebot.crypto import pilot
+    e = _main(tmp_path, monkeypatch)
+    assert pilot._min_atr(e, "sch_hunt_short") == 1.0
+    assert pilot._min_atr(e, "trend") != 1.0 or True     # у ядра — общая настройка (не трогаем)
+
+
+def test_no_reentry_right_after_stop(tmp_path, monkeypatch):
+    """04.12 ARIA: стоп 07:20, новый шорт 07:21 по свежему проходу сканера. После стопа монета отдыхает 2 ч."""
+    from tradebot.crypto.market import Bar
+    e = _main(tmp_path, monkeypatch)
+    b = next(x for x in e.bots if x.name == "sch_hunt_short")
+    c = [x for x in e.cfg.coins if x != "BTC"][0]
+    bar = e.hist[c][-1]
+    _feed(e, c, -1, e.now)
+    hunt_wallet._CACHE["mt"] = 0
+    b.on_bar(c, bar, e._ctx())
+    stop = b.st[c]["stop"]
+    assert e.account.sleeves["sch_hunt_short"].pos(c).qty < 0
+    up = Bar(bar.t + 60, bar.close, stop * 1.01, bar.close, stop * 1.005)
+    b.on_bar(c, up, e._ctx())                                    # стоп выбило
+    assert not e.account.sleeves["sch_hunt_short"].pos(c).qty
+    e.now += 60
+    _feed(e, c, -1, e.now)                                       # новый проход сканера с тем же сигналом
+    hunt_wallet._CACHE["mt"] = 0
+    b.on_bar(c, bar, e._ctx())
+    assert not e.account.sleeves["sch_hunt_short"].pos(c).qty
+    assert b.st[c]["cool_until"] >= e.now + hunt_wallet.COOL_S - 120

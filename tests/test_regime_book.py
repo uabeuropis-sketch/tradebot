@@ -267,11 +267,25 @@ def test_idle_share_flows_to_entering(tmp_path, monkeypatch):
 def test_main_trend_gates_like_arena_twin(tmp_path, monkeypatch):
     """04.12: MAIN_TREND_GATES=on — тренд ядра как trend_brain (справка, сценарии, ситуации); остальные как были."""
     monkeypatch.setenv("MAIN_TREND_GATES", "on")
+    monkeypatch.setenv("MAIN_BRAIN_EXIT", "")
     e = _main(tmp_path, monkeypatch)
     t = next(b for b in e.bots if b.name == "trend")
     assert t.learn_gate and t.risk_gate and t.scen_risk and t.situ_react
     g = next(b for b in e.bots if b.name == "grid")
     assert not g.scen_risk and not g.situ_react
+
+
+def test_main_brain_exit_grid_ladder(tmp_path, monkeypatch):
+    """04.12 пул ботов: MAIN_BRAIN_EXIT=grid,ladder — сетка и лесенка ядра как grid_brain/ladder_brain арены."""
+    monkeypatch.setenv("MAIN_TREND_GATES", "on")
+    monkeypatch.setenv("MAIN_BRAIN_EXIT", "grid,ladder")
+    e = _main(tmp_path, monkeypatch)
+    for name in ("grid", "ladder", "trend"):
+        b = next((x for x in e.bots if x.name == name), None)
+        if b is not None:
+            assert b.scen_risk and b.situ_react and b.learn_gate and b.risk_gate, name
+    br = next(x for x in e.bots if x.name == "breakout")
+    assert not br.scen_risk
 
 
 def test_core_neutral_sleeve_takes_not_from_trend(monkeypatch):

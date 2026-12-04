@@ -146,6 +146,26 @@ def test_watch_list_for_wallet(tmp_path):
     assert w[0] == "RUN" and "DUMP" in w and all(c.isalpha() for c in w)
 
 
+def test_listing_book_shorts_first_lower_high_only_for_fresh_non_meme_perps():
+    """04.12 listing_fade_fast: новые перпы 15 мин – 7 дней, не мемкоины; шорт первой нижней вершины, стоп над пиком."""
+    now = 1_800_000_000
+    launch = now - 3 * 3600
+    inst = {"NEWUSDT": {"launchTime": str(launch * 1000)}, "OLDUSDT": {"launchTime": str((now - 40 * 86400) * 1000)},
+            "PEPE2USDT": {"launchTime": str(launch * 1000)}}
+    tick = [{"symbol": s, "turnover24h": "5e7", "bid1Price": "1.0", "ask1Price": "1.001", "lastPrice": "1.0"}
+            for s in inst]
+    assert [u["coin"] for u in hunt.listings(tick, inst, now)] == ["NEW"]
+    px = [1.0, 1.4, 1.8, 1.75, 1.78, 1.7]                 # пик 1,9 на 3-й свече, затем вершина ниже и красная свеча
+    bars = []
+    for i, c in enumerate(px):
+        o = px[i - 1] if i else 1.0
+        bars.append({"t": launch + i * 900, "o": o, "h": (1.9 if i == 2 else max(o, c) * 1.01), "l": min(o, c) * 0.99,
+                     "c": c, "v": 1.0})
+    p = hunt.listing_pattern(bars, launch)
+    assert p and p["d"] == -1 and p["book"] == "hunt_listing" and p["stop"] > 1.9 > p["close"] > p["take"]
+    assert hunt.listing_pattern(bars[:3], launch) is None    # пик ещё не позади
+
+
 def test_tiers_scale_size():
     assert hunt.tier(4.5) == ("сильный", 1.0)
     assert hunt.tier(3.2) == ("средний", 0.5)
@@ -161,3 +181,44 @@ def test_candidate_has_tier_and_size_drives_risk(tmp_path):
     o = h.books["hunt_long"].orders["RUNUSDT"]
     risk = o["qty"] * (o["px"] - o["stop"])
     assert risk <= hunt.CAPITAL * hunt.RISK * c["size"] * 1.0001
+
+
+def test_short_breakout_into_oversold_is_skipped():
+    # падение без отскоков — RSI около 0: продавать дно не будем
+    base = [100 + (0.3 if i % 2 else -0.3) for i in range(80)]
+    run = [base[-1] * (1 - 0.006 * (k + 1)) for k in range(12)]
+    b = _bars(base + run, [1000.0] * 80 + [3000.0] * 12)
+    assert hunt.rsi([x["c"] for x in b]) < hunt.RSI_LO
+    p = hunt.pattern(b)
+    assert p is None or p["d"] != -1 or "разворот" in p["kind"]
+
+
+def test_only_top_per_side_may_enter(tmp_path, monkeypatch):
+    monkeypatch.setattr(hunt, "MAX_NEW", 1)
+    h = hunt.Hunt(tmp_path, FakeApi(_flat_then_run(1), {}))
+    h.cands = [{"d": 1, "score": 3.0}, {"d": 1, "score": 2.6}, {"d": -1, "score": 2.7}]
+    per = {1: 0, -1: 0}
+    for c in h.cands:
+        c["entry_ok"] = per[c["d"]] < hunt.MAX_NEW
+        per[c["d"]] += 1
+    assert [c["entry_ok"] for c in h.cands] == [True, False, True]
+    h.tick(NOW)
+    assert all("entry_ok" in c for c in h.cands)
+
+
+def test_fast_signal_needs_15m_trend_agreement():
+    """04.12: 3 из 4 стопов шорта — 5-мин пробои против 15-мин тренда: такие не берём."""
+    up15 = _bars([100 * (1 + 0.001 * i) + (0.4 if i % 2 else -0.4) for i in range(100)])   # рост с откатами
+    assert hunt.htf_agrees(up15, {"d": 1, "kind": "серия 5 свечей"})
+    assert not hunt.htf_agrees(up15, {"d": -1, "kind": "пробой 48 свечей"})
+    assert not hunt.htf_agrees(up15[:30], {"d": 1, "kind": "серия"})       # мало истории — не подтверждено
+
+
+def test_entry_waits_for_pullback(tmp_path):
+    """04.12: заявка ниже bid на долю ATR — вход на откате, а не на выдохе серии."""
+    api = FakeApi(_flat_then_run(1), {})
+    h = hunt.Hunt(tmp_path, api)
+    h.tick(NOW)
+    o = h.books["hunt_long"].orders["RUNUSDT"]
+    bid = api.bars15[-1]["c"]
+    assert o["px"] < bid and abs((bid - o["px"]) - hunt.PULLBACK_ATR * o["atr"]) < 1e-9

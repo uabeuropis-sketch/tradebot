@@ -113,3 +113,22 @@ def test_whale_follow_and_basis_snap_trade_on_live_data(monkeypatch):
     sig = b.signal("BTC", h, h, cx)
     assert sig and sig[0] == -1 and sig[1] > h[-1].close
     assert BasisSnapBot(["BTC"]).signal("BTC", h, h, cx) is None       # нет истории премии — молчит
+
+
+def test_mandate_by_regime_narrows_entries_only():
+    """04.12 гибриды: мандат по режиму — liq_snap только в падении, grid_to_trend только лонг в росте/боковике."""
+    from types import SimpleNamespace as NS
+    from tradebot.crypto.kbbots import GridToTrendBot, LiqSnapBot
+
+    def eng(state, shock=0):
+        return NS(now=100, main=None, desk=NS(t=1, state=state, shock_until=shock))
+
+    liq = LiqSnapBot(["BTC"])
+    assert liq.allowed(eng(-1), 1) and liq.allowed(eng(-1), -1)
+    assert not liq.allowed(eng(1), 1) and not liq.allowed(eng(0), -1)
+    assert not liq.allowed(eng(-1, shock=10**9), 1)            # шок не в мандате
+    g = GridToTrendBot(["BTC"])
+    assert g.allowed(eng(1), 1) and g.allowed(eng(0), 1)
+    assert not g.allowed(eng(0), -1) and not g.allowed(eng(-1), 1)
+    assert g.allowed(NS(now=1, main=None, desk=None), -1)     # режим неизвестен — решают книга и мозг
+    assert g.fam == "grid"

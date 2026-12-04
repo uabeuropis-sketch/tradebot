@@ -27,6 +27,7 @@ from .bear import BearBot
 FRESH_S = 1800              # сигнал сканера живёт две свечи по 15 минут
 STOP_ATR, STOP_MIN, STOP_MAX = 1.5, 0.006, 0.04
 RR = 3.0
+COOL_S = 2 * 3600           # после стопа монета у рукава отдыхает 2 ч (как hunt.COOL_S)
 _CACHE: dict = {"p": None, "mt": 0.0, "v": {}}
 KEEP_S = 48 * 3600          # монета разведки остаётся у рукава 48 ч (позиция живёт ≤12 ч — открытая не теряется)
 MAX_EXTRA = int(os.getenv("HUNT_WALLET_COINS", "30"))
@@ -100,8 +101,8 @@ def signal(coin: str, side: int, now: float) -> dict | None:
         try:
             if c.get("coin") != coin or int(c.get("d", 0)) != side or now - float(c.get("t", 0)) > FRESH_S:
                 continue
-            if float(c.get("atr") or 0) <= 0:
-                continue
+            if float(c.get("atr") or 0) <= 0 or c.get("entry_ok") is False:
+                continue                              # entry_ok=False: не из лучших на сторону за проход (одна ставка)
         except (TypeError, ValueError):
             continue
         if best is None or c.get("score", 0) > best.get("score", 0):
@@ -114,6 +115,11 @@ class HuntWalletBot(BearBot):
     hold_h = 12.0
     trail_r = 1.5
     max_side_open = 4
+    # 04.12 (первые сделки 05:17–05:23 UTC: $10–18 на сделку): лимит риска кошелька считал каждую позицию до золотого
+    # стопа на 3 часовых диапазонах (до 15% от цены), хотя собственный стоп охотника — 1,5 диапазона 15 мин
+    # (0,6–4%). Золотой стоп охотника — 1 часовой диапазон: он по-прежнему дальше стопа бота (запасной), а риск
+    # в лимите кошелька считается ближе к правде. Лимиты сделки (≤1%), кошелька (3%) и дня не меняются.
+    gold_min_atr = float(os.getenv("HUNT_GOLD_MIN_ATR", "1.0"))
 
     def __init__(self, coins, side: int = 1, risk: float | None = None):
         try:
@@ -128,6 +134,11 @@ class HuntWalletBot(BearBot):
     def on_hour(self, coin, hist, ctx):
         return None                                   # сигнал — от разведки, в on_bar
 
+    def on_stop(self, coin, ctx, losses):
+        # 04.12 (ARIA: стоп 07:20, новый шорт той же монеты 07:21 по свежему проходу сканера): после стопа монета
+        # отдыхает COOL_S, как у книг разведки на арене (hunt.COOL_S) — не входим второй раз в тот же выдох.
+        self.st[coin]["cool_until"] = max(self.st[coin].get("cool_until", 0), ctx.now + COOL_S)
+
     def on_bar(self, coin, bar, ctx):
         s = self.st[coin]
         if ctx.account.sleeves[self.name].pos(coin).qty:
@@ -136,6 +147,8 @@ class HuntWalletBot(BearBot):
             return
         if "entry" in s:
             self._flat(coin)
+        if ctx.now < s.get("cool_until", 0):
+            return                                    # монета отдыхает после стопа
         if s.get("seen") and ctx.now - s.get("seen_t", 0) < FRESH_S:
             return                                    # этот сигнал уже отработан (вход или отказ) — не повторять
         c = signal(coin, self.side, ctx.now)

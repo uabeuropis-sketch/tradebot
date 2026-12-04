@@ -836,7 +836,9 @@ def d_efficiency(tmp):
     e.now = t + 7 * 3600
     e.prices[c] = px
     e.account.close("trend", c, px, "учебная тревога: выход")
-    g = next(iter(e.effbook_get().last.values()), None)
+    # 04.12 аудитор: брать оценку именно учебной сделки trend — новые боты (sch_pairs_rev) закрывают свои сделки
+    # на старте движка, и «первая попавшаяся» оценка была чужой («не надо было входить»)
+    g = next((x for x in e.effbook_get().last.values() if x.get("bot") == "trend"), None)
     if not g:
         return "fail", "сделка закрыта, а оценки эффективности нет"
     if g["verdict"] != "отдали прибыль":
@@ -847,7 +849,7 @@ def d_efficiency(tmp):
         e.hist[c].append(Bar(t + (8 + i) * 3600, px, px * 1.001, px * 0.999, px))
     e.now = t + 14 * 3600
     e._efficiency_after()
-    g = next(iter(e.effbook_get().last.values()))
+    g = next((x for x in e.effbook_get().last.values() if x.get("bot") == "trend"), g)
     if g["stage"] != "через 6 ч":
         return "fail", "через 6 ч после выхода пересмотра не было"
     return "ok", "взяли/достижимое и вердикт при закрытии, обоснование в журнале, пересмотр через 6 ч"
@@ -1129,9 +1131,11 @@ def d_expectancy(tmp):
     with (tmp / "trades.csv").open("a") as fh:
         for i in range(expectancy.MIN_N + 2):
             t = datetime.fromtimestamp(now - 3600 + i, timezone.utc).isoformat()
-            fh.write(f"{i},{t},{bot},X,закрыта,лонг,100,1,{-5 if i % 3 else 1}\n")
+            # 04.12 аудитор: полная строка журнала (13 колонок, result_usd — 10-я); раньше 9 колонок — итог сделки
+            # читался пустым, ожидание выходило 0 и учение падало, хотя отсев работает; монеты разные — не «повтор закрытия»
+            fh.write(f"{9000 + i},{t},{bot},X{i},закрыта,лонг,100,1,1,{-5 if i % 3 else 1},0,учение,\n")
     st = {bot: expectancy.stats(tmp, now).get(bot) or {}}
-    if not st[bot]:
+    if (st[bot].get("n") or 0) < expectancy.MIN_N:
         st = {bot: {"n": expectancy.MIN_N + 2, "win": 0.33, "avg_win": 1.0, "avg_loss": -5.0, "exp": -3.0, "total": -66}}
     out = expectancy.cull(e, "основной", now, st)
     q = 1.0 if e.prices else 0
@@ -1443,6 +1447,9 @@ def run(state_dir: Path | None = None, now: float | None = None) -> dict:
     if state_dir is not None:
         try:
             (Path(state_dir) / "drills.json").write_text(json.dumps(res, ensure_ascii=False, indent=1))
+            n = (_fail_runs(state_dir) + 1) if res["fail"] and (Path(state_dir) / "drills_runs.json").exists() else (
+                1 if res["fail"] else 0)               # правило №10: счётчик провалов подряд для паузы повтора
+            (Path(state_dir) / "drills_runs.json").write_text(json.dumps({"fail_runs": n}))
         except OSError as e:
             print(f"drills write failed: {e}", flush=True)
     return res
@@ -1485,13 +1492,30 @@ def due(state_dir: Path, now: float, hour_utc: int = 2) -> bool:
         failed = json.loads(p.read_text()).get("fail", 0) > 0
     except (OSError, ValueError):
         failed = False
-    if failed:                                        # 04.12 №566: новый выпуск после провала — прогон сразу, не ждать часа
-        try:
-            if Path(__file__).stat().st_mtime > p.stat().st_mtime:
-                return True
-        except OSError:
-            pass
-    return failed and now - p.stat().st_mtime >= 3600
+    if not failed:
+        return False
+    try:                                              # 04.12 №566: новый выпуск после провала — прогон сразу
+        if _code_mtime() > p.stat().st_mtime:         # (правило №10: любой файл кода, а не только drills.py)
+            return True
+    except OSError:
+        pass
+    from . import retry                               # правило №10: провал повторяем через 1 → 2 → 5 → 10 мин, не через час
+    return now - p.stat().st_mtime >= retry.delay(_fail_runs(state_dir))
+
+
+def _code_mtime() -> float:
+    """Самый свежий файл кода и настроек: сервер поставил новый main — учения после провала гоняем сразу."""
+    root = Path(__file__).resolve().parents[2]
+    files = list((root / "tradebot").rglob("*.py")) + [root / "config" / "settings.env"]
+    return max((f.stat().st_mtime for f in files if f.exists()), default=0.0)
+
+
+def _fail_runs(state_dir: Path) -> int:
+    """Сколько прогонов подряд с провалом (drills_runs.json пишет run())."""
+    try:
+        return int(json.loads((Path(state_dir) / "drills_runs.json").read_text()).get("fail_runs", 1))
+    except (OSError, ValueError, TypeError):
+        return 1
 
 
 # 01.12: тревоги других рынков (общий каркас, docs/MARKETS_RU.md) — в общем реестре, ночью и в чекапе

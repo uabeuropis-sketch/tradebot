@@ -26,6 +26,7 @@ from tradebot.crypto.config import CryptoConfig  # noqa: E402
 from tradebot.crypto.engine import HIST_HOURS  # noqa: E402
 from tradebot.crypto.lock import acquire, holder  # noqa: E402
 from tradebot.crypto.market import CoinbaseMarket, PriceLate, closed_minutes_many  # noqa: E402
+from tradebot.crypto import tradfi  # noqa: E402
 
 LOOP_S = float(os.getenv("ARENA_LOOP_S", os.getenv("LOOP_S", "5")))
 
@@ -89,7 +90,7 @@ def main(loops: int | None = None) -> None:
     feed, dead = [], []
     for c in arena.all_coins:
         try:
-            bars = mkt.candles(c, 3600, hour - HIST_HOURS * 3600, hour)
+            bars = tradfi.history_market(c, mkt).candles(c, 3600, hour - HIST_HOURS * 3600, hour)   # TradFi — с Bybit
         except Exception as ex:  # noqa: BLE001
             print(f"арена: монета {c} недоступна ({type(ex).__name__}), пропускаю", flush=True)
             dead.append(c)

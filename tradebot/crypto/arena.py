@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 import hashlib
+import math
 import os
 import time
 from dataclasses import replace
@@ -508,9 +509,14 @@ class PairsBot(RiskBot):
     влияет: лонги и шорты гасят друг друга, зарабатываем только на разнице монет. Стоп каждой ноги stop от входа."""
     name = "pairs"
 
-    def __init__(self, coins, k=3, lookback_h=168, every_h=24, stop=0.06, gross=1.0, mode=1):
+    def __init__(self, coins, k=3, lookback_h=168, every_h=24, stop=0.06, gross=1.0, mode=1, beta_neutral=False):
         super().__init__(coins)
         self.k, self.lookback, self.every, self.stop, self.gross, self.mode = k, lookback_h, every_h, stop, gross, mode
+        # 04.12 (как у маркет-нейтральных фондов): нейтральность по риску, а не по долларам — нога ∝ 1/бета к BTC,
+        # тогда бета-доллары лонгов и шортов равны и общий ход рынка гасится и для «бешеных» монет
+        self.beta_neutral = beta_neutral
+        self.beta: dict = {}
+        self._btc: list = []
         self.score: dict = {}
         self.last_hour = None
         self.last_rebal = None
@@ -525,6 +531,18 @@ class PairsBot(RiskBot):
                 self.last_rebal = max(t0) // 3600
         if len(hist) > self.lookback and hist[-1 - self.lookback].close > 0:
             self.score[coin] = (hour, hist[-1].close / hist[-1 - self.lookback].close - 1)
+        if self.beta_neutral and len(hist) > self.lookback:
+            r = [math.log(hist[i].close / hist[i - 1].close) for i in range(len(hist) - self.lookback, len(hist))
+                 if hist[i - 1].close > 0 and hist[i].close > 0]
+            if coin == "BTC":
+                self._btc = r
+            elif self._btc and len(r) == len(self._btc) and len(r) > 24:
+                mb = sum(self._btc) / len(r)
+                ma = sum(r) / len(r)
+                var = sum((x - mb) ** 2 for x in self._btc)
+                cov = sum((a - ma) * (b - mb) for a, b in zip(r, self._btc))
+                if var > 0:
+                    self.beta[coin] = min(max(cov / var, 0.3), 3.0)
         if hour != self.last_hour or self.last_rebal is None:
             self._rebalance(ctx, hour)
         self.last_hour = hour
@@ -558,11 +576,18 @@ class PairsBot(RiskBot):
         self.last_rebal = hour
         eq = max(sl.equity(ctx.prices), 0.0)
         leg = eq * self.gross / (2 * self.k)
+        legs = {c: leg for c in want}
+        if self.beta_neutral:
+            # нога_i = G / Σ(1/β) / β_i: бета-доллары каждой ноги равны, сумма ног — прежний валовой размер
+            inv = {c: 1 / self.beta.get(c, 1.0) for c in want}
+            tot = sum(inv.values()) or 1.0
+            legs = {c: eq * self.gross * inv[c] / tot for c in want}
         what = "сильнейшие в лонг, слабейшие в шорт" if self.mode > 0 else "отставшие в лонг, ушедшие вперёд в шорт"
         for c, d in want.items():
             if sl.pos(c).qty or c not in self.st:
                 continue
             px = ctx.prices[c]
+            leg = legs[c]
             fill = acc.fill(self.name, c, d * leg / px, px, False,
                             f"пары ({what}): {c} {fresh[c]:+.1%} за {self.lookback // 24} дн; стоп {self.stop:.0%} от входа; "
                             f"вторая сторона книги гасит общий ход рынка", edge=self.stop)
@@ -1051,6 +1076,8 @@ SHADOWS: dict[str, tuple[str, str, dict]] = {
     "dca_nochase": ("dca", "DCA-лесенка, не начинать после 3 ATR за сутки", {"no_chase_atr": 3.0}),
     # 01.12 «монеты не похожие на биткоин»: книга пар на возврат к среднему и лимит зависимости от BTC (бета)
     "pairs_rev": ("pairs", "пары: отставшие в лонг, ушедшие вперёд в шорт", {"mode": -1}),
+    # 04.12 (ветка данных, «как у лучших»: D. E. Shaw / Two Sigma меряют нейтральность бетой, а не долларами)
+    "pairs_bn": ("pairs", "пары, нейтральные по бете к BTC (нога ∝ 1/бета)", {"beta_neutral": True}),
     "grid_beta": ("grid", "сетка, лимит зависимости от BTC (бета ≤ 1 счёта)", {"beta_cap": 1.0}),
     "trend_beta": ("trend", "тренд, лимит зависимости от BTC (бета ≤ 1 счёта)", {"beta_cap": 1.0}),
     "breakout_beta": ("breakout", "пробой, лимит зависимости от BTC (бета ≤ 1 счёта)", {"beta_cap": 1.0}),

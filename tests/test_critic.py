@@ -50,3 +50,12 @@ def test_value_mark_and_summary():
                    lambda pr, at: True)
     assert s["real"] == 1 and s["real_gpt"] == 1 and s["disagree"] == 1 and s["trivial"] == 1
     assert "Польза" in cv.text(s, 7)
+
+
+def test_key_strips_newline_and_quotes(monkeypatch):
+    """04.12: секрет с переводом строки → «Illegal header value» у Anthropic (PR 314)."""
+    from scripts import critic
+    monkeypatch.setenv("ANTHROPIC_API_KEY", ' "sk-test-123"\n')
+    assert critic._key("ANTHROPIC_API_KEY") == "sk-test-123"
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    assert critic._key("OPENAI_API_KEY") == ""

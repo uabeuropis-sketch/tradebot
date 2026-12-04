@@ -72,6 +72,15 @@ REJECT_SHARE, REJECT_MIN = 0.9, int(os.getenv("OVERSIGHT_REJECT_MIN", "8"))   # 
 AUTOPAUSE_H = float(os.getenv("BRAIN_AUTOPAUSE_H", "12"))   # срок автопаузы мозга: потом снимается сама
 
 
+def _deployed() -> str:
+    """Версия кода, которую поставило самообновление (ops.MARK); нет файла — пусто (условие не срабатывает)."""
+    try:
+        from .ops import MARK
+        return MARK.read_text().strip() if MARK.exists() else ""
+    except Exception:  # noqa: BLE001 — нет версии — остаётся потолок 12 ч
+        return ""
+
+
 LAG_MIN = float(os.getenv("OVERSIGHT_DEPLOY_LAG_MIN", "45"))   # 04.12: проверка обновлений каждые 10 мин + тесты до 20 мин + запас
 
 
@@ -609,10 +618,30 @@ class Oversight:
                                f"снова входит. Причина паузы была: {w[len('автопауза мозга: '):][:80]}")
                     continue
                 info[b] = f"{w} · до {_iso(pu[k])[11:16]} UTC {_iso(pu[k])[:10]}"
+            elif w.startswith("сбой кода"):
+                # 04.12 аудитор, карта №8: «сбой кода» (3 исключения подряд) держался до ручного /resume_bot. Тот же
+                # класс, что автопауза: подозрение на ошибку кода → снимается новой версией кода (стопы бота ведёт
+                # код; без исправления он снова упадёт трижды и снова встанет — сторож сам себя повторяет).
+                pv = self.mem.setdefault("autopause_ver", {})
+                cur = _deployed()
+                pv.setdefault(k, cur)
+                if cur and pv[k] and cur != pv[k]:
+                    del eng.bot_paused[b]
+                    pv.pop(k, None)
+                    errs = getattr(eng, "bot_errors", None)
+                    if isinstance(errs, dict):
+                        errs[b] = 0
+                    out.append(f"🧠▶️ Мозг ({book}): вышла новая версия кода {cur[:8]} — пауза «{nmf.get(b, b)}» "
+                               f"после сбоя кода снята (условие). Было: {w[:80]}")
+                    continue
+                info[b] = f"{w} · до новой версии кода"
             else:
                 info[b] = f"{w} · без срока, снимает владелец правила"
         for k in [k for k in pu if k.startswith(book + "|") and k.split("|", 1)[1] not in eng.bot_paused]:
             pu.pop(k)
+        pv = self.mem.get("autopause_ver") or {}
+        for k in [k for k in pv if k.startswith(book + "|") and k.split("|", 1)[1] not in eng.bot_paused]:
+            pv.pop(k)
         why_cd = self.mem.setdefault("cooldown_why", {})
         for b, v in cds.items():
             info.setdefault(b, f"без новых входов до {_iso(v)[11:16]} UTC: "

@@ -115,3 +115,25 @@ def test_market_error_does_not_crash(tmp_path):
     d = cd.CarryDesk(tmp_path, market=Bad(), capital=10000)
     d.step(1_800_000_000.0)
     assert "403" in d.last_err and (tmp_path / "status.json").exists()
+
+
+def test_cash_carry_skips_small_new_and_closes_tier_c(tmp_path, monkeypatch):
+    """04.12 живой первый вход был в FIGHT (уровень C): кэрри — только мейджоры и проверенные альты."""
+    monkeypatch.setenv("CARRY_DISP", "off")
+    m = FakeMarket()
+    t0 = 1_800_000_000.0
+    m.launch_times = lambda: {"NEWX": t0 - 5 * 86400, "LINK": t0 - 900 * 86400}
+    for c in ("FIGHT", "NEWX", "LINK"):
+        m.hist[f"{c}USDT"] = [(t0 - i * 8 * H, 0.0004) for i in range(9, 0, -1)]
+        m.set(c, 10, 0.0004, t0 + 8 * H, turnover=2e8)
+    d = cd.CarryDesk(tmp_path, market=m, capital=10000)
+    d.step(t0)
+    assert set(p["coin"] for p in d.st["pos"].values()) == {"LINK"}
+    # LINK — уровень B: половина размера
+    assert abs(d.st["pos"]["cash:LINK"]["legs"][0]["usd"] - 10000 * d.split["cash"] * 0.75 / 6 * 0.5) < 1
+    # старая позиция в монете уровня C закрывается
+    d.st["pos"]["cash:FIGHT"] = {"sleeve": "cash", "coin": "FIGHT", "t0": t0, "got": 0.0, "fee": 0.0,
+                                 "legs": [{"leg": "spot", "side": 1, "qty": 10, "px": 10, "usd": 100},
+                                          {"leg": "perp", "side": -1, "qty": 10, "px": 10, "usd": 100}]}
+    d.step(t0 + 60)
+    assert "cash:FIGHT" not in d.st["pos"] and "уровня C" in (tmp_path / "trades.csv").read_text()

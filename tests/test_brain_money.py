@@ -43,15 +43,23 @@ def test_seed_from_tradedb(tmp_path):
         p = 0.01 if i % 2 else -0.02
         v = "за" if p > 0 else "против"
         rows.append(f'{i + 1},2026-12-03T{i % 24:02d}:00:00+00:00,grid,{p * 500},{p},'
-                    f'"решение М-0312-{i:04d}-grid-ETH: одобрено.\n     • режим рынка: {v} — x\n     • критик: за — y"')
+                    f'"решение М-0312-{i:04d}-grid-ETH: одобрено.\n     • обучение: {v} — x\n     • критик: за — y"')
     (tmp_path / "tradedb" / "index.csv").write_text("\n".join(rows) + "\n")
     t = a.Trust(None)
     assert a.seed(t, tmp_path, now=datetime(2026, 12, 4, tzinfo=timezone.utc)) == 30
-    assert _w(t, "режим рынка") == 1.5 and _w(t, "критик") == 1.0
-    assert "режим рынка" in a.skill_map(t)
+    assert _w(t, "обучение") == 1.5 and _w(t, "критик") == 1.0 and _w(t, "режим рынка") == 1.0
+    assert "обучение" in a.skill_map(t)
 
 
 def test_cut_kinds():
     assert a.cut_kinds("риск-офис (Р-17): худшие 5%; директива Центра: размер вдвое") == [
         "риск-офис: сценарии", "директива Центра"]
     assert a.cut_kinds("что-то новое") == ["другое"]
+
+
+def test_weak_link_keeps_normal_weight_and_bot_quality_is_not_voice_fault():
+    t = a.Trust(None)
+    for i in range(60):                                   # плохой бот всегда «за» по режиму — не вина голоса
+        a.check(t, {"verdict": "одобрено", "votes": [("ширина рынка", 1 if i % 3 else -1, "")]}, -10, -0.02, "trend")
+        a.check(t, {"verdict": "одобрено", "votes": [("ширина рынка", 0, "")]}, 5, 0.01, "grid")
+    assert _w(t, "ширина рынка") == 1.0

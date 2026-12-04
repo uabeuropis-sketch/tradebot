@@ -427,7 +427,10 @@ def cut_useful(trust: Trust, src: str) -> tuple[bool, str]:
     return cut_win < base, line
 
 
-def score_money(trust: Trust, dec: dict, pnl: float, pct: float | None) -> list[str]:
+BOT_MIN = 5          # сделок бота, после которых его голоса сравниваются с его же средним итогом
+
+
+def score_money(trust: Trust, dec: dict, pnl: float, pct: float | None, bot: str = "") -> list[str]:
     """04.12 честная мерка (см. Trust.ew): урезание — в $ против той же сделки полным размером; голос отдела, закона,
     главы учебника и «большинство» — по итогу сделки относительно среднего итога обычной сделки."""
     out = []
@@ -440,6 +443,20 @@ def score_money(trust: Trust, dec: dict, pnl: float, pct: float | None) -> list[
         out.append(f"урезание {'сберегло' if saved > 0 else 'недобрало'} {abs(saved):,.0f}$")
     if pct is None:
         return out
+    if bot:
+        # 04.12 (ветка режима): сравнение внутри бота. Трендовые боты всегда идут по режиму и 03.12 входили поздно —
+        # без этой поправки их слабые входы записывались в вину голосу «режим рынка». Сравниваем итог сделки со
+        # средним итогом того же бота (свежее весит больше), а не со всеми сделками подряд.
+        k = f"бот: {bot}"
+        a = trust.st.get(k)
+        if not isinstance(a, dict) or "s" not in a:
+            a = trust.st[k] = {"s": 0.0, "n": 0.0, "c": 0}
+        enough = a["c"] >= BOT_MIN
+        adj = pct - (a["s"] / a["n"] if a["n"] else 0.0)
+        a["s"], a["n"], a["c"] = a["s"] * DECAY + pct, a["n"] * DECAY + 1, a["c"] + 1
+        if not enough:
+            return out
+        pct = adj
     seen = set()
     for d, v, *_ in list(dec.get("votes") or []) + list(dec.get("laws") or []):
         if d not in seen:
@@ -484,12 +501,12 @@ def skill_map(trust: Trust, top: int = 12) -> str:
     return "\n".join(out)
 
 
-def check(trust: Trust, dec: dict, pnl: float, pct: float | None = None) -> list[str]:
+def check(trust: Trust, dec: dict, pnl: float, pct: float | None = None, bot: str = "") -> list[str]:
     """Сверка решения с итогом сделки. Возвращает строки «что мозг понял» для паспорта сделки."""
     out = []
     if not pnl:
         return out
-    out += score_money(trust, dec, pnl, pct)
+    out += score_money(trust, dec, pnl, pct, bot)
     win = pnl > 0
     lv = dec.get("learn") or ""
     if lv in ("против", "сильно против", "за"):
@@ -562,7 +579,8 @@ class Advisor:
         dec = self.decisions.pop(did, None) or (self._from_file(did) if did and self.eng.persist else None)
         if not dec:
             return ""
-        lines = check(self.trust, dec, float(rec.get("pnl") or 0), _f(rec.get("pnl_pct")))
+        lines = check(self.trust, dec, float(rec.get("pnl") or 0), _f(rec.get("pnl_pct")),
+                      str(rec.get("base") or rec.get("bot") or ""))
         self.trust.save()
         return f"проверка решения {did}: " + "; ".join(lines) + ". " + self.trust.text() if lines else ""
     def _roots(self) -> tuple[list[Path], Path]:
@@ -747,7 +765,8 @@ def seed(trust: Trust, state_dir: Path, now: datetime | None = None) -> int:
         m = re.search(r"(А?М-[0-9]{4}-[0-9]{4}-[^ :]+)", txt)
         dd = dict(dix.get(m.group(0)) or {}) if m else {}
         dd.update(votes=votes, laws=laws)
-        score_money(trust, dd, pnl, pct)
+        bot = r[col["base"]] if "base" in col else r[col["bot"]] if "bot" in col else ""
+        score_money(trust, dd, pnl, pct, bot)
         n += 1
     return n
 

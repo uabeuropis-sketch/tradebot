@@ -1,0 +1,165 @@
+"""Живой свод правил: каждое правило «дышит» по своим теням (04.12, Станислав: «не должно быть тупых строгих правил,
+которые сдерживают и не дают пользы; всё динамично, как один живой организм»).
+
+Как у фондов: риск-офис считает «цену ограничений» (constraint attribution) — сколько прибыли отрезал каждый лимит —
+и раз в квартал пересматривает лимиты. Наша скорость: тени отказов (virtual.py) закрываются через 24 ч, и правило
+пересматривается каждые 10 мин, кодом, без комитета. Наш гибрид:
+  * законы риска (стоп, −3% в день, ≤1% на сделку, VaR, бета, −20% от пика, сбой данных) не дышат никогда;
+  * законы уровня LAW из owners.HARD_GATES (в т.ч. «против рынка», «добор против рынка», «конфликт» Д-66 — решения
+    Станислава 01.12) тоже не дышат: по ним свод только считает тени и пишет довод для карточки в вечерний разбор;
+  * дышат только советники и мандаты (директивы Центра): если их тени (≥ RULE_MIN_N закрытых после эпохи) в среднем в плюсе после
+    издержек и выигрывают ≥ половины, ворота становятся мягкими — учебная ставка ×FAST_SIZE вместо отказа (на демо);
+  * тени в минусе или их мало — ворота жёсткие (пессимист: правило бережёт деньги, пока не доказано обратное).
+Живые деньги — всегда жёстко (fastmode.applies). Владелец — этот модуль; правило в коде ворот только спрашивает mode().
+Отчёт — rulebook.json рядом с состоянием и строка в вечернем разборе.
+"""
+from __future__ import annotations
+
+import csv
+import json
+import os
+import time
+from pathlib import Path
+
+FILE = "rulebook.json"
+REFRESH_S = 600
+# Ворота, которым разрешено дышать (начало причины отказа → имя правила): только советники и мандаты.
+# Законы (owners.HARD_GATES уровня LAW) сюда не входят никогда — сторож tests/test_rulebook.py.
+ADAPTIVE = {
+    "директива Центра": "директивы Центра (отсев по ожиданию)",
+}
+# Законы, по теням которых свод только пишет отчёт — довод для карточки Станиславу, режим не меняет.
+REPORT = {
+    "конфликт": "без встречных позиций (Д-66, закон)",
+    "против рынка": "против рынка (решение 01.12, закон)",
+    "добор против рынка": "добор против рынка (закон)",
+}
+NEVER = ("нет места", "дневной лимит", "нельзя поставить стоп", "после золотого стопа", "портфель на паузе",
+         "счёт", "нет свежих цен", "цена заявки")
+
+
+def _f(k: str, d: float) -> float:
+    try:
+        return float(os.getenv(k, str(d)))
+    except ValueError:
+        return d
+
+
+def _match(why: str, table: dict) -> str:
+    w = (why or "").strip()
+    if any(w.startswith(x) for x in NEVER):
+        return ""
+    for k in sorted(table, key=len, reverse=True):
+        if w.startswith(k):
+            return k
+    return ""
+
+
+def key_of(why: str) -> str:
+    """Имя ДЫШАЩИХ ворот по причине отказа ('' — закон или прочее: всегда жёстко)."""
+    if _match(why, REPORT):        # «добор против рынка» и т.п. — закон, даже если начало похоже на ворота
+        return ""
+    return _match(why, ADAPTIVE)
+
+
+def report_key(why: str) -> str:
+    """Имя закона, по теням которого свод пишет только отчёт."""
+    return _match(why, REPORT)
+
+
+def stats(state_dir, since: float) -> dict:
+    """{ворота: {n, avg, win}} по закрытым теням отказов после since (virtual.csv: result_pct уже за вычетом издержек)."""
+    out: dict = {}
+    try:
+        with (Path(state_dir) / "virtual.csv").open(newline="") as fh:
+            rows = list(csv.DictReader(fh))
+    except OSError:
+        return {}
+    from datetime import datetime
+    for r in rows:
+        if r.get("status") != "закрыта":
+            continue
+        k = key_of(r.get("reason", "")) or report_key(r.get("reason", ""))
+        if not k:
+            continue
+        try:
+            t = datetime.fromisoformat(r["time_utc"]).timestamp()
+            x = float(r["result_pct"])
+        except (KeyError, ValueError, TypeError):
+            continue
+        if t < since:
+            continue
+        c = out.setdefault(k, {"n": 0, "sum": 0.0, "win": 0})
+        c["n"] += 1
+        c["sum"] += x
+        c["win"] += x > 0
+    for c in out.values():
+        c["avg"] = c["sum"] / c["n"] if c["n"] else 0.0
+        c["win"] = c["win"] / c["n"] if c["n"] else 0.0
+    return out
+
+
+def judge(c: dict | None) -> str:
+    """hard / soft по теням: мягко — только если тени доказали, что правило режет здоровые сделки."""
+    if not c or c.get("n", 0) < int(_f("RULE_MIN_N", 30)):
+        return "hard"
+    if c["avg"] > _f("RULE_EDGE", 0.0) and c["win"] >= _f("RULE_WIN", 0.5):
+        return "soft"
+    return "hard"
+
+
+def _book(e) -> dict:
+    now = time.time()
+    b = e.__dict__.get("_rulebook")
+    if b and now - b.get("_t", 0) < REFRESH_S:
+        return b
+    sd = getattr(getattr(e, "cfg", None), "state_dir", None)
+    b = {"_t": now, "rules": {}}
+    if sd and getattr(e, "persist", False):
+        from . import epoch
+        st = stats(sd, epoch.cut(sd, main=not hasattr(e, "arena_names")))
+        for k, name in ADAPTIVE.items():
+            c = st.get(k)
+            b["rules"][k] = {"name": name, "mode": judge(c), "n": (c or {}).get("n", 0),
+                             "avg_pct": round((c or {}).get("avg", 0.0) * 100, 2),
+                             "win": round((c or {}).get("win", 0.0), 2)}
+        for k, name in REPORT.items():   # законы: режим всегда жёсткий, тени — довод для карточки
+            c = st.get(k)
+            b["rules"][k] = {"name": name, "mode": "law", "card": judge(c) == "soft", "n": (c or {}).get("n", 0),
+                             "avg_pct": round((c or {}).get("avg", 0.0) * 100, 2),
+                             "win": round((c or {}).get("win", 0.0), 2)}
+        try:
+            (Path(sd) / FILE).write_text(json.dumps(b["rules"], ensure_ascii=False, indent=1))
+        except OSError:
+            pass
+    e.__dict__["_rulebook"] = b
+    return b
+
+
+def mode(e, why: str) -> str:
+    """Режим ворот для этой причины отказа: 'soft' — учебная ставка вместо отказа; 'hard' — отказ; '' — не ворота."""
+    if os.getenv("RULEBOOK", "on").lower() in ("off", "0", "no"):
+        return ""
+    k = key_of(why)
+    if not k:
+        return ""
+    try:
+        m = (_book(e)["rules"].get(k) or {}).get("mode", "hard")
+        return m if m in ("soft", "hard") else "hard"
+    except Exception:  # noqa: BLE001 — свод не должен мешать торговле
+        return "hard"
+
+
+def text(state_dir) -> str:
+    try:
+        d = json.loads((Path(state_dir) / FILE).read_text())
+    except (OSError, ValueError):
+        return ""
+    parts = []
+    for v in d.values():
+        if v.get("mode") == "law":
+            tail = " — тени в плюсе: довод для карточки Станиславу" if v.get("card") else ""
+            parts.append(f"{v['name']}: закон, жёстко (тени {v['n']}, {v['avg_pct']:+.2f}%){tail}")
+        else:
+            parts.append(f"{v['name']}: {'мягко' if v['mode'] == 'soft' else 'жёстко'} (тени {v['n']}, {v['avg_pct']:+.2f}%)")
+    return "📜 Живой свод правил: " + "; ".join(parts) if parts else ""

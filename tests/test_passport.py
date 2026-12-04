@@ -58,3 +58,12 @@ def test_every_school_sleeve_in_catalog_has_passport():
     pp = passport.load()
     need = [f"sch_{c['id']}" for c in toolkit.CATALOG if c.get("status") == "school" and c.get("bot")]
     assert [b for b in need if b not in pp] == []
+
+
+def test_school_arm_has_wallet_passport(tmp_path):
+    """04.12 Ж4: новый рукав кошелька (отборщик базы) не красит «без паспорта» — его паспорт — паспорт кошелька."""
+    from tradebot.crypto import passport
+    rep = passport.run(tmp_path, ["sch_liq_snap", "brand_new_core"], path=tmp_path / "none.csv")
+    v = {r["bot"]: r for r in rep["rows"]}
+    assert v["sch_liq_snap"]["verdict"] == "держать" and v["sch_liq_snap"]["status"] == "учебная"
+    assert v["brand_new_core"]["verdict"] == "без паспорта"

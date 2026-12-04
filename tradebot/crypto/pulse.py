@@ -85,6 +85,14 @@ class Pulse:
         if now - self.last_full >= float(os.getenv("PULSE_FULL_S", "60")):
             self.last_full = now
             out = self._full(eng, now, thinker)
+            try:                              # 04.12 отборщик: книга по полкам рынка раз в SELECT_EVERY_S (код, мс)
+                from ..kb import detect as kbdetect, select as kbselect
+                if kbselect.enabled() and now - getattr(self, "last_sel", 0) >= float(os.getenv("SELECT_EVERY_S", "300")):
+                    self.last_sel = now
+                    with getattr(eng, "lock", None) or _Null():
+                        kbselect.hour(eng, kbdetect(eng))
+            except Exception:  # noqa: BLE001 — отборщик не должен ронять пульс
+                pass
             from . import rights              # 04.12 права мозга: сроки, автооткат правок в минусе, задачи отделам
             if rights.enabled():
                 out += rights.get(eng).tick(eng, now)
@@ -137,7 +145,16 @@ class Pulse:
             util = utilization.load(eng)
         except Exception:  # noqa: BLE001
             util = None
+        kbs = getattr(eng, "_kb_select", None) or {}
+        try:
+            from ..kb import LAST as KBL, select as kbselect, sense
+            seen = {"shelves": [h["id"] for h in KBL.get("hits") or []], "cover": sense.coverage()["auto"],
+                    "of": sense.coverage()["shelves"], "book": kbselect.text(kbs) if kbs else ""}
+        except Exception:  # noqa: BLE001
+            seen = {}
         return {"t": now, "time_utc": _iso(now), "mode": fastmode.mode(), "mode_text": fastmode.summary(),
+                "sees": seen,
+                "picks": [{k: r.get(k) for k in ("sid", "name", "w", "size", "level", "bot")} for r in kbs.get("picks", [])],
                 "equity": self.eq[-1][1] if self.eq else None,
                 "pnl_30m": self.pnl(now, 30), "pnl_60m": self.pnl(now, 60),
                 "util": util, "fast_bets": st,
@@ -157,6 +174,14 @@ class Pulse:
             tmp.replace(self.dir / FILE_JSON)
         except OSError:
             pass
+
+
+class _Null:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
 
 
 def brake(eng) -> str:

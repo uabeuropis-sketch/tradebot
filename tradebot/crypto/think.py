@@ -110,9 +110,16 @@ rule — только если урок можно проверить как «�
 $8,3 тыс. недобрано — это главная утечка прибыли."""
 
 
+SHELF_PROMPT = """
+Полка по новости (04.12): если в случае видна ситуация, которую цифры не ловят (взлом биржи, война, банковский кризис,
+отвязка стейблкоина, навес продавца, крупный покупатель, перевод кита на биржу, остановка сети), добавь в ответ поле
+"shelf": {"id": "<id полки базы трейдера>", "hours": 4..72, "why": "<одна фраза>"} — мозг узнает полку по метке
+и отборщик стратегий учтёт её на этот срок."""
+
+
 def _rights_prompt() -> str:
     from . import rights
-    return rights.PROMPT if rights.enabled() else ""
+    return (rights.PROMPT if rights.enabled() else "") + SHELF_PROMPT
 
 
 def _on(name: str, default: str = "on") -> bool:
@@ -551,6 +558,11 @@ class Thinker:
                     did.append(msg)
                     if msg.startswith("✅"):
                         out.append("🎛 Мозг воспользовался правом: " + msg[2:])
+            sh = a.get("shelf")
+            if isinstance(sh, dict) and sh.get("id") and getattr(eng.cfg, "state_dir", None):
+                from ..kb import sense    # 04.12 полка по новости — метка на срок для распознавателя и отборщика
+                did.append("метка: " + sense.add_tag(eng.cfg.state_dir, str(sh["id"]), sh.get("hours") or 24,
+                                                     str(sh.get("why") or ""), "мозг", now))
             r = a.get("rule")
             if r and fast_loop is not None and t.get("bot"):
                 bot = t["bot"]

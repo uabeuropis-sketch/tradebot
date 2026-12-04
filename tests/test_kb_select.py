@@ -1,0 +1,62 @@
+"""Отборщик стратегий (04.12): полки → стратегии → книга, размер по живому доказательству, законы риска на месте."""
+import types
+
+from tradebot.kb import select, SHELF
+
+
+def _hits(*ids):
+    return [{"id": i, "score": 0.7, "why": "тест"} for i in ids]
+
+
+def _live(sid, key, verdict, n=40, wins=31, pnl=500.0):
+    return {"strategies": {sid: {"by": {key: {"verdict": verdict, "n": n, "wins": wins, "pnl": pnl, "pf": 1.4}},
+                                 "bots": []}}}
+
+
+def test_book_from_shelves_respects_caps():
+    sh = [s for s in SHELF if len(SHELF[s]["strategies"]) >= 3][:4]
+    d = select.book(_hits(*sh), "range")
+    assert d["picks"], d
+    assert len(d["picks"]) <= select._n()
+    assert abs(sum(r["w"] for r in d["picks"]) - 1) < 0.02
+    assert all(r["w"] <= 0.5 + 1e-6 for r in d["picks"])
+    cats = {}
+    for r in d["picks"]:
+        cats[r["cat"]] = cats.get(r["cat"], 0) + 1
+    assert max(cats.values()) <= 2
+
+
+def test_size_follows_our_live_evidence_not_history_labels():
+    sid = SHELF["range_tight"]["strategies"][0]
+    k0 = select.size_of(sid, "range", {})[0]
+    assert k0 in (0.25, 0.5)                                   # история больше не запрет
+    assert select.size_of(sid, "range", _live(sid, "range", "работает", wins=10))[0] == 1.0
+    assert select.size_of(sid, "range", _live(sid, "range", "работает", wins=31))[0] == 1.25
+    assert select.size_of(sid, "range", _live(sid, "range", "не работает", pnl=-300))[0] == 0.0
+
+
+def test_banned_never_and_live_failure_out_of_book():
+    from tradebot.kb import STRAT
+    banned = [s for s, v in STRAT.items() if v["status"] == "banned"]
+    assert banned and all(select.size_of(s, "up", {})[0] == 0 for s in banned)
+
+
+def test_have_filter_and_background_shelves():
+    d = select.book(_hits("weekend", "halving_cycle"), "up")
+    assert d["picks"] == []                                    # фон — не повод входить
+    sh = SHELF["range_tight"]["strategies"]
+    d = select.book(_hits("range_tight"), "range", have={sh[0]})
+    assert [r["sid"] for r in d["picks"]] == [sh[0]]
+
+
+def test_wallet_weight_and_main_tilt_flag(monkeypatch):
+    e = types.SimpleNamespace(_kb_select={"picks": [{"sid": "rsi2_crypto", "bot": "rsi2_crypto", "w": 0.6, "size": 0.5},
+                                                     {"sid": "zscore", "bot": "zscore", "w": 0.4, "size": 1.0}]})
+    assert abs(select.weight(e, "sch_rsi2_crypto") - 0.6) < 1e-9
+    assert select.weight(e, "sch_other") is None
+    w = {"trend": 0.4, "grid": 0.4, "breakout": 0.2}
+    assert select.main_tilt(e, w) == w                         # ядро — только по флагу
+    monkeypatch.setenv("KB_SELECT_MAIN", "on")
+    e._kb_select = {"picks": [{"sid": "grid", "w": 1.0, "size": 1.0}]}
+    t = select.main_tilt(e, w)
+    assert abs(sum(t.values()) - 1.0) < 1e-6 and max(t.values()) <= 0.5 + 1e-6 and t["grid"] >= t["trend"]

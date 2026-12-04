@@ -1895,6 +1895,8 @@ class ArenaEngine(Engine):
         self.capital_each = capital_each
         self.names = ARENA_NAMES
         self.bot_peak: dict[str, float] = {}
+        self.brake_meta: dict[str, dict] = {}       # 04.12 бот на тормозе -> {"desk": режим при паузе, "t": время}
+        self.comeback: dict[str, float] = {}        # 04.12 вернулся с тормоза: риск вдвое, пока капитал ниже цели
         self.loss_cap_sleeve = True                 # предохранитель позиции считает от своих $10 000 бота
         self.bot_stop_dd = float(os.getenv("ARENA_BOT_STOP_DD", "0.35"))   # тормоз бота: всё закрыть и пауза
         self.bot_half_dd = float(os.getenv("ARENA_BOT_HALF_DD", "0.20"))   # защита прибыли: риск вдвое
@@ -2128,17 +2130,51 @@ class ArenaEngine(Engine):
             return ""
         return f"🛎 Дежурство: {len(n)} простаивающих ботов работают по стороне рынка, позиций {sum(n.values())}"
 
+    def _desk_now(self) -> int | None:
+        """Режим рынка, который слушают копии арены (основной отдел режима, без него — свой)."""
+        main = getattr(self, "main", None)
+        d = getattr(main, "desk", None) if main is not None and getattr(main, "v2", False) else None
+        d = d if d is not None and getattr(d, "t", None) is not None else getattr(self, "desk", None)
+        return getattr(d, "state", None) if d is not None and getattr(d, "t", None) is not None else None
+
+    def _brake_lift(self, b: str, eq: float) -> bool:
+        """04.12 (аудитор, карта конфликтов №8; «паузы — условиями», «нет плохих ботов, есть плохое назначение»):
+        тормоз снимается не человеком и не таймером, а сменой назначения — рынок перешёл в другой режим, чем при
+        тормозе. Бот возвращается с пиком от текущего капитала и риском вдвое, пока не заработает +2,5%
+        (как стоп-кран капсул). Второй тормоз в том же режиме держит паузу до следующей смены режима."""
+        why = str(self.bot_paused.get(b, ""))
+        if not why.startswith("тормоз:"):
+            return False
+        meta = self.brake_meta.get(b)
+        now_d = self._desk_now()
+        if meta is None:                            # пауза до 04.12 без метки — запоминаем режим сейчас
+            self.brake_meta[b] = {"desk": now_d, "t": float(self.now or 0)}
+            return False
+        if now_d is None or meta.get("desk") is None or now_d == meta["desk"]:
+            return False
+        del self.bot_paused[b]
+        self.brake_meta.pop(b, None)
+        self.bot_peak[b] = eq
+        self.comeback[b] = eq * 1.025
+        rn = {1: "рост", -1: "падение", 0: "боковик"}
+        self.events.append(f"🏟🔁 Арена: «{ARENA_NAMES.get(b, b)}» снова в работе — режим рынка сменился "
+                           f"({rn.get(meta['desk'], meta['desk'])} → {rn.get(now_d, now_d)}), новое назначение; "
+                           "риск вдвое, пока не заработает +2,5%")
+        return True
+
     def _brake(self, dd: float) -> None:
         p = self.prices
         for b, s in self.account.sleeves.items():
             eq = s.equity(p)
             self.bot_peak[b] = max(self.bot_peak.get(b, self.capital_each), eq)
-            if b in self.bot_paused:
+            if b in self.bot_paused and not self._brake_lift(b, eq):
                 continue
+            if b in self.comeback and eq >= self.comeback[b]:
+                self.comeback.pop(b)
             bdd = eq / self.bot_peak[b] - 1
             for bot in self.bots:
                 if bot.name == b:
-                    half = bdd <= -self.bot_half_dd
+                    half = bdd <= -self.bot_half_dd or b in self.comeback
                     if half != (getattr(bot, "risk_mult", 1.0) < 1):
                         self.events.append(f"🏟⚠️ «{ARENA_NAMES[b]}»: {bdd:.0%} от своего пика, риск сделок урезан вдвое"
                                            if half else f"🏟✅ «{ARENA_NAMES[b]}» восстановился, риск снова полный")
@@ -2148,12 +2184,14 @@ class ArenaEngine(Engine):
                     if bot.name == b:
                         bot.close_all(self._ctx(), f"арена: тормоз бота −{self.bot_stop_dd:.0%}")
                 self.bot_paused[b] = f"тормоз: {bdd:.0%} от своего пика"
+                self.brake_meta[b] = {"desk": self._desk_now(), "t": float(self.now or 0)}
+                self.comeback.pop(b, None)
                 self.events.append(f"🏟🛑 Арена: «{ARENA_NAMES[b]}» потерял {bdd:.0%} от своего пика. "
-                                   f"Позиции закрыты, бот на паузе. Разберу, что пошло не так.")
+                                   f"Позиции закрыты, бот на паузе до смены режима рынка (новое назначение).")
 
     def to_dict(self):
         d = super().to_dict()
-        d["arena"] = {"bot_peak": self.bot_peak,
+        d["arena"] = {"bot_peak": self.bot_peak, "brake_meta": self.brake_meta, "comeback": self.comeback,
                       "risk_mult": {b.name: getattr(b, "risk_mult", 1.0) for b in self.bots},
                       "adapt_base": getattr(self, "adapt_base", {}),
                       "standby": self.standby, "flat_since": self.flat_since, "sb_cool": self.sb_cool,
@@ -2166,6 +2204,8 @@ class ArenaEngine(Engine):
             import json
             a = json.loads((self.cfg.state_dir / "state.json").read_text()).get("arena", {})
             self.bot_peak = {k: float(v) for k, v in a.get("bot_peak", {}).items()}
+            self.brake_meta = {k: v for k, v in (a.get("brake_meta") or {}).items() if isinstance(v, dict)}
+            self.comeback = {k: float(v) for k, v in (a.get("comeback") or {}).items()}
             self.adapt_base = {k: float(v) for k, v in a.get("adapt_base", {}).items()}
             self.flat_since = {k: float(v) for k, v in a.get("flat_since", {}).items()}
             self.sb_cool = {k: v for k, v in a.get("sb_cool", {}).items() if isinstance(v, dict)}

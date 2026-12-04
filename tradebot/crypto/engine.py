@@ -704,8 +704,37 @@ class Engine:
               and (bot is None or not bot.startswith("sch_") or self._school_has_share(bot))
               and (bot is None or bot.startswith("sch_") or not self._core_book_off(bot, coin))
               and (bot is None or not self._book_full_now(bot))
-              and (coin is None or self.blocked.get(coin, 0) <= self.now))
+              and (coin is None or not self._crash_blocked(coin)))
         return Ctx(self.account, self.prices, self.mult, ok, self.now)
+
+    def _crash_blocked(self, coin: str) -> bool:
+        """Блок монеты после аварии −20% за час (04.12 Станислав: «да» на замену паузы условием). Снимается раньше
+        24 ч, когда прошёл хотя бы час, волатильность вернулась к норме (размах последнего часа ≤ 2× медианы
+        размаха за 48 ч до аварии) и у монеты нет скам-флага (scamguard 0). 24 ч — только потолок."""
+        until = self.blocked.get(coin, 0)
+        if until <= self.now:
+            return False
+        if until - 24 * 3600 + 3600 > self.now:
+            return True
+        h = self.hist.get(coin) or []
+        if len(h) < 30:
+            return True
+        rng = [(b.high - b.low) / b.close for b in h[-50:-2] if b.close]
+        if not rng:
+            return True
+        med = sorted(rng)[len(rng) // 2]
+        last = h[-1]
+        if not last.close or (last.high - last.low) / last.close > 2 * med:
+            return True
+        try:
+            from . import scamguard
+            if scamguard.level(coin, now=self.now)[0] > 0:
+                return True
+        except Exception:  # noqa: BLE001 — нет данных о скаме: ждём потолок, как раньше
+            return True
+        self.blocked[coin] = self.now
+        self.events.append(f"✅ {coin}: после аварии волатильность вернулась к норме, скам-флага нет — блок снят.")
+        return False
 
     def _school_has_share(self, bot: str) -> bool:
         """04.12 чекап 06:30 NY (58 из 58 отказов, 29 — «учебный рукав без доли»): рукав кошелька без капитала не
@@ -931,7 +960,7 @@ class Engine:
                     bot.st[coin] = {}
             self.blocked[coin] = self.now + 24 * 3600
             self.events.append(f"🚨 {coin} упала на {hb.close / hb.open - 1:.0%} за час. Позиции по ней закрыты, "
-                               f"монета заблокирована на 24 часа.")
+                               f"монета заблокирована до нормы волатильности (не дольше 24 ч, без скам-флага).")
         for bot in self.bots:
             if coin in bot.coins:
                 self._safe(bot, "on_hour", coin, self.hist[coin])

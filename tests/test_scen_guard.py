@@ -96,3 +96,14 @@ def test_cuts_do_not_multiply(tmp_path, monkeypatch):
     assert e.brain._cut_floor(0.0, "отклонено", "закон")[0] == 0.0
     monkeypatch.setenv("CUT_FLOOR", "0")
     assert abs(e.brain._cut_floor(q0 * 0.25, "урезано", "x")[0] - q0 * 0.25) < 1e-12
+
+
+def test_ladder_twin_weight(monkeypatch):
+    """Р-21 (03.12): двойник L10 даёт лесенке ≈10% в падении."""
+    from tradebot.crypto import regime_book, twins
+    env = twins.VARIANTS["L10"][1]["env"]
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.setenv("CORE_CTA_SHARE", "0")
+    w = regime_book.main_weights("down")
+    assert 0.08 < w["ladder"] < 0.12

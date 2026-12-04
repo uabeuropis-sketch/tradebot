@@ -147,6 +147,10 @@ def main_weights(key: str, e=None) -> dict:
             print(f"reflow error: {type(ex).__name__}: {ex}", flush=True)
             bl = {}
         out = reflow(out, bl)
+    if e is not None and getattr(e, "arena_names", None) is None:
+        from . import rights                 # 04.12 право мозга «share»: доли ×0,5…×2, рамки 5–50%
+        if rights.enabled():
+            out = rights.get(e).tilt(out, getattr(e, "now", 0) or 0)
     if e is not None:
         # 03.12 учебный кошелёк (toolkit.py): мозг выбрал стратегии под рынок — им доля SCHOOL_SHARE, ядру остальное.
         # Ни одна не подходит — вся доля у ядра (депозит не стоит). Рукава кошелька вне выбора — 0 (доводят позиции).
@@ -396,6 +400,12 @@ def refuse(e, bot_name: str, coin: str | None = None, q: float = 0.0) -> str:
         return ""
     bp = plan_of(e).get("bots", {}).get(bot_name)
     if bp is None:
+        return ""
+    from .codex import is_neutral
+    if is_neutral(bot_name):
+        # 04.12 (Станислав: «мы идём одной ставкой»): план мозга «в падении только шорт» резал лонг-ноги книг
+        # «сила против слабости» и пар — нейтральная книга становилась ещё одним шортом рынка. Её стороны и монеты —
+        # её собственный рейтинг; семья книги в этом режиме уже проверена выше.
         return ""
     side = 1 if q > 0 else -1
     if side not in bp["sides"]:

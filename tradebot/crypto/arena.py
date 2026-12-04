@@ -466,8 +466,11 @@ class RelValBot(RiskBot):
             self.day = day
             b = self.rel["BTC"]
             ranked = sorted((c for c in self.rel if c != "BTC"), key=lambda c: self.rel[c] - b)
-            self.want = {c: -1 for c in ranked[:self.k]}
-            self.want.update({c: 1 for c in ranked[-self.k:]})
+            from .bear import free_side       # 04.12: не брать монету, которую другой рукав держит во встречную сторону
+            sh = [c for c in ranked if free_side(ctx, self.name, c, -1)][:self.k]
+            lg = [c for c in reversed(ranked) if c not in sh and free_side(ctx, self.name, c, 1)][:self.k]
+            self.want = {c: -1 for c in sh}
+            self.want.update({c: 1 for c in lg})
 
     def on_bar(self, coin, bar, ctx):
         s = self.st[coin]
@@ -540,7 +543,10 @@ class PairsBot(RiskBot):
                 cov = sum((a - ma) * (b - mb) for a, b in zip(r, self._btc))
                 if var > 0:
                     self.beta[coin] = min(max(cov / var, 0.3), 3.0)
-        if hour != self.last_hour or self.last_rebal is None:
+        # 04.12 (А-3): пересмотр пробовали только на первой монете нового часа — после ежечасного перезапуска сервера
+        # оценок других монет ещё не было, пересмотр откладывался, и pairs не пересматривал книгу с 02.12 19:00 (>30 ч).
+        # Теперь пробуем на каждой монете, пока пересмотр не сделан (повтор держит every_h).
+        if self.last_rebal is None or hour - self.last_rebal >= self.every:
             self._rebalance(ctx, hour)
         self.last_hour = hour
 
@@ -548,12 +554,16 @@ class PairsBot(RiskBot):
         if self.last_rebal is not None and hour - self.last_rebal < self.every:
             return
         fresh = {c: v for c, (h, v) in self.score.items() if hour - h <= 2 and c in ctx.prices}
-        need = max(2 * self.k + 2, int(0.8 * sum(1 for c in self.coins if c in ctx.prices)))
+        # 80% монет с оценкой (у новой монеты без 7 дней истории оценки нет — она не должна держать пересмотр всей книги)
+        need = max(2 * self.k + 2, int(0.8 * sum(1 for c in self.score if c in ctx.prices)))
         if len(fresh) < need:
             return                                 # монеты часа ещё подходят; пересмотр на следующей
         order = sorted(fresh, key=lambda c: fresh[c], reverse=self.mode > 0)
-        want = {c: 1 for c in order[:self.k]}
-        want.update({c: -1 for c in order[-self.k:]})
+        from .bear import free_side           # 04.12: в учебном кошельке не брать монету, занятую ядром во встречную
+        lg = [c for c in order if free_side(ctx, self.name, c, 1)][:self.k]
+        sh = [c for c in reversed(order) if c not in lg and free_side(ctx, self.name, c, -1)][:self.k]
+        want = {c: 1 for c in lg}
+        want.update({c: -1 for c in sh})
         acc = ctx.account
         sl = acc.sleeves[self.name]
         for c in list(sl.positions):
@@ -1354,7 +1364,7 @@ RETIRED_DEFAULT = ("fastbo_m5,fastbo_take3,fastbo_trail,fastbo_stall,fastbo_n4,"
                    # 02.12 (Р-9): близнецы — за сутки результат до цента как у оставленной копии того же семейства
                    "trend_situ,trend_trail3,trend_kb,trend_beta,trend_sc,"
                    "breakout_situ,breakout_trail3,breakout_kb,breakout_sc,"
-                   "grid_situ,grid_vol,ladder_trail3,ladder_cap")
+                   "grid_situ,grid_vol,ladder_trail3")   # 04.12: ladder_cap вернули — живые данные для конвейера
 
 
 def retired() -> set[str]:
@@ -1542,6 +1552,12 @@ STANDBY_H = float(os.getenv("ARENA_STANDBY_H", "6"))
 STANDBY_COINS = [c.strip().upper() for c in os.getenv("ARENA_STANDBY_COINS", "BTC,ETH,SOL").split(",") if c.strip()]
 STANDBY_RISK, STANDBY_STOP, STANDBY_TAKE = 0.01, 0.03, 0.06
 STANDBY_FAMILIES = ("trend", "breakout", "momentum")
+# 04.12: дежурные сделки 01.12 22:03 у ботов, которым дежурство запрещено с 02.12 (Р-9): итог $, комиссии $, число убытков.
+# Посчитано по журналу арены (последнее закрытие каждой ноги — то, что осталось в счёте после отката перезапуска).
+DUTY_0112 = {"carry": (-117.63, 9.9462, 3), "basis": (-117.63, 9.9462, 3), "relval": (-117.60, 9.9437, 3),
+             "scalp": (-117.63, 9.9462, 3), "flush": (-117.41, 9.9276, 3), "flush3": (-117.54, 9.9379, 3),
+             "flush6": (-117.45, 9.9314, 3), "flush_m15": (-116.18, 9.9601, 3), "flush_trail": (-117.88, 9.9682, 3),
+             "grid_a1": (-116.06, 9.9500, 3), "grid_rslow": (-116.03, 9.9470, 3)}
 
 
 def standby_on() -> bool:
@@ -1827,7 +1843,8 @@ class ArenaEngine(Engine):
         d["arena"] = {"bot_peak": self.bot_peak,
                       "risk_mult": {b.name: getattr(b, "risk_mult", 1.0) for b in self.bots},
                       "adapt_base": getattr(self, "adapt_base", {}),
-                      "standby": self.standby, "flat_since": self.flat_since}
+                      "standby": self.standby, "flat_since": self.flat_since,
+                      "duty_fix_0112": bool(self.__dict__.get("duty_fix_0112"))}
         return d
 
     def load(self) -> bool:
@@ -1838,6 +1855,7 @@ class ArenaEngine(Engine):
             self.bot_peak = {k: float(v) for k, v in a.get("bot_peak", {}).items()}
             self.adapt_base = {k: float(v) for k, v in a.get("adapt_base", {}).items()}
             self.flat_since = {k: float(v) for k, v in a.get("flat_since", {}).items()}
+            self.duty_fix_0112 = bool(a.get("duty_fix_0112"))
             self.standby = {}
             byname = {b.name: b for b in self.bots}
             for bn, mine in a.get("standby", {}).items():
@@ -1856,6 +1874,37 @@ class ArenaEngine(Engine):
                     del self.bot_paused[b]
                     self.events.append(f"▶️ Арена: снял паузу с «{b}» — её поставил старый лимит заявок, рассчитанный на 5 монет.")
         return ok
+
+    def fix_duty_0112(self) -> list[str]:
+        """04.12 (ошибка М-учёт): 01.12 в 22:03 дежурство открыло одинаковые лонги BTC/ETH/SOL по $3 335 и ботам, которым
+        дежурство с 02.12 запрещено (Р-9: нейтральные, сетка, откат, скальп). Три стопа 01–02.12 (−$117,6 и $9,9
+        комиссий у каждого) так и сидели в их итоге: carry и basis без единой своей сделки показывали −$127,6 до цента,
+        и мерка нейтральных книг была ложной. Разово вычитаем эти сделки из итога рукава и пишем строку-поправку в
+        журнал (кол-во 0, комиссия и итог с обратным знаком) — сверка с журналом сходится. Отметка — в состоянии."""
+        if self.__dict__.get("duty_fix_0112") or not self.persist:
+            return []
+        acc, out = self.account, []
+        for b, (pnl, fee, n) in DUTY_0112.items():
+            s = acc.sleeves.get(b)
+            if s is None or s.losses < n:
+                continue
+            fun, slip = 0.0, 0.0
+            if s.wins + s.losses == n and not any(x.qty for x in s.positions.values()):
+                pnl, fee, fun, slip = s.realized, s.fees, s.funding, s.slip_usd   # своих сделок нет — рукав с нуля
+            s.realized -= pnl
+            s.fees -= fee
+            s.funding -= fun
+            s.slip_usd -= slip
+            s.losses -= n
+            acc._log(b, "BTC", 0.0, 0.0, -fee, -pnl, "поправка 04.12: дежурство 01.12 22:03 (лонги BTC/ETH/SOL) — "
+                                                     "не сделки этой стратегии, вычтены из итога (Р-9)")
+            self.bot_peak[b] = max(self.bot_peak.get(b, self.capital_each), s.equity(self.prices))
+            out.append(f"{b} {-(pnl - fee - fun):+.2f}$")
+        self.duty_fix_0112 = True
+        if out:
+            self.events.append("🧾 Арена, поправка учёта: из итога убраны дежурные сделки 01.12, запрещённые этим ботам "
+                               "с 02.12 (Р-9): " + ", ".join(out))
+        return out
 
     def _bot_month_check(self) -> None:
         pass                                      # у арены вместо этого свой тормоз на каждого бота

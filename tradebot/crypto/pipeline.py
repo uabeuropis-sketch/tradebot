@@ -43,6 +43,20 @@ CORE_MIN_TRADES = 30
 CORE_MIN_H = 72.0
 RETRY_DAYS = 3.0
 CORE_BASES = ("grid", "trend", "breakout", "ladder")
+# 04.12 Станислав («упрости бюрократию: где есть здравый смысл и анализ — вливай сам»): копия бота ядра, которая только
+# УЖЕСТОЧАЕТ риск (предохранитель на позицию, без доборов против рынка, тормоз доборов, не догонять, фильтр толпы, лимит
+# беты, сценарный риск-офис, безубыток, подтверждение, без входов в боковике), идёт тем же конвейером: арена → кошелёк
+# сам, кошелёк → ядро — Центр вливает сам без карточки, если в кошельке плюс с открытыми. Копии, которые меняют размер,
+# шаг, уровни или сторону, — по-прежнему карточкой (это другая стратегия, а не строже та же).
+TIGHTEN_KEYS = {"loss_cap", "no_add_against", "add_brake", "no_chase_atr", "crowd_filter", "beta_cap", "scen_risk",
+                "guard_be", "confirm_hour", "range_off"}
+
+
+def tightening(name: str) -> bool:
+    """Копия ядра, которая только ужесточает риск (все параметры копии — из TIGHTEN_KEYS)."""
+    from .arena import SHADOWS
+    v = SHADOWS.get(name)
+    return bool(v and v[0] in CORE_BASES and v[2] and set(v[2]) <= TIGHTEN_KEYS)
 
 
 def on() -> bool:
@@ -107,8 +121,10 @@ def kind(name: str) -> tuple[str, str]:
     if name in retired():
         return "", "снят с арены"
     base = getattr(f, "base", name)
-    if base in CORE_BASES or name.startswith(("orig_", "v1_")):
-        return "", "копия бота ядра — в ядро только карточкой (STRATEGY_PROCESS)"
+    if name.startswith(("orig_", "v1_")) or name.endswith("_same"):
+        return "", "контроль ядра — мерило, не стратегия"
+    if base in CORE_BASES and not tightening(name):
+        return "", "копия бота ядра меняет не только риск — в ядро только карточкой (STRATEGY_PROCESS)"
     if name in _catalog_names():
         return "", "уже в каталоге кошелька"
     try:
@@ -185,6 +201,11 @@ def arena_candidates(sd: Path, now: float, arena_rows: dict | None = None) -> li
                 miss.append(f"7 дней хуже монетки ({w:+,.0f}$ против {ctrl:+,.0f}$)")
             if r.get("hides"):
                 miss.append(r["hides"])
+            if tightening(b):                   # строже по риску — честно только против двойника без изменений
+                from .arena import SHADOWS
+                tw = rows.get(SHADOWS[b][0] + "_same")
+                if tw is not None and r["total"] < tw["total"]:
+                    miss.append(f"хуже двойника {SHADOWS[b][0]}_same ({r['total']:+,.0f}$ против {tw['total']:+,.0f}$)")
             if int(crane.get(b, 0) or 0) > 0:
                 miss.append("стоп-кран риск-офиса не в норме")
         out.append({"bot": b, "fam": fam, "n": r["n"], "total": r["total"], "closed": r["closed"],
@@ -249,8 +270,13 @@ def run(state_dir: Path, now: float | None = None, eng=None, arena_rows: dict | 
             drop[b] = {"day": day, "t": now, "why": why, "from_arena": b[len(toolkit.PREFIX):] in prom}
             applied.append(f"• снять из кошелька **{b}**: {why} (новых входов нет, позиции доводятся стопами)")
         elif n >= CORE_MIN_TRADES and hours >= CORE_MIN_H and tot > 0 and not r.get("hides"):
-            cards.append(f"• кандидат в ядро **{b}**: {n} сделок за {hours:.0f} ч, с открытыми {tot:+,.0f}$ — "
-                         f"Центр несёт карточку (доля в ядре только по «да» Станислава)")
+            k_ = b[len(toolkit.PREFIX):]
+            if (prom.get(k_) or {}).get("tighten"):
+                cards.append(f"• в ядро **{b}** (копия {prom[k_].get('base')} строже по риску): {n} сделок за {hours:.0f} ч, "
+                             f"с открытыми {tot:+,.0f}$ — Центр вливает правило в ядро сам, без карточки (04.12)")
+            else:
+                cards.append(f"• кандидат в ядро **{b}**: {n} сделок за {hours:.0f} ч, с открытыми {tot:+,.0f}$ — "
+                             f"Центр несёт карточку (доля в ядре только по «да» Станислава)")
 
     if not promote:
         if applied:
@@ -287,6 +313,9 @@ def run(state_dir: Path, now: float | None = None, eng=None, arena_rows: dict | 
         from .arena import ARENA_NAMES
         prom[k] = {"day": day, "t": now, "fam": c["fam"], "regimes": sorted(regimes_of(c["fam"])),
                    "name": ARENA_NAMES.get(k, k), "n": c["n"], "total": c["total"], "week": c["week"]}
+        if tightening(k):
+            from .arena import SHADOWS
+            prom[k].update(tighten=True, base=SHADOWS[k][0])
         applied.append(f"• в кошелёк **{sname}** ({ARENA_NAMES.get(k, k)}, семья {c['fam']}): на арене {c['n']} сделок, "
                        f"с открытыми {c['total']:+,.0f}$, 7 дней "
                        + (f"{c['week']:+,.0f}$" if c["week"] is not None else "— (нет книги прибыли)"))

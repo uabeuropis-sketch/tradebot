@@ -165,7 +165,9 @@ def _since_ts(since: str) -> int:
     return int(datetime.fromisoformat(since).replace(tzinfo=timezone.utc).timestamp())
 
 
-def run(folder, since: str = SINCE, windows: int = WINDOWS, variants=None) -> dict:
+def run(folder, since: str = SINCE, windows: int = WINDOWS, variants=None, on_step=None) -> dict:
+    """on_step(out) — после живого отрезка и после каждого окна истории (04.12 П-010: ночной прогон ~125 повторов
+    не укладывался в 4 ч службы отдела развития на сервере, twins.json не появлялся ни разу)."""
     variants = variants or VARIANTS
     folder = Path(folder)
     btc = sorted(_load(folder, "BTC"))
@@ -173,6 +175,8 @@ def run(folder, since: str = SINCE, windows: int = WINDOWS, variants=None) -> di
     s0 = _since_ts(since)
     for k, (_, kw) in variants.items():
         out["live"][k] = replay(folder, s0, kw)
+    if on_step:
+        on_step(out)
     # окна истории: равные доли года до начала бумаги (бумагу не смешиваем с историей)
     hist = [t for t in btc if t < s0]
     if len(hist) > WARM_H + 24 * 30 and windows:
@@ -184,6 +188,8 @@ def run(folder, since: str = SINCE, windows: int = WINDOWS, variants=None) -> di
             for k, (_, kw) in variants.items():
                 row[k] = replay(folder, st, kw, end_ts=s0)
             out["windows"].append(row)
+            if on_step:
+                on_step(out)
     return out
 
 
@@ -237,13 +243,20 @@ def markdown(res: dict) -> str:
 
 
 def nightly(folder, arena_dir: Path, now: float | None = None, since: str = SINCE, windows: int = WINDOWS) -> str:
-    res = run(folder, since=since, windows=windows)
     d = Path(arena_dir) / "lab"
     d.mkdir(parents=True, exist_ok=True)
     day = datetime.fromtimestamp(now or datetime.now(timezone.utc).timestamp(), timezone.utc).strftime("%Y-%m-%d")
-    res["day"] = day
-    (d / "twins.json").write_text(json.dumps(res, ensure_ascii=False, indent=1))
-    (d / "twins.md").write_text(markdown(res))
+
+    def save(res, partial=True):
+        res = dict(res, day=day, partial=partial, windows_done=len(res.get("windows") or []), windows_planned=windows)
+        (d / "twins.json").write_text(json.dumps(res, ensure_ascii=False, indent=1))
+        try:
+            (d / "twins.md").write_text(markdown(res))
+        except Exception as e:  # noqa: BLE001 — читаемая копия не важнее самих цифр
+            print(f"twins.md: {type(e).__name__}: {e}", flush=True)
+        return res
+
+    res = save(run(folder, since=since, windows=windows, on_step=save), partial=False)
     return text(res)
 
 

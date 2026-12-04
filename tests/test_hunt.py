@@ -204,3 +204,21 @@ def test_only_top_per_side_may_enter(tmp_path, monkeypatch):
     assert [c["entry_ok"] for c in h.cands] == [True, False, True]
     h.tick(NOW)
     assert all("entry_ok" in c for c in h.cands)
+
+
+def test_fast_signal_needs_15m_trend_agreement():
+    """04.12: 3 из 4 стопов шорта — 5-мин пробои против 15-мин тренда: такие не берём."""
+    up15 = _bars([100 * (1 + 0.001 * i) + (0.4 if i % 2 else -0.4) for i in range(100)])   # рост с откатами
+    assert hunt.htf_agrees(up15, {"d": 1, "kind": "серия 5 свечей"})
+    assert not hunt.htf_agrees(up15, {"d": -1, "kind": "пробой 48 свечей"})
+    assert not hunt.htf_agrees(up15[:30], {"d": 1, "kind": "серия"})       # мало истории — не подтверждено
+
+
+def test_entry_waits_for_pullback(tmp_path):
+    """04.12: заявка ниже bid на долю ATR — вход на откате, а не на выдохе серии."""
+    api = FakeApi(_flat_then_run(1), {})
+    h = hunt.Hunt(tmp_path, api)
+    h.tick(NOW)
+    o = h.books["hunt_long"].orders["RUNUSDT"]
+    bid = api.bars15[-1]["c"]
+    assert o["px"] < bid and abs((bid - o["px"]) - hunt.PULLBACK_ATR * o["atr"]) < 1e-9

@@ -58,3 +58,12 @@ def test_launch_announce_once_after_ten_checks(tmp_path, monkeypatch):
     assert "запущена" in got[0][1] and "90%" in got[0][1]
     w2 = lw.LaunchWatch(tmp_path)
     assert w2.announced
+
+
+def test_rejects_with_full_risk_budget_are_not_a_deviation():
+    """04.12 вызов №574: мозг отклонил 164 из 194 заявок, риск-бюджет занят на 95% — отказы законны."""
+    from tradebot.crypto import launchwatch as lw
+    s = {"asked_30m": 194, "rejected_30m": 164, "risk_use": 0.95}
+    assert not any("отклонил" in d for d in lw.deviations(s, 0))
+    s["risk_use"] = 0.4
+    assert any("отклонил" in d for d in lw.deviations(s, 0))

@@ -419,8 +419,15 @@ def weights(e, key: str | None = None) -> dict:
             w[n] *= 0.5                      # режим подходит, но полки сейчас советуют другое
         else:
             w[n] *= kb_fit(e, n)[0]
-    tot = sum(w.values())
     S = share()
+    if sel_on:
+        # 04.12 размер по доказательству — абсолютный: рукав книги получает S × вес × размер (×0,25 / ×0,5 / ×1 /
+        # ×1,25), без растяжки до полной доли; неиспользованное уходит ядру. Сумма ≤ S.
+        k = len(getattr(e, "_kb_select", {}).get("picks") or []) or 1
+        raw = {n: S * (v / k if _sel(e, n) is not None else 0.05 * v) for n, v in w.items()}
+        cut = min(1.0, S / (sum(raw.values()) or 1.0))
+        return {n: v * cut * (0.25 + 0.75 * busy(e, n)) for n, v in raw.items()}
+    tot = sum(w.values())
     return {n: S * v / tot * (0.25 + 0.75 * busy(e, n)) for n, v in w.items()}
 
 

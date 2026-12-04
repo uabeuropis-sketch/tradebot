@@ -68,3 +68,15 @@ def test_main_tilt_never_grows_core_total(monkeypatch):
     w = {"grid": 0.5, "trend": 0.02, "breakout": 0.02, "ladder": 0.1}
     t = select.main_tilt(e, w)
     assert abs(sum(t.values()) - sum(w.values())) < 1e-9
+
+
+def test_wallet_size_is_absolute(monkeypatch):
+    from tradebot.crypto import toolkit
+    monkeypatch.setattr(toolkit, "choose", lambda e, key=None: {"sch_a": "x", "sch_b": "y"})
+    monkeypatch.setattr(toolkit, "spec", lambda n: {})
+    monkeypatch.setattr(toolkit, "busy", lambda e, n: 1.0)
+    monkeypatch.setattr(toolkit, "share", lambda: 0.2)
+    e = types.SimpleNamespace(_kb_select={"picks": [{"sid": "a", "bot": "a", "w": 1.0, "size": 0.25}]})
+    w = toolkit.weights(e, "down")
+    assert abs(w["sch_a"] - 0.2 * 0.25) < 1e-9           # ×0,25 — четверть доли, а не вся доля
+    assert w["sch_b"] < 0.02 and sum(w.values()) <= 0.2 + 1e-9

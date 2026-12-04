@@ -1088,16 +1088,23 @@ class Engine:
         if prev is not None and set(bl) == set(prev):
             return
         self._reflow_prev = bl
+        # 04.12 (Т-727): набор «мозг не пускает» мигал A → B → A каждые несколько минут, и одно и то же сообщение
+        # уходило в группу 4 раза за час. Доли пересчитываются как раньше, а сообщение о том же наборе — не чаще раза в час.
+        seen = self.__dict__.setdefault("_reflow_said", {})
+        key = tuple(sorted(bl))
+        now_ = self.now or 0
+        quiet = now_ - seen.get(key, -1e18) < 3600
+        seen[key] = now_ if not quiet else seen[key]
         if prev is None and not bl:
             return
         self._book_alloc()
         nm = lambda b: self.names.get(b, b)  # noqa: E731
         gone = [b for b in (prev or {}) if b not in bl]
-        if bl:
+        if bl and not quiet:
             self.events.append("🔀 Перелив доли: мозг не пускает " + ", ".join(f"«{nm(b)}» ({w})" for b, w in bl.items())
                                + f". Их свободный капитал, кроме {regime_book.REFLOW_KEEP:.0%} доли, отдан работающим "
                                "стратегиям режима (не больше 50% каждой).")
-        if gone:
+        if gone and not quiet:
             self.events.append("🔀 Перелив снят: " + ", ".join(f"«{nm(b)}»" for b in gone)
                                + " снова получает заявки — доля возвращается.")
 

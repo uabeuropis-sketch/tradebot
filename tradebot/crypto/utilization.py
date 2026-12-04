@@ -68,13 +68,23 @@ def risk_budget(eng) -> tuple[float, float]:
     return used, budget
 
 
+def _combine(used: float, budget: float, gross1: float) -> float:
+    """Мерка «риск»: большая из двух долей — риск-бюджета и долларов в позициях. Так узкие стопы сетки (0,5–1,4%)
+    не толкают к плечу ради 90% риска: 90% капитала в позициях — тоже «в работе». Бюджет не посчитался — доллары
+    (сбой расчёта не должен читаться как 0% и снимать паузы каждую минуту; ИИ-критик PR #310)."""
+    if budget <= 0:
+        return gross1
+    return max(used / budget, gross1)
+
+
 def load(eng) -> float:
-    """Загрузка по выбранной мерке: доля риск-бюджета в работе или доллары в позициях / капитал (без плеча)."""
+    """Загрузка по выбранной мерке: доля риск-бюджета в работе (не меньше доли долларов) или доллары / капитал."""
     p = eng.prices or {}
+    gross1 = eng.account.notional(p) / (eng.account.equity(p) or 1.0)
     if measure() == "risk":
         used, budget = risk_budget(eng)
-        return used / budget if budget > 0 else 0.0
-    return eng.account.notional(p) / (eng.account.equity(p) or 1.0)
+        return _combine(used, budget, gross1)
+    return gross1
 
 
 def label() -> str:
@@ -113,10 +123,8 @@ def snapshot(eng, folder: Path | None) -> dict:
             prev = {}
     used, budget = risk_budget(eng)
     risk_use = used / budget if budget > 0 else 0.0
-    use = risk_use if measure() == "risk" else gross1
+    use = _combine(used, budget, gross1) if measure() == "risk" else gross1
     low = use < util_min()
-    if prev.get("measure", "gross") != measure():
-        prev = {}                                   # мерка сменилась — простой по старой мерке не переносим
     out = {"t": eng.now, "gross": round(gross, 4), "gross1": round(gross1, 4), "measure": measure(),
            "use": round(use, 4), "risk_use": round(risk_use, 4), "risk_usd": round(used, 2),
            "risk_budget_usd": round(budget, 2), "bots": bots,

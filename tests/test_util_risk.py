@@ -18,7 +18,7 @@ def test_load_is_open_risk_over_budget(tmp_path, monkeypatch):
     monkeypatch.setattr(pilot, "open_risk", lambda eng, b, side=0: 10.0)
     used, budget = utilization.risk_budget(e)
     assert used == 10.0 * len(e.account.sleeves)
-    assert abs(utilization.load(e) - used / budget) < 1e-12
+    assert abs(utilization.load(e) - max(used / budget, 0.0)) < 1e-12
     utilization.snapshot(e, tmp_path)
     u = json.loads((tmp_path / "utilization.json").read_text())
     assert u["measure"] == "risk" and abs(u["use"] - used / budget) < 1e-4
@@ -49,10 +49,17 @@ def test_breakeven_stop_does_not_zero_risk(tmp_path, monkeypatch):
     assert abs(used - 10.0 * 0.02 * px) < 1e-9
 
 
-def test_low_since_not_carried_from_old_measure(tmp_path, monkeypatch):
+def test_low_since_kept_across_measure_change(tmp_path, monkeypatch):
+    """Простой не пропадает из отчётов при смене мерки: пустой счёт низкий по обеим."""
     e = drills._engine(tmp_path, persist=False)
     (tmp_path / "utilization.json").write_text(json.dumps({"low_since": 1.0, "gross1": 0.0}))
     monkeypatch.setenv("UTIL_MEASURE", "risk")
     utilization.snapshot(e, tmp_path)
     u = json.loads((tmp_path / "utilization.json").read_text())
-    assert u["low_since"] != 1.0
+    assert u["low_since"] == 1.0
+
+
+def test_combine_never_pushes_to_leverage_and_survives_zero_budget():
+    assert utilization._combine(10, 0, 0.3) == 0.3              # бюджет не посчитался — доллары, не 0%
+    assert utilization._combine(10, 100, 0.95) == 0.95          # узкие стопы: 95% долларами — уже в работе
+    assert utilization._combine(90, 100, 0.2) == 0.9            # широкие стопы: 90% риск-бюджета

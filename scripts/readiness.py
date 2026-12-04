@@ -398,7 +398,7 @@ def c_ai_budget(d, pts):
     if not t:
         return NA
     sp = t.get("spent", 0)
-    cap = _ai_cap()
+    cap = float(t.get("budget") or _ai_cap())      # потолок пишет владелец (think.json); иначе — настройки
     return (pts if sp <= cap else 0, f"размышления мозга ${sp:.2f} из ${cap:g} за сутки")
 
 
@@ -415,9 +415,9 @@ def _ai_cap() -> float:
         except OSError:
             v = None
     try:
-        return float(v or 4)
+        return float(v or 10)                      # умолчание то же, что у think.py
     except ValueError:
-        return 4.0
+        return 10.0
 
 
 def c_committee(d, pts):

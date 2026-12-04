@@ -77,6 +77,7 @@ def recompute(rec: dict) -> dict:
     gross = fees = 0.0
     steps = []                                  # (время, средняя после исполнения, позиция после)
     avg_bad = []
+    exit_best = None
     for f in fills:
         px, usd = _f(f.get("price")), _f(f.get("usd"))
         fees += _f(f.get("fee"))
@@ -93,10 +94,29 @@ def recompute(rec: dict) -> dict:
             if claimed and avg and usd >= DUST_USD and abs(claimed / avg - 1) > TOL_AVG:
                 avg_bad.append(f"{f.get('id')}: в паспорте {claimed:.6g}, пересчёт {avg:.6g}")
             c = min(q, qty)
+            if avg and usd >= DUST_USD:
+                # цена выхода — точка, где позиция точно была: «лучший момент» не может быть хуже неё
+                at_exit = sgn * (px / avg - 1)
+                exit_best = at_exit if exit_best is None else max(exit_best, at_exit)
             gross += sgn * c * (px - avg)
             qty -= c
         steps.append((_t(f.get("time_utc")), avg, qty))
     bars = (rec.get("bars_1h") or {}).get("before") or []
+    # 04.12 (71 ложное «лучший момент» на арене): последняя свеча записи (час выхода) снята раньше самого
+    # исполнения и не содержать его цену. Цена исполнения — сырой факт рынка, поэтому свечу этого часа расширяем
+    # ценами исполнений (тот же класс закрыт в tradedb.with_fills; здесь — независимо, по сырым строкам).
+    fill_px: dict = {}
+    for f in fills:
+        t, px = _t(f.get("time_utc")), _f(f.get("price"))
+        if t and px > 0:
+            fill_px.setdefault(int(t) - int(t) % 3600, []).append(px)
+    # Только последняя свеча записи — она снята до конца часа. Полные свечи не трогаем: там выход вне свечи —
+    # настоящая ошибка исполнения (проверка exit_out ниже).
+    if bars:
+        b = bars[-1]
+        ps = fill_px.get(int(b[0]) - int(b[0]) % 3600)
+        if ps:
+            bars = bars[:-1] + [[b[0], b[1], max(b[2], *ps), min(b[3], *ps), b[4]] + list(b[5:])]
     t_in = steps[0][0] if steps else 0
     t_out = steps[-1][0] if steps else 0
     best = worst = None
@@ -131,6 +151,8 @@ def recompute(rec: dict) -> dict:
             px = _f(fills[-1].get("price"))
             if px and not (lo * (1 - TOL_BAR) <= px <= hi * (1 + TOL_BAR)):
                 exit_out = f"выход {px:.6g} вне свечи {lo:.6g}–{hi:.6g}"
+    if exit_best is not None:
+        best = exit_best if best is None else max(best, exit_best)
     return {"gross": gross, "fees": fees, "net": gross - fees, "best": best, "worst": worst,
             "avg_bad": avg_bad, "exit_out": exit_out,
             "turnover": sum(_f(f.get("usd")) for f in fills)}

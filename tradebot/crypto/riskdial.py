@@ -784,8 +784,9 @@ def capsule_var_room(eng, bot: str, coin: str, sign: int, add_risk: float, usd: 
     if cap is None or cap in CAPSULE_FREE:
         return add_risk, ""
     bots = capsule_bots(eng, cap) | {bot}
-    now, _ = var_risk(eng, None, bots)
-    after, how = var_risk(eng, pair_extras(eng, bot, (coin, sign, add_risk, usd)), bots)
+    hx = capsule_hedge(eng, bots)
+    now, _ = var_risk(eng, hx or None, bots)
+    after, how = var_risk(eng, pair_extras(eng, bot, (coin, sign, add_risk, usd)) + hx, bots)
     if after <= now + 1e-9:
         return add_risk, ""
     lim = capsule_var_share() * core_cap_usd(eng)
@@ -796,6 +797,40 @@ def capsule_var_room(eng, bot: str, coin: str, sign: int, add_risk: float, usd: 
     STATS["core"]["капсула: " + ("нет места" if k <= 0 else "урезано")] += 1
     return add_risk * k, (f"дневной риск капсулы «{cap}» ${now:.0f} из ${lim:.0f} ({capsule_var_share():.0%} VaR "
                           f"счёта, закон ≤50% на стратегию — по капсулам): {how}")
+
+
+def capsule_hedge(eng, bots: set) -> list:
+    """04.12 (пачка единой модели): доля бета-хеджа книги, которая закрывает бету этой капсулы, — как её собственная
+    нога (точнее мерка, предел капсулы тот же). Хедж делится между капсулами пропорционально их бете в сторону книги;
+    капсула против беты книги доли хеджа не получает. [] — хеджа нет."""
+    if os.getenv("CAPSULE_NET_HEDGE", "on").lower() in ("off", "no", "0"):
+        return []
+    sl = eng.account.sleeves.get("hedge")
+    p = sl.positions.get("BTC") if sl is not None else None
+    hq = getattr(p, "qty", 0) or 0
+    px = (eng.prices or {}).get("BTC") or getattr(p, "avg", 0) or 0
+    if not hq or not px:
+        return []
+    from .factor import _betas
+    bt = _betas(eng)
+    pr = eng.prices or {}
+    def beta_of(names):
+        return sum((getattr(q, "qty", 0) or 0) * (pr.get(c) or q.avg or 0) * bt.get(c, 1.0)
+                   for n in names for c, q in eng.account.sleeves[n].positions.items() if n in eng.account.sleeves)
+    book = beta_of([n for n in eng.account.sleeves if n != "hedge"])
+    mine = beta_of([n for n in bots if n in eng.account.sleeves and n != "hedge"])
+    if not book or mine * book <= 0 or hq * px * book >= 0:
+        return []
+    usd = abs(hq * px) * min(1.0, mine / book)
+    stop = 0.02
+    try:
+        from . import pilot
+        g = pilot.golden_stop(eng, "hedge", hq, p.avg, pilot.plan_budget(eng, "hedge", "BTC"), "BTC")
+        if g is not None and p.avg:
+            stop = abs(p.avg - g) / p.avg
+    except Exception:  # noqa: BLE001
+        pass
+    return [("BTC", 1 if hq > 0 else -1, usd * stop, usd)]
 
 
 def capsule_shares(eng) -> dict:
@@ -959,9 +994,12 @@ def snapshot(eng) -> dict:
                 if os.getenv("RISK_CORE_MODE", "stops").lower() == "var":
                     vr, vhow = var_risk(eng)
                     out["core"].update({"day_risk": round(vr, 2), "day_risk_how": vhow})
-                if capsule_var_on(eng):
+                if os.getenv("RISK_CORE_MODE", "stops").lower() == "var" and \
+                        os.getenv("CAPSULE_REPORT", "on").lower() not in ("off", "no", "0"):
+                    # доли капсул в VaR и валовой — всегда (учёт), предел — только при capsule_var_on
                     out["core"].update({"capsules": capsule_shares(eng),
-                                        "capsule_cap": round(capsule_var_share() * core_cap_usd(eng), 2)})
+                                        "capsule_cap": (round(capsule_var_share() * core_cap_usd(eng), 2)
+                                                        if capsule_var_on(eng) else None)})
                 if wallet_var_on(eng):
                     sv, _ = var_risk(eng, None, {b for b in eng.account.sleeves if _school(b)})
                     out["core"].update({"school_var": round(sv, 2), "school_cap": round(school_cap_usd(eng), 2)})

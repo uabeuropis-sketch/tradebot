@@ -1185,7 +1185,9 @@ class Engine:
             sl[b].capital -= g * mv / pool
         for b, t in take.items():
             sl[b].capital += t * mv / need
-        if changed or mv >= 0.02 * total:
+        # 04.12 Т-784 (С1): при «mv ≥ 2%» сообщение повторялось каждый раз, когда закрытие сделки освобождало капитал
+        # (4 раза за час одно и то же). В группу — только смена режима; перелив внутри режима — тихо, это штатная работа.
+        if changed:
             from .regime_book import REGIME_NAMES
             self.events.append(f"📚 Книга режимов: рынок — {REGIME_NAMES[key]}. ${mv:,.0f} свободного капитала "
                                "переехало к подходящим стратегиям: " + ", ".join(

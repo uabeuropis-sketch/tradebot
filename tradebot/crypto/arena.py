@@ -1624,9 +1624,10 @@ STANDBY_FAMILIES = ("trend", "breakout", "momentum")
 # 04.12 (разбор суток): дежурство дало −3 367$ из −4 853$ арены — 14+ копий тренда/пробоя/пирамиды держали ОДИН шорт
 # BTC/ETH/SOL и ловили стоп 3% по 5 раз за сутки (12, 13, 15, 20, 21 ч UTC). Одна ставка — один лимит:
 # не больше STANDBY_MAX_COIN дежурных позиций на монету на всю арену (остальные — в запасе, вернутся, когда место
-# освободится) и после стопа дежурства монета отдыхает STANDBY_COOL_H часов у всех ботов.
+# освободится). После стопа дежурства — не таймер (правило 03.12 «никаких суток и часов»), а условие: в ту же сторону
+# дежурство возвращается, когда цена снова прошла вход выбитой позиции по стороне рынка (ход подтвердился);
+# сторона рынка сменилась — условие снято.
 STANDBY_MAX_COIN = int(os.getenv("ARENA_STANDBY_MAX_COIN", "2"))
-STANDBY_COOL_H = float(os.getenv("ARENA_STANDBY_COOL_H", "24"))
 # 04.12: дежурные сделки 01.12 22:03 у ботов, которым дежурство запрещено с 02.12 (Р-9): итог $, комиссии $, число убытков.
 # Посчитано по журналу арены (последнее закрытие каждой ноги — то, что осталось в счёте после отката перезапуска).
 DUTY_0112 = {"carry": (-117.63, 9.9462, 3), "basis": (-117.63, 9.9462, 3), "relval": (-117.60, 9.9437, 3),
@@ -1688,7 +1689,7 @@ class ArenaEngine(Engine):
         self.adapt = False                          # 01.12: адаптация основного портфеля на арене не действует (orig_* — «как было»)
         self.account.levels_fn = self._levels       # стоп и цель на картинке сделки в Telegram (В-2)
         self.standby: dict[str, dict] = {}          # бот -> {монета: дежурная позиция}
-        self.sb_cool: dict[str, float] = {}         # монета -> время последнего стопа дежурства (04.12)
+        self.sb_cool: dict[str, dict] = {}          # монета -> {"d", "entry"} выбитого дежурства (04.12)
         self.flat_since: dict[str, float] = {}      # бот -> с какого момента без позиций
 
     def _pods_hour(self) -> None:
@@ -1757,10 +1758,14 @@ class ArenaEngine(Engine):
         if isinstance(getattr(b, "st", None), dict):
             b.st[coin] = {}
 
-    def _sb_room(self, coin: str) -> bool:
-        """04.12: дежурство — одна ставка на монету: не больше STANDBY_MAX_COIN позиций на арену и отдых после стопа."""
-        if (self.now or 0) - self.sb_cool.get(coin, -1e18) < STANDBY_COOL_H * 3600:
-            return False
+    def _sb_room(self, coin: str, side: int) -> bool:
+        """04.12: дежурство — одна ставка на монету: не больше STANDBY_MAX_COIN позиций на арену; после стопа в ту же
+        сторону — только когда цена снова прошла вход выбитой позиции (ход подтвердился), без таймеров."""
+        cool, px = self.sb_cool.get(coin), self.prices.get(coin)
+        if cool:
+            if cool["d"] == side and px and side * (px / cool["entry"] - 1) <= 0:
+                return False
+            self.sb_cool.pop(coin, None)
         return sum(1 for m in self.standby.values() if coin in m) < STANDBY_MAX_COIN
 
     def _sb_close(self, b, coin: str, px: float, why: str) -> None:
@@ -1779,7 +1784,7 @@ class ArenaEngine(Engine):
                 q = self.account.sleeves[b.name].pos(coin).qty
                 if not q:                                 # закрыл кто-то другой (мозг, предохранитель, сторож)
                     if not sb.get("be") and sb["d"] * (bar.close / sb["entry"] - 1) < 0:
-                        self.sb_cool[coin] = float(self.now or 0)   # закрыт в минус (стоп сторожа) — тоже стоп
+                        self.sb_cool[coin] = {"d": sb["d"], "entry": sb["entry"]}   # закрыт в минус сторожем — тоже стоп
                     self._sb_release(b, coin)
                     continue
                 d = sb["d"]
@@ -1788,7 +1793,7 @@ class ArenaEngine(Engine):
                         px = min(sb["stop"], x) if d > 0 else max(sb["stop"], x)
                         self._sb_close(b, coin, px, "СТОП" + (" (безубыток)" if sb.get("be") else ""))
                         if not sb.get("be"):
-                            self.sb_cool[coin] = float(self.now or 0)
+                            self.sb_cool[coin] = {"d": d, "entry": sb["entry"]}
                         break
                     if (y >= sb["take"]) if d > 0 else (y <= sb["take"]):
                         self._sb_close(b, coin, sb["take"], "ЦЕЛЬ")
@@ -1847,7 +1852,11 @@ class ArenaEngine(Engine):
         first = not self.flat_since and not self.standby   # первый запуск: кто без позиций — простаивал и раньше
         acc, p = self.account, self.prices
         opened = 0
-        for b in self.bots:
+        # 04.12 (ветка пула): мест на монету мало — первым дежурит бот с меньшим числом закрытых сделок, чтобы
+        # двойники устава (до 30 сделок на вердикт) набирали выборку, а не старые копии забирали места навсегда
+        order = sorted(self.bots, key=lambda x: (acc.sleeves[x.name].wins + acc.sleeves[x.name].losses)
+                       if x.name in acc.sleeves else 0)
+        for b in order:
             if not self._standby_ok(b) or b.name not in acc.sleeves:
                 continue
             sl = acc.sleeves[b.name]
@@ -1870,7 +1879,7 @@ class ArenaEngine(Engine):
             if not ctx.can_open:
                 continue
             eq = max(sl.equity(p), 0.0)
-            legs = [c for c in STANDBY_COINS if c in b.coins and c in p and not sl.pos(c).qty and self._sb_room(c)]
+            legs = [c for c in STANDBY_COINS if c in b.coins and c in p and not sl.pos(c).qty and self._sb_room(c, side)]
             for c in legs:
                 px = p[c]
                 usd = min(STANDBY_RISK * getattr(b, "risk_mult", 1.0) * eq / STANDBY_STOP,
@@ -1941,7 +1950,7 @@ class ArenaEngine(Engine):
             self.bot_peak = {k: float(v) for k, v in a.get("bot_peak", {}).items()}
             self.adapt_base = {k: float(v) for k, v in a.get("adapt_base", {}).items()}
             self.flat_since = {k: float(v) for k, v in a.get("flat_since", {}).items()}
-            self.sb_cool = {k: float(v) for k, v in a.get("sb_cool", {}).items()}
+            self.sb_cool = {k: v for k, v in a.get("sb_cool", {}).items() if isinstance(v, dict)}
             self.duty_fix_0112 = bool(a.get("duty_fix_0112"))
             self.standby = {}
             byname = {b.name: b for b in self.bots}

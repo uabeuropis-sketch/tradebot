@@ -130,6 +130,13 @@ class PaperAccount:
         s.fees += fee
         pnl = 0.0
         before_qty, before_avg = p.qty, p.avg
+        if p.qty and (p.qty > 0) != (qty > 0):
+            # 04.12 единый принцип выхода (exits.py): кто закрыл — стратегия, закон или право; запись в exits.csv
+            try:
+                from . import exits as _ex
+                _ex.note(self, bot, coin, -min(abs(qty), abs(p.qty)) * (1 if p.qty > 0 else -1), price, reason)
+            except Exception:  # noqa: BLE001
+                pass
         if p.qty == 0 or (p.qty > 0) == (qty > 0):           # открываем / добавляем
             new = p.qty + qty
             p.avg = (p.avg * p.qty + price * qty) / new

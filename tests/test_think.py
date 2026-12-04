@@ -117,7 +117,8 @@ def test_pace_spreads_budget_over_day():
     assert t.ask("убыточная сделка", "k2", "c", 3600.0)      # срочное — из запаса
 
 
-def test_batch_covers_entries_and_cuts(tmp_path):
+def test_batch_covers_entries_and_cuts(tmp_path, monkeypatch):
+    monkeypatch.setenv("THINK_EXIT", "on")   # явное право ИИ закрывать (exits.py); по умолчанию — совет на размер
     assert drills.d_think(tmp_path)[0] == "ok"
 
 
@@ -254,6 +255,7 @@ def test_ai_does_not_close_range_grid_lots(tmp_path, monkeypatch):
 
 
 def test_late_trim_of_contested_entry_in_loss_is_held(tmp_path, monkeypatch):
+    monkeypatch.setenv("THINK_EXIT", "on")
     """04.12 разбор sch_trend_cap BNB: «урезать спорный вход» через 44 мин на пике отскока зафиксировало убыток.
     Позднее урезание в минусе не исполняется; раннее, в плюсе и «закрыть» — как раньше."""
     e = drills._engine(tmp_path, persist=True)

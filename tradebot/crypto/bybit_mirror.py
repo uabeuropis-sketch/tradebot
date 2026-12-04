@@ -181,6 +181,29 @@ class BybitDemoMirror(AutoScale):
                         return v
         return 0.0
 
+    def _foreign_equity(self, since: float) -> float:
+        """05.12: отдел опционов (tradebot/options/bybit_exec.py) торгует на этом же демо-счёте теми же ключами,
+        USDT-опционами. Их вклад в капитал USDT с момента since = денежный поток опционов по журналу счёта
+        (премии, комиссии, расчёт) + текущая стоимость опционных позиций по mark. В сверке с бумагой его вычитаем."""
+        val = 0.0
+        res = self._req("GET", "/v5/position/list", {"category": "option"})
+        for p in res.get("list", []) or []:
+            size, mark = float(p.get("size") or 0), float(p.get("markPrice") or 0)
+            val += (size if p.get("side") == "Buy" else -size) * mark
+        cash, cursor = 0.0, ""
+        for _ in range(20):
+            q = {"accountType": "UNIFIED", "category": "option", "currency": "USDT",
+                 "startTime": int(since * 1000), "limit": 50}
+            if cursor:
+                q["cursor"] = cursor
+            res = self._req("GET", "/v5/account/transaction-log", q)
+            for x in res.get("list", []) or []:
+                cash += float(x.get("change") or 0)
+            cursor = res.get("nextPageCursor") or ""
+            if not cursor:
+                break
+        return val + cash
+
     def _pos_size(self, sym: str, pos_side: str) -> float:
         res = self._req("GET", "/v5/position/list", {"category": "linear", "symbol": sym})
         for p in res.get("list", []):

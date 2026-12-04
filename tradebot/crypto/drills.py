@@ -1226,6 +1226,12 @@ def d_think(tmp):
         return "fail", "вход не дошёл до ИИ"
     if abs(pos.qty) > abs(q0) * 0.75:
         from . import rights as _rg
+        from .think import _on as _think_on
+        if not _think_on("THINK_EXIT", "off"):   # 04.12 exits.py: совет ИИ режет следующие входы, а не открытую позицию
+            from . import directives as _dv
+            if any(x["kind"] == "half" and x["bot"] == bot.name for x in _dv.get(e).active(e.now or 0)):
+                return "ok", f"вход обдуман ИИ ({len(calls)} вызова), «урезать» → следующие входы вдвое, выход ведёт стратегия"
+            return "fail", "ИИ сказал «урезать», а директивы «вдвое» на следующие входы нет"
         if getattr(e, "hard_only", False) and not _rg.enabled():   # без прав мозга ИИ на основном только советует
             return "ok", f"вход обдуман ИИ ({len(calls)} вызова), «урезать» — совет: основной решают жёсткие проверки"
         return "fail", "ИИ сказал «урезать», а позиция не урезана"

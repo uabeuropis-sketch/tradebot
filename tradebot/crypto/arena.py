@@ -1226,6 +1226,19 @@ SHADOWS: dict[str, tuple[str, str, dict]] = {
                                                                       "scen_risk": True, "situ_react": True}),
     "trend_brain": ("trend", "тренд, мозг с двумя отчётами", {"learn_gate": True, "risk_gate": True,
                                                                "scen_risk": True, "situ_react": True}),
+    # 04.12 пул ботов, устав У6 «прибыль скользит» (charter.py, docs/BOT_POOL_RU.md, просьба Станислава): тренд на
+    # арене — средний плюс $2,7 против среднего минуса $65 (безубыток режет хвост). Как у CTA: стоп за пиком 3 ATR
+    # (люстра), разворот по EMA20 часа сжимает до 1,5 ATR, без раннего безубытка. Контроль — orig_trend и trend_brain.
+    "trend_chand": ("trend", "тренд: люстра 3 ATR за пиком, разворот — 1,5 ATR", {"chand_atr": 3.0, "chand_tight": 1.5}),
+    "trend_brain_chand": ("trend", "тренд, мозг с двумя отчётами + люстра 3→1,5 ATR",
+                          {"learn_gate": True, "risk_gate": True, "scen_risk": True, "situ_react": True,
+                           "chand_atr": 3.0, "chand_tight": 1.5}),
+    # лесенка: цель 0,8% не закрывает, а включает скольжение за пиком с отдачей 0,4% (не меньше половины цели).
+    # Контроль — ladder_same и ladder_brain.
+    "ladder_tptrail": ("ladder", "лесенка: цель → скольжение за пиком (отдача 0,4%)", {"tp_trail": 0.004}),
+    "ladder_brain_tptrail": ("ladder", "лесенка, мозг с двумя отчётами + цель → скольжение",
+                             {"learn_gate": True, "risk_gate": True, "scen_risk": True, "situ_react": True,
+                              "tp_trail": 0.004}),
 }
 # 29.11.2026 «больше сделок» (просьба Станислава): быстрые копии на 15- и 5-минутных свечах. Бот тот же, но его
 # «часовая» логика получает 15-минутную (5-минутную) историю вместо часовой. Риск на сделку прежний. В базе знаний

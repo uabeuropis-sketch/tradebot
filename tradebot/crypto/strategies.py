@@ -491,6 +491,7 @@ class LadderBot(Bot):
         self.add_brake = add_brake
         self.two_sided = two_sided
         self.base, self.step, self.k_mult, self.nmax, self.tp, self.stop = base, step, mult, nmax, tp, stop
+        self.tp_trail = 0.0         # 04.12 У6: цель → скольжение за пиком с отдачей tp_trail (0 — закрыть на цели)
         self.exp_cap, self.day_limit, self.cool, self.ma_hours = exp_cap, day_limit, cooldown_h * 3600, ma_hours
         self.day = {"d": None, "start": None}
 
@@ -614,6 +615,20 @@ class LadderBot(Bot):
         for a, b in path(bar):
             if p.qty == 0:
                 break
+            if self.tp_trail and "tpk" in s:            # 04.12 У6: после цели — только скольжение, без доборов
+                s["tpk"] = max(s["tpk"], b) if d > 0 else min(s["tpk"], b)
+                floor = p.avg * (1 + d * self.tp * 0.5)          # не меньше половины цели
+                exit_px = s["tpk"] * (1 - d * self.tp_trail)
+                exit_px = max(exit_px, floor) if d > 0 else min(exit_px, floor)
+                if (b <= exit_px) if d > 0 else (b >= exit_px):
+                    gain = (exit_px / p.avg - 1) * d
+                    acc.close(self.name, coin, exit_px, f"ladder take→скольжение: +{gain:.2%} (пик "
+                              f"{s['tpk']:.6g}, отдача {self.tp_trail:.1%})", maker=False)
+                    cu, regime, dr = s.get("cool_until", 0), s.get("regime"), s.get("dir")
+                    s.clear()
+                    s.update(cool_until=cu, regime=regime, dir=dr)
+                    break
+                continue
             if (b < a) if d > 0 else (b > a):          # цена идёт против позиции: доборы и стоп
                 while (s["k"] < self.nmax and not s.get("capped") and ctx.now >= s.get("brake_until", 0)
                        and ((b <= s["next"]) if d > 0 else (b >= s["next"]))):
@@ -639,6 +654,10 @@ class LadderBot(Bot):
                     break
             else:
                 tp_px = p.avg * (1 + d * self.tp)
+                if self.tp_trail and ((b >= tp_px) if d > 0 else (b <= tp_px)) and "tpk" not in s:
+                    # 04.12 устав У6 «прибыль скользит»: цель не закрывает, а включает слежение за пиком
+                    s["tpk"] = b
+                    continue
                 if (b >= tp_px) if d > 0 else (b <= tp_px):
                     acc.close(self.name, coin, tp_px, f"ladder take {self.tp:.1%}", maker=True)
                     cu, regime, dr = s.get("cool_until", 0), s.get("regime"), s.get("dir")
@@ -655,6 +674,11 @@ class TrendBot(Bot):
         self.fast, self.slow, self.atr_n, self.stop_atr = fast, slow, atr_n, stop_atr
         self.strong_atr, self.limit_wait = strong_atr, limit_wait
         self.be_atr = be_atr        # 0 = выключено (исследование 28.11: перенос стопа в безубыток)   # v1.8: когда входить по рынку; сколько ждать лимитку
+    # 04.12 устав пула У6 «прибыль скользит» (charter.py): выход как у CTA (AHL, «черепахи») — стоп идёт за пиком на
+    # chand_atr ATR (люстра), назад не отпускается; разворот по теханализу (часовое закрытие по другую сторону EMA20)
+    # сжимает его до chand_tight ATR. Безубыток на +1R не ставится — он режет хвост прибыли. 0 — выкл (основной как был).
+    chand_atr: float = 0.0
+    chand_tight: float = 1.5
 
     @staticmethod
     def _ema(xs, n):
@@ -666,6 +690,11 @@ class TrendBot(Bot):
 
     def on_hour(self, coin, hist, ctx):
         self._vp_update(coin, hist)
+        if self.chand_atr and len(hist) >= 21:    # 04.12 У6: разворот по теханализу — закрытие часа против EMA20
+            st = self.st.setdefault(coin, {})
+            q = ctx.account.sleeves[self.name].pos(coin).qty
+            ema = self._ema([b.close for b in hist[-60:]], 20)
+            st["rev"] = bool(q) and (hist[-1].close - ema) * (1 if q > 0 else -1) < 0
         if len(hist) >= 73:                       # Mercury 2.0: ширина рынка за 3 дня по всем монетам бота
             self.__dict__.setdefault("_r3", {})[coin] = hist[-1].close / hist[-73].close - 1
         if (hist[-1].t + 3600) % 14400:
@@ -709,6 +738,8 @@ class TrendBot(Bot):
             s.pop("entry", None)
             s.pop("be", None)
             s.pop("part", None)
+            s.pop("cstop", None)
+            s.pop("peak", None)
             s.update(sig=sig, stopped=False, atr=atr, sig_px=px)
             self._enter(coin, hist, ctx, sig, atr, px, bars4)
         else:
@@ -779,8 +810,22 @@ class TrendBot(Bot):
             return None
         if s.get("be"):
             return s["entry"] * (1.002 if qty > 0 else 0.998)
+        if s.get("cstop"):
+            return s["cstop"]
         d = self.stop_atr * s["atr"]
         return s["entry"] - d if qty > 0 else s["entry"] + d
+
+    def _chandelier(self, s, q, bar, stop):
+        """Люстра (У6): стоп = пик − k·ATR, не хуже исходного и назад не отпускается; при развороте k сжимается."""
+        pk = s.get("peak", s["entry"])
+        pk = max(pk, bar.high) if q > 0 else min(pk, bar.low)
+        s["peak"] = pk
+        k = self.chand_tight if s.get("rev") else self.chand_atr
+        c = pk - k * s["atr"] if q > 0 else pk + k * s["atr"]
+        prev = s.get("cstop", stop)
+        c = max(c, prev, stop) if q > 0 else min(c, prev, stop)
+        s["cstop"] = c
+        return c
 
     def on_bar(self, coin, bar, ctx):
         self._work_limit(coin, bar, ctx)
@@ -804,6 +849,8 @@ class TrendBot(Bot):
                     return
         if s.get("part"):
             stop = s["entry"] * (1.002 if q > 0 else 0.998)
+        if self.chand_atr:
+            stop = self._chandelier(s, q, bar, stop)
         if self.be_atr:
             # перенос стопа в безубыток (+ запас на комиссии), когда цена ушла в нашу сторону на be_atr ATR
             fav = (bar.high - s["entry"]) if q > 0 else (s["entry"] - bar.low)
@@ -811,9 +858,14 @@ class TrendBot(Bot):
                 s["be"] = True
             if s.get("be"):
                 stop = s["entry"] * (1.002 if q > 0 else 0.998)
+        tag = (" (безубыток)" if s.get("be") else
+               (" (люстра" + (", разворот" if s.get("rev") else "") + ")") if s.get("cstop") and s["cstop"] != (
+                   s["entry"] - d if q > 0 else s["entry"] + d) else "")
         if q > 0 and bar.low <= stop:
-            acc.close(self.name, coin, min(bar.open, stop), "trend STOP" + (" (безубыток)" if s.get("be") else ""))
+            acc.close(self.name, coin, min(bar.open, stop), "trend STOP" + tag)
             s["stopped"] = True
+            s.pop("cstop", None), s.pop("peak", None)
         elif q < 0 and bar.high >= stop:
-            acc.close(self.name, coin, max(bar.open, stop), "trend STOP" + (" (безубыток)" if s.get("be") else ""))
+            acc.close(self.name, coin, max(bar.open, stop), "trend STOP" + tag)
             s["stopped"] = True
+            s.pop("cstop", None), s.pop("peak", None)

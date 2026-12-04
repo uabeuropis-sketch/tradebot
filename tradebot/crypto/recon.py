@@ -121,7 +121,10 @@ class Recon:
                 # пыль 3,5e-06 штуки красила сверку 5+ ч. Цена берётся из последней строки журнала по этой монете.
                 # 02.12: после закрытия позиции счёт = 0, а журнал хранит 8 значащих цифр — остаток-пыль ($0.000002
                 # по BNB) красил сверку в красный. Пыль дешевле цента — не расхождение.
-                if abs(dv) > max(TOL_QTY * ref, 1e-9) and not (px and abs(dv) * px < TOL_DUST_USD):
+                # Цены нет нигде (монету закрыли до этой правки — журнал уже прочитан): закрытая позиция и остаток
+                # меньше 1e-4 штуки — тоже пыль.
+                closed_dust = not px and eng.account.sleeves[b].pos(c).qty == 0 and abs(dv) < 1e-4
+                if abs(dv) > max(TOL_QTY * ref, 1e-9) and not (px and abs(dv) * px < TOL_DUST_USD) and not closed_dust:
                     bad.append(f"{b} {c}: позиция по счёту и по журналу расходится на {dv:+.6g}")
             elif abs(dv) > TOL_USD:
                 b = k.split("|")[1]

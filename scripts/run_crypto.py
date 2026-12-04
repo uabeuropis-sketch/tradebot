@@ -101,7 +101,7 @@ def learn_night() -> bool:
 
 def _learning_stale(state_dir: Path, now: float) -> bool:
     """П-037 (04.12): отметку съела упавшая пачка — growth.csv стоял 34 ч до следующего вечернего разбора.
-    Табель роста старше LEARN_STALE_H (30 ч) — пачка запускается сама, не чаще раза в 12 ч и не в 05:45–06:20 UTC
+    Табель роста старше LEARN_STALE_H (30 ч) — пачка запускается сама (повтор через час, если прошлую убили; до 4 раз за 12 ч), не в 05:45–06:20 UTC
     (00:45–01:20 NY: сброс счетов и установка версии)."""
     g = state_dir / "growth.csv"
     if not g.exists() or now - g.stat().st_mtime < float(os.getenv("LEARN_STALE_H", "30")) * 3600:
@@ -110,13 +110,18 @@ def _learning_stale(state_dir: Path, now: float) -> bool:
     if 5 * 60 + 45 <= tm.tm_hour * 60 + tm.tm_min < 6 * 60 + 20:
         return False
     heal = state_dir / "learning_heal.json"
+    try:                                         # 04.12: пачку убил потолок памяти мозг-процесса (OOM) — «раз в 12 ч»
+        prev = json.loads(heal.read_text())      # запирал повтор до вечера. Не дошла до конца — повтор через час,
+    except (OSError, ValueError, TypeError):     # до 4 попыток за 12 ч.
+        prev = {}
+    if not isinstance(prev, dict):
+        prev = {}
+    age = now - float(prev.get("t", 0) or 0)
+    tries = int(prev.get("n", 0) or 0) if age < 12 * 3600 else 0
+    if age < 12 * 3600 and (prev.get("done") or age < 3600 or tries >= 4):
+        return False
     try:
-        if now - float(json.loads(heal.read_text()).get("t", 0)) < 12 * 3600:
-            return False
-    except (OSError, ValueError, TypeError, AttributeError):
-        pass
-    try:
-        heal.write_text(json.dumps({"t": now}))
+        heal.write_text(json.dumps({"t": now, "n": tries + 1, "done": False}))
     except OSError:
         return False
     print("обучение: табель роста старше 30 ч — ночная пачка запускается сама (самолечение)", flush=True)
@@ -148,6 +153,15 @@ def learning_night_tick(eng, panel, arena=None, now: float | None = None) -> boo
         learning(eng, panel, arena)
     except Exception as e:  # noqa: BLE001
         print(f"learning error: {type(e).__name__}: {e}", flush=True)
+    heal = Path(eng.cfg.state_dir) / "learning_heal.json"
+    try:                                         # пачка дошла до конца (процесс жив) — самолечение больше не нужно
+        if heal.exists():
+            rec = json.loads(heal.read_text())
+            if isinstance(rec, dict) and not rec.get("done"):
+                rec["done"] = True
+                heal.write_text(json.dumps(rec))
+    except (OSError, ValueError, TypeError):
+        pass
     return True
 
 
@@ -843,6 +857,20 @@ def main() -> None:
                 pass
             time.sleep(20)
     threading.Thread(target=_progress_loop, daemon=True).start()
+    # 04.12 (чекап Г1, ARIA): монета разведки без часовой истории на Coinbase выпадала из движка целиком — вместе
+    # с ОТКРЫТОЙ позицией рукава. Без свечей позицию не ведёт ни стоп бота, ни золотой стоп мозга, на демо Bybit её
+    # нет. Монету с открытой позицией оставляем: минутные свечи идут, стопы работают, история просто пустая.
+    held = {c for s_ in eng.account.sleeves.values() for c, p_ in s_.positions.items() if p_.qty}
+    # Монета с позицией могла и выпасть из списка разведки за перезапуск — возвращаем её боту, чья позиция.
+    for b_ in eng.bots:
+        s_ = eng.account.sleeves.get(b_.name)
+        for c in sorted(c for c, p_ in (s_.positions.items() if s_ else ()) if p_.qty):
+            if c not in b_.coins:
+                b_.coins = list(b_.coins) + [c]
+            if c not in eng.all_coins:
+                eng.all_coins = sorted(set(eng.all_coins) | {c})
+                eng.hist.setdefault(c, [])
+                eng.cur.setdefault(c, None)
     feed = sorted(set(eng.all_coins) | set(arena.all_coins if arena else []))   # у арены монет больше
     dead = []
     # 03.12 скорость: история ~50 монет при запуске шла запросами по очереди (~15–25 с простоя после каждого
@@ -866,11 +894,15 @@ def main() -> None:
             # 04.12: монеты разведки у охотников кошелька (hunt_wallet.extra_coins) запуск тоже не роняют
             if c in set(eng.cfg.coins) | set(eng.cfg.trend_coins):
                 raise
+            if c in held:
+                print(f"монета {c} без истории ({type(ex).__name__}), но с открытой позицией — оставляю для стопов")
+                continue
             print(f"арена: монета {c} недоступна ({type(ex).__name__}), пропускаю")
             dead.append(c)
             continue
         if not bars and (c not in eng.all_coins or c not in set(eng.cfg.coins) | set(eng.cfg.trend_coins)):
-            dead.append(c)
+            if c not in held:
+                dead.append(c)
             continue
         for e, res in ((eng, resumed), (arena, a_resumed)):
             if e is None or c not in e.all_coins:

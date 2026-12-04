@@ -63,7 +63,8 @@ DAY_STOP = 0.03                                           # закон: день
 CRANE_HALF, CRANE_STOP = 0.05, 0.075                      # стоп-кран капсулы (crane.py)
 FEE_MAKER, FEE_TAKER = 0.0002, 0.00055                    # Bybit перпы, обычный уровень
 SLIP_MIN = 0.0005
-ORDER_TTL_S = 180                                         # мейкер-заявка живёт 3 минуты
+ORDER_TTL_S = int(os.getenv("HUNT_ORDER_TTL_S", "900"))   # 04.12: заявка на откате живёт 15 минут (было 3 мин у цены)
+PULLBACK_ATR = float(os.getenv("HUNT_PULLBACK_ATR", "0.25"))  # 04.12: вход на откате, а не на выдохе серии (×ATR от цены)
 COOL_S = 2 * 3600                                         # после стопа по монете — 2 часа отдыха
 TIME_STOP_S, MAX_HOLD_S = 4 * 3600, 12 * 3600
 STREAK = 5
@@ -71,6 +72,20 @@ SCORE_MIN = float(os.getenv("HUNT_SCORE_MIN", "2.5"))
 # 04.12 уровни силы сигнала (как у проп-скальперов «A+/A/B setup»): сильный — полный размер, средний — ×0,5,
 # слабый — разведка ×0,25. Законы риска те же: риск сделки ≤ RISK, стоп у каждой позиции.
 TIERS = ((4.0, "сильный", 1.0), (3.0, "средний", 0.5), (SCORE_MIN, "слабый", 0.25))
+
+
+def htf_agrees(bars15: list[dict], p: dict) -> bool:
+    """Старший таймфрейм (15 мин) согласен с быстрым сигналом: EMA20 за EMA50 в ту же сторону и RSI не в крайности.
+    Разворот проверку тренда не проходит по смыслу — для него только RSI. 04.12: 3 из 4 стопов — 5-мин пробои против 15 мин."""
+    if len(bars15) < 60:
+        return False
+    cl = [x["c"] for x in bars15]
+    r = rsi(cl)
+    if (p["d"] < 0 and r < RSI_LO) or (p["d"] > 0 and r > RSI_HI):
+        return False
+    if "разворот" in p.get("kind", ""):
+        return True
+    return (ema(cl, 20) - ema(cl, 50)) * p["d"] > 0
 
 
 def tier(score: float) -> tuple[str, float]:
@@ -411,7 +426,7 @@ class Hunt:
         deep = list({u["symbol"]: u for u in movers + liquid}.values())[:DEEP_N]
         cands = []
         for u in deep:
-            best, a15 = None, 0.0
+            best, a15, b15 = None, 0.0, []
             for tf in [x for x in (TF_MIN, TF_FAST) if x]:
                 try:
                     bars = self.api.klines(u["symbol"], tf, 200)
@@ -420,8 +435,10 @@ class Hunt:
                 if bars and bars[-1]["t"] + tf * 60 > now:
                     bars = bars[:-1]                   # только закрытые свечи
                 if tf == TF_MIN:
-                    a15 = atr(bars)
+                    a15, b15 = atr(bars), bars
                 p = pattern(bars, u["chg24"])
+                if p and tf != TF_MIN and not htf_agrees(b15, p):
+                    p = None                           # 04.12: 5-мин сигнал против 15-мин тренда — шум, не берём
                 if p and (best is None or p["score"] > best["score"]):
                     best = {**p, "tf": tf}
             if best:
@@ -486,6 +503,10 @@ class Hunt:
                 if not q:
                     continue
                 entry = q["bid"] if b.side > 0 else q["ask"]          # пассивная заявка мейкера
+                if b.name != "hunt_listing" and PULLBACK_ATR > 0:
+                    entry -= b.side * PULLBACK_ATR * c["atr"]          # 04.12: ждём отката, не догоняем выдох
+                    if entry <= 0:
+                        continue
                 stop_d = min(max(1.5 * c["atr"], entry * 0.006), entry * 0.04)
                 lst = b.name == "hunt_listing"
                 if lst:                                # стоп над пиком листинга, риск вдвое меньше

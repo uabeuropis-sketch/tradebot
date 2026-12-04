@@ -88,3 +88,16 @@ def test_auto_is_shadow_until_proven(tmp_path, monkeypatch):
     e._pess_score = {"n": 25, "net_usd": 30.0, "by": {}}
     q, why = P.check(e, _Brain(side=-1), "trend", "SOL", 1.0, 124.0, None)
     assert q == 0.5 and "пессимист" in why
+
+
+def test_one_bet_objection(tmp_path, monkeypatch):
+    """04.12: открытый риск счёта ≥60% в сторону входа — довод «одна ставка»."""
+    monkeypatch.setenv("PESSIMIST", "on")
+    from tradebot.crypto.paper import Position
+    pos = {f"C{i}": Position(qty=-1.0, avg=100.0) for i in range(5)}
+    sl = NS(positions=pos)
+    e = _eng(tmp_path, _rise(), 24 * 3600)
+    e.account = NS(sleeves={"trend": sl}, prices={})
+    assert P.one_bet(e, -1) == 1.0 and P.one_bet(e, 1) == 0.0
+    obj = P.objections(e, _Brain(), "trend", "SOL", -1, 110.0, None)
+    assert any(w.startswith("одна ставка") for w, _ in obj)

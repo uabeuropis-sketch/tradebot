@@ -71,6 +71,7 @@ def test_pool_not_for_school_and_arena(tmp_path, monkeypatch):
 def test_conviction_modes(tmp_path, monkeypatch):
     e = drills._engine(tmp_path, persist=True)
     monkeypatch.setattr(riskdial, "_brain_conf", lambda *a: None)   # проверяем факторы лимитов без оценки мозга
+    monkeypatch.setattr(riskdial, "twin_proof", lambda eng, b: (True, "двойник доказал"))
     monkeypatch.setattr(riskdial, "factors", lambda eng, coin, sign: [("тренд за", 1.0), ("BTC за", 1.0), ("разведка", 1.0)])
     monkeypatch.setattr(riskdial, "tier", lambda eng, coin: "A")
     monkeypatch.setenv("RISK_CONV", "down")
@@ -121,6 +122,7 @@ def test_arena_twins_registered():
 def test_upsized_positions_capped_at_third_of_risk(tmp_path, monkeypatch):
     e = drills._engine(tmp_path, persist=True)
     monkeypatch.setattr(riskdial, "_brain_conf", lambda *a: None)   # проверяем факторы лимитов без оценки мозга
+    monkeypatch.setattr(riskdial, "twin_proof", lambda eng, b: (True, "двойник доказал"))
     monkeypatch.setattr(riskdial, "factors", lambda eng, coin, sign: [("a", 1.0), ("b", 1.0), ("c", 1.0)])
     monkeypatch.setattr(riskdial, "tier", lambda eng, coin: "A")
     monkeypatch.setenv("RISK_CONV", "on")
@@ -132,6 +134,7 @@ def test_upsized_positions_capped_at_third_of_risk(tmp_path, monkeypatch):
 
 def test_brain_conf_needs_proof_and_no_objections(tmp_path, monkeypatch):
     e = drills._engine(tmp_path, persist=True)
+    monkeypatch.setattr(riskdial, "twin_proof", lambda eng, b: (True, "двойник доказал"))
     monkeypatch.setattr(riskdial, "factors", lambda eng, coin, sign: [("a", 1.0)])
     monkeypatch.setattr(riskdial, "tier", lambda eng, coin: "A")
     monkeypatch.setenv("RISK_CONV", "on")
@@ -162,6 +165,7 @@ def test_small_coin_notional_cap(tmp_path, monkeypatch):
 def test_brain_conf_blocks_upsize_without_proof(tmp_path, monkeypatch):
     """Подключённая оценка мозга (brainconf): без живого доказательства или с доводом отца ×>1 нет."""
     e = drills._engine(tmp_path, persist=True)
+    monkeypatch.setattr(riskdial, "twin_proof", lambda eng, b: (True, "двойник доказал"))
     monkeypatch.setattr(riskdial, "factors", lambda eng, coin, sign: [("a", 1.0), ("b", 1.0), ("c", 1.0)])
     monkeypatch.setattr(riskdial, "tier", lambda eng, coin: "A")
     monkeypatch.setenv("RISK_CONV", "on")
@@ -326,3 +330,38 @@ def test_single_owner_beta_and_gross_contract(tmp_path, monkeypatch):
     assert e.brain.limits(1000)["gross"] == pytest.approx(riskdial.gross_cap_usd(e, 1000))
     from types import SimpleNamespace
     assert riskdial.twin_beta_cap_usd(SimpleNamespace(beta_cap=5.0), 100) == pytest.approx(100.0)
+
+
+def test_main_upsize_only_after_live_twin_proof(tmp_path, monkeypatch):
+    """Правило №11 (04.12): RISK_CONV=on на основном поднимает размер ×>1 только когда двойник <бот>_dial на арене
+    доказал вживую (≥30 сделок, плюс с открытыми, не хуже базового, не прячет минус); урезание работает всегда."""
+    import json
+    e = drills._engine(tmp_path, persist=True)
+    monkeypatch.setattr(riskdial, "_brain_conf", lambda *a: None)
+    monkeypatch.setattr(riskdial, "up_share", lambda eng: 0.0)
+    monkeypatch.setattr(riskdial, "tier", lambda eng, coin: "A")
+    monkeypatch.setattr(riskdial, "factors", lambda eng, coin, sign: [("a", 1.0), ("b", 1.0), ("c", 1.0)])
+    monkeypatch.setenv("RISK_CONV", "on")
+    hj = e.cfg.state_dir / "honest.json"
+
+    def put(rows):
+        hj.write_text(json.dumps({"arena": rows}))
+        riskdial._TWIN_CACHE["t"] = 0.0
+
+    put({})
+    assert riskdial.conviction(e, "trend", "BTC", 1)[0] == 1.0                      # нет цифр — не поднимаем
+    put({"trend_dial": {"n": 12, "total": 50.0, "hides": ""}})
+    assert riskdial.conviction(e, "trend", "BTC", 1)[0] == 1.0                      # мало сделок
+    put({"trend_dial": {"n": 40, "total": -5.0, "hides": ""}})
+    assert riskdial.conviction(e, "trend", "BTC", 1)[0] == 1.0                      # минус с открытыми
+    put({"trend_dial": {"n": 40, "total": 30.0, "hides": "прячет"}})
+    assert riskdial.conviction(e, "trend", "BTC", 1)[0] == 1.0                      # прячет минус
+    put({"trend_dial": {"n": 40, "total": 30.0, "hides": ""}, "trend": {"n": 40, "total": 80.0}})
+    assert riskdial.conviction(e, "trend", "BTC", 1)[0] == 1.0                      # хуже базового
+    put({"trend_dial": {"n": 40, "total": 90.0, "hides": ""}, "trend": {"n": 40, "total": 80.0}})
+    assert riskdial.conviction(e, "trend", "BTC", 1)[0] == 2.0                      # доказал — поднимаем
+    assert riskdial.conviction(e, "breakout", "BTC", 1)[0] == 1.0                   # у пробоя своего доказательства нет
+    monkeypatch.setattr(riskdial, "factors", lambda eng, coin, sign: [("a", -1.0), ("b", -1.0)])
+    put({})
+    assert riskdial.conviction(e, "trend", "BTC", 1)[0] == 0.5                      # урезание — без доказательства
+    assert "conv_proof" in riskdial.snapshot(e)

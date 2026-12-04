@@ -4,7 +4,8 @@ from tradebot.crypto.market import Bar
 from tests.test_tradedb import _eng
 
 
-def test_beta_and_stress(tmp_path):
+def test_beta_and_stress(tmp_path, monkeypatch):
+    monkeypatch.setenv("BETA_CAP", "off")      # тест замера; потолок беты 30% (factor.room) урезал бы лонг до $1500
     e, t0 = _eng(tmp_path)
     n = len(e.hist["BTC"])
     e.hist["BTC"] = [Bar(t0 + i * 3600, 1, 1, 1, 100 * (1.01 if i % 2 else 0.99)) for i in range(n)]

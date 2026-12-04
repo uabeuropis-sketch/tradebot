@@ -47,6 +47,8 @@ STUCK_CALL_H = 24                                        # основной: з�
 ONE_SIDE_SHARE, ONE_SIDE_MIN, ONE_SIDE_BTC = 0.8, 4, 0.02
 LIMIT_HITS = 5                                           # разных заявок (бот×монета×сторона), упёршихся в лимит за час
 LIMIT_WORDS = ("нет места", "перекос", "лимит на одну монету", "общий лимит", "размер одной сделки")
+BTC_CRASH = float(os.getenv("OVERSIGHT_BTC_CRASH", "0.08"))    # 04.12: BTC за час ±8% — красный вызов
+DD_CALL = float(os.getenv("OVERSIGHT_DD_CALL", "0.10"))         # 04.12: просадка от пика 10% — красный вызов
 DAY_CALL = -0.02                                         # основной: −2% за день — вызов (бот сам встаёт на −3%)
 CALL_REPEAT_H = 12                                       # та же беда в течение 12 ч — без нового звонка
 COOLDOWN_STREAK = int(os.getenv("OVERSIGHT_COOLDOWN_STREAK", "5"))
@@ -436,6 +438,17 @@ class Oversight:
         day = eq / eng.day_start_equity - 1 if eng.day_start_equity and book == "основной" else 0.0
         if book == "основной" and prices and day <= DAY_CALL:
             add("call", f"счёт за день {day:+.1%} (наш дневной лимит −3%)")
+        # 04.12 красные датчики: обвал BTC за час и просадка счёта от пика (демо — порог 10%, до паузы −20%)
+        if book == "основной" and prices:
+            hb = list((getattr(eng, "hist", None) or {}).get("BTC") or [])
+            pb = prices.get("BTC")
+            if hb and pb and hb[-1].open > 0:
+                mv = pb / hb[-1].open - 1
+                if abs(mv) >= BTC_CRASH:
+                    add("call", f"обвал: BTC за час {mv:+.1%} (порог ±{BTC_CRASH:.0%})")
+            pk = getattr(eng, "peak", 0) or 0
+            if pk > 0 and eq > 0 and eq / pk - 1 <= -DD_CALL:
+                add("call", f"просадка от пика {eq / pk - 1:+.1%} (порог −{DD_CALL:.0%}, пауза счёта на −20%)")
         cds = {k.split("|", 1)[1]: v for k, v in self.mem["cooldown"].items() if k.startswith(book + "|") and v > now}
 
         # 6. простой: депозит не работает, боты молчат (01.12, Станислав: на обучении работать должен весь депозит)

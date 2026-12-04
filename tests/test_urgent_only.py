@@ -59,3 +59,15 @@ def test_nonurgent_goes_to_inbox_and_escalates(tmp_path, monkeypatch):
         t += 60
     assert not any(msgs[:2])                                      # первые два раза — тихо, в папку
     assert msgs[2] and "⏫ несрочное повторилось 3 раз" in msgs[2]
+
+
+def test_red_sensors_btc_crash_and_drawdown(tmp_path):
+    """04.12: обвал BTC за час ±8% и просадка от пика 10% — красный вызов сразу."""
+    from tests.test_tradedb import _eng
+    e, _t0 = _eng(tmp_path)
+    btc = e.hist["BTC"][-1].open
+    e.prices.update({"BTC": btc * 0.9})                               # −10% за час
+    e.peak = e.account.equity(e.prices) / 0.85                         # −15% от пика
+    ov = Oversight(tmp_path)
+    msg = ov.tick([(e, "основной")], e.now + 60, every=0)
+    assert msg and "Вызов Центра" in msg and "обвал: BTC за час" in msg and "просадка от пика" in msg

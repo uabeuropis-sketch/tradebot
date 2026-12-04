@@ -855,6 +855,7 @@ class Engine:
             if coin == "BTC":                     # 04.12 нейтральная книга не держит голую ногу (factor.orphans)
                 try:
                     from . import factor
+                    factor.dust(self)
                     factor.orphans(self)
                 except Exception as e:  # noqa: BLE001 — защита не мешает торговле
                     print(f"factor error: {type(e).__name__}: {e}", flush=True)

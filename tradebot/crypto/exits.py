@@ -35,6 +35,7 @@ OWNERS: dict[tuple[str, str], tuple[str, str]] = {
     ("sentinel", "apply_fills"): (LAW, "стоп-дублёр сторожа"),
     ("regime_book", "sync_extra"): (LAW, "базовый рынок закрывается"),
     ("factor", "orphans"): (LAW, "нейтральная книга без второй ноги"),
+    ("factor", "dust"): (LAW, "пыль: позиция меньше минимальной заявки"),
     ("brain", "_check_open"): (LAW, "ядро главнее учебного кошелька"),
     # стоп или правило самой стратегии, исполняемое движком
     ("engine", "_trail"): (STRATEGY, "стоп бота (guard_stop) и подтягивающийся стоп"),

@@ -212,3 +212,22 @@ def orphans(eng) -> list[str]:
                 out.append(f"{b}:{c}")
         st.pop(b, None)
     return out
+
+
+def dust(eng) -> list[str]:
+    """04.12 аудитор (правило №11): позиции дешевле минимальной заявки (MIN_OPEN_USD, $5) — остатки «пылевых» входов
+    до PR 475 (ноги $0,00–0,14, qty 1e−18). Биржа такую позицию не держит, а у нас она считалась живой ногой: держала
+    пересмотр книги пар сутки, занятость и место монеты. Закрываем сразу, у всех рукавов, причина — «пыль»."""
+    if os.getenv("DUST_SWEEP", "on").lower() in ("off", "no", "0"):
+        return []
+    from .paper import is_live
+    prices = getattr(eng, "prices", None) or {}
+    out = []
+    for b, sl in list(eng.account.sleeves.items()):
+        for c, p in list(sl.positions.items()):
+            q = getattr(p, "qty", 0) or 0
+            px = prices.get(c)
+            if q and px and not is_live(p, px):
+                eng.account.close(b, c, px, f"пыль: позиция ${abs(q) * px:.2f} меньше минимальной заявки — не нога")
+                out.append(f"{b}:{c}")
+    return out

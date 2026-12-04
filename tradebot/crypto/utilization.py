@@ -131,6 +131,13 @@ def snapshot(eng, folder: Path | None) -> dict:
            "low_since": (prev.get("low_since") or eng.now) if low else None,
            "why": [f"{k} ×{v}" for k, v in why.most_common(5)],
            "paused": bool(getattr(eng, "paused", None)) or bool(getattr(eng, "brake_level", 0))}
+    try:                                   # 04.12 зависимость от BTC — в часовой чекап (heartbeat.json → utilization)
+        from . import factor
+        x = factor.exposure(eng)
+        out["beta"] = {k: x[k] for k in ("beta_usd", "beta_pct", "beta_share", "neutral_share", "gross_pct")}
+        out["beta"]["cap"] = factor.cap_now(eng, x)
+    except Exception:  # noqa: BLE001
+        pass
     if folder is not None:
         Path(folder).mkdir(parents=True, exist_ok=True)
         (Path(folder) / "utilization.json").write_text(json.dumps(out, ensure_ascii=False))
@@ -153,6 +160,14 @@ def line(folder: Path, book: str) -> str:
     else:
         mark = "⚠️" if u["gross"] < LOW_GROSS or low else "✅"
         s = f"{mark} Капитал в работе ({book}): {u['gross']:.0%} от разрешённого"
+    bt = u.get("beta")
+    if bt:
+        from .factor import BETA_CAP_EQ, ONE_BET_SHARE
+        cap = bt.get("cap", BETA_CAP_EQ)
+        hot = abs(bt["beta_pct"]) > cap or (bt["gross_pct"] >= 0.03 and bt["beta_share"] >= ONE_BET_SHARE)
+        s += (f"; {'⚠️ ' if hot else ''}бета к BTC {bt['beta_pct']:+.0%} счёта (потолок ±{cap:.0%}, к 11.12 ±{BETA_CAP_EQ:.0%}), "
+              f"{bt['beta_share']:.0%} денег в сделках — ставка на BTC (норма < {ONE_BET_SHARE:.0%}), "
+              f"нейтральных {bt['neutral_share']:.0%}")
     if low:
         s += "; мозг почти всё отклоняет: " + ", ".join(low[:5]) + " — части модели спорят, разбор Центру"
     return s

@@ -1,0 +1,84 @@
+"""04.12 права главного трейдера у мозга (rights.py)."""
+from tradebot.crypto import rights
+from tradebot.crypto.config import CryptoConfig
+from tradebot.crypto.engine import Engine
+
+
+def _eng(tmp_path, monkeypatch, on=True):
+    monkeypatch.setenv("BRAIN_RIGHTS", "on" if on else "off")
+    monkeypatch.setenv("CRYPTO_MODE", "paper")
+    monkeypatch.setenv("ALPACA_PAPER", "true")
+    e = Engine(CryptoConfig(state_dir=tmp_path), persist=False)
+    e.now = 1_800_000_000
+    return e
+
+
+def _r(**kw):
+    d = {"why": "рынок в боковике, тренду здесь места нет", "hours": 4}
+    d.update(kw)
+    return d
+
+
+def test_off_by_default_and_on_live(tmp_path, monkeypatch):
+    e = _eng(tmp_path, monkeypatch, on=False)
+    assert rights.get(e).grant(e, _r(kind="bot_off", bot="trend"), e.now).startswith("⛔")
+    monkeypatch.setenv("BRAIN_RIGHTS", "on")
+    monkeypatch.setenv("CRYPTO_MODE", "live")
+    assert not rights.enabled()
+
+
+def test_bot_off_refuses_entries_and_gap(tmp_path, monkeypatch):
+    e = _eng(tmp_path, monkeypatch)
+    msg = rights.get(e).grant(e, _r(kind="bot_off", bot="trend"), e.now)
+    assert msg.startswith("✅ П-1")
+    c = e.cfg.coins[0]
+    e.prices = {c: 100.0}
+    q, _, why = e.brain._check_open("trend", c, 1.0, 100.0, False)
+    assert q == 0 and "мозг выключил бота" in why
+    assert rights.get(e).grant(e, _r(kind="boost", bot="trend", val=1.5), e.now + 60).startswith("⛔")   # одна за 2 ч
+
+
+def test_param_corridor_and_rollback(tmp_path, monkeypatch):
+    e = _eng(tmp_path, monkeypatch)
+    g = next(b for b in e.bots if b.name == "grid")
+    old = g.step
+    msg = rights.get(e).grant(e, _r(kind="param", bot="grid", param="step", val=old * 10), e.now)
+    assert msg.startswith("✅") and abs(g.step - old * 2) < 1e-12               # коридор ×2
+    it = rights.get(e).items[0]
+    it["eq0"] = 1000.0
+    sl = e.account.sleeves["grid"]
+    monkeypatch.setattr(type(sl), "equity", lambda self, p: 970.0)             # −3% после правки
+    out = rights.get(e).tick(e, e.now + 60)
+    assert out and "откат" in out[0] and g.step == old
+
+
+def test_zero_param_is_new_rule_not_tuning(tmp_path, monkeypatch):
+    e = _eng(tmp_path, monkeypatch)
+    g = next(b for b in e.bots if b.name == "grid")
+    g.stop = 0.0
+    assert rights.get(e).grant(e, _r(kind="param", bot="grid", param="stop", val=0.1), e.now).startswith("⛔")
+
+
+def test_share_tilt_respects_caps():
+    r = rights.Rights(None)
+    r.items = [{"kind": "share", "bot": "trend", "val": 2.0, "until": 10, "t": 0}]
+    w = r.tilt({"trend": 0.4, "grid": 0.3, "breakout": 0.3}, 5)
+    assert abs(sum(w.values()) - 1) < 1e-9 and w["trend"] <= 0.5 + 1e-9 and w["trend"] > 0.4
+
+
+def test_task_missed_halves_vote(tmp_path, monkeypatch):
+    e = _eng(tmp_path, monkeypatch)
+    rg = rights.get(e)
+    rg.dir = tmp_path
+    msg = rg.grant(e, {"kind": "task", "dept": "Отдел данных", "why": "проверь свежесть цен, расхождение с Bybit",
+                       "hours": 1}, e.now)
+    assert msg.startswith("✅")
+    out = rg.tick(e, e.now + 2 * 3600)
+    assert out and "не сдал" in out[0]
+    assert rg.dept_mult("Отдел данных", e.now + 2 * 3600) == 0.5
+    assert rg.dept_mult("режим рынка", e.now + 2 * 3600) == 1.0
+
+
+def test_no_why_refused(tmp_path, monkeypatch):
+    e = _eng(tmp_path, monkeypatch)
+    assert rights.get(e).grant(e, {"kind": "bot_on", "bot": "trend", "why": "надо"}, e.now).startswith("⛔")

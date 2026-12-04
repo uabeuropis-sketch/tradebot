@@ -106,7 +106,7 @@ def audit(trade_files: list[Path], bars: dict, hours: float, now: datetime | Non
             h = hist(r["coin"], ts)
             fam = codex.family(r["bot"])
             laws = set()
-            directional = fam not in codex.MARKET_NEUTRAL and fam not in codex.CONTROL
+            directional = not codex.is_neutral(r["bot"]) and fam not in codex.CONTROL
             if directional:
                 bs = codex.side_of(hist("BTC", ts)) if btc_t else 0
                 if bs and bs != sign and r["coin"] not in NO_BTC_LINK:

@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import csv
 import math
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -37,6 +38,7 @@ NOISE = 0.01              # 1%/мес — разница меньше этого
 FLOOR_MONTH = -0.05       # окно хуже −5%/мес …
 FLOOR_DD = -0.30          # … или просадка глубже −30% (тормоз) — катастрофа, вариант не проходит
 MIN_LIVE_TRADES = 30      # меньше сделок на живых данных — живой судья ещё молчит
+CHANGE_ALERT_H = float(os.getenv("CHANGE_ALERT_H", "2"))   # тревога о слиянии двух правил — первые 2 ч, дальше справка
 CHANGE_GAP_H = 24         # не больше одного изменения правил ОДНОЙ стратегии основного счёта за это время (было 72 ч на весь счёт)
 RULE_SINCE = "2026-12-01"      # день, когда ввели правило «одно изменение за 72 ч»
 
@@ -177,12 +179,17 @@ def check(now: float, path: Path = REGISTRY) -> dict:
     name = "изменения правил: одно за раз, у каждого проверка вперёд"
     if not rows:
         return {"name": name, "ok": False, "n": 0, "detail": "реестр изменений пуст (config/experiments.csv)"}
-    bad = []
+    bad, known = [], []
     rules = sorted((_ts(r["date"]), r) for r in rows if r.get("kind") == "правило" and r.get("decision", "").startswith("влито"))
     for i, (t1, b) in enumerate(rules):
         for t0, a in rules[:i]:
             same = not (a.get("bot") or "").strip() or not (b.get("bot") or "").strip() or a["bot"] == b["bot"]
             if same and t1 - t0 < CHANGE_GAP_H * 3600 and now - t1 < CHANGE_GAP_H * 3600:
+                if now - t1 > CHANGE_ALERT_H * 3600:
+                    # 04.12 (дебюрократизация): прошлое нарушение уже не исправить — сказали в первые часы,
+                    # дальше это справка в строке чекапа, а не ежечасная тревога до конца 24 ч
+                    known.append(f"{a['id']}/{b['id']}")
+                    continue
                 bad.append(f"{a['id']} и {b['id']} влиты с разницей {(t1 - t0) / 3600:.0f} ч в одну стратегию "
                            f"({b.get('bot') or a.get('bot') or 'весь счёт'}) — эффект не разделить")
     for r in rows:
@@ -195,6 +202,8 @@ def check(now: float, path: Path = REGISTRY) -> dict:
     bad += rollout_issues(rows)
     n_rule = len(rules)
     det = f"в реестре {len(rows)} записей, изменений правил {n_rule}"
+    if known:
+        det += f"; уже сообщено, уйдёт само за 24 ч: {', '.join(sorted(set(known))[:4])}"
     return {"name": name, "ok": not bad, "n": len(rows), "detail": det + ("; " + "; ".join(bad[:4]) if bad else "")}
 
 

@@ -6,6 +6,7 @@ Equity бота = выделенный капитал + реализованны
 from __future__ import annotations
 
 import csv
+import os
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -15,6 +16,10 @@ from pathlib import Path
 # PaperAccount.equity/notional пересчитывают сумму, только если сдвинулся счётчик или цены.
 _VER = [0]
 DUST_USD = 0.01           # остаток позиции дешевле цента — пыль округлений, а не позиция
+# 04.12 (дежурство Центра 17:00 UTC): пары открыли 7 ног «по $0» — бумага открывает, биржа такую заявку не примет
+# (минимум Bybit ~$5), стоп и разбор крутятся вокруг пыли. Класс «вход меньше минимальной заявки биржи» закрыт здесь,
+# в одной точке для всех ботов и копий: открывающая часть меньше MIN_OPEN_USD не исполняется. Выходы не трогаем.
+MIN_OPEN_USD = float(os.getenv("MIN_OPEN_USD", "5") or 0)
 REPLAY_WINDOW_S = 1800    # окно догона после перезапуска: повтор сделки ищем не дольше 30 мин после журнала
 
 
@@ -117,6 +122,11 @@ class PaperAccount:
                 # 30.11: заявка на закрытие, а мозг во время проверки сам закрыл позицию (автопауза бота).
                 # Закрываем только то, что осталось; иначе «закрытие» открыло бы новую позицию без стопа.
                 qty = 0.0 if not cur or (cur > 0) != (pre > 0) else -min(abs(qty), abs(cur)) * (1 if cur > 0 else -1)
+        if qty and MIN_OPEN_USD > 0 and abs(qty) * price < MIN_OPEN_USD:
+            p0 = self.sleeves[bot].pos(coin).qty
+            if not p0 or (p0 > 0) == (qty > 0):     # открытие или добор (закрытие — всегда исполняем)
+                self.dust_refused = getattr(self, "dust_refused", 0) + 1
+                qty = 0.0
         self.last_filled = qty
         if qty == 0:
             return price

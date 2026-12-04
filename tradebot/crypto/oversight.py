@@ -908,9 +908,16 @@ class Oversight:
         return "\n".join(out)
 
 
-def extra_from(watchdog_obj, risk_obj) -> list[tuple]:
-    """Открытые проблемы дежурного и предупреждения риск-офиса — как пункты «наблюдать»."""
+def extra_from(watchdog_obj, risk_obj, mirrors=None) -> list[tuple]:
+    """Открытые проблемы дежурного и предупреждения риск-офиса — как пункты «наблюдать».
+    04.12: зеркала бирж — разрыв бумага → биржа ≥ TRACK_GAP_PCT — вызов Центра (tracking.py)."""
     out = []
+    from .tracking import alarm_text
+    for m in mirrors or []:
+        st = getattr(m, "stat", {}) or {}
+        tr = st.get("track") or {}
+        if tr.get("alarm"):
+            out.append(("call", "основной", alarm_text(getattr(m, "name", "?"), tr, st.get("tca"))))
     for x in getattr(watchdog_obj, "open", {}).values() if watchdog_obj else []:
         out.append(("watch", "сервер", f"дежурный: {x}"))
     if risk_obj is not None:

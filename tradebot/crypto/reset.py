@@ -186,6 +186,8 @@ def finish(eng, wait_s: float = 600, step_s: float = 5) -> dict:
             res[name] = m.set_balance(usd)
             if hasattr(m, "_refresh_equity"):
                 m._refresh_equity(force=True)
+            if hasattr(m, "rebase_tracking"):        # сверка с бумагой — с новой отправной точки
+                m.rebase_tracking("обнуление " + str(usd))
             if hasattr(m, "_save"):
                 m._save()
         except Exception as e:  # noqa: BLE001

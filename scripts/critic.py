@@ -27,9 +27,8 @@ Claude-сессия; критик — отдельный вызов модели
     потом Claude (пропуск с пометкой);
   • 04.12 порядок трат: повторный пуш — только новые изменения с последней проверенной головы (метка head);
     механика — не больше CRITIC_MECH_SHARE (50%) бюджета суток, остаток — резерв правкам торговли;
-    правило ядра без бюджета — красная проверка «не вливать без ручной проверки», а не тихий пропуск;
-    арена, учебный кошелёк и механика без бюджета — серый пропуск, вливаются с зелёными тестами и историей
-    (правило Станислава 04.12);
+    без бюджета — серый пропуск: любая правка с зелёными тестами и history-gate вливается сама (правило
+    Станислава 04.12); красная только при ослаблении законов риска, живых деньгах, опционах (hard_checks);
   • польза: метка critic-value в каждом комментарии; scripts/critic_value.py считает за неделю «реальных проблем
     на $» — замечание, после которого автор доработал PR.
 
@@ -170,10 +169,35 @@ def code_lines(d: str) -> tuple[int, list[str]]:
     return n, files
 
 
+# 04.12 правило Станислава: без него не вливается только то, что ослабляет законы риска (стопы, −3% в день, риск
+# сделки, потолок 50%), живые деньги и опционы. Ключи законов риска: больше значение — слабее закон.
+RISK_KEYS = {"DAY_STOP": 0.03, "DAILY_LOSS": 0.03, "RISK_PER_TRADE": 0.01, "TRADE_RISK": 0.01, "GOLDEN_RISK": 0.02,
+             "BASKET_DD": 0.15, "MAIN_DD_PAUSE": 0.20, "CAP": 0.5, "MAX_LEV": 4.0, "LEVERAGE": 4.0}
+
+
+def _risk_key(name: str) -> str:
+    return next((k for k in RISK_KEYS if name == k or name.startswith(k + "_") or name.endswith("_" + k)), "")
+
+
 def hard_checks(d: str) -> list[str]:
     """Законы, которые видно прямо в тексте разницы, — кодом, без ИИ и бесплатно."""
     import re
     out = []
+    old = {}
+    for ln in d.splitlines():
+        m = re.match(r"-\s*([A-Z][A-Z0-9_]*)\s*=\s*([0-9.]+)\s*$", ln)
+        if m and not ln.startswith("---"):
+            old[m.group(1)] = float(m.group(2))
+    for ln in d.splitlines():
+        if ln.startswith("+") and not ln.startswith("+++"):
+            m = re.match(r"\+\s*([A-Z][A-Z0-9_]*)\s*=\s*([0-9.]+)\s*$", ln)
+            k = _risk_key(m.group(1)) if m else ""
+            if k:
+                new, was = float(m.group(2)), old.get(m.group(1), RISK_KEYS[k])
+                if new > was:
+                    out.append(f"ослабление закона риска {m.group(1)}: {was:g} → {new:g} — только с «да» Станислава")
+            if re.search(r"\b(OPTIONS?_TRADING|asset_class\s*=\s*[\"']?(us_)?option)", ln, re.I):
+                out.append(f"опционы: «{ln[1:].strip()[:80]}» — только с «да» Станислава")
     for ln in d.splitlines():
         if not ln.startswith("+") or ln.startswith("+++"):
             continue
@@ -401,17 +425,18 @@ def main() -> int:
               f"осталось ${left:.2f}")
         return 0
     if not ok:
-        if trade:
-            md = (head_md + f"## 🔴 Правило торговли ядра НЕ проверено ИИ: бюджет суток ${DAY_USD:g} исчерпан "
-                  f"(потрачено ${spent:.2f}). Не вливать без ручной проверки Центра — или перезапустить проверку "
-                  "после 00:00 UTC (Re-run в Actions).\n\n" + value_mark(0.0, {}, [], "бюджет-торговля"))
+        if hard:
+            md = (head_md + f"## 🔴 Правка задевает законы риска / живые деньги / опционы, а ИИ не проверил: бюджет "
+                  f"суток ${DAY_USD:g} исчерпан (потрачено ${spent:.2f}). Не вливать без «да» Станислава — "
+                  "или перезапустить проверку после 00:00 UTC (Re-run в Actions).\n\n" + value_mark(0.0, {}, [], "бюджет-торговля"))
         else:
-            md = (head_md + f"## ⚪ ИИ-критик пропущен: арена/механика, её доля бюджета ${DAY_USD * MECH_SHARE:g} "
-                  "исчерпана (остаток — резерв правилам ядра). По правилу 04.12 с зелёными тестами и историей "
-                  "вливается без критика и без Станислава.\n\n" + value_mark(0.0, {}, [], "бюджет"))
+            who = "правило ядра" if trade else "арена/механика"
+            md = (head_md + f"## ⚪ ИИ-критик пропущен ({who}): бюджет суток исчерпан. Законы риска проверены кодом — "
+                  "ослаблений, живых денег и опционов нет. По правилу Станислава 04.12 с зелёными тестами и "
+                  "history-gate вливается без критика и без карточки.\n\n" + value_mark(0.0, {}, [], "бюджет"))
         dest.write_text(md, encoding="utf-8")
         print(md)
-        return 1 if (hard or trade) else 0
+        return 1 if hard else 0
     r, cost = call(user)
     verdicts = {"claude": r["verdict"]}
     issues = list(r["issues"])

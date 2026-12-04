@@ -90,3 +90,14 @@ def test_last_head_from_marks(monkeypatch):
     monkeypatch.setattr(subprocess, "run", lambda *a, **k: R())
     assert critic.last_head("o/r", "5") == "ccc333"
     assert critic.last_head("", "5") == ""
+
+
+def test_hard_checks_risk_loosening_only():
+    """04.12: ослабление законов риска — красное; ужесточение и нейтральное — проходит."""
+    loose = "-DAY_STOP=0.03\n+DAY_STOP=0.05\n"
+    tight = "-GOLDEN_RISK_GRID=0.01\n+GOLDEN_RISK_GRID=0.008\n"
+    assert any("ослабление" in x for x in critic.hard_checks(loose))
+    assert not critic.hard_checks(tight)
+    assert any("GOLDEN_RISK_TREND" in x for x in critic.hard_checks("+GOLDEN_RISK_TREND=0.03\n"))
+    assert not critic.hard_checks("+BOOK_W_DOWN_GRID=0.2\n")
+    assert critic.hard_checks("+OPTIONS_TRADING=on\n")

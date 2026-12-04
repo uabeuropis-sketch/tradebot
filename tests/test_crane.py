@@ -189,24 +189,80 @@ def test_dust_capsule_no_false_minus_100(tmp_path):
     assert e.crane.level.get("grid", 0) == 0 and e.crane.peak["grid"] == pytest.approx(total)
 
 
-def test_school_arm_drawdown_vs_wallet_share_not_bookkeeping_capital(tmp_path, monkeypatch):
-    """04.12 выбор Станислава (Т-850): рукав кошелька с капиталом $16 и минусом $1,4 — не «−8,6%», база — доля кошелька."""
+def _arm_engine(tmp_path, monkeypatch):
     monkeypatch.setenv("CRANE_DUST_USD", "0")
     monkeypatch.setenv("SCHOOL", "on")
     monkeypatch.setenv("MAIN_STRATEGY", "v2")
     e = main_engine(tmp_path)
-    arm = next(b.name for b in e.bots if b.name.startswith("sch_"))
-    sl = e.account.sleeves[arm]
+    arm = next(b for b in e.bots if b.name.startswith("sch_"))
+    sl = e.account.sleeves[arm.name]
     sl.capital = 16.22
     sl.positions["SOL"] = type(sl.pos("SOL"))(qty=0.0, avg=0.0)
-    e.crane.tick(e)
-    sl.realized -= 1.4                                    # −8,6% от $16 — раньше ложный С1
-    ev = e.crane.tick(e)
-    assert e.crane.mult(arm) == 1.0 and not any(arm in x for x in ev)
+    sl.capital += 30 * e.crane.arm_r(e, arm)            # бухгалтерский запас, чтобы счёт рукава не ушёл в ноль
+    return e, arm, sl
+
+
+def test_school_arm_drawdown_in_r_not_bookkeeping_capital(tmp_path, monkeypatch):
+    """04.12 Станислав «мерить в R»: рукав с капиталом $16 и минусом $1,4 — не «−8,6%»; вдвое только на −5R
+    (риск своей сделки), а не после одного стопа, как было с базой 1/8 кошелька."""
+    e, arm, sl = _arm_engine(tmp_path, monkeypatch)
+    r = e.crane.arm_r(e, arm)
     from tradebot.crypto import toolkit
-    base = toolkit.wallet(e.account, e.prices) * 0.125
-    sl.capital += base                                    # книга дала капитал — кран сдвигает пик на перевод
+    assert r == pytest.approx(toolkit.base(arm.name, e.account, e.prices) * (arm.risk if getattr(arm, "risk", 0)
+                                                                              else crane.ARM_RISK)
+                              * getattr(arm, "risk_mult", 1), rel=1e-6)
     e.crane.tick(e)
-    sl.realized -= 0.06 * base                            # настоящий убыток 6% доли кошелька — вдвое
+    sl.realized -= 1.4
+    assert not any(arm.name in x for x in e.crane.tick(e)) and e.crane.mult(arm.name) == 1.0
+    sl.realized -= 1.5 * r                                # полтора стопа — шум, рукав торгует полным размером
     e.crane.tick(e)
-    assert e.crane.mult(arm) == 0.5
+    assert e.crane.mult(arm.name) == 1.0
+    sl.realized -= 4 * r                                  # всего ≈ −5,6R — вдвое
+    ev = e.crane.tick(e)
+    assert e.crane.mult(arm.name) == 0.5 and any("вдвое" in x for x in ev)
+    # тень «1/8 кошелька» к этому моменту уже «закрыла бы» рукав — видно, что прежняя база резала шум
+    assert e.crane.shadow["1/8 кошелька"].get(arm.name, 0) >= 1
+
+
+def test_school_arm_close_goes_quarter_and_twin_brings_back(tmp_path, monkeypatch):
+    """−8R → позиции закрыты, четверть размера (не выключение и не таймер); двойник полного размера +2R — шаг вверх."""
+    e, arm, sl = _arm_engine(tmp_path, monkeypatch)
+    r = e.crane.arm_r(e, arm)
+    e.crane.tick(e)
+    sl.realized -= 8.5 * r
+    ev = e.crane.tick(e)
+    assert e.crane.mult(arm.name) == 0.25 and arm.name not in e.bot_paused and any("четверть" in x for x in ev)
+    sl.realized += 0.4 * r                                # на четверти +0,4R = двойник +1,6R — ещё мало
+    e.crane.tick(e)
+    assert e.crane.mult(arm.name) == 0.25
+    sl.realized += 0.2 * r                                # двойник +2,4R — вдвое
+    e.crane.tick(e)
+    assert e.crane.mult(arm.name) == 0.5
+    sl.realized += 1.0 * r                                # на половине +1R = двойник +2R — полный
+    e.crane.tick(e)
+    assert e.crane.mult(arm.name) == 1.0
+
+
+def test_school_arm_early_cut_by_statistics(tmp_path, monkeypatch):
+    """Ранний отсев: 8 сделок со стабильно отрицательным R (t ≤ −2) режут вдвое раньше −5R."""
+    e, arm, sl = _arm_engine(tmp_path, monkeypatch)
+    r = e.crane.arm_r(e, arm)
+    e.crane.tick(e)
+    for i in range(8):
+        sl.losses += 1
+        sl.realized -= (0.4 + 0.1 * (i % 2)) * r          # −0,4…−0,5R за сделку, всего ≈ −3,6R
+        e.crane.tick(e)
+    assert e.crane.mult(arm.name) == 0.5
+
+
+def test_school_arm_mixed_results_not_cut_early(tmp_path, monkeypatch):
+    """Обычная серия: плюсы и минусы вперемешку — статистика не режет."""
+    e, arm, sl = _arm_engine(tmp_path, monkeypatch)
+    r = e.crane.arm_r(e, arm)
+    e.crane.tick(e)
+    for x in (-1, 1.5, -1, -1, 2, -1, 1, -1, -1, 2):
+        sl.wins += x > 0
+        sl.losses += x < 0
+        sl.realized += x * r
+        e.crane.tick(e)
+    assert e.crane.mult(arm.name) == 1.0

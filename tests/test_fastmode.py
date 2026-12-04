@@ -107,3 +107,18 @@ def test_pulse_tracks_pnl_and_acts_on_red(tmp_path, monkeypatch):
     assert d["pnl_30m"] == 30 and d["pnl_60m"] == 60
     assert d["reds"][0]["code"] == "Т4" and d["mode"] in ("fast", "careful")
     assert (tmp_path / "pulse_log.csv").read_text().count("Т4") >= 2
+
+
+def test_plan_side_is_soft_but_plan_coin_is_hard(tmp_path, monkeypatch):
+    from tradebot.crypto import regime_book
+    monkeypatch.setenv("BRAIN_MODE", "fast")
+    a, bot = _arena_in_cooldown(tmp_path)
+    a.cooldown = {}
+    a.loss_run = {}
+    monkeypatch.setattr(regime_book, "refuse", lambda e, b, c=None, q=0.0: f"план мозга: {b} сейчас только шорт (тест)")
+    q, verdict, why = a.brain._check_open(bot, "SOL", 1.0, 100.0, False)
+    assert verdict == "урезано" and "учебная ставка" in why, why
+    assert a.fast_stat.get("план: сторона") == 1
+    monkeypatch.setattr(regime_book, "refuse", lambda e, b, c=None, q=0.0: f"план мозга: SOL не в плане {b} (тест)")
+    q, _, why = a.brain._check_open(bot, "SOL", 1.0, 100.0, False)
+    assert q == 0 and why.startswith("план мозга: SOL не в плане")

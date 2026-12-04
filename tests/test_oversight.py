@@ -365,3 +365,25 @@ def test_short_streak_without_new_losses_is_not_a_hanging_call(tmp_path, monkeyp
     ov.tick([(e, "основной")], now + 3 * 3600)
     rep = json.loads((tmp_path / "oversight.json").read_text())
     assert not any(i["level"] == "call" and "подряд" in i["text"] for i in rep["items"])
+
+
+def test_long_streak_without_new_losses_stops_calling(tmp_path, monkeypatch):
+    """04.12 вызов №463: «Зеркальная сетка в шорт 11 убытков подряд» висел 6 ч — пауза стоит, новых убытков нет."""
+    from datetime import datetime
+    e, t0 = _eng(tmp_path)
+    _trades(tmp_path / "trades.csv", [(f"2026-12-01T0{i}:00:00+00:00", "grid", "SOL", "закрыта", -10)
+                                      for i in range(7)])
+    now = datetime.fromisoformat("2026-12-01T06:30:00+00:00").timestamp()
+    ov = oversight.Oversight(tmp_path)
+    ov.tick([(e, "основной")], now)
+    rep = json.loads((tmp_path / "oversight.json").read_text())
+    assert any(i["level"] == "call" and "подряд" in i["text"] for i in rep["items"])
+    ov.tick([(e, "основной")], now + 3 * 3600)
+    rep = json.loads((tmp_path / "oversight.json").read_text())
+    assert not any(i["level"] == "call" and "подряд" in i["text"] for i in rep["items"])
+
+
+def test_law_c5_starve_is_quiet():
+    """04.12 вызовы №438/№571: простой из-за закона С-5 (ожидание отрицательное) — закон работает, не вызов."""
+    assert oversight.starve_level("закон С-5: ожидание отрицательное: за 7 дн. 95 закрытий дали -61$") == "watch"
+    assert oversight.starve_level("закон Т-2: против рынка") == "call"

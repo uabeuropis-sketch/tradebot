@@ -371,3 +371,19 @@ def test_one_bet_gives_neutral_wallet_books_a_real_share_under_selector(tmp_path
     assert w1["sch_relval"] > 4 * w0["sch_relval"] and w1["sch_pairs_rev"] > 4 * w0["sch_pairs_rev"]
     assert w1["sch_grid_short"] == w0["sch_grid_short"] or w1["sch_grid_short"] < w0["sch_grid_short"]
     assert sum(w1.values()) <= toolkit.share() + 1e-9
+
+
+def test_neutral_leg_below_min_is_not_traded(tmp_path, monkeypatch):
+    """04.12 сравнение 11:30 NY: ноги нейтральных пар по $4–40 съедали комиссии. Нога < NEUTRAL_MIN_LEG ($200) —
+    мозг отказывает, а бот такую ногу и не шлёт; направленные рукава не задеты."""
+    from tradebot.crypto.codex import neutral_min_leg
+    e = _main(tmp_path, monkeypatch)
+    assert neutral_min_leg("sch_relval") == 200 and neutral_min_leg("relval") == 200
+    assert neutral_min_leg("sch_grid_short") == 0
+    c = e.cfg.coins[0]
+    px = e.prices[c]
+    q, verdict, why = e.brain._check_open("sch_relval", c, 40 / px, px, False)
+    assert q == 0 and verdict == "отклонено" and "нейтральной пары" in why
+    monkeypatch.setenv("NEUTRAL_MIN_LEG", "0")
+    q, verdict, why = e.brain._check_open("sch_relval", c, 40 / px, px, False)
+    assert "нейтральной пары" not in why

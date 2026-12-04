@@ -455,11 +455,19 @@ def c_pace(d, pts):
 
 
 def c_pf(d, pts):
+    """Прибыль эпохи (PR 410: считаются только сделки после сброса) честной меркой honest.py — закрыто + переоценка.
+    Табло без сделок эпохи показывает последние 7 дней — до сброса; такие цифры в балл не идут (04.12, −$558 до сброса)."""
+    h = (d.get("honest.json") or {}).get("main")
+    if h:
+        tot = sum((v.get("total") or 0) for v in h.values() if isinstance(v, dict))
+        return (pts if tot > 0 else 0, f"итог эпохи всех ботов основного с открытыми {tot:+.0f}$")
     sb = d.get("scoreboard.json")
     if not sb:
         return NA
+    if "ещё нет" in (sb.get("note") or ""):
+        return (0, "сделок после сброса ещё нет (табло показывает дни до сброса — в балл не идут)")
     tot = sum((r.get("sum") or 0) for r in sb.get("rows", []))
-    return (pts if tot > 0 else 0, f"закрыто за 7 дней всеми ботами основного {tot:+.0f}$")
+    return (pts if tot > 0 else 0, f"закрыто с начала эпохи всеми ботами основного {tot:+.0f}$")
 
 
 def c_stocks(d, pts):

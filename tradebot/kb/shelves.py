@@ -935,3 +935,9 @@ def _apply_more() -> None:
 
 
 _apply_more()
+
+# 04.12 ранний вход: полки движения и отката — стратегия early_turn (пробная позиция на первом развороте)
+for _h in SHELVES:
+    if _h["id"] in ("up_strong", "down_strong", "up_slow", "down_slow", "pullback_in_up", "bear_rally", "regime_turn_down",
+                    "regime_turn_up", "vol_expansion") and "early_turn" not in _h["strategies"]:
+        _h["strategies"].append("early_turn")

@@ -110,9 +110,26 @@ rule — только если урок можно проверить как «�
 $8,3 тыс. недобрано — это главная утечка прибыли."""
 
 
+SHELF_PROMPT = """
+Полка по новости (04.12): если в случае видна ситуация, которую цифры не ловят (взлом биржи, война, банковский кризис,
+отвязка стейблкоина, навес продавца, крупный покупатель, перевод кита на биржу, остановка сети), добавь в ответ поле
+"shelf": {"id": "<id полки базы трейдера>", "hours": 4..72, "why": "<одна фраза>"} — мозг узнает полку по метке
+и отборщик стратегий учтёт её на этот срок."""
+
+
+def _wisdom(sd) -> str:
+    """04.12: памятка «от отца сыну» — ёмкие правила + выученное на повторах наших ошибок (kb/wisdom.py)."""
+    try:
+        from ..kb import wisdom
+        from . import pessimist
+        return "\n\n" + wisdom.text(sd) + "\n" + pessimist.LLM_ROLE + "\n" + pessimist.text(pessimist._last(sd))
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def _rights_prompt() -> str:
     from . import rights
-    return rights.PROMPT if rights.enabled() else ""
+    return (rights.PROMPT if rights.enabled() else "") + SHELF_PROMPT
 
 
 def _on(name: str, default: str = "on") -> bool:
@@ -411,7 +428,7 @@ class Thinker:
                + ("\n" + _kbd.text(kb.LAST["decision"]) if kb.LAST.get("decision") else ""))
         return SYSTEM.format(book=codex.brief() + "\n\n" + textbook.brief() + "\n\n" + dossier.brief(20000) + "\n\n" + kbt + "\n\n" + playbook.context_text() + "\n\n" + actions.context_text(),
                              features=list(FastLoop.VOCAB),
-                             vocab=json.dumps(FastLoop.VOCAB, ensure_ascii=False)) + _rights_prompt()
+                             vocab=json.dumps(FastLoop.VOCAB, ensure_ascii=False)) + _rights_prompt() + _wisdom(self.dir)
 
     def _claude(self, system: str, user: str) -> tuple[str, float]:
         import anthropic
@@ -507,7 +524,10 @@ class Thinker:
                     continue
                 it = items[x["n"] - 1]
                 if x["verdict"] in ("урезать", "закрыть") and it["book"] == "основной" and it.get("target"):
-                    if getattr(eng, "hard_only", False):   # 03.12: на основном вход решают жёсткие проверки, ИИ советует
+                    from . import rights as _rg
+                    if getattr(eng, "hard_only", False) and not _rg.enabled():
+                        # 03.12: на основном вход решают жёсткие проверки, ИИ советует. 04.12: с правами мозга
+                        # (BRAIN_RIGHTS=on, «да» Станислава) «урезать/закрыть» исполняется — это только снижение риска
                         did.append(f"[{x['n']}] {it['target']['bot']} {it['target']['coin']}: совет «{x['verdict']}» "
                                    "(не исполнен, MAIN_HARD_ONLY)")
                         continue
@@ -551,6 +571,11 @@ class Thinker:
                     did.append(msg)
                     if msg.startswith("✅"):
                         out.append("🎛 Мозг воспользовался правом: " + msg[2:])
+            sh = a.get("shelf")
+            if isinstance(sh, dict) and sh.get("id") and getattr(eng.cfg, "state_dir", None):
+                from ..kb import sense    # 04.12 полка по новости — метка на срок для распознавателя и отборщика
+                did.append("метка: " + sense.add_tag(eng.cfg.state_dir, str(sh["id"]), sh.get("hours") or 24,
+                                                     str(sh.get("why") or ""), "мозг", now))
             r = a.get("rule")
             if r and fast_loop is not None and t.get("bot"):
                 bot = t["bot"]

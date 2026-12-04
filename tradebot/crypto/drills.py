@@ -1181,7 +1181,8 @@ def d_think(tmp):
     if not any("Пачка входов" in c or "спорный" in c or "только что вошёл" in c for c in calls):
         return "fail", "вход не дошёл до ИИ"
     if abs(pos.qty) > abs(q0) * 0.75:
-        if getattr(e, "hard_only", False):      # 04.12: на основном ИИ только советует (MAIN_HARD_ONLY, 03.12) — не провал
+        from . import rights as _rg
+        if getattr(e, "hard_only", False) and not _rg.enabled():   # без прав мозга ИИ на основном только советует
             return "ok", f"вход обдуман ИИ ({len(calls)} вызова), «урезать» — совет: основной решают жёсткие проверки"
         return "fail", "ИИ сказал «урезать», а позиция не урезана"
     return "ok", f"вход обдуман ИИ ({len(calls)} вызова), «урезать» исполнено, позиция {q0:.4g} → {pos.qty:.4g}"

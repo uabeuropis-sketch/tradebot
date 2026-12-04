@@ -90,3 +90,13 @@ def test_no_connection_retries_next_start(tmp_path):
     res = reset.finish(eng, wait_s=0)
     assert "нет связи" in res["bybit"]
     assert json.loads(reset.marker(tmp_path, "t").read_text())["balance_done"] is False
+
+
+def test_pending_until_begun(tmp_path):
+    from tradebot.crypto import reset
+    v = "2026-12-04b@2099-01-01T00:00:00Z"
+    assert reset.pending(tmp_path, v) == "2026-12-04b"        # назначено, время не пришло — письмо ждёт
+    assert reset.due(tmp_path, value=v) is None
+    reset.marker(tmp_path, "2026-12-04b").write_text("{}")
+    assert reset.pending(tmp_path, v) is None                 # обнуление начато — письмо можно слать
+    assert reset.pending(tmp_path, "") is None

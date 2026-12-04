@@ -302,14 +302,13 @@ def nightly(market_dir: str, arena_dir: Path, bases=BASES, grid=None, now: float
             md.append(f"| {v['params'] or 'база'} | {v['train_m']:+.2%} | {v['test_m']:+.2%} | {parts} | {v['dd']:.0%} "
                       f"| {v['trades']} |")
         md.append("")
-    try:                                          # тренажёр: все сделки базовых ботов на истории с режимом рынка
-        if not trainer:                           # тесты проверяют тренажёр отдельно (test_desks), здесь — экономим время
-            raise RuntimeError("выключен")
-        hist = history_trades(market_dir)
-        write_history(arena_dir, hist)
-        lines.append(f"Тренажёр на истории: {len(hist)} размеченных сделок базовых ботов (режим рынка на входе).")
-    except Exception as e:  # noqa: BLE001
-        lines.append(f"Тренажёр на истории не прошёл: {type(e).__name__}: {e}")
+    if trainer:                                   # тренажёр: все сделки базовых ботов на истории с режимом рынка
+        try:                                      # (ночью scripts/lab.py зовёт его последним отдельно — Д-34, 04.12)
+            hist = history_trades(market_dir)
+            write_history(arena_dir, hist)
+            lines.append(f"Тренажёр на истории: {len(hist)} размеченных сделок базовых ботов (режим рынка на входе).")
+        except Exception as e:  # noqa: BLE001
+            lines.append(f"Тренажёр на истории не прошёл: {type(e).__name__}: {e}")
     md[1] = "\n".join(lines)
     (d / f"{today}.md").write_text("\n".join(md))
     return "\n".join(lines)

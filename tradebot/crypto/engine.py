@@ -733,6 +733,12 @@ class Engine:
                 self._room_memo = None
             self._loss_cap(coin, bar)
             self._trail(coin, bar)
+            if getattr(self, "v2", False) and getattr(self, "arena_names", None) is None:
+                try:                              # 04.12 сетка в шоке: жизнь лота, быстрый выход, шаг шире
+                    from . import regime_book
+                    regime_book.shock_keeper(self, coin, bar, seconds)
+                except Exception as e:  # noqa: BLE001 — не мешает торговле
+                    print(f"shock keeper error: {type(e).__name__}: {e}", flush=True)
             if getattr(self, "pilot", None) is not None:
                 try:
                     self.pilot.on_bar(self, coin, bar)

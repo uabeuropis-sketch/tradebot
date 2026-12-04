@@ -395,3 +395,53 @@ def test_shock_fuse_turns_grid_off_until_shock_ends(tmp_path, monkeypatch):
     assert not p["on"] and "предохранитель" in p["why"] and regime_book.shock_lot(e, "grid") == 1.0
     e.desk.shock_until = e.now + 7200                             # новый шок — новая мерка
     assert regime_book.shock_fuse(e) == ""
+
+
+def test_shock_keeper_life_fast_exit_and_step(tmp_path, monkeypatch):
+    """04.12 правило №12: лот сетки, открытый в шоке, живёт ≤60 мин; две 5-мин свечи против с размахом ×2 — выход;
+    шаг в шоке ≥2 ATR и возвращается после шока; позиции до шока не трогаем."""
+    from tradebot.crypto.market import Bar
+    e = _main(tmp_path, monkeypatch)
+    e.desk.state = -1
+    g = next(b for b in e.bots if b.name == "grid")
+    c = g.coins[0]
+    px = e.prices[c]
+    base_step = g.step
+    e.account.gate = None                                     # мозг здесь не проверяем: только ведение лотов
+    e.account.fill("grid", c, 100 / px, px, True, "старый лот до шока")
+    regime_book.shock_keeper(e, c, Bar(e.now - 60, px, px, px, px), 60)    # до шока: родился вне шока
+    e.desk.shock_until = e.now + 6 * 3600
+    regime_book.shock_keeper(e, c, Bar(e.now, px, px, px, px), 60)
+    assert g.step >= base_step and g.step >= 2 * regime_book._atr_pct(e, c) - 1e-12
+    e.now += 2 * 3600
+    assert regime_book.shock_keeper(e, c, Bar(e.now, px, px, px, px), 60) == []   # старый лот живёт по своим правилам
+    e.account.close("grid", c, px, "сброс")
+    regime_book.shock_keeper(e, c, Bar(e.now, px, px, px, px), 60)
+    e.account.fill("grid", c, 100 / px, px, True, "лот в шоке")
+    regime_book.shock_keeper(e, c, Bar(e.now, px, px, px, px), 60)
+    e.now += 61 * 60
+    ev = regime_book.shock_keeper(e, c, Bar(e.now, px, px, px, px), 60)
+    assert ev and "живёт не дольше" in ev[0] and e.account.sleeves["grid"].pos(c).qty == 0
+    # быстрый выход: тихие 5-мин свечи, потом две против (вниз для лонга) с размахом ×3
+    e.account.fill("grid", c, 100 / px, px, True, "лот в шоке")
+    t = e.now - e.now % 300 + 300
+    e.now = t
+    regime_book.shock_keeper(e, c, Bar(t, px, px, px, px), 60)
+    for i in range(6):
+        t += 300
+        e.now = t
+        regime_book.shock_keeper(e, c, Bar(t, px, px * 1.001, px * 0.999, px), 60)
+    for i in range(2):
+        t += 300
+        e.now = t
+        regime_book.shock_keeper(e, c, Bar(t, px, px * 1.001, px * 0.993, px * 0.995), 60)
+        px *= 0.995
+    t += 300
+    e.now = t
+    ev = regime_book.shock_keeper(e, c, Bar(t, px, px, px, px), 60)
+    assert ev and "5-мин" in ev[0] and e.account.sleeves["grid"].pos(c).qty == 0, (e.grid_shock_keep, ev)
+    st = e.grid_shock_keep["stats"]
+    assert st["life"] == 1 and st["fast"] == 1
+    e.desk.shock_until = 0                                    # шок кончился — шаг прежний
+    regime_book.shock_keeper(e, c, Bar(t + 60, px, px, px, px), 60)
+    assert g.step == base_step

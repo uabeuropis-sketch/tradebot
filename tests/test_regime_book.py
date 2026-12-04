@@ -41,6 +41,7 @@ def test_range_blocks_trend_and_moves_capital(tmp_path, monkeypatch):
 
 
 def test_trend_regime_ladder_off_and_shock_blocks_mean_reversion(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRID_SHOCK_COIN", "off")
     e = _main(tmp_path, monkeypatch)
     e.desk.state = 1
     e.account.sleeves["ladder"].capital += 1000      # остаток с боковика: позиции доводит, новых не открывает
@@ -339,3 +340,58 @@ def test_reflow_message_not_repeated_when_set_flaps(tmp_path, monkeypatch):
     cur["v"] = sets[0]                                 # через час тот же набор снова сообщается
     e._reflow_check()
     assert sum(x.startswith("🔀 Перелив доли") for x in e.events) == 3
+
+
+def test_shock_grid_works_on_calm_coins_only(tmp_path, monkeypatch):
+    """04.12 «нет плохих ботов»: шок у BTC — сетка работает на монетах в своём боковике, монету в ходе не трогает."""
+    from tradebot.crypto.market import Bar
+    e = _main(tmp_path, monkeypatch)
+    e.desk.state = -1
+    e.desk.shock_until = e.now + 3600
+    calm, hot = e.cfg.coins[0], e.cfg.coins[1]
+    for c, step in ((calm, 0.0), (hot, -0.01)):          # монета в боковике и монета в обвале −1%/ч
+        h = e.hist[c]
+        px = h[-1].close
+        for i in range(30):
+            px = px * (1 + step) if step else px * (1.002 if i % 2 else 0.998)
+            t = h[-1].t + 3600
+            h.append(Bar(t, px, px * 1.002, px * 0.998, px))
+        e.prices[c] = px
+    monkeypatch.setattr(e.brain, "_run_atr", lambda c: 0.5 if c == calm else 9.0)
+    monkeypatch.setattr(regime_book, "btc_corr", lambda e_, c: 0.2)   # связь с BTC проверяем отдельно
+    assert regime_book.coin_calm(e, calm) and not regime_book.coin_calm(e, hot)
+    plan = regime_book.make_plan(e)["bots"]["grid"]
+    assert plan["on"] and calm in plan["coins"] and hot not in plan["coins"] and plan["sides"] == [-1, 1]
+    assert "книга режимов" in regime_book.refuse(e, "grid", hot, -1.0)
+    assert regime_book.shock_lot(e, "grid") == 0.5 and regime_book.shock_lot(e, "trend") == 1.0
+    monkeypatch.setattr(regime_book, "btc_corr", lambda e_, c: 0.9)   # ходит вместе с BTC — не берём
+    p2 = regime_book.make_plan(e)["bots"]["grid"]
+    assert not p2["on"] and "нет места под мандат" in p2["why"]
+    monkeypatch.setenv("GRID_SHOCK_COIN", "off")
+    assert not regime_book.make_plan(e)["bots"]["grid"]["on"] and regime_book.shock_lot(e, "grid") == 1.0
+
+
+def test_btc_corr_bounds(tmp_path, monkeypatch):
+    e = _main(tmp_path, monkeypatch)
+    assert regime_book.btc_corr(e, "BTC") == 1.0
+    v = regime_book.btc_corr(e, e.cfg.coins[1])
+    assert -1.0001 <= v <= 1.0001
+
+
+def test_shock_fuse_turns_grid_off_until_shock_ends(tmp_path, monkeypatch):
+    """Аудитор 04.12: сетка в шоке −0,3% счёта — до конца шока работа на спокойных монетах выключена."""
+    e = _main(tmp_path, monkeypatch)
+    e.desk.state = -1
+    e.desk.shock_until = e.now + 3600
+    monkeypatch.setattr(e.brain, "_run_atr", lambda c: 0.5)
+    monkeypatch.setattr(regime_book, "btc_corr", lambda e_, c: 0.2)
+    monkeypatch.setattr(regime_book, "coin_calm", lambda e_, c, v=None: True)
+    assert regime_book.shock_fuse(e) == "" and regime_book.make_plan(e)["bots"]["grid"]["on"]
+    eq = e.account.equity(e.prices)
+    e.account.sleeves["grid"].realized -= 0.004 * eq             # минус 0,4% счёта за шок
+    why = regime_book.shock_fuse(e)
+    assert "отставшая монета догоняет" in why
+    p = regime_book.make_plan(e)["bots"]["grid"]
+    assert not p["on"] and "предохранитель" in p["why"] and regime_book.shock_lot(e, "grid") == 1.0
+    e.desk.shock_until = e.now + 7200                             # новый шок — новая мерка
+    assert regime_book.shock_fuse(e) == ""

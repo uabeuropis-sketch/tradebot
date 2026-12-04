@@ -86,6 +86,10 @@ class EarlyTurnBot(KbBot):
         e21 = ema([b.close for b in bars][-60:], 21)
         if (bars[-1].close - e21) * d < 0 and len(bars) > 2:
             return "закрытие обратно за EMA21 (15м) — разворот не подтвердился"
+        # шум режем быстро: пробная позиция 3 свечи (45 мин) не дала хода хотя бы на 0,3 риска — выходим
+        n = sum(1 for b in bars if b.t >= s.get("t0", 1e18))
+        if s.get("add") and n >= 3 and (bars[-1].close - s["entry"]) * d < 0.3 * s.get("r", 0):
+            return "пробная позиция 45 мин без хода — шум, выходим малым убытком"
         return ""
 
     def on_bar(self, coin, bar, ctx):

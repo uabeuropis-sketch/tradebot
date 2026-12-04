@@ -481,7 +481,21 @@ def context(e, limit: int = 3000) -> str:
         return ""
     head = "СИТУАЦИЯ ПО БАЗЕ: " + "; ".join(f"{SHELF[h['id']]['name']} ({h['score']:.1f}: {h['why']})" for h in hits)
     head = _cut(head, limit // 2)
-    return head + "\n" + brief(hits[0]["id"], limit - len(head.encode("utf-8")) - 1)
+    sd = getattr(getattr(e, "cfg", None), "state_dir", None)
+    tip = _wisdom_tip(hits[0]["id"], sd)
+    room = limit - len(head.encode("utf-8")) - len(tip.encode("utf-8")) - 2
+    return head + "\n" + brief(hits[0]["id"], max(room, 200)) + ("\n" + tip if tip else "")
+
+
+def _wisdom_tip(shelf: str, sd=None, n: int = 4) -> str:
+    """04.12: к справке перед входом — 4 правила памятки по ведению и риску + последнее выученное на наших сделках."""
+    try:
+        from . import wisdom
+        rules = [r for c, r in wisdom.RULES if c in ("вход", "ведение", "риск")][:n]
+        lr = sorted(wisdom._load(sd, both=True), key=lambda x: -float(x.get("t", 0)))[:2]
+        return "ПАМЯТКА: " + " | ".join(rules + [x["text"] for x in lr])
+    except Exception:  # noqa: BLE001
+        return ""
 
 
 def plan_line(e) -> str:

@@ -117,6 +117,15 @@ SHELF_PROMPT = """
 и отборщик стратегий учтёт её на этот срок."""
 
 
+def _wisdom(sd) -> str:
+    """04.12: памятка «от отца сыну» — ёмкие правила + выученное на повторах наших ошибок (kb/wisdom.py)."""
+    try:
+        from ..kb import wisdom
+        return "\n\n" + wisdom.text(sd)
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def _rights_prompt() -> str:
     from . import rights
     return (rights.PROMPT if rights.enabled() else "") + SHELF_PROMPT
@@ -418,7 +427,7 @@ class Thinker:
                + ("\n" + _kbd.text(kb.LAST["decision"]) if kb.LAST.get("decision") else ""))
         return SYSTEM.format(book=codex.brief() + "\n\n" + textbook.brief() + "\n\n" + dossier.brief(20000) + "\n\n" + kbt + "\n\n" + playbook.context_text() + "\n\n" + actions.context_text(),
                              features=list(FastLoop.VOCAB),
-                             vocab=json.dumps(FastLoop.VOCAB, ensure_ascii=False)) + _rights_prompt()
+                             vocab=json.dumps(FastLoop.VOCAB, ensure_ascii=False)) + _rights_prompt() + _wisdom(self.dir)
 
     def _claude(self, system: str, user: str) -> tuple[str, float]:
         import anthropic

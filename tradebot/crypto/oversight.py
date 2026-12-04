@@ -51,6 +51,7 @@ DAY_CALL = -0.02                                         # основной: −
 CALL_REPEAT_H = 12                                       # та же беда в течение 12 ч — без нового звонка
 COOLDOWN_STREAK = int(os.getenv("OVERSIGHT_COOLDOWN_STREAK", "5"))
 COOLDOWN_H = float(os.getenv("OVERSIGHT_COOLDOWN_H", "4"))
+STREAK_CALL_FRESH_H = float(os.getenv("OVERSIGHT_STREAK_CALL_FRESH_H", "2"))   # короткая серия без новых убытков дольше — наблюдение
 # 01.12 (тень dca24: 9 шортов подряд в убыток на растущем рынке): если сторона бота против рынка за неделю дала не
 # меньше SIDE_N закрытых сделок, в сумме минус и убыточных ≥ SIDE_LOSS_SHARE, мозг выключает эту сторону, пока рынок
 # против неё (проверка раз в 5 мин, срок SIDE_BAN_H, продлевается). Только арена: на основном v2 и так не входит против рынка.
@@ -287,7 +288,8 @@ class Oversight:
         for bot, (n, s, last) in sorted(streaks.items(), key=lambda kv: -kv[1][0]):
             if names is not None and bot not in names and bot not in eng.account.sleeves:
                 continue
-            if c_lvl and n >= c_lvl:
+            stale = n < COOLDOWN_STREAK and now - (_ts(last) or now) > STREAK_CALL_FRESH_H * 3600
+            if c_lvl and n >= c_lvl and not stale:   # 04.12 (вызов №378 висел 11 ч): короткая серия без новых убытков 2 ч — наблюдение
                 add("call", f"«{nm(bot)}» {n} убыточных сделок подряд (убыток ${-s:,.0f})")
             elif n >= w_lvl:
                 long_ones.append(f"{nm(bot)} ×{n}")

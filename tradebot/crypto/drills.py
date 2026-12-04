@@ -1443,6 +1443,9 @@ def run(state_dir: Path | None = None, now: float | None = None) -> dict:
     if state_dir is not None:
         try:
             (Path(state_dir) / "drills.json").write_text(json.dumps(res, ensure_ascii=False, indent=1))
+            n = (_fail_runs(state_dir) + 1) if res["fail"] and (Path(state_dir) / "drills_runs.json").exists() else (
+                1 if res["fail"] else 0)               # правило №10: счётчик провалов подряд для паузы повтора
+            (Path(state_dir) / "drills_runs.json").write_text(json.dumps({"fail_runs": n}))
         except OSError as e:
             print(f"drills write failed: {e}", flush=True)
     return res
@@ -1485,13 +1488,30 @@ def due(state_dir: Path, now: float, hour_utc: int = 2) -> bool:
         failed = json.loads(p.read_text()).get("fail", 0) > 0
     except (OSError, ValueError):
         failed = False
-    if failed:                                        # 04.12 №566: новый выпуск после провала — прогон сразу, не ждать часа
-        try:
-            if Path(__file__).stat().st_mtime > p.stat().st_mtime:
-                return True
-        except OSError:
-            pass
-    return failed and now - p.stat().st_mtime >= 3600
+    if not failed:
+        return False
+    try:                                              # 04.12 №566: новый выпуск после провала — прогон сразу
+        if _code_mtime() > p.stat().st_mtime:         # (правило №10: любой файл кода, а не только drills.py)
+            return True
+    except OSError:
+        pass
+    from . import retry                               # правило №10: провал повторяем через 1 → 2 → 5 → 10 мин, не через час
+    return now - p.stat().st_mtime >= retry.delay(_fail_runs(state_dir))
+
+
+def _code_mtime() -> float:
+    """Самый свежий файл кода и настроек: сервер поставил новый main — учения после провала гоняем сразу."""
+    root = Path(__file__).resolve().parents[2]
+    files = list((root / "tradebot").rglob("*.py")) + [root / "config" / "settings.env"]
+    return max((f.stat().st_mtime for f in files if f.exists()), default=0.0)
+
+
+def _fail_runs(state_dir: Path) -> int:
+    """Сколько прогонов подряд с провалом (drills_runs.json пишет run())."""
+    try:
+        return int(json.loads((Path(state_dir) / "drills_runs.json").read_text()).get("fail_runs", 1))
+    except (OSError, ValueError, TypeError):
+        return 1
 
 
 # 01.12: тревоги других рынков (общий каркас, docs/MARKETS_RU.md) — в общем реестре, ночью и в чекапе

@@ -150,3 +150,24 @@ def test_trade_card_has_review_block(tmp_path):
     png = charts.render(j["bars"], j["coin"], j["title"], j["fills"], j["side"], review=rv)
     assert png[:8] == b"\x89PNG\r\n\x1a\n"
     assert charts.load_review(tmp_path, "2") is not None
+
+
+def test_charts_go_in_background_thread(tmp_path):
+    """04.12: картинки уходят своим потоком, цикл цен их не ждёт; пока пачка уходит, новая не стартует."""
+    import importlib.util
+    import threading
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location("rc_bg", Path(__file__).resolve().parents[1] / "scripts" / "run_crypto.py")
+    rc = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rc)
+    gate, done = threading.Event(), []
+
+    def slow(panel, engines):
+        gate.wait(5)
+        done.append(1)
+    rc.send_charts = slow
+    assert rc.send_charts_bg(None, []) is True       # вернулось сразу, рисование в потоке
+    assert rc.send_charts_bg(None, []) is False      # прошлая пачка ещё уходит
+    gate.set()
+    rc._CHARTS_T.join(5)
+    assert done == [1]

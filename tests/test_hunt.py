@@ -136,3 +136,11 @@ def test_state_survives_restart(tmp_path):
     h.tick(NOW)
     h2 = hunt.Hunt(tmp_path, api)
     assert h2.books["hunt_long"].orders.keys() == h.books["hunt_long"].orders.keys()
+
+
+def test_watch_list_for_wallet(tmp_path):
+    api = FakeApi(_flat_then_run(1), {})
+    h = hunt.Hunt(tmp_path, api)
+    h.tick(NOW)
+    w = hunt.watch_coins(tmp_path)
+    assert w[0] == "RUN" and "DUMP" in w and all(c.isalpha() for c in w)

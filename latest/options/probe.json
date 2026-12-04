@@ -1,11 +1,11 @@
 {
- "time_utc": "2026-12-04T06:17:22Z",
+ "time_utc": "2026-12-04T07:26:11Z",
  "deribit": {
   "ok": true,
   "instruments": {
-   "BTC": 1062,
-   "ETH": 776,
-   "USDC": 3456
+   "BTC": 1068,
+   "ETH": 780,
+   "USDC": 3462
   }
  },
  "bybit_public": {
@@ -13,7 +13,7 @@
   "instruments": {
    "BTC": {
     "http": 200,
-    "n": 922
+    "n": 926
    },
    "ETH": {
     "http": 200,

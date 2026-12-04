@@ -1,13 +1,13 @@
 {
- "time_utc": "2026-12-04T06:34:22Z",
+ "time_utc": "2026-12-04T07:34:11Z",
  "capital": 100000.0,
- "equity": 99726.0,
- "pnl": -274.0,
- "pnl_pct": -0.0027,
+ "equity": 99639.06,
+ "pnl": -360.94,
+ "pnl_pct": -0.0036,
  "peak": 100000.0,
- "day_pnl": -274.0,
- "open_risk": 4701.54,
- "net_delta": -3331.44,
+ "day_pnl": -360.94,
+ "open_risk": 5697.67,
+ "net_delta": -2272.02,
  "paused": "",
  "open": [
   {
@@ -17,9 +17,9 @@
    "venue": "deribit",
    "kind": "credit",
    "entry_cf": 109.03,
-   "pnl": -40.9,
+   "pnl": -46.83,
    "risk": 809.66,
-   "days_left": 7.1,
+   "days_left": 7.0,
    "why": "колл-спред 57000/60000, 7 дн., дельта 0.22, премия $363.43 из ширины $3,000.00",
    "decision": "ОП-Р-1"
   },
@@ -30,9 +30,9 @@
    "venue": "deribit",
    "kind": "debit",
    "entry_cf": -939.7,
-   "pnl": -85.15,
+   "pnl": -34.55,
    "risk": 989.54,
-   "days_left": 7.1,
+   "days_left": 7.0,
    "why": "календарь 52000: продаём 7 дн. (IV 90%), покупаем 21 дн. (IV 74%), дебет $1,174.63",
    "decision": "ОП-Р-3"
   },
@@ -43,9 +43,9 @@
    "venue": "deribit",
    "kind": "debit",
    "entry_cf": -951.54,
-   "pnl": -91.91,
+   "pnl": -75.28,
    "risk": 997.13,
-   "days_left": 7.1,
+   "days_left": 7.0,
    "why": "календарь 1600: продаём 7 дн. (IV 79%), покупаем 21 дн. (IV 70%), дебет $39.65",
    "decision": "ОП-Р-5"
   },
@@ -56,9 +56,9 @@
    "venue": "deribit",
    "kind": "credit",
    "entry_cf": 114.24,
-   "pnl": -23.3,
+   "pnl": -24.66,
    "risk": 995.87,
-   "days_left": 7.1,
+   "days_left": 7.0,
    "why": "колл-спред 75/79, 7 дн., дельта 0.21, премия $0.42 из ширины $4.00",
    "decision": "ОП-Р-7"
   },
@@ -69,11 +69,24 @@
    "venue": "deribit",
    "kind": "credit",
    "entry_cf": 109.43,
-   "pnl": -32.75,
+   "pnl": -44.16,
    "risk": 909.33,
-   "days_left": 7.1,
+   "days_left": 7.0,
    "why": "колл-спред 1700/1800, 7 дн., дельта 0.23, премия $10.94 из ширины $100.00",
    "decision": "ОП-Р-55"
+  },
+  {
+   "id": "ОП6",
+   "bot": "opt_cal",
+   "under": "SOL",
+   "venue": "deribit",
+   "kind": "debit",
+   "entry_cf": -964.32,
+   "pnl": -135.48,
+   "risk": 996.12,
+   "days_left": 7.0,
+   "why": "календарь 68: продаём 7 дн. (IV 89%), покупаем 21 дн. (IV 84%), дебет $2.46",
+   "decision": "ОП-Р-68"
   }
  ],
  "closed": 0,
@@ -82,6 +95,15 @@
   "BTC": "deribit",
   "ETH": "deribit",
   "SOL": "deribit"
+ },
+ "bybit_demo": {
+  "sent": 0,
+  "filled": 0,
+  "skipped": 0,
+  "errors": 0,
+  "last_error": "",
+  "last": "",
+  "open": 0
  },
  "errors": {}
 }

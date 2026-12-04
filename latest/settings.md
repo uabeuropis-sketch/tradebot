@@ -1,6 +1,6 @@
 # Сервер: версия и настройки
 
-- Стоит версия: 59e5b81cb2af; отклонённых версий: 21
+- Стоит версия: 259ce8fed189; отклонённых версий: 21
 - Службы и таймеры из репозитория ставятся сами: да
 - Команда замены ключей tradebot-key: есть
 
@@ -14,6 +14,7 @@
   ARENA_CHART_SHARE = 0.003
   ARENA_PROC = on
   ARENA_TRADE_ALERTS = off
+  BOOK_PERF = on
   BOOK_W_DOWN_BREAKOUT = 0.318
   BOOK_W_DOWN_GRID = 0.153
   BOOK_W_DOWN_TREND = 0.529
@@ -61,6 +62,7 @@
   KB_SELECT_MAIN = on
   KB_SENSE = on
   LAB = timer
+  MAIN_EPOCH_UTC = 2026-12-04T06:00:00+00:00
   MAIN_GUARD_BE_TREND = 2
   MAIN_HALF_DD = on
   MAIN_HARD_ONLY = on
@@ -69,6 +71,8 @@
   MAIN_STRATEGY = v2
   MAIN_TREND_GATES = on
   OPTIONS_DESK = on
+  OPT_BYBIT = on
+  OPT_BYBIT_SCALE = 0.1
   OPT_CAPITAL = 100000
   OVERSIGHT_COOLDOWN_H = 0.0167
   OVERSIGHT_SIDE_BAN_H = 0.0167
@@ -83,8 +87,10 @@
   STOCK_OPTIONS = on
   TELEGRAM_GROUP_CHAT_ID = -5316192564
   TELEGRAM_PARTNER_CHAT_IDS = 293180331
+  THINK_BUDGET_USD = 10
   THINK_LEARN_SHARE = 0.3
-  UTIL_MEASURE = gross
+  TREND_DECOUPLE = off
+  UTIL_MEASURE = risk
   UTIL_MIN = 0.9
   UTIL_PLAN = 0.15
   UTIL_PLAN_H = 1

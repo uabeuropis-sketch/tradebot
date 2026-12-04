@@ -70,3 +70,14 @@ def test_t3_skip_env(tmp_path, monkeypatch):
     e.brain._decide("trend", c, 1.0, e.prices[c], 1.0, "одобрено", "", None, None, None, True)
     e.brain._decide("grid", c, 1.0, e.prices[c], 1.0, "одобрено", "", None, None, None, True)
     assert seen[0].startswith("Т-3") and seen[1] == "" and seen[2].startswith("Т-3")
+
+
+def test_ladder_twin_weight(monkeypatch):
+    """Р-21 (03.12): двойник L10 даёт лесенке ≈10% в падении."""
+    from tradebot.crypto import regime_book, twins
+    env = twins.VARIANTS["L10"][1]["env"]
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.setenv("CORE_CTA_SHARE", "0")
+    w = regime_book.main_weights("down")
+    assert 0.08 < w["ladder"] < 0.12

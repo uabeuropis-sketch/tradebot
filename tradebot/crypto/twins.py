@@ -63,6 +63,9 @@ VARIANTS: dict[str, tuple[str, dict]] = {
     "C6": ("режим рынка меняется за 6 ч вместо 12", {"env": {"DESK_CONFIRM_H": "6"}}),
     # 03.12 Р-18 (брифинг): в падении 80% капитала у тренда и пробоя, а закон Т-3 «не догонять» режет вдвое их входы
     # после сильного хода — ровно там, где они по устройству входят. Двойник без Т-3 для этих двух; сравнение 10.12.
+    # 03.12 Р-21 (совещание): в обвал и отскок единственный плюс основного дала лесенка (+$16), а в падении её доля 0%.
+    # Двойник: лесенка ~10% в падении (0,111 к сумме долей 1,0 → после нормировки ≈10%), остальное пропорционально. Сравнение 10.12.
+    "L10": ("лесенка ~10% капитала в падении", {"env": {"BOOK_W_DOWN_LADDER": "0.111"}}),
     "T3": ("тренд и пробой без закона Т-3 «не догонять»", {"env": {"CODEX_T3_SKIP": "trend,breakout"}}),
     # 03.12 (В-1, карточка Станислава «Заменить монетой»): у FET нет символа на Bybit — сетка основного торгует её по
     # запасной цене Coinbase, зеркало повторить не может. Кандидат ALGO: связь с BTC 0,41 (у FET 0,70), ход 0,73%/ч.
@@ -143,19 +146,24 @@ def replay(folder, start_ts: int, variant: dict, warm_h: int = WARM_H, end_ts: i
             s.wins = s.losses = 0
         eq0 = e.account.equity(e.prices)
         pk, dd, v = eq0, 0.0, eq0
+        g_sum = g_n = 0
         for t in live:
             for c in e.all_coins:
                 e.on_bar(c, data[c][t], 3600)
             e.end_of_slice(1.0)
             e.events.clear()
             v = e.account.equity(e.prices)
+            if v > 0:                                   # доля депозита в сделках (норма 90%, без плеча)
+                g_sum += e.account.notional(e.prices) / v
+                g_n += 1
             pk = max(pk, v)
             dd = min(dd, v / pk - 1)
         days = len(live) / 24
         return {"ret": v / eq0 - 1, "dd": dd, "days": days,
                 "month": (max(v, 1.0) / eq0) ** (30.4 / max(days, 1.0)) - 1,
                 "bots": {b: round(s.realized - s.fees, 2) for b, s in e.account.sleeves.items()},
-                "trades": sum(s.wins + s.losses for s in e.account.sleeves.values())}
+                "trades": sum(s.wins + s.losses for s in e.account.sleeves.values()),
+                "util": round(g_sum / g_n, 4) if g_n else 0.0}
     finally:
         brain.NET_CAP = saved
         for k, v in env_saved.items():

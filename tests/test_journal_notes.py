@@ -36,3 +36,10 @@ def test_fetch_new_from_local_remote(tmp_path):
     out = fetch_new(tmp_path / "clone", str(src), None, seen, now=NOW)
     assert [o[1] for o in out] == ["🌙 Итог дня и план\nИтог дня"]
     assert fetch_new(tmp_path / "clone2", str(tmp_path / "nope"), None, tmp_path / "s2.txt", now=NOW) == []
+
+
+def test_outbox_name_with_t_separator_is_read():
+    """04.12: файл outbox/2026-12-04T0202-act.md сервер пропускал — ответы Центра на тревоги висели час."""
+    from tradebot.crypto import notes
+    assert notes._stamp("outbox/2026-12-04T0202-act.md") == notes._stamp("outbox/2026-12-04-0202-act.md") is not None
+    assert notes.pick_new(["outbox/2026-12-04T0202-act.md"], set(), 0) == ["outbox/2026-12-04T0202-act.md"]

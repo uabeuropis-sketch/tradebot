@@ -173,17 +173,24 @@ def max_order_usd(sc: Scen, coin: str, side: int, price: float, base: float, hav
     return lo
 
 
-def portfolio(sc: Scen, positions: dict, prices: dict, eq: float, gross: float) -> dict | None:
-    """positions: монета → чистое количество по всем ботам. Итог портфеля за сутки на каждом пути."""
+def portfolio(sc: Scen, positions: dict, prices: dict, eq: float, gross: float,
+              legs: list | None = None) -> dict | None:
+    """positions: монета → чистое количество по всем ботам. Итог портфеля за сутки на каждом пути.
+    legs: [(монета, количество, стоп)] — позиции по ботам со стопами (04.12): у каждой позиции есть стоп (золотое
+    правило), поэтому хвост портфеля считается с выходом по стопу, а не «держим сутки без стопа» — иначе худшие 5%
+    завышены в разы и Р-17 зря режет входы вдвое."""
     if eq <= 0:
         return None
     tot = np.zeros(sc.r.shape[0])
     used = 0
-    for c, q in positions.items():
-        x = hold_pnl(sc, c, q, prices.get(c, 0.0))
+    coins = set()
+    items = legs if legs is not None else [(c, q, None) for c, q in positions.items()]
+    for c, q, stop in items:
+        x = hold_pnl(sc, c, q, prices.get(c, 0.0), stop)
         if x is not None:
             tot += x
-            used += 1
+            coins.add(c)
+    used = len(coins)
     if not used:
         return {"n": 0}
     btc = sc.path("BTC")[:, -1]
@@ -213,6 +220,20 @@ def get(eng, coins: list[str] | None = None) -> Scen | None:
     return sc
 
 
+def _stop_of(eng, b, coin: str, qty: float, avg: float) -> float | None:
+    """Защитный уровень позиции: стоп бота или золотой стоп мозга (pilot.protective_stop), что ближе к цене."""
+    if b is None:
+        return None
+    try:
+        from .pilot import protective_stop
+        return protective_stop(eng, b, coin, qty, avg)[0]
+    except Exception:  # noqa: BLE001 — сценарии не должны мешать торговле
+        try:
+            return b.guard_stop(coin, qty)
+        except Exception:  # noqa: BLE001
+            return None
+
+
 def book_report(eng, name: str) -> dict | None:
     """Сценарии для счёта целиком и по каждой позиции (бот × монета) — для риск-офиса, /risk и вечернего разбора."""
     sc = get(eng)
@@ -221,6 +242,7 @@ def book_report(eng, name: str) -> dict | None:
     prices = dict(eng.prices)
     eq = eng.account.equity(prices)
     net: dict = {}
+    legs: list = []
     rows = []
     bots = {b.name: b for b in eng.bots}
     for bn, s in eng.account.sleeves.items():
@@ -228,20 +250,15 @@ def book_report(eng, name: str) -> dict | None:
             if not p.qty or c not in prices:
                 continue
             net[c] = net.get(c, 0.0) + p.qty
-            stop = None
-            b = bots.get(bn)
-            if b is not None:
-                try:
-                    stop = b.guard_stop(c, p.qty)
-                except Exception:  # noqa: BLE001
-                    stop = None
+            stop = _stop_of(eng, bots.get(bn), c, p.qty, getattr(p, "avg", None) or prices[c])
+            legs.append((c, p.qty, stop))
             a = actions(sc, c, p.qty, prices[c], eq, stop)
             if a:
                 rows.append({"bot": bn, "coin": c, "usd": p.qty * prices[c], "advice": a["совет"],
                              "worst": a["держать"]["worst"], "close_better": a["закрыть"]["better"],
                              "flip_better": a["развернуть"]["better"]})
     gross = sum(abs(q) * prices[c] for c, q in net.items())
-    port = portfolio(sc, net, prices, eq, gross)
+    port = portfolio(sc, net, prices, eq, gross, legs)
     return {"book": name, "portfolio": port, "positions": rows}
 
 

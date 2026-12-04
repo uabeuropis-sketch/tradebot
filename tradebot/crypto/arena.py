@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 import hashlib
+import math
 import os
 import time
 from dataclasses import replace
@@ -465,8 +466,11 @@ class RelValBot(RiskBot):
             self.day = day
             b = self.rel["BTC"]
             ranked = sorted((c for c in self.rel if c != "BTC"), key=lambda c: self.rel[c] - b)
-            self.want = {c: -1 for c in ranked[:self.k]}
-            self.want.update({c: 1 for c in ranked[-self.k:]})
+            from .bear import free_side       # 04.12: не брать монету, которую другой рукав держит во встречную сторону
+            sh = [c for c in ranked if free_side(ctx, self.name, c, -1)][:self.k]
+            lg = [c for c in reversed(ranked) if c not in sh and free_side(ctx, self.name, c, 1)][:self.k]
+            self.want = {c: -1 for c in sh}
+            self.want.update({c: 1 for c in lg})
 
     def on_bar(self, coin, bar, ctx):
         s = self.st[coin]
@@ -505,9 +509,14 @@ class PairsBot(RiskBot):
     влияет: лонги и шорты гасят друг друга, зарабатываем только на разнице монет. Стоп каждой ноги stop от входа."""
     name = "pairs"
 
-    def __init__(self, coins, k=3, lookback_h=168, every_h=24, stop=0.06, gross=1.0, mode=1):
+    def __init__(self, coins, k=3, lookback_h=168, every_h=24, stop=0.06, gross=1.0, mode=1, beta_neutral=False):
         super().__init__(coins)
         self.k, self.lookback, self.every, self.stop, self.gross, self.mode = k, lookback_h, every_h, stop, gross, mode
+        # 04.12 (как у маркет-нейтральных фондов): нейтральность по риску, а не по долларам — нога ∝ 1/бета к BTC,
+        # тогда бета-доллары лонгов и шортов равны и общий ход рынка гасится и для «бешеных» монет
+        self.beta_neutral = beta_neutral
+        self.beta: dict = {}
+        self._btc: list = []
         self.score: dict = {}
         self.last_hour = None
         self.last_rebal = None
@@ -522,7 +531,22 @@ class PairsBot(RiskBot):
                 self.last_rebal = max(t0) // 3600
         if len(hist) > self.lookback and hist[-1 - self.lookback].close > 0:
             self.score[coin] = (hour, hist[-1].close / hist[-1 - self.lookback].close - 1)
-        if hour != self.last_hour or self.last_rebal is None:
+        if self.beta_neutral and len(hist) > self.lookback:
+            r = [math.log(hist[i].close / hist[i - 1].close) for i in range(len(hist) - self.lookback, len(hist))
+                 if hist[i - 1].close > 0 and hist[i].close > 0]
+            if coin == "BTC":
+                self._btc = r
+            elif self._btc and len(r) == len(self._btc) and len(r) > 24:
+                mb = sum(self._btc) / len(r)
+                ma = sum(r) / len(r)
+                var = sum((x - mb) ** 2 for x in self._btc)
+                cov = sum((a - ma) * (b - mb) for a, b in zip(r, self._btc))
+                if var > 0:
+                    self.beta[coin] = min(max(cov / var, 0.3), 3.0)
+        # 04.12 (А-3): пересмотр пробовали только на первой монете нового часа — после ежечасного перезапуска сервера
+        # оценок других монет ещё не было, пересмотр откладывался, и pairs не пересматривал книгу с 02.12 19:00 (>30 ч).
+        # Теперь пробуем на каждой монете, пока пересмотр не сделан (повтор держит every_h).
+        if self.last_rebal is None or hour - self.last_rebal >= self.every:
             self._rebalance(ctx, hour)
         self.last_hour = hour
 
@@ -530,12 +554,16 @@ class PairsBot(RiskBot):
         if self.last_rebal is not None and hour - self.last_rebal < self.every:
             return
         fresh = {c: v for c, (h, v) in self.score.items() if hour - h <= 2 and c in ctx.prices}
-        need = max(2 * self.k + 2, int(0.8 * sum(1 for c in self.coins if c in ctx.prices)))
+        # 80% монет с оценкой (у новой монеты без 7 дней истории оценки нет — она не должна держать пересмотр всей книги)
+        need = max(2 * self.k + 2, int(0.8 * sum(1 for c in self.score if c in ctx.prices)))
         if len(fresh) < need:
             return                                 # монеты часа ещё подходят; пересмотр на следующей
         order = sorted(fresh, key=lambda c: fresh[c], reverse=self.mode > 0)
-        want = {c: 1 for c in order[:self.k]}
-        want.update({c: -1 for c in order[-self.k:]})
+        from .bear import free_side           # 04.12: в учебном кошельке не брать монету, занятую ядром во встречную
+        lg = [c for c in order if free_side(ctx, self.name, c, 1)][:self.k]
+        sh = [c for c in reversed(order) if c not in lg and free_side(ctx, self.name, c, -1)][:self.k]
+        want = {c: 1 for c in lg}
+        want.update({c: -1 for c in sh})
         acc = ctx.account
         sl = acc.sleeves[self.name]
         for c in list(sl.positions):
@@ -552,11 +580,18 @@ class PairsBot(RiskBot):
         self.last_rebal = hour
         eq = max(sl.equity(ctx.prices), 0.0)
         leg = eq * self.gross / (2 * self.k)
+        legs = {c: leg for c in want}
+        if self.beta_neutral:
+            # нога_i = G / Σ(1/β) / β_i: бета-доллары каждой ноги равны, сумма ног — прежний валовой размер
+            inv = {c: 1 / self.beta.get(c, 1.0) for c in want}
+            tot = sum(inv.values()) or 1.0
+            legs = {c: eq * self.gross * inv[c] / tot for c in want}
         what = "сильнейшие в лонг, слабейшие в шорт" if self.mode > 0 else "отставшие в лонг, ушедшие вперёд в шорт"
         for c, d in want.items():
             if sl.pos(c).qty or c not in self.st:
                 continue
             px = ctx.prices[c]
+            leg = legs[c]
             fill = acc.fill(self.name, c, d * leg / px, px, False,
                             f"пары ({what}): {c} {fresh[c]:+.1%} за {self.lookback // 24} дн; стоп {self.stop:.0%} от входа; "
                             f"вторая сторона книги гасит общий ход рынка", edge=self.stop)
@@ -1045,6 +1080,8 @@ SHADOWS: dict[str, tuple[str, str, dict]] = {
     "dca_nochase": ("dca", "DCA-лесенка, не начинать после 3 ATR за сутки", {"no_chase_atr": 3.0}),
     # 01.12 «монеты не похожие на биткоин»: книга пар на возврат к среднему и лимит зависимости от BTC (бета)
     "pairs_rev": ("pairs", "пары: отставшие в лонг, ушедшие вперёд в шорт", {"mode": -1}),
+    # 04.12 (ветка данных, «как у лучших»: D. E. Shaw / Two Sigma меряют нейтральность бетой, а не долларами)
+    "pairs_bn": ("pairs", "пары, нейтральные по бете к BTC (нога ∝ 1/бета)", {"beta_neutral": True}),
     "grid_beta": ("grid", "сетка, лимит зависимости от BTC (бета ≤ 1 счёта)", {"beta_cap": 1.0}),
     "trend_beta": ("trend", "тренд, лимит зависимости от BTC (бета ≤ 1 счёта)", {"beta_cap": 1.0}),
     "breakout_beta": ("breakout", "пробой, лимит зависимости от BTC (бета ≤ 1 счёта)", {"beta_cap": 1.0}),
@@ -1127,6 +1164,12 @@ SHADOWS: dict[str, tuple[str, str, dict]] = {
     # вместе с лимитом на связанные монеты (группа в одну сторону ≤ 2 обычных позиций по риску)
     "trend_vpc": ("trend", "тренд, паритет риска (3/14 дней) + лимит на связанные монеты",
                   {"vol_parity": 2.0, "vp_fast": True, "corr_units": 2.0}),
+    # 04.12 П-036 (история: стоп 4,5 часовых диапазона — просадка −15,6 → −7,6% IS, доход +1,55 → +2,14 IS, +3,51 → +2,03
+    # OOS; 3 диапазона — −10,0%, +1,10/+3,41): широкий золотой стоп, общий риск бота тот же 2%. Контроль — orig_*.
+    "trend_w3": ("trend", "тренд, стоп не ближе 3 часовых диапазонов", {"gold_min_atr": 3.0}),
+    "trend_w45": ("trend", "тренд, стоп не ближе 4,5 часовых диапазонов", {"gold_min_atr": 4.5}),
+    "breakout_w45": ("breakout", "пробой, стоп не ближе 4,5 часовых диапазонов", {"gold_min_atr": 4.5}),
+    "grid_w45": ("grid", "сетка, стоп не ближе 4,5 часовых диапазонов", {"gold_min_atr": 4.5}),
     "breakout_risk": ("breakout", "пробой, размер по расстоянию до стопа, риск 1% рукава (как «черепахи»)",
                       {"risk_stop": 0.01}),
     # 1.12 подтягивающийся стоп 3 часовых диапазона от лучшей цены (после +1 диапазона в плюс)

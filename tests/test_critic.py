@@ -59,3 +59,45 @@ def test_key_strips_newline_and_quotes(monkeypatch):
     assert critic._key("ANTHROPIC_API_KEY") == "sk-test-123"
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     assert critic._key("OPENAI_API_KEY") == ""
+
+
+def test_budget_priority_trade_over_mechanics(monkeypatch):
+    """04.12: механика берёт не больше половины суток, остаток — резерв правкам торговли."""
+    monkeypatch.setattr(critic, "DAY_USD", 1.5)
+    monkeypatch.setattr(critic, "MECH_SHARE", 0.5)
+    assert critic.budget_gate(0.45, 0.2, trade=False)[0] is True
+    assert critic.budget_gate(0.6, 0.2, trade=False)[0] is False      # доля механики 0,75 кончилась
+    assert critic.budget_gate(0.6, 0.2, trade=True)[0] is True        # торговля ещё проверяется
+    assert critic.budget_gate(1.4, 0.2, trade=True)[0] is False
+    assert critic.is_trade(["tradebot/crypto/strategies.py"], 20)
+    assert critic.is_trade(["config/settings.env"], 1)
+    assert not critic.is_trade(["tradebot/crypto/export.py"], 40)
+    assert not critic.is_trade(["tradebot/crypto/arena.py", "tradebot/crypto/bear.py"], 500)   # арена — не ядро
+    assert critic.is_trade(["tradebot/stocks/pilots.py"])
+
+
+def test_last_head_from_marks(monkeypatch):
+    """Повторный пуш: берём последнюю голову, за которую платили ИИ (техправки с $0 не в счёт)."""
+    import subprocess
+    bodies = "\n".join([
+        "x " + critic.value_mark(0.21, {"claude": "ПРОПУСТИТЬ"}, [], "обычная", head="aaa111"),
+        "y " + critic.value_mark(0.0, {}, [], "техправка", head="bbb222"),
+        "z " + critic.value_mark(0.18, {"claude": "ДОРАБОТАТЬ"}, [], "обычная", head="ccc333"),
+    ])
+
+    class R:
+        stdout = bodies
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: R())
+    assert critic.last_head("o/r", "5") == "ccc333"
+    assert critic.last_head("", "5") == ""
+
+
+def test_hard_checks_risk_loosening_only():
+    """04.12: ослабление законов риска — красное; ужесточение и нейтральное — проходит."""
+    loose = "-DAY_STOP=0.03\n+DAY_STOP=0.05\n"
+    tight = "-GOLDEN_RISK_GRID=0.01\n+GOLDEN_RISK_GRID=0.008\n"
+    assert any("ослабление" in x for x in critic.hard_checks(loose))
+    assert not critic.hard_checks(tight)
+    assert any("GOLDEN_RISK_TREND" in x for x in critic.hard_checks("+GOLDEN_RISK_TREND=0.03\n"))
+    assert not critic.hard_checks("+BOOK_W_DOWN_GRID=0.2\n")
+    assert critic.hard_checks("+OPTIONS_TRADING=on\n")

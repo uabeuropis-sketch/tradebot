@@ -81,10 +81,14 @@ def snapshot(eng, book: str) -> dict:
         by_coin[c] = by_coin.get(c, 0.0) + usd * betas[c] * -SHOCK
     worst = min(by_coin.items(), key=lambda kv: kv[1], default=("", 0.0))
     eq = eq or 1.0
+    beta_usd = sum((q * prices[c]) * betas.get(c, 1.0) for _b, c, q, _a in pos if prices.get(c))
     return {"book": book, "equity": round(eq, 2), "long_usd": round(long_usd, 2), "short_usd": round(short_usd, 2),
             "net_pct": round((long_usd - short_usd) / eq, 4), "gross_x": round((long_usd + short_usd) / eq, 3),
             "n_long": n_long, "n_short": n_short, "stress_down_pct": round(down / eq, 4),
-            "stress_up_pct": round(up / eq, 4), "worst_coin": f"{worst[0]} {worst[1] / eq:+.1%}" if worst[0] else ""}
+            "stress_up_pct": round(up / eq, 4), "worst_coin": f"{worst[0]} {worst[1] / eq:+.1%}" if worst[0] else "",
+            # 04.12 «одна ставка» (factor.py): какая доля денег в сделках — чистая ставка на BTC
+            "beta_share": round(abs(beta_usd) / (long_usd + short_usd), 3) if long_usd + short_usd else 0.0,
+            "beta_usd": round(beta_usd, 2)}
 
 
 def warnings(s: dict) -> list[str]:
@@ -94,6 +98,10 @@ def warnings(s: dict) -> list[str]:
         side = "вниз" if s["stress_down_pct"] <= s["stress_up_pct"] else "вверх"
         out.append(f"{s['book']}: если BTC за час уйдёт на {SHOCK:.0%} {side}, счёт потеряет {-worst:.1%} — "
                    f"больше дневного лимита {DAY_LIMIT:.0%}")
+    from .factor import ONE_BET_SHARE, ONE_BET_MIN_GROSS
+    if s.get("book") == "основной" and s.get("gross_x", 0) >= ONE_BET_MIN_GROSS and s.get("beta_share", 0) >= ONE_BET_SHARE:
+        out.append(f"{s['book']}: одна ставка — {s['beta_share']:.0%} денег в сделках держится на одном движении BTC "
+                   f"(бета ${s['beta_usd']:+,.0f}); нужны вторые ноги нейтральных книг, а не новые шорты")
     if max(s["n_long"], s["n_short"]) >= SAME_SIDE_WARN.get(s["book"], 6):
         side, n = ("лонгов", s["n_long"]) if s["n_long"] >= s["n_short"] else ("шортов", s["n_short"])
         out.append(f"{s['book']}: {n} {side} одновременно — позиции ведут себя как одна большая ставка")
@@ -120,6 +128,7 @@ class RiskOffice:
         self.snaps: list[dict] = []
         self.scen: dict = {}                           # книга → сценарии (scenarios.book_report)
         self.situation = ""                            # подсказка книги ситуаций (situations.advice)
+        self.stops: dict = {}                          # 04.12 ширина стопов и издержки в риске (stopcheck.py)
 
     def tick(self, books: list[tuple], now: float, every: float = 3600) -> str | None:
         """books: [(движок, "основной"), (арена, "арена")]. Раз в час: журнал, тревога при новом предупреждении."""
@@ -128,6 +137,7 @@ class RiskOffice:
         self.last = now
         self.snaps = [snapshot(e, name) for e, name in books if e is not None]
         self._scenarios(books)
+        self._stops(books)
         self._log(now)
         self._train(now)
         cur = {re.sub(r"[\d.,%+−-]+", "N", x) for s in self.snaps for x in warnings(s)}   # без чисел: та же беда не новая
@@ -172,6 +182,31 @@ class RiskOffice:
         except OSError:
             pass
 
+    def _stops(self, books) -> None:
+        """04.12 (Станислав: «этим должен был заниматься отдел рисков»): ширина стопов основного в суточных размахах
+        монеты, доля издержек в риске, стопы выбитые шумом. Файл stopcheck.json — мозгу и отделу обучения.
+        Без тревог и вызовов (Станислав 04.12, «дебюрократизация»: журналы — фоновые данные, а не волокита)."""
+        from . import stopcheck
+        for e, name in books:
+            if e is None or name != "основной":
+                continue
+            try:
+                with e.lock:
+                    self.stops = stopcheck.report(e, self.state_dir)
+            except Exception as ex:  # noqa: BLE001 — мерка не должна ломать риск-офис
+                print(f"stopcheck error: {type(ex).__name__}: {ex}", flush=True)
+                self.stops = {}
+            try:
+                import json
+                (self.state_dir / "stopcheck.json").write_text(
+                    json.dumps({**self.stops, "warnings": self.stop_warnings()}, ensure_ascii=False, default=float))
+            except OSError:
+                pass
+
+    def stop_warnings(self) -> list[str]:
+        from . import stopcheck
+        return stopcheck.warnings(self.stops) if self.stops else []
+
     def scen_warnings(self) -> list[str]:
         out = []
         for name, rep in self.scen.items():
@@ -186,7 +221,7 @@ class RiskOffice:
 
     def scen_text(self) -> str:
         from . import scenarios
-        if not self.scen:
+        if not self.scen and not self.stops:
             return ""
         parts = [scenarios.text(self.scen["основной"])] if "основной" in self.scen else []
         for name, rep in self.scen.items():
@@ -196,6 +231,11 @@ class RiskOffice:
                     parts.append(f"🎲 {name}: худшие 5% путей за сутки {p['worst']:+.2%}, потерять больше 2% — {p['p_loss2']:.0%}")
         if self.situation:
             parts.append(self.situation)
+        if self.stops:
+            from . import stopcheck
+            b = stopcheck.brief(self.stops)
+            if b:
+                parts.append(b)
         return "\n" + "\n".join(parts) if parts else ""
 
     def status(self) -> str:

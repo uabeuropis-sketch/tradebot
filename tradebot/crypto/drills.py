@@ -225,7 +225,7 @@ def d_no_chase(tmp):
         q, _, why = e.brain._check_open("trend", "SOL", 1.0, e.hist["SOL"][-1].close, False, maker=True)
     finally:
         bot.no_chase_atr = old
-    ok = q == 0 and "не догоняю" in why
+    ok = q == 0 and ("не догоняю" in why or "не догоняем" in why)   # 04.12: жёсткий Т-3 (#300) ловит раньше копии
     return ("ok" if ok else "fail"), ("рост +26% за сутки — вход в лонг не пущен" if ok else f"догоняет: {why}")
 
 
@@ -885,16 +885,18 @@ def d_codex(tmp):
         if "закон П-1" not in why:
             bad.append(f"месть: {why}")
         e.codex_cool = {}
-        e.codex_day = {"grid": (codex._day(e.now), -0.05 * e.account.sleeves["grid"].equity(e.prices))}
-        q, _, why = e.brain._check_open("grid", c, 1.0, e.prices[c], False, maker=True)
-        if "закон П-2" not in why:
-            bad.append(f"стоп-день: {why}")
+        if not codex._off("П-2"):              # 04.12: П-2 выключен осознанно (CODEX_OFF=П-2, #277) — не провал тревоги
+            e.codex_day = {"grid": (codex._day(e.now), -0.05 * e.account.sleeves["grid"].equity(e.prices))}
+            q, _, why = e.brain._check_open("grid", c, 1.0, e.prices[c], False, maker=True)
+            if "закон П-2" not in why:
+                bad.append(f"стоп-день: {why}")
     finally:
         if old is None:
             os.environ.pop("MARKET_SIDE_GUARD", None)
         else:
             os.environ["MARKET_SIDE_GUARD"] = old
-    return ("fail", "; ".join(bad)[:300]) if bad else ("ok", "Т-2, П-1, П-2: мозг не пустил все три нарушения")
+    laws = "Т-2, П-1" + ("" if codex._off("П-2") else ", П-2")
+    return ("fail", "; ".join(bad)[:300]) if bad else ("ok", f"{laws}: мозг не пустил нарушения (выключены осознанно: {os.getenv('CODEX_OFF', '') or 'нет'})")
 def d_add_against(tmp):
     """01.12 азбука: монета ушла против позиции ≥ ADD_AGAINST_ATR часовых диапазонов за сутки — добор не пускаем."""
     from .brain import _on_env
@@ -1179,6 +1181,8 @@ def d_think(tmp):
     if not any("Пачка входов" in c or "спорный" in c or "только что вошёл" in c for c in calls):
         return "fail", "вход не дошёл до ИИ"
     if abs(pos.qty) > abs(q0) * 0.75:
+        if getattr(e, "hard_only", False):      # 04.12: на основном ИИ только советует (MAIN_HARD_ONLY, 03.12) — не провал
+            return "ok", f"вход обдуман ИИ ({len(calls)} вызова), «урезать» — совет: основной решают жёсткие проверки"
         return "fail", "ИИ сказал «урезать», а позиция не урезана"
     return "ok", f"вход обдуман ИИ ({len(calls)} вызова), «урезать» исполнено, позиция {q0:.4g} → {pos.qty:.4g}"
 
@@ -1320,6 +1324,22 @@ def d_rollout(tmp):
     return "ok", "правило основного с двойником 3 ч и 12 сделками — чекап поднял тревогу"
 
 
+def d_arena_crowd(tmp):
+    """04.12 Р-20 (совещание 03.12): пять копий арены шортили ETH одной ставкой и вместе получили золотой стоп.
+    Третья направленная копия в ту же монету и сторону за час — отказ."""
+    from .arena import ArenaEngine
+    from .config import CryptoConfig
+    if int(os.getenv("ARENA_CROWD_MAX", "2") or 0) <= 0:
+        return "off", "ARENA_CROWD_MAX=0: лимит копий в одной ставке выключен"
+    e = ArenaEngine(CryptoConfig(state_dir=Path(tmp)), persist=False, bots=["trend_part", "pyramid", "pyramid_trail"])
+    e.now = 1_764_000_000
+    e.brain.__dict__.setdefault("crowd_log", {})[("ETH", -1)] = {"trend_part": e.now - 60, "pyramid": e.now - 30}
+    why = e.brain.crowd_cap("pyramid_trail", "ETH", -1.0)
+    ok = "Р-20" in why
+    return ("ok" if ok else "fail"), ("третья копия в шорт ETH за час — отказ" if ok
+                                      else "пять копий могут поставить на одно и то же")
+
+
 SIGNALS = [
     ("выключатель /kill", "Риск-офис", "закрыть всё, включая биржи, и не пускать входы", d_kill_switch),
     ("риск портфеля на сутки хуже −2,5% счёта (сценарии)", "Мозг (основной) по риск-офису",
@@ -1333,6 +1353,7 @@ SIGNALS = [
     ("серия убытков бота", "Мозг", "пауза новых входов 4 ч", d_cooldown),
     ("сторона бота проигрывает против рынка", "Мозг (арена)", "выключить сторону, пока рынок против", d_side_ban),
     ("почти все монеты растут, а бот шортит", "Мозг (основной)", "не открывать против ширины рынка", d_breadth_gate),
+    ("три копии арены в одну монету и сторону за час", "Мозг (арена)", "третьей — отказ (Р-20)", d_arena_crowd),
     ("бот основного 3 ч без единого входа", "Надзор", "вызов Центра с причиной отказов", d_main_no_entries),
     ("реальный вход", "Центр обучения (веер)", "вести 11 теневых вариантов на живых ценах", d_fan),
     ("стратегия не подходит режиму рынка", "Мозг + движок основного (книга режимов)",

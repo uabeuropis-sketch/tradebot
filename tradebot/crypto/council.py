@@ -199,6 +199,9 @@ def departments(arena_dir: Path, arena=None, today: str | None = None) -> dict:
         print(f"coinbook error: {type(e).__name__}: {e}", flush=True)
     from . import school                          # память: что центр обучения уже выяснил за неделю
     rep["память"] = school.memory(arena_dir.parent)
+    frozen = main_frozen()                        # 04.12: заморозка Р-5 снята 01.12 — председатель не должен считать иначе
+    rep["основной портфель"] = (f"заморожен до {frozen} (Р-5): правки основного копятся" if frozen else
+                                "НЕ заморожен (Р-5 снята 01.12): конкретные правки основного можно предлагать в propose_main")
     return rep
 
 

@@ -184,8 +184,8 @@ def gold_budget(eng, bot: str) -> float | None:
     # поздние — крохи (стоп в 0,7% — ближе часового шума). Теперь бюджет — доля GOLDEN_SLOTS мест, не меньше:
     # стопы ровнее, а больше GOLDEN_SLOTS полных позиций лимит риска (risk_room) не пустит.
     n = sum(1 for p in sl.positions.values() if abs(getattr(p, "qty", 0) or 0) > 1e-12)
-    from .brain import MARKET_NEUTRAL
-    if bot.split("_")[0] in MARKET_NEUTRAL:
+    from .codex import is_neutral
+    if is_neutral(bot):
         # 04.12 А-3: ноги нейтральной книги гасят друг друга (лонг сильных + шорт слабых), риск книги — по парам.
         # Делили на все ноги: у pairs 6 ног по $1650 получали стоп −$17…−20 (1,2% цены, ближе часового шума),
         # лонг-ноги выбивало, книга оставалась одними шортами (02.12 FET, HYPE). Теперь — на число пар.
@@ -210,12 +210,24 @@ def plan_budget(eng, bot: str, coin: str) -> float | None:
     return p.get("gold_usd")
 
 
-def gold_floor(eng, coin: str | None) -> float:
+def _min_atr(eng, bot: str | None) -> float:
+    """Минимальное расстояние стопа в часовых диапазонах: своё у копии арены (атрибут бота gold_min_atr,
+    04.12 двойники «стоп 3 / 4,5 шага», П-036), иначе GOLDEN_MIN_ATR."""
+    if bot:
+        for b in getattr(eng, "bots", None) or ():
+            if b.name == bot:
+                v = getattr(b, "gold_min_atr", None)
+                return float(v) if v else GOLD_MIN_ATR
+    return GOLD_MIN_ATR
+
+
+def gold_floor(eng, coin: str | None, bot: str | None = None) -> float:
     """Минимальное расстояние золотого стопа в $ цены: GOLDEN_MIN_ATR часовых диапазонов монеты (0 — без истории)."""
-    if not coin or GOLD_MIN_ATR <= 0:
+    k = _min_atr(eng, bot)
+    if not coin or k <= 0:
         return 0.0
     try:
-        return GOLD_MIN_ATR * atr_of(eng, coin)
+        return k * atr_of(eng, coin)
     except Exception:  # noqa: BLE001
         return 0.0
 
@@ -230,7 +242,7 @@ def golden_stop(eng, bot: str, qty: float, avg: float, budget: float | None = No
     b = budget or gold_budget(eng, bot)
     if not b:
         return None
-    d = max(b / abs(qty), gold_floor(eng, coin))
+    d = max(b / abs(qty), gold_floor(eng, coin, bot))
     if GOLD_MAX_DIST > 0:
         d = min(d, avg * GOLD_MAX_DIST)
     return avg - (1 if qty > 0 else -1) * d
@@ -280,6 +292,21 @@ def side_risk(eng, side: int) -> float:
     return sum(open_risk(eng, b, side) for b in eng.account.sleeves if not toolkit.is_school(b))
 
 
+def _balancing_leg(eng, bot: str, sl, q: float, price: float) -> float:
+    """04.12 (Станислав: «одна ставка»): нога нейтральной книги, которая ВЫРАВНИВАЕТ книгу (у книги чистый шорт,
+    заявка — лонг, и наоборот), риск не добавляет, а снимает: монеты ходят вместе (связь с BTC 0,7–0,9), лонг сильной
+    гасит шорты слабых. Её не режем лимитом «нет места для риска» (03.12 sch_strong_weak: шорты BNB/ETH заняли место,
+    лонг NEAR отклонён — книга стала одним шортом). Размер — не больше чистого перекоса книги. 0 — не такая нога."""
+    from .codex import is_neutral
+    if not is_neutral(bot):
+        return 0.0
+    px = eng.prices or {}
+    net = sum((p.qty or 0) * (px.get(c) or p.avg or 0) for c, p in sl.positions.items())
+    if net * q >= 0 or not price:
+        return 0.0
+    return min(1.0, abs(net) / (abs(q) * price))
+
+
 def risk_room(eng, bot: str, coin: str, q: float, price: float) -> tuple[float, str]:
     """03.12 (карточка «Шире, меньше позиций»): доля заявки, которую можно открыть, чтобы риск всех позиций бота
     до золотых стопов не превысил GOLDEN_BOOK_RISK его капитала. 1.0 — целиком, 0 — отказ; вторым — пояснение."""
@@ -296,7 +323,7 @@ def risk_room(eng, bot: str, coin: str, q: float, price: float) -> tuple[float, 
     pos = sl.pos(coin)
     q0 = getattr(pos, "qty", 0) or 0
     q0 = q0 if q0 * q > 0 else 0.0                  # встречная заявка закрывает, а не добирает
-    fl = gold_floor(eng, coin)
+    fl = gold_floor(eng, coin, bot)
     b = (plan_budget(eng, bot, coin) if q0 else None) or gold_budget(eng, bot) or 0.0
     before = abs(q0) * max(b / abs(q0), fl) if q0 else 0.0
     used = open_risk(eng, bot)
@@ -319,6 +346,9 @@ def risk_room(eng, bot: str, coin: str, q: float, price: float) -> tuple[float, 
             why = (f"риск всех {'лонгов' if sd > 0 else 'шортов'} ядра до стопов ${used_s:.0f} из ${cap_s:.0f} "
                    f"({side_cap():.0%} счёта): связанные монеты — одна ставка")
     if room <= 1e-9 * eq:
+        k_bal = _balancing_leg(eng, bot, sl, q, price)
+        if k_bal > 0:
+            return k_bal, ""
         return 0.0, why
     if fl <= 0:                                      # без истории стоп считается от бюджета — его хватает
         return 1.0, ""

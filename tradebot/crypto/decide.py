@@ -56,7 +56,14 @@ def _w(trust, dept: str) -> float:
         n, p = trust.n(f"спор: {dept}"), trust.p(f"спор: {dept}")
     except Exception:  # noqa: BLE001
         return 1.0
-    return 1.0 if n < MIN_TRUST_N else max(0.5, min(1.5, 2 * p))
+    w = 1.0 if n < MIN_TRUST_N else max(0.5, min(1.5, 2 * p))
+    try:                                       # 04.12 право мозга «task»: сорвал задачу — голос ×0,5 на сутки
+        from . import rights
+        if rights.enabled() and rights.CURRENT:
+            w *= rights.CURRENT[0].dept_mult(dept)
+    except Exception:  # noqa: BLE001
+        pass
+    return w
 
 
 def decide(ctx: dict) -> dict:

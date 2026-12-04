@@ -288,8 +288,12 @@ class PaperAccount:
             w = csv.writer(f)
             if new:
                 w.writerow(["time_utc", "bot", "coin", "side", "qty", "price", "notional", "fee", "realized_pnl", "reason"])
+            # 05.12 Т-904: итог и комиссия — с точностью 1e-6, а не до цента. У сетки и лесенки итог сделки почти
+            # постоянный (0,8% лота, шаг 2%), и округление до цента шло в одну сторону: за 600 сделок журнал разошёлся
+            # со счётом на $0.3–0.5 (ladder_kb −0.35, grid_a5 +0.28) — ложная С1 «сверка не сходится». Сверка, база
+            # сделок и книга прибыли суммируют этот столбец — он должен быть точным (сторож tests/test_journal_precision.py).
             w.writerow([self.clock().isoformat(timespec="seconds"), bot, coin, "buy" if qty > 0 else "sell",
-                        f"{abs(qty):.8g}", f"{price:.8g}", f"{abs(qty) * price:.2f}", f"{fee:.4f}", f"{pnl:.2f}", reason])
+                        f"{abs(qty):.8g}", f"{price:.8g}", f"{abs(qty) * price:.2f}", f"{fee:.6f}", f"{pnl:.6f}", reason])
 
     # ---- сохранение ----
     def to_dict(self):

@@ -229,3 +229,20 @@ def test_cta_daily_range_scales_by_sqrt_time():
     b.on_hour("X", h, type("C", (), {"account": _Acc()})())
     d, stop, _, _ = b.st["X"]["sig"]
     assert abs((stop - h[-1].close) - 3 * atr4(h) * 6 ** 0.5) < 1e-9
+
+
+def test_school_arm_without_share_says_why_not_stop(tmp_path, monkeypatch):
+    """04.12 аудитор №10: «нельзя поставить стоп ×21» у sch_grid_short — рукав с долей 0, а не беда со стопом."""
+    e = _main(tmp_path, monkeypatch)
+    e.desk.state = -1
+    sl = e.account.sleeves["sch_grid_short"]
+    sl.capital, sl.realized = 0.0, 0.0
+    c = e.cfg.coins[0]
+    q, verdict, why = e.brain._check_open("sch_grid_short", c, -0.01, e.prices[c], False)
+    assert q == 0 and "нельзя поставить стоп" not in why and "без доли" in why
+    from tradebot.crypto import oversight
+    assert oversight.starve_level(why) == "watch"
+    e.account.sleeves["grid"].capital = 0.0         # у ядра прежнее золотое правило
+    e.account.sleeves["grid"].realized = 0.0
+    q, _, why = e.brain._check_open("grid", c, 0.01, e.prices[c], False)
+    assert q == 0

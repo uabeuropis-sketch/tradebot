@@ -8,11 +8,18 @@
   * недельный комитет по основному (дни и сделки v2).
 v1 при этом живёт тенями на арене (роль «тень v1» в описи) и в ночном двойнике — честное сравнение к 8.12.
 MAIN_EPOCH_UTC в config/settings.env сдвигает начало эпохи при следующей смене версии.
+
+04.12 (Станислав: «новая версия живёт по новым правилам и новым данным»): одна граница — cut(). Всё, что НАКАЗЫВАЕТ
+или ЗАПРЕЩАЕТ по итогам сделок (отсев, С-5, серии убытков, наклон долей по доходу), считает только сделки после
+последнего сброса счёта (reset_<метка>.json, фаза done) и, у основного, после MAIN_EPOCH_UTC. Знания (база стратегий,
+бэктесты, уроки, tradedb, brain.db) не стираются — это опыт, а не приговор.
 """
 from __future__ import annotations
 
+import json
 import os
 from datetime import datetime
+from pathlib import Path
 
 DEFAULT = "2026-12-01T07:00:00+00:00"
 
@@ -26,3 +33,25 @@ def main_since() -> float:
 
 def main_since_iso() -> str:
     return os.getenv("MAIN_EPOCH_UTC", DEFAULT)
+
+
+def reset_ts(state_dir) -> float:
+    """Время последнего завершённого сброса счёта (reset_<метка>.json рядом с состоянием, фаза done); 0 — не было."""
+    best = 0.0
+    try:
+        files = list(Path(state_dir).glob("reset_*.json"))
+    except (OSError, TypeError):
+        return 0.0
+    for p in files:
+        try:
+            d = json.loads(p.read_text())
+        except (OSError, ValueError):
+            continue
+        if isinstance(d, dict) and d.get("phase") == "done":
+            best = max(best, float(d.get("t_begin") or d.get("t_done") or 0))
+    return best
+
+
+def cut(state_dir, main: bool = False) -> float:
+    """Единая граница «новый счёт»: сделки раньше неё не судят ботов (запреты, отсев, штрафы, наклон долей)."""
+    return max(reset_ts(state_dir), main_since() if main else 0.0)

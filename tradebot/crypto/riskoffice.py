@@ -101,7 +101,7 @@ def warnings(s: dict) -> list[str]:
     from .factor import ONE_BET_SHARE, ONE_BET_MIN_GROSS
     if s.get("book") == "основной" and s.get("gross_x", 0) >= ONE_BET_MIN_GROSS and s.get("beta_share", 0) >= ONE_BET_SHARE:
         out.append(f"{s['book']}: одна ставка — {s['beta_share']:.0%} денег в сделках держится на одном движении BTC "
-                   f"(бета ${s['beta_usd']:+,.0f}); капитал учебного кошелька — в нейтральные книги")
+                   f"(бета ${s['beta_usd']:+,.0f}); нужны вторые ноги нейтральных книг, а не новые шорты")
     if max(s["n_long"], s["n_short"]) >= SAME_SIDE_WARN.get(s["book"], 6):
         side, n = ("лонгов", s["n_long"]) if s["n_long"] >= s["n_short"] else ("шортов", s["n_short"])
         out.append(f"{s['book']}: {n} {side} одновременно — позиции ведут себя как одна большая ставка")

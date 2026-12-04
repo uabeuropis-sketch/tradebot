@@ -377,17 +377,17 @@ def weights(e, key: str | None = None) -> dict:
     ch = choose(e, key)
     if not ch:
         return {}
-    # 04.12 (Станислав: «мы идём одной ставкой»): нейтральные книги — главный способ не зависеть от одного движения BTC,
-    # поэтому им полная доля (было 0,5), а когда книга счёта — одна ставка (factor.one_bet), — двойная (DIVERSIFY_BOOST).
-    # «Против рынка» остаётся половиной.
+    # 04.12 (Станислав: «мы идём одной ставкой»): при флаге «одна ставка» (factor.one_bet) нейтральным книгам можно дать
+    # больший вес — DIVERSIFY_BOOST, по умолчанию 1 (выключено). Проверка на истории 04.12: вес нейтральных 1,0 вместо 0,5
+    # забирал долю у ядра и стоил тренду на свежем окне −$680 (−1,6%/мес к main); с весом 0,5 — 0,00. «Против рынка» — 0,5.
     boost = 1.0
     try:
         from . import factor
         if factor.one_bet(e):
-            boost = float(os.getenv("DIVERSIFY_BOOST", "2") or 2)
+            boost = float(os.getenv("DIVERSIFY_BOOST", "1") or 1)
     except Exception:  # noqa: BLE001 — замер не мешает кошельку
         pass
-    w = {n: (boost if (spec(n) or {}).get("neutral") else 0.5 if (spec(n) or {}).get("against") else 1.0) for n in ch}
+    w = {n: (0.5 * boost if (spec(n) or {}).get("neutral") else 0.5 if (spec(n) or {}).get("against") else 1.0) for n in ch}
     for n in w:                              # этап 2 (03.12): база трейдера — полки ситуации и опыт по ним
         w[n] *= kb_fit(e, n)[0]
     tot = sum(w.values())

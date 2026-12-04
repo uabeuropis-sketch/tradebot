@@ -12,6 +12,8 @@ import os
 from pathlib import Path
 
 KEEP = int(os.getenv("SPEED_KEEP", "120"))
+SLOW_S = float(os.getenv("SPEED_SLOW_S", "5"))     # 04.12: цикл дольше — разложить по этапам (куда ушли секунды)
+SLOW_KEEP = 20
 
 
 def note(folder, t0: float, marks: list, main_t: float | None = None) -> dict:
@@ -31,6 +33,21 @@ def note(folder, t0: float, marks: list, main_t: float | None = None) -> dict:
     out = {"t": round(t0), "price_s": round(price, 1), "loop_s": round(loop, 1),
            "price_med_1h": ps[len(ps) // 2], "price_max_1h": ps[-1],
            "loop_max_1h": max(r[2] for r in rows), "n_1h": len(rows), "rows": rows}
+    slow = [x for x in (d.get("slow") or []) if x.get("t", 0) > t0 - 86400][-SLOW_KEEP + 1:]
+    if loop > SLOW_S:                                       # 04.12 Станислав: «починить процессами» — видеть виновника
+        prev, parts = t0, {}
+        for name, t in marks:
+            if t - prev >= 0.5:
+                parts[name] = round(parts.get(name, 0) + t - prev, 1)
+            prev = t
+        slow.append({"t": round(t0), "loop_s": round(loop, 1), "parts": parts})
+    if slow:
+        out["slow"] = slow[-SLOW_KEEP:]
+        top = {}
+        for x in out["slow"]:
+            for k, v in x["parts"].items():
+                top[k] = round(top.get(k, 0) + v, 1)
+        out["slow_top_24h"] = dict(sorted(top.items(), key=lambda kv: -kv[1])[:5])
     ms = sorted(r[3] for r in rows if len(r) > 3)
     if ms:                                                  # 03.12: свеча → решение основного счёта (без арены)
         out.update(main_s=round(main, 2) if main is not None else None, main_med_1h=ms[len(ms) // 2],

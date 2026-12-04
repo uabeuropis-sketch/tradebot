@@ -672,10 +672,15 @@ class Brain:
         from . import rights
         rg = rights.get(e) if rights.enabled() else None
         off = rg.active(e.now or 0, "bot_off", bot) if rg else None
-        if off:
-            return 0.0, "отклонено", f"мозг выключил бота ({off['id']}): {off['why']}"
         cd = getattr(e, "cooldown", None) or {}
         soft: list = []                        # 04.12 мягкие отказы, ставшие учебной ставкой (fastmode.py)
+        if off:
+            # 04.12 единая модель (правило №5 «советник не отказывает»; аудитор: П-69 держал sch_pairs_rev 12 ч по
+            # таймеру): bot_off — совет ИИ-мозга. На демо (арена, кошелёк) — учебная ставка ×0,25: бот даёт свежие
+            # закрытия, по ним право снимается условием (rights.tick). Ядро основного и живые деньги — отказ, как было.
+            r_ = fastmode.soften(e, bot, "мозг выключил бота", f"мозг выключил бота ({off['id']}): {off['why']}", soft)
+            if r_ is not None:
+                return r_
         _relax_pauses(e, bot, coin)
         if cd.get(bot, 0) > (e.now or 0):
             # право мозга (oversight.py, 01.12): пауза новых входов после серии убытков; не аномалия, бот исправен.

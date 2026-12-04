@@ -686,6 +686,15 @@ class Brain:
             return 0.0, "отклонено", "цена заявки вне текущей свечи (похоже на ошибку)"
         sl_ = acc.sleeves.get(bot)
         if sl_ is None or sl_.equity(e.prices or {coin: price}) <= 0:
+            from . import toolkit
+            if toolkit.is_school(bot):
+                # 04.12 (аудитор, строка №10 «нельзя поставить стоп ×21» у sch_grid_short): это не стоп и не шаг цены.
+                # Распределитель кошелька дал рукаву 0 — мозг не выбрал его под рынок или кошелёк на паузе; рукав
+                # доводит свои позиции и новых не открывает. Как у фондов-платформ: у капсулы без капитала нет
+                # мандата на вход — причина «нет доли», а не «нельзя поставить стоп».
+                g = toolkit.guard(e)
+                return 0.0, "отклонено", (g or "учебный рукав без доли: мозг не выбрал его под этот рынок — "
+                                               "новые входы ждут выбора, позиции доводятся своими стопами")
             # золотое правило (01.12): без стопа не входим; золотой стоп мозга считается от капитала бота
             return 0.0, "отклонено", "нельзя поставить стоп: у бота нет капитала — без стопа не входим"
         pl = getattr(e, "pilot", None)
@@ -974,6 +983,9 @@ class Brain:
             tc = riskdial.tier_cap(e, coin, 1 if q > 0 else -1)
             if tc is not None:
                 caps[tc[1]] = tc[0]
+            xc = riskdial.exposure_cap(e, bot, coin, 1 if q > 0 else -1, usd, price)
+            if xc is not None:
+                caps[xc[1]] = xc[0]
             cm, cwhy = getattr(self, "_conv", (1.0, ""))
             if cm < 1:
                 caps[cwhy] = usd * cm

@@ -112,3 +112,30 @@ def test_trend_size_capped_by_stop_budget():
     assert abs(usd - 1000.0) < 1e-6 and "черепах" in why        # 0,5% × $10 000 / 5%
     usd, _ = bot._cap_by_stop(ctx, 100.0, 95.0, 500.0)
     assert usd == 500.0                                         # только уменьшает
+
+
+def test_every_bot_in_exactly_one_capsule():
+    """04.12: 6 капсул крипты (+ страховка и контроль вне 500%) — каждый бот арены, кошелька и ядра ровно в одной."""
+    from tradebot.crypto import arena, toolkit
+    coins = ["BTC", "ETH", "SOL"]
+    seen = {}
+    for n, f in arena.ARENA_BOTS.items():
+        seen[n] = charter.capsule_of(n, f(coins))
+    for b in toolkit.make_bots(coins):                # только рукава, у которых есть бот (не «знаем, не торгуем»)
+        seen[b.name] = charter.capsule_of(b.name, b)
+    for n in ("grid", "ladder", "trend", "breakout", "cta", "pairs", "relval", "hunt_long", "hunt_short"):
+        seen[n] = charter.capsule_of(n)
+    bad = {n: c for n, c in seen.items() if c not in charter.CAPSULES}
+    assert not bad, bad
+    assert sum(1 for c in charter.CAPSULES.values() if c["in_500"]) == 6
+
+
+def test_capsule_meaning_not_class():
+    c = charter.capsule_of
+    assert c("strong_weak") == c("sch_alts_btc") == c("pairs") == "pairs"
+    assert c("capit_bounce") == c("ladder") == "grid"
+    assert c("rally_short") == c("sch_retest_short") == c("trend_brain_chand") == c("cta_trend") == "trend"
+    assert c("fastbo_m5") == c("scalp_trail") == c("sch_hunt_short") == "hunters"
+    assert c("basis_snap") == c("carry") == "carry"
+    assert c("hedge_a15") == "insurance" and c("coin") == "control"
+    assert c("liq_snap") == c("whale_follow") == "hybrids"

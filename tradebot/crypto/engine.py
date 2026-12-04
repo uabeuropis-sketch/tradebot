@@ -614,7 +614,13 @@ class Engine:
                 alp = [c for c in venues.alpaca_only(cfg.state_dir) if c not in cfg.coins]
                 # 04.12 Станислав: монеты, которых нет на Bybit, но есть на Alpaca, — в ту же крипто-книгу (один кейс):
                 # общий риск-бюджет и потолок беты, исполнение на Alpaca, только лонг (venues.py)
-                cb = CtaTrendBot(list(cfg.coins) + alp, side=0, risk=0.01)
+                # 04.12 загрузка 100→250→500% (капсулы как у фондов): CTA «всегда в рынке» — вход по большинству
+                # горизонтов (CORE_CTA_NEED=0.34 ≈ 2 из 3 → 1 из 3, как cta_always на арене), больше позиций на сторону
+                # (CORE_CTA_MAX_SIDE). Риск сделки ≤1% (закон) — CORE_CTA_RISK не выше 0.01. По умолчанию как было.
+                cb = CtaTrendBot(list(cfg.coins) + alp, side=0,
+                                 risk=min(float(os.getenv("CORE_CTA_RISK", "0.01") or 0.01), 0.01),
+                                 need=float(os.getenv("CORE_CTA_NEED", str(2 / 3)) or 2 / 3))
+                cb.max_side_open = int(os.getenv("CORE_CTA_MAX_SIDE", "6") or 6)
                 cb.long_only = set(alp)
                 cb.name, cb.family = "cta", "trend"
                 arena.ARENA_NAMES.setdefault("cta", "Тренд CTA (ядро)")

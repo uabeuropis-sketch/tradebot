@@ -222,3 +222,26 @@ def test_entry_waits_for_pullback(tmp_path):
     o = h.books["hunt_long"].orders["RUNUSDT"]
     bid = api.bars15[-1]["c"]
     assert o["px"] < bid and abs((bid - o["px"]) - hunt.PULLBACK_ATR * o["atr"]) < 1e-9
+
+
+def test_scam_risk_flag_cuts_size_not_entry(tmp_path):
+    """04.12 Станислав: флаг скам-риска — юрисдикция разведки; вход не запрещает, режет размер."""
+    ok = {"coin": "OK", "turnover": 5e7, "chg24": 0.05, "spread": 0.0003, "age_d": 400}
+    assert hunt.scam_risk(ok) == (0, [])
+    young = {**ok, "age_d": 40}
+    assert hunt.scam_risk(young)[0] == 1
+    pump = {**ok, "chg24": 0.6}
+    assert hunt.scam_risk(pump)[0] == 2
+    bars = _bars([100.0] * 10 + [140.0] * 3)
+    assert hunt.scam_risk(ok, bars)[0] == 2                              # скачок +40% за час
+    ext = {"OK": {"level": 2, "why": ["float 15%", "разлок 8% через 3 дня"]}}
+    lvl, why = hunt.scam_risk(ok, None, ext)
+    assert lvl == 2 and "разлок 8% через 3 дня" in why
+    (tmp_path / "kb").mkdir()
+    (tmp_path / "kb" / "scam_cache.json").write_text(json.dumps({"t": NOW, "coins": {"RUN": {"level": 1, "why": ["команда держит 70%"], "t": NOW}}}))
+    h = hunt.Hunt(tmp_path / "arena", FakeApi(_flat_then_run(1), {}))
+    h.tick(NOW)
+    c = next(x for x in h.cands if x["coin"] == "RUN")
+    assert c["scam"] == 1 and "команда держит 70%" in c["why"]
+    assert c["size"] == hunt.tier(c["score"])[1] * 0.5
+    assert "RUNUSDT" in h.books["hunt_long"].orders                     # вход есть, размер урезан

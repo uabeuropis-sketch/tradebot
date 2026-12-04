@@ -171,7 +171,7 @@ SHELF_LINKS: dict[str, list[str]] = {
 
 # Боты арены (crypto/kbbots.py, имя бота = id): статус «arena», отборщик kb/select.py берёт их в учебный кошелёк.
 BOTS = {"liq_snap", "news_confirm", "squeeze_ride", "stop_hunt_reclaim", "grid_to_trend", "btc_lead_alts",
-        "session_handoff", "weekend_grid_thin", "whale_follow", "basis_snap"}
+        "session_handoff", "weekend_grid_thin", "whale_follow", "basis_snap", "funding_clock"}
 HUNT_BOOKS = {"listing_fade_fast": "hunt_listing"}   # не бот арены, а книга охотника (crypto/hunt.py), журнал hunt_trades.csv
 for _s in OURS:
     if _s["id"] in BOTS or _s["id"] in HUNT_BOOKS:
@@ -186,7 +186,7 @@ MECHANISMS = {"regime_switch_fast": "regime_desk.py + regime_book.py + turnshado
 # Что нужно, чтобы стратегия получила бота (по правилу журнала — только то, что не исполнено).
 NEEDS = {
     "liq_snap": "бот на часовых свечах есть; ликвидации раз в минуту ускорят вход",
-    "funding_clock": "бот не сделан: фандинг в архиве раз в час, время расчёта бирж в коде не ведётся",
+    "funding_clock": "бот есть (04.12): окно 45–50 мин перед расчётом Bybit 0/8/16 UTC, фандинг Hyperliquid раз в час (crowd.py); минутный фандинг Bybit — ускорит",
     "news_confirm": "бот по свече-событию есть; ИИ-лента новостей (RSS + классификация в think.py) — план 05–06.12",
     "squeeze_ride": "бот есть (фандинг crowd.py вживую, сжатие — на истории)",
     "stop_hunt_reclaim": "бот есть",

@@ -943,12 +943,62 @@ class BasisSnapBot(KbBot):
         return f"перекос сошёлся (z {z:+.1f})" if z is not None and abs(z) < self.Z_OUT else ""
 
 
+class FundingClockBot(KbBot):
+    """Наша: часы фандинга (04.12, отдел гибридов, docs/HYBRIDS_RU.md). За 15 минут до расчёта фандинга Bybit
+    (0, 8, 16 UTC) при крайнем фандинге (|средний за 8 ч| ≥ 50% годовых — толпа сильно перекошена) и цене, которая за
+    час не идёт в сторону толпы, — малая позиция против толпы мейкером; держим 30 минут (до ~15 мин после расчёта),
+    стоп 1 ATR часа, цель 1 ATR. Как у топов: базисные и арбитражные столы снимают фандинг, а перекладка толпы вокруг
+    расчёта — известный внутридневной эффект; фонды перекладываются редко, мы — по минутам.
+    Пессимист: ход мелкий, комиссия тейкера съест его — поэтому вход мейкером и риск 0,25%; толпа бывает права дольше;
+    фандинг берём с Hyperliquid (crowd.py) как замер перекоса толпы, а расчёт — по часам Bybit. В прогонах истории молчит."""
+    name, fam, need, hold_h = "funding_clock", "meanrev", 30, 0.5
+    risk = 0.0025
+    live = False
+    F_MIN, WIN = 0.50, (45, 50)                   # порог годовых; минуты окна входа перед расчётом
+
+    @staticmethod
+    def before_settle(t: float) -> bool:
+        h, m = int(t // 3600) % 24, int(t // 60) % 60
+        return h % 8 == 7 and FundingClockBot.WIN[0] <= m < FundingClockBot.WIN[1]
+
+    def on_hour(self, coin, hist, ctx):
+        self._h = self.__dict__.setdefault("_h", {})
+        self._h[coin] = hist[-30:] if hist else []
+        if self.live:
+            from . import crowd
+            crowd.refresh(ctx.now)
+
+    def on_bar(self, coin, bar, ctx):
+        s = self.st[coin]
+        if ctx.account.sleeves[self.name].pos(coin).qty:
+            if not self.time_stop(coin, ctx, self.hold_h, bar.close):
+                self.manage(coin, bar, ctx)
+            return
+        if "entry" in s:
+            self._flat(coin)
+        if not self.before_settle(ctx.now) or not ctx.can_open or s.get("done") == int(ctx.now // 3600):
+            return
+        s["done"] = int(ctx.now // 3600)
+        f = _fund(coin, ctx.now, 8)
+        hist = getattr(self, "_h", {}).get(coin) or []
+        if f is None or abs(f) < self.F_MIN or len(hist) < 16:
+            return
+        d = -1 if f > 0 else 1                      # толпа в лонге (платит фандинг) — встаём в шорт, и наоборот
+        a, px = atr(hist[:-1], 14), bar.close
+        if not a or (px - hist[-2].close) * -d > 0:  # за час цена идёт в сторону толпы — не стоим на пути
+            return
+        if not self.allowed(ctx, d):
+            return
+        self.enter(coin, d, px, px - d * a, px + d * a, ctx,
+                   f"часы фандинга: фандинг {f:+.0%} годовых, до расчёта 15 мин — против толпы", maker=True)
+
+
 KB_BOTS = {c.name: c for c in (Rsi2Bot, BollFadeBot, ZScoreBot, IbsBot, KeltnerFadeBot, TurtleSoupBot, HolyGrailBot,
                                ShortTermRevBot, MaCrossBot, TurtleBot, SupertrendBot, HmaTrendBot, AdxTrendBot,
                                IchimokuBot, TrendMtfBot, Nr7Bot, VolBreakoutBot, LondonBreakBot, BreakdownShortBot,
                                LowerHighShortBot, LiqSnapBot, NewsConfirmBot, SqueezeRideBot,
                                StopHuntReclaimBot, GridToTrendBot, BtcLeadAltsBot, SessionHandoffBot, WeekendGridThinBot,
-                               WhaleFollowBot, BasisSnapBot)}
+                               WhaleFollowBot, BasisSnapBot, FundingClockBot)}
 ARENA_NAMES.update({
     "rsi2_crypto": "База: откат RSI(2)", "boll_fade": "База: возврат от полос Боллинджера",
     "zscore": "База: z-оценка к средней", "ibs": "База: IBS дня", "keltner_fade": "База: возврат от канала Кельтнера",
@@ -962,7 +1012,8 @@ ARENA_NAMES.update({
     "squeeze_ride": "Наша: езда на шорт-сквизе", "stop_hunt_reclaim": "Наша: снятие стопов и возврат",
     "grid_to_trend": "Наша: сетка → тренд", "btc_lead_alts": "Наша: BTC ведёт альты",
     "session_handoff": "Наша: пробой на смене сессий", "weekend_grid_thin": "Наша: сетка выходных",
-    "whale_follow": "Наша: следом за лучшими кошельками", "basis_snap": "Наша: схождение перекоса перп/индекс"})
+    "whale_follow": "Наша: следом за лучшими кошельками", "basis_snap": "Наша: схождение перекоса перп/индекс",
+    "funding_clock": "Наша: часы фандинга"})
 
 # семья и по имени класса: конвейер арены (pipeline.py) и книга режимов читают regime_book.FAMILY_BY_CLASS
 from . import regime_book as _rb  # noqa: E402

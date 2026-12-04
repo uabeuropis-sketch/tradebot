@@ -103,3 +103,32 @@ def history_market(coin: str, default):
         return default
     from .market import BybitMarket
     return BybitMarket()
+
+
+# 04.12 вечер (координатор: «190 сделок TradFi почти все в шорт, −$122 — не берут ли сторону из режима крипты»).
+# Корень: отдел режима рынка (RegimeDesk) и поворот рынка (mkt_override) считаются по крипте (BTC + ширина монет),
+# а движок раздавал их ВСЕМ монетам бота — золоту, нефти, валюте и индексам тоже. Теперь у TradFi свой режим
+# по своей цене; движок подставляет его ботам на время вызова по такой монете (Engine._safe).
+OWN_MA_H = 480        # 20 дней часовых свечей: TradFi медленнее крипты, 50 дней — слишком поздно для разворота
+OWN_SLOPE_H = 72      # наклон средней за 3 дня
+_OWN: dict = {}
+
+
+def own_regime(coin: str, hist) -> int:
+    """Собственный режим TradFi-инструмента: +1 рост, −1 падение, 0 боковик/мало истории. Только по его цене,
+    ни BTC, ни ширина крипты сюда не входят. Память на последнюю свечу — O(1) на повторный вызов в том же часе."""
+    if not hist:
+        return 0
+    k = (getattr(hist[-1], "t", None), len(hist))
+    v = _OWN.get(coin)
+    if v is not None and v[0] == k:
+        return v[1]
+    from .strategies import market_regime
+    r = market_regime(hist, OWN_MA_H, OWN_SLOPE_H)
+    _OWN[coin] = (k, r)
+    return r
+
+
+def own_key(coin: str, hist) -> str:
+    """Режим TradFi-инструмента словами книги режимов: up / down / range."""
+    return {1: "up", -1: "down"}.get(own_regime(coin, hist), "range")

@@ -128,6 +128,7 @@ class RiskOffice:
         self.snaps: list[dict] = []
         self.scen: dict = {}                           # книга → сценарии (scenarios.book_report)
         self.situation = ""                            # подсказка книги ситуаций (situations.advice)
+        self.stops: dict = {}                          # 04.12 ширина стопов и издержки в риске (stopcheck.py)
 
     def tick(self, books: list[tuple], now: float, every: float = 3600) -> str | None:
         """books: [(движок, "основной"), (арена, "арена")]. Раз в час: журнал, тревога при новом предупреждении."""
@@ -136,6 +137,7 @@ class RiskOffice:
         self.last = now
         self.snaps = [snapshot(e, name) for e, name in books if e is not None]
         self._scenarios(books)
+        self._stops(books)
         self._log(now)
         self._train(now)
         cur = {re.sub(r"[\d.,%+−-]+", "N", x) for s in self.snaps for x in warnings(s)}   # без чисел: та же беда не новая
@@ -180,6 +182,31 @@ class RiskOffice:
         except OSError:
             pass
 
+    def _stops(self, books) -> None:
+        """04.12 (Станислав: «этим должен был заниматься отдел рисков»): ширина стопов основного в суточных размахах
+        монеты, доля издержек в риске, стопы выбитые шумом. Файл stopcheck.json — мозгу и отделу обучения.
+        Без тревог и вызовов (Станислав 04.12, «дебюрократизация»: журналы — фоновые данные, а не волокита)."""
+        from . import stopcheck
+        for e, name in books:
+            if e is None or name != "основной":
+                continue
+            try:
+                with e.lock:
+                    self.stops = stopcheck.report(e, self.state_dir)
+            except Exception as ex:  # noqa: BLE001 — мерка не должна ломать риск-офис
+                print(f"stopcheck error: {type(ex).__name__}: {ex}", flush=True)
+                self.stops = {}
+            try:
+                import json
+                (self.state_dir / "stopcheck.json").write_text(
+                    json.dumps({**self.stops, "warnings": self.stop_warnings()}, ensure_ascii=False, default=float))
+            except OSError:
+                pass
+
+    def stop_warnings(self) -> list[str]:
+        from . import stopcheck
+        return stopcheck.warnings(self.stops) if self.stops else []
+
     def scen_warnings(self) -> list[str]:
         out = []
         for name, rep in self.scen.items():
@@ -194,7 +221,7 @@ class RiskOffice:
 
     def scen_text(self) -> str:
         from . import scenarios
-        if not self.scen:
+        if not self.scen and not self.stops:
             return ""
         parts = [scenarios.text(self.scen["основной"])] if "основной" in self.scen else []
         for name, rep in self.scen.items():
@@ -204,6 +231,11 @@ class RiskOffice:
                     parts.append(f"🎲 {name}: худшие 5% путей за сутки {p['worst']:+.2%}, потерять больше 2% — {p['p_loss2']:.0%}")
         if self.situation:
             parts.append(self.situation)
+        if self.stops:
+            from . import stopcheck
+            b = stopcheck.brief(self.stops)
+            if b:
+                parts.append(b)
         return "\n" + "\n".join(parts) if parts else ""
 
     def status(self) -> str:

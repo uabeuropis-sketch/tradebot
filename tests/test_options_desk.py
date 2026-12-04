@@ -320,3 +320,21 @@ def test_desk_adopts_open_positions_on_bybit_once_per_hour(tmp_path):
     q = d.book.open("opt_pcs", "opt_pcs", [(o, s * 1.0) for o, s in plan.legs], plan.risk_unit, NOW)
     d.adopt(q.exp - 86400)                                   # меньше 2 суток до экспирации — не догоняем
     assert q.id not in d.mirror.calls
+
+
+def test_condor_outside_range_half_size_and_dirty_quotes_block(tmp_path):
+    ch = synth_chain()
+    m = B.market("BTC", ch, closes(), NOW)
+    m.regime, m.rv30 = "down", (m.iv or 0.5) / 1.25
+    plan = build("opt_ic", ch, NOW, m)
+    g = B.Gate(None)
+    v = g.decide(plan, m, Book(100000.0), NOW, [])
+    assert v.ok and v.mult == 0.5                           # IV дорогая → продаём премию малым размером
+    m.rv30 = (m.iv or 0.5) / 1.15
+    assert not g.decide(plan, m, Book(100000.0), NOW + 1, []).ok   # вне боковика нужно IV/RV ≥ 1,2
+    m.rv30, m.clean = (m.iv or 0.5) / 1.25, 0.4
+    v = g.decide(plan, m, Book(100000.0), NOW + 2, [])
+    assert not v.ok and "рваные" in v.reasons[-1]
+    m.clean = 1.0
+    g.stopped("opt_ic", "BTC", NOW)                          # после стопа — пауза не дольше минуты
+    assert g.cool["opt_ic|BTC"] - NOW <= 60

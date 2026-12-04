@@ -253,6 +253,10 @@ def run(state_dir: Path, now: float | None = None, eng=None, arena_rows: dict | 
         if not toolkit.is_school(b):
             continue
         w = wal.setdefault(b, {"since": now, "base_total": r["total"], "base_n": r["n"]})
+        if r["n"] < int(w.get("base_n", 0)):
+            # 04.12: счётчик рукава обнулён (сброс счёта, эпоха PR 410) — всё, что в нём теперь, сделано в кошельке;
+            # иначе «сделок в кошельке» уходило в минус (sch_grid_short −27) и рукав в минусе никогда не снимался.
+            w.update(base_n=0, base_total=0.0, reset_t=now)
         n = r["n"] - int(w.get("base_n", 0))
         tot = r["total"] - float(w.get("base_total", 0.0))
         hours = (now - float(w.get("since", now))) / 3600

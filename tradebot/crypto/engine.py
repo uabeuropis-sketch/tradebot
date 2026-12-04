@@ -697,6 +697,7 @@ class Engine:
         ok = (not self.paused and not self.stale and room
               and (bot is None or bot not in self.bot_paused)
               and (bot is None or not bot.startswith("sch_") or self._school_has_share(bot))
+              and (bot is None or bot.startswith("sch_") or not self._core_book_off(bot, coin))
               and (coin is None or self.blocked.get(coin, 0) <= self.now))
         return Ctx(self.account, self.prices, self.mult, ok, self.now)
 
@@ -705,6 +706,27 @@ class Engine:
         шлёт заявок, которые мозг заведомо отклонит; выходы и стопы работают как прежде (can_open — только входы)."""
         sl = self.account.sleeves.get(bot)
         return sl is None or sl.capital > 1e-9
+
+    def _core_book_off(self, bot: str, coin: str | None) -> bool:
+        """04.12 чекап 07:20 NY (grid: «книга режимов» ×30 за полчаса, 0 одобрено): бот ядра, которого книга режимов
+        в этом режиме не пускает (и мозг не отменит это ни правом bot_on, ни учебной ставкой), заявок не шлёт —
+        это шум и ложные «мозг отклонил N из N». Выходы и стопы работают (can_open — только входы). Только основной."""
+        if hasattr(self, "arena_names") or not getattr(self, "v2", False):
+            return False
+        try:
+            from . import regime_book
+            rb = regime_book.refuse(self, bot, coin, 0.0)
+            if not rb.startswith("книга режимов"):
+                return False
+            from . import fastmode, rights
+            rg = rights.get(self) if rights.enabled() else None
+            if rg is not None and rg.active(self.now or 0, "bot_on", bot):
+                return False
+            if rb.startswith("книга режимов: рынок —") and fastmode.applies(self, bot):
+                return False
+            return True
+        except Exception:  # noqa: BLE001 — проверка шума не должна мешать торговле
+            return False
 
     # ---------- данные ----------
     def seed_history(self, coin: str, hourly: list[Bar]) -> None:

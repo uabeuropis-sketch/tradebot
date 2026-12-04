@@ -199,6 +199,7 @@ def capture_directives(eng, book: str, out: list):
     saved = directives.Book(eng.cfg.state_dir)          # читаем свежую книгу с диска
     bk.items, bk.n = saved.items, saved.n
     seen = {x["id"] for x in bk.items}
+    was_on = {x["id"] for x in bk.items if not x.get("off")}
     old = getattr(eng, "directives", None)
     eng.directives = bk
     try:
@@ -206,6 +207,10 @@ def capture_directives(eng, book: str, out: list):
     finally:
         eng.directives = old
         out += [directive_line(x) for x in bk.items if x["id"] not in seen and x.get("book", book)]
+        # 04.12: снятие директивы отделом мозга (отсев снимает запрет по сделкам до сброса) — тоже рамкой,
+        # иначе снятие оставалось в копии книги и запрет продолжал действовать в торговле (Ц-74 после PR 398).
+        out += [f"!undirective {x.get('book') or book} {x['id']}" for x in bk.items
+                if x["id"] in was_on and x.get("off")]
 
 
 # ---------- просьбы: торговля → мозг ----------

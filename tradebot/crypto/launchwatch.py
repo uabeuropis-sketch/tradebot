@@ -13,7 +13,8 @@
     (LAUNCH_WATCH_RAMP_MIN, 15 мин) доллары ниже LAUNCH_WATCH_UTIL (0,65) — отклонение;
   * итог за 30 мин хуже −LAUNCH_WATCH_PNL30 (0,75%) капитала — отклонение;
   * позиция без стопа (пункт самочекапа «без стоп») — отклонение сразу;
-  * мозг отклонил ≥ LAUNCH_WATCH_REJ (80%) заявок за последние 30 мин (не меньше 5 заявок) — отклонение;
+  * мозг отклонил ≥ LAUNCH_WATCH_REJ (80%) заявок за последние 30 мин (не меньше 5 заявок), а риск-бюджет
+    свободен (< LAUNCH_WATCH_RISK_FULL, 80%) — отклонение; при полном бюджете отказы «нет места» законны;
   * ошибки служб (дежурный: открытые проблемы) — отклонение.
 Отклонение → строка вызова надзора «🚀 сторож запуска: …» (красный уровень oversight.severity: будит Центра сразу).
 Та же беда, пока держится, — один вызов (надзор не перезванивает). Снимок каждую минуту — launch_watch.json.
@@ -95,14 +96,17 @@ def deviations(s: dict, now: float) -> list[str]:
     main = _main_use(g1, ru)
     if main is not None and now - t0 >= _f("LAUNCH_WATCH_RAMP_MIN", 15) * 60 and main < _f("LAUNCH_WATCH_UTIL", 0.65):
         out.append(f"загрузка: {_two(g1, ru)} (норма запуска ≥ {_f('LAUNCH_WATCH_UTIL', 0.65):.0%} риск-бюджета)"
-                   + (f"; держит: {s['why']}" if s.get("why") else ""))
+                   # 04.12 (вызовы №578–580 каждую минуту): причины — после «. Главные причины отказов:», их надзор
+                   # не берёт в ключ беды (oversight._key), иначе каждая новая причина — новый вызов
+                   + (f". Главные причины отказов: {s['why']}" if s.get("why") else ""))
     p30, eq = s.get("pnl_30m"), s.get("equity")
     if p30 is not None and eq and p30 < -_f("LAUNCH_WATCH_PNL30", 0.0075) * eq:
         out.append(f"итог за 30 мин ${p30:+,.0f} ({p30 / eq:+.2%} капитала)")
     if s.get("no_stop"):
         out.append(f"позиция без стопа: {s['no_stop']}")
     asked, rej = s.get("asked_30m", 0), s.get("rejected_30m", 0)
-    if asked >= 5 and rej / asked >= _f("LAUNCH_WATCH_REJ", 0.8):
+    # 04.12 (вызов №574: 164 из 194 при риск-бюджете 95%): риск-бюджет полон — отказы «нет места» законны, не отклонение
+    if asked >= 5 and rej / asked >= _f("LAUNCH_WATCH_REJ", 0.8) and (ru is None or ru < _f("LAUNCH_WATCH_RISK_FULL", 0.8)):
         out.append(f"мозг отклонил {rej} из {asked} заявок за 30 мин")
     if s.get("errors"):
         out.append("сбои служб: " + "; ".join(s["errors"][:3]))
@@ -204,7 +208,8 @@ class LaunchWatch:
             rej += v == "отклонено"
         s.update(asked_30m=asked, rejected_30m=rej)
         wd = getattr(eng, "watchdog", None)
-        s["errors"] = [str(x)[:120] for x in (getattr(wd, "open", {}) or {}).values()]
+        # 04.12 (вызов №575): «скачок больше 30% за час» у монет разведки (BLESS, EVAA…) — проверка свечи, не сбой службы
+        s["errors"] = [str(x)[:120] for x in (getattr(wd, "open", {}) or {}).values() if "скачок" not in str(x)]
         return s
 
     def step(self, eng, now: float | None = None, pulse=None) -> list[tuple]:

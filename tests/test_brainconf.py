@@ -26,3 +26,15 @@ def test_conf_by_live_evidence(monkeypatch):
     lv["strategies"]["trend_tsmom"]["by"]["down"].update(pnl=-200.0, gw=100, gl=300, verdict="не работает")
     r = brainconf.conf(e, "trend", "SOL", -1)
     assert r["conf"] == 0.5 and not r["proven"]
+
+
+def test_unproven_is_neutral(monkeypatch):
+    from tradebot.kb import live as kblive
+    from tradebot.crypto import toolkit, pessimist
+    monkeypatch.setattr(kblive, "strategy_of", lambda b, ids=None: "trend_tsmom")
+    monkeypatch.setattr(toolkit, "regime", lambda e: "down")
+    monkeypatch.setattr(pessimist, "objections", lambda *a: [])
+    e = NS(now=3600, account=NS(sleeves={}), prices={}, brain=None)
+    e._bconf_live = (1, {})
+    r = brainconf.conf(e, "trend", "SOL", -1)
+    assert r["conf"] == 1.0 and not r["proven"] and r["objections"] == 0

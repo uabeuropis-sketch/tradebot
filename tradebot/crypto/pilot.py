@@ -360,6 +360,7 @@ def risk_room(eng, bot: str, coin: str, q: float, price: float) -> tuple[float, 
             from . import riskdial
             ex, ewhy = riskdial.pool_extra(eng, bot, cap, eq, coin)
             if ex > 0:
+                riskdial.note_loan(eng, bot, max(0.0, min(need, room + ex) - max(room, 0.0)))
                 room += ex
                 riskdial.note(eng, bot, coin, "пул", ewhy)
         except Exception as e_:  # noqa: BLE001 — пул не должен ломать проверку
@@ -379,6 +380,19 @@ def risk_room(eng, bot: str, coin: str, q: float, price: float) -> tuple[float, 
             room = cap_s - used_s
             why = (f"риск всех {'лонгов' if sd > 0 else 'шортов'} ядра до стопов ${used_s:.0f} из ${cap_s:.0f} "
                    f"({side_cap():.0%} счёта): связанные монеты — одна ставка")
+    if room > 1e-9 * eq:
+        # 04.12 общий потолок открытого риска ядра (riskdial.core_room): сумма стопов всех ботов ≤ −3% дня минус убыток
+        # дня; встречные позиции — по чистому риску / σ книги. Нужен для плеча 200–300% (книга бота до BOOK_RISK_MAX)
+        try:
+            from . import riskdial
+            add = (fl * abs(q)) if fl > 0 else (gold_budget(eng, bot) or 0.0)
+            ok, cwhy = riskdial.core_room(eng, bot, coin, 1 if q > 0 else -1, add, abs(q) * price)
+            if ok < add - 1e-9:
+                if fl <= 0:
+                    return (max(0.0, ok / add) if add > 0 else 1.0), cwhy
+                room, why = min(room, ok), cwhy
+        except Exception as e_:  # noqa: BLE001 — потолок не должен ломать проверку
+            print(f"riskdial core error: {type(e_).__name__}: {e_}", flush=True)
     if room <= 1e-9 * eq:
         k_bal = _balancing_leg(eng, bot, sl, q, price)
         if k_bal > 0:

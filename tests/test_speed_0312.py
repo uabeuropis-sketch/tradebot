@@ -125,3 +125,13 @@ def test_rejected_repeat_skips_full_advisor_but_keeps_verdict(tmp_path, monkeypa
     e.now += 3601
     e.brain.review("ladder", coin, 50 / px, px, True, "тест")
     assert len(calls) == 2                                    # через час — снова полный разбор
+
+
+def test_slow_cycle_is_broken_down_by_stage(tmp_path):
+    """04.12: цикл > 5 с раскладывается по этапам — виден виновник задержки без доступа к серверу."""
+    from tradebot.crypto import speed
+    t = 1_000_000.0
+    d = speed.note(tmp_path, t, [("цены", t + 0.2), ("арена", t + 0.4), ("надзор", t + 8.4)])
+    assert d["slow"][-1]["parts"] == {"надзор": 8.0} and d["slow_top_24h"] == {"надзор": 8.0}
+    d = speed.note(tmp_path, t + 5, [("цены", t + 5.1), ("надзор", t + 5.3)])
+    assert len(d["slow"]) == 1

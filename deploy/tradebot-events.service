@@ -1,0 +1,19 @@
+[Unit]
+Description=tradebot: капсула прогнозных рынков (Kalshi на бумаге Alpaca) отдельной службой — ядро её не ждёт
+After=network-online.target tradebot-crypto.service
+Wants=network-online.target
+
+[Service]
+User=bot
+WorkingDirectory=/home/bot/tradebot
+ExecStart=/home/bot/tradebot/.venv/bin/python scripts/run_events.py
+Restart=always
+RestartSec=30
+MemoryMax=250M
+CPUQuota=20%
+Nice=10
+Environment=PYTHONUNBUFFERED=1
+TimeoutStopSec=60
+
+[Install]
+WantedBy=multi-user.target

@@ -167,7 +167,8 @@ def exit_reason(p, now: float) -> tuple[str, bool] | None:
     """Почему закрываем позицию сейчас (причина, перекат?) или None. Выходы не блокирует никто — ни мозг, ни пауза."""
     ex = CATALOG[p.strategy]["exits"]
     left_h = (p.exp - now) / 3600
-    pnl_mid, pnl_liq = p.pnl_mid(), p.pnl_liq()
+    pnl_mid = p.loss_pnl() if hasattr(p, "loss_pnl") else p.pnl_mid()
+    pnl_liq = p.gain_liq() if hasattr(p, "gain_liq") else p.pnl_liq()
     if p.kind == "credit":
         credit = max(p.entry_cf, 1e-9)
         if pnl_liq >= ex.tp_frac * credit:

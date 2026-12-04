@@ -334,8 +334,68 @@ def universe(tickers: list[dict], inst: dict, now: float) -> list[dict]:
         if launch and now - launch < MIN_AGE_D * 86400:
             continue
         out.append({"symbol": sym, "coin": base, "turnover": turn, "bid": bid, "ask": ask, "spread": spread,
-                    "chg24": chg, "last": float(t.get("lastPrice") or (bid + ask) / 2)})
+                    "chg24": chg, "last": float(t.get("lastPrice") or (bid + ask) / 2),
+                    "age_d": round((now - launch) / 86400, 1) if launch else None})
     return out
+
+
+# ---- флаг скам-риска (04.12, Станислав: «фильтр скам-монет — юрисдикция разведки»). Вход НЕ запрещает: режет размер,
+# плечо и общий лимит решает риск-офис по тем же полям. Только из того, что сканер и так знает (без новых запросов),
+# плюс кэш токеномики scamguard (state_dir/kb/scam_cache.json: {"t", "coins": {монета: {level, why, t}}}), читается по mtime.
+SCAM_MULT = {0: 1.0, 1: 0.5, 2: 0.25}
+SCAM_YOUNG_D = 90
+SCAM_THIN_TURN = 20e6
+SCAM_PUMP, SCAM_PUMP_HI = 0.25, 0.5
+SCAM_JUMP_1H = 0.30
+SCAM_WIDE = 0.001
+_SCAM_CACHE: dict = {"p": None, "mt": 0.0, "v": {}}
+
+
+def scam_cache(path: Path | None) -> dict:
+    if path is None:
+        return {}
+    try:
+        mt = path.stat().st_mtime
+    except OSError:
+        return {}
+    if _SCAM_CACHE["p"] != path or _SCAM_CACHE["mt"] != mt:
+        try:
+            v = json.loads(path.read_text()) or {}
+            _SCAM_CACHE.update(p=path, mt=mt, v=v.get("coins", v) if isinstance(v.get("coins"), dict) else v)
+        except (OSError, ValueError):
+            return {}
+    return _SCAM_CACHE["v"]
+
+
+def scam_risk(u: dict, bars15: list[dict] | None = None, ext: dict | None = None) -> tuple[int, list[str]]:
+    """Уровень скам-риска монеты: 0 нет, 1 внимание (размер ×0,5), 2 высокий (×0,25) и причины."""
+    why, lvl = [], 0
+    age = u.get("age_d")
+    if age is not None and age < SCAM_YOUNG_D:
+        why.append(f"на бирже {age:.0f} дн.")
+    if u.get("turnover", 0) < SCAM_THIN_TURN:
+        why.append(f"оборот ${u.get('turnover', 0) / 1e6:.0f} млн")
+    ch = abs(u.get("chg24") or 0)
+    if ch >= SCAM_PUMP:
+        why.append(f"{(u.get('chg24') or 0):+.0%} за сутки")
+        if ch >= SCAM_PUMP_HI:
+            lvl = 2
+    if u.get("spread", 0) > SCAM_WIDE:
+        why.append(f"спред {u['spread']:.2%}")
+    for i in range(4, len(bars15 or [])):
+        a, b = bars15[i - 4]["c"], bars15[i]["c"]
+        if a > 0 and abs(b / a - 1) >= SCAM_JUMP_1H:
+            why.append(f"скачок {b / a - 1:+.0%} за час")
+            lvl = 2
+            break
+    if why:
+        lvl = max(lvl, 2 if len(why) >= 3 else 1)
+    x = (ext or {}).get(u.get("coin", ""))
+    if isinstance(x, dict) and x.get("level"):
+        lvl = max(lvl, min(2, int(x.get("level") or 0)))
+        w = x.get("why")
+        why += list(w) if isinstance(w, list) else ([str(w)] if w else [])
+    return lvl, why
 
 
 # ---------------- книги ----------------
@@ -446,9 +506,11 @@ class Hunt:
             p = best
             if p and p["score"] >= SCORE_MIN:
                 tn, k = tier(p["score"])
+                sl, sw = scam_risk(u, b15, scam_cache(self.dir.parent / "kb" / "scam_cache.json"))
                 cands.append({**p, "symbol": u["symbol"], "coin": u["coin"], "turnover": round(u["turnover"]),
-                              "spread": round(u["spread"], 5), "chg24": u["chg24"], "t": now, "tier": tn, "size": k,
-                              "why": f"{p['why']} [{p['tf']} мин, {tn}]"})
+                              "spread": round(u["spread"], 5), "chg24": u["chg24"], "t": now, "tier": tn,
+                              "size": k * SCAM_MULT[sl], "scam": sl, "scam_why": sw,
+                              "why": f"{p['why']} [{p['tf']} мин, {tn}]" + (f" ⚠ скам-риск {sl}: {', '.join(sw)}" if sl else "")})
         cands.sort(key=lambda c: -c["score"])
         per = {1: 0, -1: 0}
         for c in cands:

@@ -3,7 +3,9 @@ Description=tradebot: выгрузка отчётов раз в час
 
 [Timer]
 OnBootSec=5min
-OnUnitActiveSec=1h
+# 04.12 переезд на mercury-ams: «раз в час от прошлого запуска» (OnUnitActiveSec) после unmask/enable не сработал ни разу —
+# служба на новой машине ещё не запускалась, считать было не от чего. Теперь по часам: каждый час в :35.
+OnCalendar=*-*-* *:35:00
 RandomizedDelaySec=60
 Persistent=true
 

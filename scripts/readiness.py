@@ -275,7 +275,7 @@ def c_util(d, pts):
     if u is None:
         return NA
     got = pts if u >= 90 else (pts // 2 if u >= 50 else 0)
-    return (got, f"в рынке {u}% капитала (≥50% — половина баллов, ≥90% — все)")
+    return (got, f"в работе {u}% (мерка UTIL_MEASURE: с 04.12 — доля риск-бюджета; ≥50% — половина баллов, ≥90% — все)")
 
 
 def c_max_share(d, pts):

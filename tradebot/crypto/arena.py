@@ -77,7 +77,7 @@ class RiskBot(Bot):
             return False
         acc = ctx.account
         fill = acc.fill(self.name, coin, d * usd / px, px, maker,
-                        f"{why}; стоп {stop_px:.6g}, цель {take_px:.6g}, риск {self.risk:.0%} счёта",
+                        f"{why}; стоп {stop_px:.6g}, цель {take_px:.6g}, риск {self.risk * 100:g}% счёта",
                         edge=abs(take_px - px) / px)
         if not acc.last_filled:
             return False

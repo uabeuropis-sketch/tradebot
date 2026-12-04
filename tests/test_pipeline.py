@@ -142,3 +142,33 @@ def test_hourly_drop_only_does_not_promote(tmp_path, monkeypatch):
     assert "sch_rally_short" in st["dropped"] and lines
     assert "pairs" not in (st.get("promoted") or {})
     assert "sch_rally_short" in pipeline.dropped(tmp_path)
+
+
+def test_tightening_core_copy_goes_through(tmp_path, monkeypatch):
+    """04.12: копия ядра, которая только ужесточает риск (grid_cap), идёт конвейером; меняющая стратегию (grid_l5) — нет."""
+    monkeypatch.setenv("SCHOOL", "on")
+    assert pipeline.tightening("grid_cap") and pipeline.tightening("ladder_cap")
+    assert not pipeline.tightening("grid_l5") and not pipeline.tightening("grid_same")
+    acc = {"grid_cap": _sl(realized=200.0, n=150), "grid_same": _sl(realized=-50.0, n=60),
+           "grid_l5": _sl(realized=900.0, n=200), "orig_grid": _sl(realized=500.0, n=200)}
+    _arena(tmp_path, acc, {})
+    st, lines = pipeline.run(tmp_path, NOW)
+    assert set(st["promoted"]) == {"grid_cap"} and st["promoted"]["grid_cap"]["tighten"]
+    assert st["promoted"]["grid_cap"]["base"] == "grid"
+
+
+def test_tightening_copy_must_beat_twin(tmp_path, monkeypatch):
+    monkeypatch.setenv("SCHOOL", "on")
+    _arena(tmp_path, {"grid_cap": _sl(realized=20.0, n=150), "grid_same": _sl(realized=80.0, n=60)}, {})
+    st, lines = pipeline.run(tmp_path, NOW)
+    assert not st["promoted"] and "хуже двойника grid_same" in "\n".join(lines)
+
+
+def test_tightening_copy_trades_in_main_wallet(tmp_path, monkeypatch):
+    e = _main(tmp_path, monkeypatch)
+    _arena(tmp_path, {"grid_cap": _sl(realized=200.0, n=150)}, {}, now=e.now)
+    pipeline.run(tmp_path, e.now)
+    toolkit.tick(e)
+    b = next(b for b in e.bots if b.name == "sch_grid_cap")
+    assert getattr(b, "loss_cap", None) == 0.01
+    assert "sch_grid_cap" in toolkit.choose(e, "range")

@@ -1359,7 +1359,7 @@ RETIRED_DEFAULT = ("fastbo_m5,fastbo_take3,fastbo_trail,fastbo_stall,fastbo_n4,"
                    # 02.12 (Р-9): близнецы — за сутки результат до цента как у оставленной копии того же семейства
                    "trend_situ,trend_trail3,trend_kb,trend_beta,trend_sc,"
                    "breakout_situ,breakout_trail3,breakout_kb,breakout_sc,"
-                   "grid_situ,grid_vol,ladder_trail3,ladder_cap")
+                   "grid_situ,grid_vol,ladder_trail3")   # 04.12: ladder_cap вернули — живые данные для конвейера
 
 
 def retired() -> set[str]:

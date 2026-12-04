@@ -70,7 +70,8 @@ class Book:
         except OSError as e:
             print(f"directives.json write failed: {e}", flush=True)
 
-    def add(self, book: str, bot: str, coin: str, kind: str, hours: str, why: str, now: float) -> str:
+    def add(self, book: str, bot: str, coin: str, kind: str, hours: str, why: str, now: float,
+            regime: int | None = None) -> str:
         k, _, val = kind.lower().partition("=")
         if k not in KINDS:
             return f"❌ директива: вид «{kind}» не из списка ({', '.join(KINDS)})"
@@ -104,7 +105,8 @@ class Book:
                     gone.append(o["id"])
         self.n += 1
         d = {"id": f"Ц-{self.n}", "book": book, "bot": bot, "coin": coin.upper() if coin != "*" else "*", "kind": k,
-             "val": val, "t": now, "until": now + h * 3600, "why": why.strip()[:200], "used": 0, "off": False}
+             "val": val, "t": now, "until": now + h * 3600, "why": why.strip()[:200], "used": 0, "off": False,
+             "reg": regime}
         self.items.append(d)
         self.save()
         return (f"🧭 Мозг принял директиву {d['id']} ({book}, {bot if bot != '*' else 'все боты'}, "
@@ -129,11 +131,34 @@ class Book:
         return [d for d in self.items if not d["off"] and d["until"] > now
                 and (bot is None or d["bot"] in ("*", bot)) and (coin is None or d["coin"] in ("*", coin))]
 
+    def expire_on_regime(self, regime: int | None) -> list[str]:
+        """04.12 дебюрократизация: запрет стороны (no_long / no_short) живёт, пока держится режим рынка, в котором его
+        дали. Режим сменился — запрет снимается сам, не дожидаясь срока и ответа Центра (Ц-2/Ц-55: 99 отказов за ночь).
+        Режим на момент выдачи — поле reg; у старых директив без него — режим первой проверки."""
+        if regime is None:
+            return []
+        gone = []
+        for d in self.items:
+            if d["off"] or d["kind"] not in ("no_long", "no_short"):
+                continue
+            if d.get("reg") is None:
+                d["reg"] = regime
+            elif d["reg"] != regime:
+                d["off"] = True
+                d["why_off"] = f"режим рынка сменился ({d['reg']:+d} → {regime:+d})"
+                gone.append(d["id"])
+        if gone:
+            self.save()
+        return gone
+
     def apply(self, now: float, bot: str, coin: str, q: float, adding: bool,
-              advise_ai: bool = False) -> tuple[float, list[str], str]:
+              advise_ai: bool = False, regime: int | None = None) -> tuple[float, list[str], str]:
         """Перед решением о входе: (новый размер, строки для рассуждения, причина отказа или '').
-        advise_ai (03.12, MAIN_HARD_ONLY): директивы ИИ-мозга только пишутся советом, вход не меняют."""
+        advise_ai (03.12, MAIN_HARD_ONLY): директивы ИИ-мозга только пишутся советом, вход не меняют.
+        regime (04.12): текущий режим отдела режима; запреты стороны из прошлого режима снимаются сами."""
         notes, refuse = [], ""
+        for gid in self.expire_on_regime(regime):
+            notes.append(f"{gid} снята: режим рынка сменился")
         for d in self.active(now, bot, coin):
             k = d["kind"]
             hit = ((k == "no_long" and q > 0) or (k == "no_short" and q < 0) or k == "half"
@@ -183,6 +208,13 @@ def get(eng) -> Book:
     return b
 
 
+def regime_of(eng) -> int | None:
+    """Режим отдела режима (+1 рост, −1 падение, 0 боковик); None — отдела нет (арена, старый движок)."""
+    desk = getattr(eng, "desk", None)
+    st = getattr(desk, "state", None)
+    return int(st) if isinstance(st, (int, float)) else None
+
+
 def apply_text(engines: dict, text: str, now: float) -> list[str]:
     """Строки !directive / !undirective из act-файла Центра → книги директив движков."""
     from .oversight import BOOKS
@@ -201,7 +233,7 @@ def apply_text(engines: dict, text: str, now: float) -> list[str]:
             out.append(f"❌ директива: бота «{bot}» нет в счёте «{bk}»")
             continue
         with eng.lock:
-            out.append(get(eng).add(bk, bot, coin, kind, hours, why, now))
+            out.append(get(eng).add(bk, bot, coin, kind, hours, why, now, regime_of(eng)))
     for book, did in dels:
         eng = engines.get(BOOKS.get(book.lower(), ""))
         if eng is not None:

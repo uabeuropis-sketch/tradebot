@@ -57,6 +57,7 @@ class AlpacaCryptoMirror(AutoScale):
         self.base = None
         self.q: queue.Queue = queue.Queue(maxsize=2000)
         self.rules: dict[str, dict] = {}
+        self.only: set[str] | None = None    # 04.12 режим «missing»: только монеты, которых нет на Bybit (venues.py)
         self.stat = {"sent": 0, "errors": 0, "skipped": 0, "shorts_skipped": 0, "last_error": "", "last_order": "",
                      "base": "", "stops": 0, "positions": 0, "stops_placed": 0, "stops_error": "",
                      "unprotected": [], "stops_t": 0, "capped": 0}
@@ -98,6 +99,10 @@ class AlpacaCryptoMirror(AutoScale):
             sym = str(p.get("symbol", ""))
             s = sym if "/" in sym else (sym[:-3] + "/USD" if sym.endswith("USD") else sym)
             q = float(p.get("qty_available") or p.get("qty") or 0)
+            if self.rules and s not in self.rules:
+                continue                                # не крипта (акции прежнего счёта) — не наше
+            if self.only is not None and s not in {pair(c) for c in self.only}:
+                continue
             if q > 0:
                 out[s] = q
         return out
@@ -176,7 +181,8 @@ class AlpacaCryptoMirror(AutoScale):
             return
         held = self._held()
         mine = self._my_stops()
-        target = {pair(c): float(px) for (c, ps), px in want.items() if ps == "LONG"}
+        target = {pair(c): float(px) for (c, ps), px in want.items() if ps == "LONG"
+                  and (self.only is None or str(c).upper().split("-")[0] in self.only)}
         unprotected, n_ok = [], 0
         for sym, orders in mine.items():
             if sym not in held:
@@ -231,6 +237,8 @@ class AlpacaCryptoMirror(AutoScale):
 
     def handle(self, f: dict, tid: str) -> None:
         sym = pair(f["coin"])
+        if self.only is not None and f["coin"].upper().split("-")[0] not in self.only:
+            return                                       # монета есть на Bybit — исполняет Bybit, не дублируем
         for i, (side, pos_side, qty) in enumerate(legs(f)):
             cid = client_id(f.get("bot", ""), tid, f["coin"], f.get("_tag", ""), i)
             if pos_side == "SHORT":                  # у Alpaca крипту в шорт не продать — пропуск с записью
@@ -288,7 +296,10 @@ class AlpacaCryptoMirror(AutoScale):
 
 
 def from_env(state_dir: Path) -> AlpacaCryptoMirror | None:
-    if os.getenv("ALPACA_CRYPTO_MIRROR", "on").strip().lower() in ("off", "no", "0"):
+    mode = os.getenv("ALPACA_CRYPTO_MIRROR", "on").strip().lower()
+    if mode == "missing":
+        return _missing_from_env(state_dir)
+    if mode in ("off", "no", "0"):
         return None                  # 03.12 Станислав: крипту проверяем на Bybit; ключи остаются в .env, включить — on
     key, sec = os.getenv("ALPACA_CRYPTO_API_KEY", ""), os.getenv("ALPACA_CRYPTO_SECRET", "")
     if not key or not sec:
@@ -303,3 +314,25 @@ def from_env(state_dir: Path) -> AlpacaCryptoMirror | None:
         return None
     scale, auto = scale_from_env("ALPACA_CRYPTO")
     return AlpacaCryptoMirror(state_dir, key, sec, scale, auto=auto)
+
+
+def _missing_from_env(state_dir: Path) -> AlpacaCryptoMirror | None:
+    """04.12 (Станислав: «то, что есть на Альпаче и нет на Байбите, — торгуй; это один кейс крипты»): Alpaca исполняет
+    ТОЛЬКО монеты крипто-книги, которых нет на Bybit (venues.alpaca_only). Остальное — Bybit, без дублей.
+    Счёт: бумажный счёт Alpaca, который НЕ занят ботами акций (при STOCKS_ALPACA_ACCOUNT=new100k — прежний счёт
+    ALPACA_API_KEY ~$10k, равный основному крипто-счёту; масштаб 1:1 по капиталу). Акции прежнего счёта не трогаем:
+    сверка видит только крипто-пары своих монет."""
+    from tradebot.stocks.api import account_choice
+    from . import venues
+    if not venues.on():
+        return None
+    if account_choice() == "new100k":
+        key, sec = os.getenv("ALPACA_API_KEY", ""), os.getenv("ALPACA_SECRET_KEY", "")
+    else:
+        key, sec = os.getenv("ALPACA_CRYPTO_API_KEY", ""), os.getenv("ALPACA_CRYPTO_SECRET", "")
+    if not key or not sec:
+        return None
+    scale, auto = scale_from_env("ALPACA_CRYPTO")
+    m = AlpacaCryptoMirror(state_dir, key, sec, scale, auto=auto, name="alpaca_only")
+    m.only = set(venues.alpaca_only(state_dir))
+    return m

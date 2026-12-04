@@ -360,6 +360,7 @@ def risk_room(eng, bot: str, coin: str, q: float, price: float) -> tuple[float, 
             from . import riskdial
             ex, ewhy = riskdial.pool_extra(eng, bot, cap, eq, coin)
             if ex > 0:
+                riskdial.note_loan(eng, bot, max(0.0, min(need, room + ex) - max(room, 0.0)))
                 room += ex
                 riskdial.note(eng, bot, coin, "пул", ewhy)
         except Exception as e_:  # noqa: BLE001 — пул не должен ломать проверку

@@ -412,6 +412,29 @@ def pool_extra(eng, bot: str, cap_own: float, eq_bot: float, coin: str = "") -> 
                    f"${allowance / g:.0f} с запасом на гэп ×{g:g}, уровень монеты {tr})")
 
 
+def _over_bots(eng) -> dict:
+    """Кто держит риск сверх своего лимита: {бот: [сверх $, из них выдано займами пула $]}."""
+    from . import pilot
+    p = eng.prices or {}
+    lent = eng.__dict__.get("_dial_lent") or {}
+    out = {}
+    for b, sl in eng.account.sleeves.items():
+        if _school(b):
+            continue
+        x = pilot.open_risk(eng, b) - pilot.book_risk(eng, b) * max(sl.equity(p), 0.0)
+        if x > 0.01:
+            out[b] = [round(x, 2), round(min(x, lent.get(b, 0.0)), 2)]
+        elif b in lent:
+            lent.pop(b, None)                       # бот вернулся в свой лимит — займ погашен
+    return out
+
+
+def note_loan(eng, bot: str, usd: float) -> None:
+    """Сколько займа пула бот реально взял (риск входа сверх своего места) — чтобы отличать займ от просадки лимита."""
+    d = eng.__dict__.setdefault("_dial_lent", {})
+    d[bot] = round(d.get(bot, 0.0) + max(0.0, usd), 2)
+
+
 def note(eng, bot: str, coin: str, layer: str, text: str) -> None:
     if text:
         STATS["last"].append({"t": getattr(eng, "now", 0), "bot": bot, "coin": coin, "layer": layer, "why": text})
@@ -442,7 +465,13 @@ def snapshot(eng) -> dict:
     try:
         if _is_main(eng):
             b, u, l, s = _core_budget(eng)
-            out["core"] = {"budget": round(b, 2), "used": round(u, 2), "loans": round(l, 2), "school": round(s, 2)}
+            acc = eng.account.equity(eng.prices or {})
+            allow = DAY_LAW * acc + min(0.0, _day(eng)) * acc - b - s - gap_mult("B") * l
+            out["core"] = {"budget": round(b, 2), "used": round(u, 2), "loans": round(l, 2), "school": round(s, 2),
+                           # 04.12 аудитор: «займы» = риск сверх своего лимита; он бывает и без займа — лимит бота
+                           # падает после входа (убыток рукава, наклон долей). over > 0 — граница превышена: новых
+                           # займов нет, боты сверх лимита входят только в пределах своего лимита (pool_extra = 0)
+                           "over": round(max(0.0, -allow), 2), "over_bots": _over_bots(eng)}
     except Exception:  # noqa: BLE001
         pass
     return out

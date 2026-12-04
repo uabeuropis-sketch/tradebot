@@ -210,9 +210,15 @@ def spent_today(repo: str) -> float:
     return tot
 
 
+def _key(name: str) -> str:
+    """04.12: ключ из секрета GitHub с пробелом/переводом строки/кавычками в конце давал «Illegal header value»
+    (критик упал на PR 314). Чистим края; значение не печатаем никогда."""
+    return (os.getenv(name) or "").strip().strip("\"'").strip()
+
+
 def call_gpt(user: str) -> tuple[dict | None, float, str]:
     """Второе мнение другой модели (OpenAI) — тот же JSON. Нет ключа/модели — (None, 0, причина)."""
-    key = (os.getenv("OPENAI_API_KEY") or "").strip()
+    key = _key("OPENAI_API_KEY")
     if not key:
         return None, 0.0, "нет ключа OpenAI"
     import requests
@@ -261,9 +267,7 @@ def build(d: str, body: str, laws: str, ctx: str = "", prs: str = "", live: str 
 
 def call(user: str) -> tuple[dict, float]:
     import anthropic
-    # 04.12: секрет с переводом строки или пробелом давал «Illegal header value» и красный critic на PR 313
-    key = (os.getenv("ANTHROPIC_API_KEY") or "").strip() or None
-    msg = anthropic.Anthropic(api_key=key).beta.messages.create(
+    msg = anthropic.Anthropic(api_key=_key("ANTHROPIC_API_KEY") or None).beta.messages.create(
         model=MODEL, max_tokens=16000, system=SYSTEM, output_config={"effort": "high", "format": {
             "type": "json_schema", "schema": SCHEMA}},
         betas=["server-side-fallback-2026-07-01"], fallbacks="default",

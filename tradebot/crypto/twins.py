@@ -67,8 +67,9 @@ VARIANTS: dict[str, tuple[str, dict]] = {
     # 03.12 (В-1, карточка Станислава «Заменить монетой»): у FET нет символа на Bybit — сетка основного торгует её по
     # запасной цене Coinbase, зеркало повторить не может. Кандидат ALGO: связь с BTC 0,41 (у FET 0,70), ход 0,73%/ч.
     # История года: IS −0,18%/мес, OOS +0,05% к main (в допуске); QNT хуже (IS −0,23%). Живой судья — этот двойник.
-    "FX": ("сетка основного: ALGO вместо FET",
-           {"env": {"CRYPTO_GRID_COINS": "SOL,DOGE,PEPE,ETH,BNB,XRP,ADA,LINK,AVAX,SUI,SKY,ZEC,SEI,INJ,ICP,ALGO,NEAR,OP,"
+    # 04.12: замена влита в main (PR 307, «да» Станислава) — двойник теперь контроль: прежняя FET вместо ALGO.
+    "FX": ("контроль: сетка основного с прежней FET вместо ALGO",
+           {"env": {"CRYPTO_GRID_COINS": "SOL,DOGE,PEPE,ETH,BNB,XRP,ADA,LINK,AVAX,SUI,SKY,ZEC,SEI,INJ,ICP,FET,NEAR,OP,"
                                          "TIA,ARB"}}),
     # 03.12 А-6 (разбор минуса ядра): обратная проверка — Т-3 жёсткий, отказ вместо половины после хода ≥5 диапазонов.
     # История: IS +1,69 против +1,00%/мес, OOS +4,00 против +3,90; просадка IS −15,6 против −14,5, OOS −7,9 против −9,0.
@@ -165,7 +166,9 @@ def _since_ts(since: str) -> int:
     return int(datetime.fromisoformat(since).replace(tzinfo=timezone.utc).timestamp())
 
 
-def run(folder, since: str = SINCE, windows: int = WINDOWS, variants=None) -> dict:
+def run(folder, since: str = SINCE, windows: int = WINDOWS, variants=None, on_step=None) -> dict:
+    """on_step(out) — после живого отрезка и после каждого окна истории (04.12 П-010: ночной прогон ~125 повторов
+    не укладывался в 4 ч службы отдела развития на сервере, twins.json не появлялся ни разу)."""
     variants = variants or VARIANTS
     folder = Path(folder)
     btc = sorted(_load(folder, "BTC"))
@@ -173,6 +176,8 @@ def run(folder, since: str = SINCE, windows: int = WINDOWS, variants=None) -> di
     s0 = _since_ts(since)
     for k, (_, kw) in variants.items():
         out["live"][k] = replay(folder, s0, kw)
+        if on_step:                      # после каждого варианта: локально 25 вариантов не уложились в 25 мин
+            on_step(out)
     # окна истории: равные доли года до начала бумаги (бумагу не смешиваем с историей)
     hist = [t for t in btc if t < s0]
     if len(hist) > WARM_H + 24 * 30 and windows:
@@ -184,6 +189,8 @@ def run(folder, since: str = SINCE, windows: int = WINDOWS, variants=None) -> di
             for k, (_, kw) in variants.items():
                 row[k] = replay(folder, st, kw, end_ts=s0)
             out["windows"].append(row)
+            if on_step:
+                on_step(out)
     return out
 
 
@@ -237,13 +244,20 @@ def markdown(res: dict) -> str:
 
 
 def nightly(folder, arena_dir: Path, now: float | None = None, since: str = SINCE, windows: int = WINDOWS) -> str:
-    res = run(folder, since=since, windows=windows)
     d = Path(arena_dir) / "lab"
     d.mkdir(parents=True, exist_ok=True)
     day = datetime.fromtimestamp(now or datetime.now(timezone.utc).timestamp(), timezone.utc).strftime("%Y-%m-%d")
-    res["day"] = day
-    (d / "twins.json").write_text(json.dumps(res, ensure_ascii=False, indent=1))
-    (d / "twins.md").write_text(markdown(res))
+
+    def save(res, partial=True):
+        res = dict(res, day=day, partial=partial, windows_done=len(res.get("windows") or []), windows_planned=windows)
+        (d / "twins.json").write_text(json.dumps(res, ensure_ascii=False, indent=1))
+        try:
+            (d / "twins.md").write_text(markdown(res))
+        except Exception as e:  # noqa: BLE001 — читаемая копия не важнее самих цифр
+            print(f"twins.md: {type(e).__name__}: {e}", flush=True)
+        return res
+
+    res = save(run(folder, since=since, windows=windows, on_step=save), partial=False)
     return text(res)
 
 

@@ -526,7 +526,18 @@ class Brain:
         lim = int(os.getenv("OVERSIGHT_COOLDOWN_STREAK", "5"))
         if lr >= lim and (getattr(e, "arena_names", None) is not None
                           or os.getenv("OVERSIGHT_COOLDOWN_MAIN", "on").lower() not in ("off", "no", "0")):
-            return 0.0, "отклонено", f"{lr} убытков подряд — мозг перекрыл входы сразу, ставлю паузу"
+            # 04.12 (вызов №536): перекрытие держалось 3+ ч и дольше — паузу ставит надзор в мозг-процессе, а торговый
+            # процесс после перезапуска поднимал серию из журнала заново (11) без паузы и без сброса. Перекрытие по
+            # серии живёт не дольше паузы надзора (OVERSIGHT_COOLDOWN_H), потом серия считается заново.
+            from .oversight import COOLDOWN_H
+            st = self.__dict__.setdefault("streak_block", {})
+            t0 = st.setdefault(bot, e.now or 0)
+            if (e.now or 0) - t0 < COOLDOWN_H * 3600:
+                return 0.0, "отклонено", f"{lr} убытков подряд — мозг перекрыл входы сразу, ставлю паузу"
+            st.pop(bot, None)
+            e.loss_run[bot] = 0
+        else:
+            (self.__dict__.get("streak_block") or {}).pop(bot, None)
         if e.stale:
             return 0.0, "отклонено", "нет свежих цен"
         if e.blocked.get(coin, 0) > e.now:

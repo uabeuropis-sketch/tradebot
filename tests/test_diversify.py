@@ -126,4 +126,4 @@ def test_orphan_neutral_leg_closed_after_grace(monkeypatch):
 def test_school_catalog_has_neutral_books():
     for i in ("relval", "pairs_rev", "strong_weak", "alts_btc"):
         assert toolkit.BY_ID[i]["neutral"] and toolkit.BY_ID[i]["status"] == "school"
-    assert {"up", "down", "range", "shock"} <= toolkit.BY_ID["relval"]["regimes"]
+    assert toolkit.BY_ID["relval"]["regimes"] == {"range"}      # история 04.12: в тренде теряет и отнимает долю у тренда

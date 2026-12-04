@@ -159,3 +159,26 @@ def test_call_echo_of_open_alert_is_not_new_alert():
     assert alertq.classify(echo) is None
     own = "📞 Вызов Центра №335: чекап: «сделки пересчитаны независимо» не выполнено — расхождения: арена 51"
     assert alertq.classify(own) is not None
+
+
+def test_brain_refusal_after_block_is_not_anomaly():
+    """04.12 Т-621/623: отказ мозга «11 убытков подряд — мозг перекрыл входы сразу» — перекрытие сработало,
+    11 лотов закрылись одной минутой (дневной стоп); входов после 5-го убытка не было."""
+    assert alertq.anomaly("sch_grid_short: 11 убытков подряд — мозг перекрыл входы сразу, ставлю паузу ×45") == ""
+    assert alertq.anomaly("🧠⏸ Мозг: «Пробой» 9 убытков подряд. Новые входы на паузе 4 ч.") != ""
+
+
+def test_streak_block_lasts_no_longer_than_pause(tmp_path):
+    """04.12 вызов №536: серия 11, поднятая из журнала после перезапуска, держала входы 3+ ч без паузы надзора.
+    Перекрытие по серии — не дольше OVERSIGHT_COOLDOWN_H, потом серия заново."""
+    e = drills._engine(tmp_path)
+    coin = e.all_coins[0]
+    px = e.prices[coin]
+    e.loss_run = {"grid": 11}
+    t0 = e.now
+    assert e.brain.review("grid", coin, 50 / px, px, True, "тест") == 0
+    e.now = t0 + 3600
+    assert e.brain.review("grid", coin, 50 / px, px, True, "тест") == 0
+    e.now = t0 + oversight.COOLDOWN_H * 3600 + 60
+    assert e.brain.review("grid", coin, 50 / px, px, True, "тест") > 0
+    assert e.loss_run["grid"] == 0

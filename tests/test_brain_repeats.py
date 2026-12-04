@@ -52,3 +52,20 @@ def test_any_refusal_repeats_logged_once_per_half_hour(tmp_path):
     rows = list(csv.DictReader(f.open()))
     assert len(rows) - before == 4                    # первая, новая причина, другая сторона, через 30 минут
     assert e.brain.day["отклонено"] >= 18             # счётчик дня и простой видят все заявки
+
+
+def test_school_budget_full_counted_once_per_hour(tmp_path):
+    """П-039 (04.12): учебный рукав без бюджета риска кошелька — не 220 «отказов мозга» в час, а один."""
+    from test_tradedb import _eng
+    e, _ = _eng(tmp_path)
+    t0 = (int(e.now or 0) // 3600 + 1) * 3600
+    d0 = e.brain.day["отклонено"]
+    for i in range(30):
+        e.now = t0 + 60 * i
+        e.brain._log("sch_dca_nochase", "SOL", 1.0, 70.0, 0.0, "отклонено", "нет места для риска: кошелёк", "dca")
+    assert e.brain.day["отклонено"] - d0 == 1
+    h = int(e.now // 3600)
+    assert e.brain.starve["sch_dca_nochase"][h][1] == 1
+    for i in range(3):                                # ядро считается как раньше — каждая заявка
+        e.brain._log("grid", "SOL", 1.0, 70.0, 0.0, "отклонено", "нет места для риска: бот", "сетка")
+    assert e.brain.day["отклонено"] - d0 == 4

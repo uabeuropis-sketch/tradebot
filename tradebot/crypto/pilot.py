@@ -184,6 +184,12 @@ def gold_budget(eng, bot: str) -> float | None:
     # поздние — крохи (стоп в 0,7% — ближе часового шума). Теперь бюджет — доля GOLDEN_SLOTS мест, не меньше:
     # стопы ровнее, а больше GOLDEN_SLOTS полных позиций лимит риска (risk_room) не пустит.
     n = sum(1 for p in sl.positions.values() if abs(getattr(p, "qty", 0) or 0) > 1e-12)
+    from .brain import MARKET_NEUTRAL
+    if bot.split("_")[0] in MARKET_NEUTRAL:
+        # 04.12 А-3: ноги нейтральной книги гасят друг друга (лонг сильных + шорт слабых), риск книги — по парам.
+        # Делили на все ноги: у pairs 6 ног по $1650 получали стоп −$17…−20 (1,2% цены, ближе часового шума),
+        # лонг-ноги выбивало, книга оставалась одними шортами (02.12 FET, HYPE). Теперь — на число пар.
+        n = (n + 1) // 2
     return gold_risk(eng, bot) * eq / max(n, GOLD_SLOTS, 1)
 
 

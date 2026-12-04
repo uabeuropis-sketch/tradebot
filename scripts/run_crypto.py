@@ -108,7 +108,11 @@ def learning_night_tick(eng, panel, arena=None, now: float | None = None) -> boo
         return False
     h = time.gmtime(now).tm_hour
     start = int(os.getenv("LEARN_HOUR_UTC", "1"))
-    if not (start <= h < 6):
+    try:                                         # П-037 (04.12): разбор прошёл днём (мозг-процесс был выключен) —
+        age = now - float(json.loads(mark.read_text()).get("t", now))   # отметка ждала до следующей ночи, база мозга
+    except (OSError, ValueError, TypeError, AttributeError):            # и табель роста стояли 30+ ч. Старше 6 ч — сразу.
+        age = 0.0
+    if not (start <= h < 6) and age < float(os.getenv("LEARN_MAX_WAIT_H", "6")) * 3600:
         return False
     try:
         mark.unlink()
@@ -685,6 +689,14 @@ def departments_hour(eng, arena, panel, cfg, today, heads_hour: int, depts: bool
             hour = int(time.time() // 3600)
             if getattr(eng, "exp_hour", None) != hour:
                 eng.exp_hour = hour
+                try:                           # 04.12 «чинить сразу»: рукав кошелька в минусе снимается в тот же час
+                    from tradebot.crypto import pipeline
+                    if pipeline.on():
+                        _st, dropped_now = pipeline.run(cfg.state_dir, time.time(), eng, promote=False)
+                        if dropped_now:
+                            panel.alert("🎓 Конвейер (раз в час, снятие):\n" + "\n".join(dropped_now), whole=True)
+                except Exception as e:  # noqa: BLE001 — конвейер не мешает отделам
+                    print(f"pipeline hour error: {type(e).__name__}: {e}", flush=True)
                 from tradebot.crypto import expectancy
                 culled = []
                 for e_, bk in ((eng, "основной"), (arena, "арена")):

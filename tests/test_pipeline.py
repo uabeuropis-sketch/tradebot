@@ -128,3 +128,17 @@ def test_one_family_does_not_fill_wallet(tmp_path, monkeypatch):
     assert set(st["promoted"]) == {"dca", "relval"} and fams.count("meanrev") == 1
     st, _ = pipeline.run(tmp_path, NOW + 86400)
     assert sum(1 for v in st["promoted"].values() if v["fam"] == "meanrev") == 2
+
+
+def test_hourly_drop_only_does_not_promote(tmp_path, monkeypatch):
+    """04.12 «чинить сразу»: раз в час конвейер только снимает рукав в минусе; приём с арены — утром."""
+    e = _main(tmp_path, monkeypatch)
+    _arena(tmp_path, {"relval": _sl(realized=300.0, n=40)}, {}, now=e.now)
+    sl = e.account.sleeves["sch_rally_short"]
+    sl.realized, sl.wins, sl.losses = -150.0, 10, 25
+    pipeline.run(tmp_path, e.now, e, promote=False)        # база рукава
+    sl.realized, sl.wins, sl.losses = -400.0, 20, 50
+    st, lines = pipeline.run(tmp_path, e.now + 3600, e, promote=False)
+    assert "sch_rally_short" in st["dropped"] and lines
+    assert "relval" not in (st.get("promoted") or {})
+    assert "sch_rally_short" in pipeline.dropped(tmp_path)

@@ -815,6 +815,11 @@ def main() -> None:
                  "она перезаписывает состояние. Останови первую или используй systemctl restart tradebot-crypto.")
     from tradebot.crypto import reset as acct_reset   # 04.12 обнуление: файлы старого счёта — в архив ДО движка
     reset_msg = acct_reset.on_start(cfg.state_dir)
+    try:                                              # 04.12: монеты «только Alpaca» в крипто-книгу (venues.py), раз в сутки
+        from tradebot.crypto import venues as _venues
+        print(_venues.text(cfg.state_dir) if _venues.refresh(cfg.state_dir) is not None else "", flush=True)
+    except Exception as e:  # noqa: BLE001 — справочник площадок не мешает запуску
+        print(f"venues: {type(e).__name__}: {e}", flush=True)
     eng = Engine(cfg)
     # Арена агрессивных ботов: свои счета $10 000 на каждого, тот же мозг, те же цены. ARENA=off выключает.
     from tradebot.crypto import arenaproc

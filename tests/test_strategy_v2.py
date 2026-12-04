@@ -184,6 +184,7 @@ def test_day_stop_works_under_manual_pause(tmp_path, monkeypatch):
 def test_migration_closes_v1_positions(tmp_path, monkeypatch):
     e = _v2(tmp_path, monkeypatch)
     _seed(e)
+    e.from_v1 = True                                   # загружено состояние стратегии v1
     e.account.sleeves["ladder"].pos("SOL").qty = -2.0
     e.account.sleeves["ladder"].pos("SOL").avg = e.prices["SOL"]
     e.account.sleeves["grid"].pos("ETH").qty = 1.0
@@ -218,6 +219,7 @@ def test_fast_guard_halves_against_and_blocks(tmp_path, monkeypatch):
         e.seed_history(c, _bars(1400, step=-0.001) + _bars(60, start=_bars(1400, step=-0.001)[-1].close, step=0.01,
                                                           t0=T0 + 1400 * 3600))
     e.now = T0 + 1460 * 3600
+    e.from_v1 = True                                   # сценарий перехода v1 → v2
     e._v2_migrate()
     e.desk.t, e.desk.state = 1, -1                     # режим портфеля ещё «падение»
     e.desk.update = lambda *a, **k: False
@@ -250,6 +252,7 @@ def test_turn_shadows_episode_and_settle(tmp_path, monkeypatch):
     for c in e.all_coins:                              # падали, потом все резко растут
         e.seed_history(c, down + _bars(30, start=down[-1].close, step=0.01, t0=T0 + 1400 * 3600))
     e.now = T0 + 1430 * 3600
+    e.from_v1 = True                                   # сценарий перехода v1 → v2
     e._v2_migrate()
     e.account.fill("trend", "BTC", -1.0, e.prices["BTC"], False, "шорт")
     ts = TurnShadows(tmp_path)
@@ -298,3 +301,25 @@ def test_empty_desk_computes_mid_hour_after_restart(tmp_path, monkeypatch):
     e.end_of_slice(1.0)
     assert e.desk.t is not None and e.desk.state == -1
     assert all(b.desk == -1 for b in e.bots if b.desk is not None)
+
+
+def test_no_clean_start_after_reset(tmp_path, monkeypatch):
+    """04.12 06:56 UTC: после обнуления счёт сразу v2; отдел режима впервые посчитался в середине часа и «чистый
+    старт v2» закрыл 20 позиций, открытых уже по v2. Чистый старт — только для состояния v1."""
+    e = _v2(tmp_path, monkeypatch)
+    _seed(e)
+    e.cfg.state_dir.mkdir(parents=True, exist_ok=True)
+    (e.cfg.state_dir / "state.json").write_text(__import__("json").dumps(e.to_dict()))   # v2, v2_migrated=False
+    e2 = _v2(tmp_path, monkeypatch)
+    assert e2.load() and not e2.from_v1
+    _seed(e2)
+    e2.account.sleeves["grid"].pos("ETH").qty = 1.0
+    e2.account.sleeves["grid"].pos("ETH").avg = e2.prices["ETH"]
+    e2._v2_hour()
+    assert e2.v2_migrated and e2.account.sleeves["grid"].pos("ETH").qty == 1.0
+    e3 = _v2(tmp_path, monkeypatch)                    # свежий движок без состояния (первый запуск после обнуления)
+    _seed(e3)
+    e3.account.sleeves["grid"].pos("ETH").qty = 1.0
+    e3.account.sleeves["grid"].pos("ETH").avg = e3.prices["ETH"]
+    e3._v2_hour()
+    assert e3.account.sleeves["grid"].pos("ETH").qty == 1.0

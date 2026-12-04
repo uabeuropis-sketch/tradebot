@@ -983,6 +983,9 @@ class Brain:
             tc = riskdial.tier_cap(e, coin, 1 if q > 0 else -1)
             if tc is not None:
                 caps[tc[1]] = tc[0]
+            xc = riskdial.exposure_cap(e, bot, coin, 1 if q > 0 else -1, usd, price)
+            if xc is not None:
+                caps[xc[1]] = xc[0]
             cm, cwhy = getattr(self, "_conv", (1.0, ""))
             if cm < 1:
                 caps[cwhy] = usd * cm

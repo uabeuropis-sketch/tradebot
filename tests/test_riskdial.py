@@ -207,3 +207,83 @@ def test_dial_snapshot_reports_over_and_real_loans(tmp_path, monkeypatch):
     assert (e.__dict__.get("_dial_lent") or {}).get("grid", 0) > 0          # займ записан как выданный
     snap = riskdial.snapshot(e)["core"]
     assert "over" in snap and snap["over"] >= 0 and isinstance(snap["over_bots"], dict)
+
+
+def test_core_cap_limits_directional_and_frees_hedge(tmp_path, monkeypatch):
+    """04.12 плечо 200–300%: сумма стопов ядра ≤ −3% дня; встречная нога (хедж) не ограничивается."""
+    e, other, eq = _grid_full(tmp_path, monkeypatch)
+    monkeypatch.setenv("RISK_CORE_CAP", "0.005")                 # потолок 0,5% счёта — уже занят сеткой
+    eff, gross, how = riskdial.core_risk(e)
+    assert 0 < eff <= gross + 1e-9 and "чистый" in how
+    cap = riskdial.core_cap_usd(e)
+    assert cap == pytest.approx(0.005 * e.account.equity(e.prices))
+    # ещё лонг той же стороны — урезан
+    ok, why = riskdial.core_room(e, "grid", other, 1, 0.01 * eq, 0.05 * eq)
+    if eff >= cap:
+        assert ok == 0.0 and "общий риск" in why
+    else:
+        assert ok < 0.01 * eq
+    # шорт монеты, где у ядра лонг, — хедж: не урезается
+    held = next(c for c, p in e.account.sleeves["grid"].positions.items() if (p.qty or 0) > 0)
+    ok2, _ = riskdial.core_room(e, "trend", held, -1, 1.0, 1.0)
+    assert ok2 == 1.0
+    monkeypatch.setenv("RISK_CORE_CAP", "off")
+    assert riskdial.core_room(e, "grid", other, 1, 0.01 * eq, 0.05 * eq)[0] == pytest.approx(0.01 * eq)
+
+
+def test_core_cap_only_main():
+    from types import SimpleNamespace
+    e = SimpleNamespace(arena_names={})
+    assert not riskdial.core_cap_on(e)                             # арена — без общего потолка ядра
+
+
+def test_core_cap_counts_school_wallet(tmp_path, monkeypatch):
+    """Аудитор 04.12: закон −3% на весь счёт — ядро ровно на границе, вход учебного кошелька в ту же сторону — отказ."""
+    e, other, eq = _grid_full(tmp_path, monkeypatch)
+    eff, _, _ = riskdial.core_risk(e)
+    acc = e.account.equity(e.prices)
+    monkeypatch.setenv("RISK_CORE_CAP", str(eff / acc))           # ядро ровно на границе
+    ok, why = riskdial.core_room(e, "sch_grid_short", other, 1, 0.001 * eq, 0.01 * eq)
+    assert ok == 0.0 and "общий риск" in why
+
+
+def test_leverage_by_tier_keeps_liquidation_3x_beyond_stop(tmp_path):
+    from types import SimpleNamespace
+    eng = SimpleNamespace(hist={}, all_coins=["BTC", "NEAR"])
+    assert riskdial.lev_of(eng, "BTC", 0.005) == pytest.approx(10.0)          # узкий стоп — потолок уровня A
+    assert riskdial.lev_of(eng, "BTC", 0.05) == pytest.approx(1 / (0.15 + riskdial.MAINT))
+    L = riskdial.lev_of(eng, "NEAR", 0.03)
+    assert (1 / L - riskdial.MAINT) >= 3 * 0.03 - 1e-9                          # ликвидация ≥3× дальше стопа
+    assert riskdial.lev_of(eng, "PEPE", 0.001) == pytest.approx(3.0)
+
+
+def test_exposure_caps_net_and_margin(tmp_path, monkeypatch):
+    e, other, eq = _grid_full(tmp_path, monkeypatch)            # 19 лонгов по 5% капитала сетки
+    x = riskdial.exposure(e)
+    assert x["net"] > 0 and x["gross"] == pytest.approx(x["net"]) and x["margin"] > 0
+    acc = x["acc"]
+    monkeypatch.setenv("RISK_NET_MAX", str(x["net_pct"] + 0.01))
+    cap, why = riskdial.exposure_cap(e, "trend", other, 1, 0.05 * acc, e.prices[other])
+    assert cap == pytest.approx(0.01 * acc, rel=1e-3) and "чистая" in why
+    assert riskdial.exposure_cap(e, "trend", other, -1, 0.05 * acc, e.prices[other]) is None     # шорт снижает чистую
+    monkeypatch.setenv("RISK_NET_MAX", "1")
+    monkeypatch.setenv("RISK_MARGIN_MAX", str(x["margin_pct"]))
+    c2 = riskdial.exposure_cap(e, "trend", other, 1, 0.5 * acc, e.prices[other])
+    assert c2 is not None and "залог" in c2[1]
+    monkeypatch.setenv("RISK_EXPO", "off")
+    assert riskdial.exposure_cap(e, "trend", other, 1, 0.5 * acc, e.prices[other]) is None
+
+
+def test_var_mode_day_risk_and_gap(tmp_path, monkeypatch):
+    """04.12 Станислав выбрал «VaR, как фонды»: max(VaR 99% сутки, стресс BTC ±10%, гэп −30% крупнейшей B/C) ≤ 3% счёта."""
+    e, other, eq = _grid_full(tmp_path, monkeypatch)              # tier → B у всех
+    monkeypatch.setenv("RISK_CORE_MODE", "var")
+    eff, how = riskdial.var_risk(e)
+    biggest = max(abs(r[2]) for r in riskdial._core_positions(e).values())
+    assert eff >= 0.30 * biggest - 1e-9 and "VaR 99%" in how and "гэп" in how
+    acc = e.account.equity(e.prices)
+    monkeypatch.setenv("RISK_CORE_CAP", str(eff / acc))
+    ok, why = riskdial.core_room(e, "grid", other, 1, 0.001 * eq, 0.05 * eq)
+    assert ok == 0.0 and "дневной риск книги" in why
+    monkeypatch.setenv("RISK_CORE_CAP", "0.03")
+    assert riskdial.core_room(e, "grid", other, 1, 0.001 * eq, 0.01 * eq)[0] > 0

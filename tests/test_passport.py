@@ -50,3 +50,11 @@ def test_repo_passports_cover_main_bots():
     pp = passport.load()
     for b in ("grid", "trend", "breakout", "ladder"):
         assert b in pp, b
+
+
+def test_every_school_sleeve_in_catalog_has_passport():
+    """04.12 Ж4: рукава sch_relval и sch_pairs_rev пришли в кошелёк (#321) без паспорта — чекап красный."""
+    from tradebot.crypto import passport, toolkit
+    pp = passport.load()
+    need = [f"sch_{c['id']}" for c in toolkit.CATALOG if c.get("status") == "school" and c.get("bot")]
+    assert [b for b in need if b not in pp] == []

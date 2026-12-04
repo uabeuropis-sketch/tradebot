@@ -350,6 +350,8 @@ def check(brain, bot: str, coin: str, q: float, price: float, skip: tuple = ()) 
         d, v = (getattr(e, "codex_day", None) or {}).get(bot, ("", 0.0))
         if d == _day(now) and v < 0:
             base = sl.equity(e.prices or {coin: price}) - v
+            from . import toolkit              # 04.12 класс «база размера ≠ база мерки»: рукав кошелька — от кошелька
+            base = toolkit.base(bot, e.account, e.prices or {coin: price}) or base
             if base > 0 and v / base <= -BOT_DAY_LOSS:
                 return "П-2", f"стоп-день бота: за сутки {v:+,.0f}$ ({v / base:+.1%} капитала), новых входов до завтра"
     # П-1: без мести

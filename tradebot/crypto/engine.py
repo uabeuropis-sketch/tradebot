@@ -1724,6 +1724,10 @@ class Engine:
             if b in self.bot_paused or old.get(b, 0) <= 0:
                 continue
             ch = new[b] / old[b] - 1
+            from . import toolkit              # 04.12 класс «база размера ≠ база мерки»: рукав кошелька — от кошелька
+            wb = toolkit.base(b, self.account, self.prices)
+            if wb:
+                ch = (new[b] - old[b]) / wb
             if ch <= -self.cfg.bot_month_stop:
                 for bot in self.bots:
                     if bot.name == b:

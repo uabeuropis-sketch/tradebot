@@ -106,7 +106,7 @@ class Crane:
             from . import toolkit
             if self.book == "основной" and toolkit.is_school(b) and toolkit.on():
                 share = float(os.getenv("SCHOOL_CRANE_SHARE", "0.125") or 0.125)
-                return max(peak, toolkit.wallet(eng.account, eng.prices) * share)
+                return max(peak, (toolkit.base(b, eng.account, eng.prices) or 0.0) * share)
         except Exception:  # noqa: BLE001 — без кошелька база прежняя
             pass
         return peak

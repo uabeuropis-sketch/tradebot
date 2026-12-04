@@ -137,7 +137,9 @@ def hour(e) -> str:
         sh["tilt"] = round(sh["tilt"] + rt, 6)
         sh["hours"] += 1
         sh["trades"] += sum(max(0, snap["n"].get(b, 0) - prev["n"].get(b, 0)) for b in snap["n"])
-    snaps = [s for s in snaps if s["t"] >= snap["t"] - (WINDOW_H + 2) * 3600] + [snap]
+    from . import epoch                                   # 04.12: снимки старого счёта не наклоняют доли нового
+    t_cut = epoch.cut(e.cfg.state_dir, main=True)
+    snaps = [s for s in snaps if s["t"] >= max(snap["t"] - (WINDOW_H + 2) * 3600, t_cut)] + [snap]
     mult, why = multipliers(snaps)
     _STATE["mult"], _STATE["why"] = mult, why
     key = regime_book.main_key(e)

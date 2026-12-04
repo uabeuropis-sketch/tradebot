@@ -198,3 +198,25 @@ def test_streak_words_outside_brain_pause_line_are_not_anomaly():
     assert alertq.anomaly(drills) == ""
     assert alertq.anomaly("в работе 8%. Держат: sch_dca_nochase: пауза после серии убытков ×6; 6 убытков подряд") == ""
     assert alertq.anomaly("🧠⏸ Мозг (основной): «Сетка» 6 убытков подряд. Новые входы на паузе 4 ч.") != ""
+
+
+def test_ack_several_ids_in_one_line(tmp_path):
+    # 04.12 (Т-690, Т-694): «!ack Т-689 Т-690 Т-694 …» закрывал только первый номер
+    t = time.time()
+    ids = [f"Т-{i}" for i in range(689, 693)]
+    alertq.save(tmp_path, {"next": 693, "rows": [
+        {"id": i, "time_utc": "2026-12-04T06:00:00+00:00", "status": "open", "text": "простой", "owner": "Мозг",
+         "book": "основной", "anomaly": "", "answer": "", "sev": "С2"} for i in ids]})
+    res = alertq.apply_acks(tmp_path, f"!ack {ids[0]} {ids[1]}, {ids[2]} простой законный", t + 100)
+    st = {r["id"]: r["status"] for r in alertq.load(tmp_path)["rows"]}
+    assert [st[i] for i in ids] == ["closed", "closed", "closed", "open"]
+    assert "простой законный" in res[0]
+    alertq.apply_acks(tmp_path, f"!ack {ids[3]}…{ids[3]} тоже", t + 200)
+    assert alertq.load(tmp_path)["rows"][3]["status"] == "closed"
+
+
+def test_brain_thought_is_not_incident():
+    # 04.12 (Т-704…Т-726): «BTC упал», «стоп» в размышлении мозга делали С1 на каждую убыточную сделку
+    t = "🧠 Мозг подумал (убыточная сделка, 7538): Шорт BNB открыт после того, как BTC упал на 9,3%, стоп выбило."
+    assert alertq.severity(t) == "С2"
+    assert alertq.severity("🛑 Мозг: золотой стоп ladder ZEC по 763.8") == "С1"

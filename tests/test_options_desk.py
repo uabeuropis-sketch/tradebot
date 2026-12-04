@@ -136,11 +136,50 @@ def test_long_vol_trailing_profit_not_timer():
     for lg in p.legs:                                        # растёт: +60% — держим, не закрываем
         lg.bid = lg.ask = lg.mark = lg.entry * 1.6
     book.mark({}, {})
+    book.mark({}, {})                                        # лучший результат — по двум минутам подряд
     assert exit_reason(p, NOW + 86400) is None and p.peak > 0.3 * debit
     for lg in p.legs:                                        # откат ниже половины лучшего — стоп прибыли
         lg.bid = lg.ask = lg.mark = lg.entry * 1.2
+    book.mark({}, {})
+    book.mark({}, {})
     why, _ = exit_reason(p, NOW + 2 * 86400)
     assert "стоп прибыли" in why
+
+
+def test_quote_glitch_one_minute_does_not_move_peak_or_stop():
+    """04.12 7:50 UTC: одна рваная котировка ETH дала календарю «+13 624$» и выбила колл-спред на падающем ETH."""
+    ch = synth_chain()
+    m = B.market("BTC", ch, closes(), NOW)
+    plan = build("opt_strad", ch, NOW, m)
+    book = Book(100000.0)
+    p = book.open("opt_strad", "opt_strad", [(o, s * 0.1) for o, s in plan.legs], plan.risk_unit * 0.1, NOW)
+    book.mark({}, {})
+    for lg in p.legs:                                        # одна минута: котировка х10 — всплеск
+        lg.bid = lg.ask = lg.mark = lg.entry * 10
+    book.mark({}, {})
+    assert p.peak < 0.3 * -p.entry_cf                        # не поверили одной минуте
+    for lg in p.legs:
+        lg.bid = lg.ask = lg.mark = lg.entry
+    book.mark({}, {})
+    assert exit_reason(p, NOW + 3600) is None                # нет ложного «стопа прибыли»
+    # кредитный спред: один скачок ask — не стоп; держится две минуты — стоп
+    plan = build("opt_pcs", ch, NOW, m)
+    q = book.open("opt_pcs", "opt_pcs", [(o, s * 1.0) for o, s in plan.legs], plan.risk_unit, NOW)
+    book.mark({}, {})
+    short = [lg for lg in q.legs if lg.qty < 0][0]
+    e = short.entry
+    short.bid, short.ask, short.mark = e, e * 40, e * 40
+    assert exit_reason(q, NOW + 60) is None                  # прошлая минута была спокойной — не стоп
+    book.mark({}, {})
+    assert exit_reason(q, NOW + 120)[0].startswith("стоп")
+
+
+def test_wide_quote_uses_exchange_mark():
+    from tradebot.options.book import Leg
+    lg = Leg("X", "C", 100, NOW, -1, 5.0, bid=1.0, ask=40.0, mark=5.0)
+    assert lg.mid() == 5.0
+    lg = Leg("X", "C", 100, NOW, -1, 5.0, bid=4.9, ask=5.1, mark=5.0)
+    assert abs(lg.mid() - 5.0) < 1e-9
 
 
 def test_book_accounting_settle():

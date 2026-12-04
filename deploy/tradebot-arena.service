@@ -10,7 +10,8 @@ ExecStart=/home/bot/tradebot/.venv/bin/python scripts/run_arena.py
 Restart=always
 RestartSec=15
 # Арена — исследования: свой потолок памяти, утечка арены убивает только арену. Боевой счёт важнее по процессору.
-MemoryMax=1500M
+# 04.12 переезд на 8 ГБ / 4 ядра (mercury-ams, AMS3) + swap 2 ГБ: потолки подняты под рост модели.
+MemoryMax=2500M
 Nice=5
 Environment=PYTHONUNBUFFERED=1
 TimeoutStopSec=120

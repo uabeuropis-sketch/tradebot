@@ -9,7 +9,8 @@ WorkingDirectory=/home/bot/tradebot
 ExecStart=/home/bot/tradebot/.venv/bin/python scripts/run_options.py
 Restart=always
 RestartSec=20
-MemoryMax=600M
+# 04.12 переезд на 8 ГБ / 4 ядра (mercury-ams, AMS3) + swap 2 ГБ: потолки подняты под рост модели.
+MemoryMax=1000M
 Nice=5
 Environment=PYTHONUNBUFFERED=1
 TimeoutStopSec=60

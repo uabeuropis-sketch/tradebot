@@ -172,3 +172,38 @@ def test_brain_conf_blocks_upsize_without_proof(tmp_path, monkeypatch):
     assert riskdial.conviction(e, "trend", "BTC", 1)[0] == 1.0
     monkeypatch.setattr(riskdial, "_brain_conf", lambda *a: {"conf": 1.5, "why": "x", "objections": 0, "proven": True})
     assert riskdial.conviction(e, "trend", "BTC", 1)[0] == 2.0
+
+
+def test_market_side_modes(tmp_path, monkeypatch):
+    """04.12 Станислав: «BTC без приоритета, только то, что в плюс». hard — отказ как раньше; soft — высокая бета при
+    сильном BTC — урезание, иначе своим ходом; mid — высокая бета при сильном BTC — отказ."""
+    from tradebot.crypto import factor, scenarios
+    e = drills._engine(tmp_path, step=0.003)
+    c = next(x for x in e.all_coins if x != "BTC")
+    monkeypatch.setenv("MARKET_SIDE_GUARD", "on")
+    monkeypatch.setenv("CODEX_HARD", "off")
+    monkeypatch.delenv("MARKET_SIDE_MODE", raising=False)
+    q, _, why = e.brain._check_open("trend", c, -1.0, e.prices[c], False, maker=True)
+    if "против рынка: BTC" not in why:
+        pytest.skip("синтетика не дала роста BTC")
+    monkeypatch.setattr(scenarios, "beta", lambda eng, coin: 0.9)
+    monkeypatch.setattr(factor, "strong", lambda eng: 1)
+    monkeypatch.setenv("MARKET_SIDE_MODE", "mid")
+    q, _, why = e.brain._check_open("trend", c, -1.0, e.prices[c], False, maker=True)
+    assert q == 0 and "высокая бета" in why
+    monkeypatch.setenv("MARKET_SIDE_MODE", "soft")
+    q, _, why = e.brain._check_open("trend", c, -1.0, e.prices[c], False, maker=True)
+    assert "против рынка: BTC" not in why or "×" in why
+    monkeypatch.setattr(scenarios, "beta", lambda eng, coin: 0.4)
+    q, _, why = e.brain._check_open("trend", c, -1.0, e.prices[c], False, maker=True)
+    assert "против рынка: BTC" not in why
+
+
+def test_dial_snapshot_reports_over_and_real_loans(tmp_path, monkeypatch):
+    e, other, eq = _grid_full(tmp_path, monkeypatch)
+    monkeypatch.setenv("RISK_POOL", "on")
+    q = 0.05 * eq / e.prices[other]
+    assert pilot.risk_room(e, "grid", other, q, e.prices[other])[0] > 0
+    assert (e.__dict__.get("_dial_lent") or {}).get("grid", 0) > 0          # займ записан как выданный
+    snap = riskdial.snapshot(e)["core"]
+    assert "over" in snap and snap["over"] >= 0 and isinstance(snap["over_bots"], dict)

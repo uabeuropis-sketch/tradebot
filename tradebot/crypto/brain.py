@@ -686,6 +686,15 @@ class Brain:
             return 0.0, "отклонено", "цена заявки вне текущей свечи (похоже на ошибку)"
         sl_ = acc.sleeves.get(bot)
         if sl_ is None or sl_.equity(e.prices or {coin: price}) <= 0:
+            from . import toolkit
+            if toolkit.is_school(bot):
+                # 04.12 (аудитор, строка №10 «нельзя поставить стоп ×21» у sch_grid_short): это не стоп и не шаг цены.
+                # Распределитель кошелька дал рукаву 0 — мозг не выбрал его под рынок или кошелёк на паузе; рукав
+                # доводит свои позиции и новых не открывает. Как у фондов-платформ: у капсулы без капитала нет
+                # мандата на вход — причина «нет доли», а не «нельзя поставить стоп».
+                g = toolkit.guard(e)
+                return 0.0, "отклонено", (g or "учебный рукав без доли: мозг не выбрал его под этот рынок — "
+                                               "новые входы ждут выбора, позиции доводятся своими стопами")
             # золотое правило (01.12): без стопа не входим; золотой стоп мозга считается от капитала бота
             return 0.0, "отклонено", "нельзя поставить стоп: у бота нет капитала — без стопа не входим"
         pl = getattr(e, "pilot", None)
@@ -768,7 +777,26 @@ class Brain:
             # 01.12 решение Станислава («чтобы я больше не видел сделок против рынка»): после −$2 066 тренд-шортов
             # на растущем рынке вход и добор против направления BTC не пускаем никому, а не только при ширине 60%.
             # Исключения: рыночно-нейтральные книги (пары, страховка) и монеты, почти не зависящие от BTC.
-            return 0.0, "отклонено", f"против рынка: {bwhy}, а заявка — {'лонг' if q > 0 else 'шорт'}"
+            # 04.12 08:20 UTC Станислав: «BTC без приоритета — берём от него только то, что в плюс, как у топов».
+            # MARKET_SIDE_MODE: hard — отказ (как было); soft — монета с высокой бетой (≥ MARKET_SIDE_HIGH_BETA) при
+            # сильном BTC — размер ×MARKET_SIDE_PENALTY, остальные идут своим ходом; mid — высокая бета при сильном
+            # BTC — отказ, высокая бета в обычном рынке — ×штраф, низкая бета — своим ходом.
+            md = os.getenv("MARKET_SIDE_MODE", "hard").strip().lower()
+            msg = f"против рынка: {bwhy}, а заявка — {'лонг' if q > 0 else 'шорт'}"
+            if md not in ("soft", "mid"):
+                return 0.0, "отклонено", msg
+            try:
+                from . import factor, scenarios
+                b_ = scenarios.beta(e, coin) if coin != "BTC" else 1.0
+                st_ = factor.strong(e) != 0
+            except Exception:  # noqa: BLE001
+                b_, st_ = 1.0, True
+            hi = b_ is None or b_ >= float(os.getenv("MARKET_SIDE_HIGH_BETA", "0.7"))
+            pen = float(os.getenv("MARKET_SIDE_PENALTY", "0.5"))
+            if md == "mid" and hi and st_:
+                return 0.0, "отклонено", msg + " (высокая бета, сильный BTC)"
+            if hi and (st_ or md == "mid"):
+                soft_caps[msg + f" — бета {b_ if b_ is not None else 1:.2f}, размер ×{pen:g}"] = pen
         desk = getattr(e, "desk", None)
         gate = float(os.getenv("BREADTH_GATE", "0.7"))
         if (getattr(e, "v2", False) and desk is not None and desk.state == 0 and 0.5 < gate < 1 and not sch_free

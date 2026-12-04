@@ -38,6 +38,9 @@ class Engine:
         self.dstop_day = None                    # UTC-сутки, с начала которых считаем дневной стоп
         self.dstop_eq = None
         self.v2_migrated = False
+        # 04.12 (ошибка запуска 06:56 UTC): чистый старт закрывает позиции, только если загружено состояние v1.
+        # Счёт после обнуления (ACCOUNT_RESET) или первый запуск — сразу v2: закрывать нечего и нельзя.
+        self.from_v1 = False
         # v2, быстрая ступень (01.12, вопрос Станислава «что, ждать сутки?»): поворот по ширине рынка против режима
         # держится FAST_GUARD_H часов → позиции против рынка вдвое, новых против рынка нет. Переворот — через сутки.
         self.fast_guard_h = int(os.getenv("FAST_GUARD_H", "12")) if self.v2 else 0
@@ -607,7 +610,18 @@ class Engine:
                 # 03.12 карточка Станислава «Рукав 10% в ядро»: тренд CTA по всем монетам, лонг и шорт (ГИПОТЕЗА)
                 from . import arena                         # bear.py и arena.py импортируют друг друга: arena первой
                 from .bear import CtaTrendBot
-                cb = CtaTrendBot(list(cfg.coins), side=0, risk=0.01)
+                from . import venues
+                alp = [c for c in venues.alpaca_only(cfg.state_dir) if c not in cfg.coins]
+                # 04.12 Станислав: монеты, которых нет на Bybit, но есть на Alpaca, — в ту же крипто-книгу (один кейс):
+                # общий риск-бюджет и потолок беты, исполнение на Alpaca, только лонг (venues.py)
+                # 04.12 загрузка 100→250→500% (капсулы как у фондов): CTA «всегда в рынке» — вход по большинству
+                # горизонтов (CORE_CTA_NEED=0.34 ≈ 2 из 3 → 1 из 3, как cta_always на арене), больше позиций на сторону
+                # (CORE_CTA_MAX_SIDE). Риск сделки ≤1% (закон) — CORE_CTA_RISK не выше 0.01. По умолчанию как было.
+                cb = CtaTrendBot(list(cfg.coins) + alp, side=0,
+                                 risk=min(float(os.getenv("CORE_CTA_RISK", "0.01") or 0.01), 0.01),
+                                 need=float(os.getenv("CORE_CTA_NEED", str(2 / 3)) or 2 / 3))
+                cb.max_side_open = int(os.getenv("CORE_CTA_MAX_SIDE", "6") or 6)
+                cb.long_only = set(alp)
                 cb.name, cb.family = "cta", "trend"
                 arena.ARENA_NAMES.setdefault("cta", "Тренд CTA (ядро)")
                 bots.append(cb)
@@ -1088,16 +1102,23 @@ class Engine:
         if prev is not None and set(bl) == set(prev):
             return
         self._reflow_prev = bl
+        # 04.12 (Т-727): набор «мозг не пускает» мигал A → B → A каждые несколько минут, и одно и то же сообщение
+        # уходило в группу 4 раза за час. Доли пересчитываются как раньше, а сообщение о том же наборе — не чаще раза в час.
+        seen = self.__dict__.setdefault("_reflow_said", {})
+        key = tuple(sorted(bl))
+        now_ = self.now or 0
+        quiet = now_ - seen.get(key, -1e18) < 3600
+        seen[key] = now_ if not quiet else seen[key]
         if prev is None and not bl:
             return
         self._book_alloc()
         nm = lambda b: self.names.get(b, b)  # noqa: E731
         gone = [b for b in (prev or {}) if b not in bl]
-        if bl:
+        if bl and not quiet:
             self.events.append("🔀 Перелив доли: мозг не пускает " + ", ".join(f"«{nm(b)}» ({w})" for b, w in bl.items())
                                + f". Их свободный капитал, кроме {regime_book.REFLOW_KEEP:.0%} доли, отдан работающим "
                                "стратегиям режима (не больше 50% каждой).")
-        if gone:
+        if gone and not quiet:
             self.events.append("🔀 Перелив снят: " + ", ".join(f"«{nm(b)}»" for b in gone)
                                + " снова получает заявки — доля возвращается.")
 
@@ -1228,12 +1249,15 @@ class Engine:
         closed = 0
         names = {b.name for b in self.bots}
         for bname, sl in self.account.sleeves.items():
+            if not self.from_v1:
+                break                  # позиции открыты уже по v2 (после обнуления/перезапуска) — не трогаем
             for c, p in list(sl.positions.items()):
                 if p.qty and c in self.prices:
                     self.account.close(bname, c, self.prices[c], "переход на стратегию v2: чистый старт")
                     closed += 1
         for b in self.bots:
-            b.st = {c: {} for c in b.coins}
+            if self.from_v1:                   # состояние ботов v1 сбрасываем; у v2 — лоты сетки и планы живых позиций
+                b.st = {c: {} for c in b.coins}
         msg = self.rebalance()
         self.events.append(f"🆕 Стратегия v2 включена (docs/STRATEGY_V2_RU.md): сетка 50% на {len(self.cfg.grid_coins)} "
                            f"монетах, тренд 30%, пробой 20%, лесенка выключена. Сторону всем даёт отдел режима рынка. "
@@ -1818,7 +1842,8 @@ class Engine:
             for b in self.bots:
                 if b.desk is not None:
                     b.desk = self.desk.state
-        self.v2_migrated = bool(d.get("v2_migrated")) and d.get("strategy") == "v2"
+        self.from_v1 = d.get("strategy", "v1") != "v2"
+        self.v2_migrated = bool(d.get("v2_migrated")) and not self.from_v1
         self.dstop_day, self.dstop_eq = (d.get("dstop") or [None, None])[:2]
         if self.v2 and d.get("fast"):
             self.fast_n, self.fast_side, self.mkt, self.mkt_why, self.fast_cut = d["fast"]

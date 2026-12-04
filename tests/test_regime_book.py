@@ -317,3 +317,25 @@ def test_core_neutral_bot_is_neutral_and_sees_btc(tmp_path, monkeypatch):
     rb = next(b for b in e.bots if b.name == "relval")
     assert rb.family == "neutral" and "BTC" in rb.coins and codex.is_neutral("relval")
     assert e.target_w["relval"] > 0
+
+
+def test_reflow_message_not_repeated_when_set_flaps(tmp_path, monkeypatch):
+    """04.12 (Т-727): набор «мозг не пускает» мигал A → B → A — одно сообщение уходило 4 раза за час."""
+    monkeypatch.setenv("BOOK_REFLOW", "on")
+    e = _main(tmp_path, monkeypatch)
+    sets = [{"grid": "закон С-5"}, {"grid": "закон С-5", "trend": "закон Т-2"}] * 3
+    cur = {"v": sets[0]}
+    monkeypatch.setattr(e.brain, "blocked", lambda: dict(cur["v"]))
+    monkeypatch.setattr(regime_book, "on", lambda: True)
+    monkeypatch.setattr(regime_book, "reflow_on", lambda: True)
+    e.events = []
+    for s_ in sets:
+        cur["v"] = s_
+        e.now += 300
+        e._reflow_check()
+    said = [x for x in e.events if x.startswith("🔀 Перелив доли")]
+    assert len(said) == 2                              # каждый набор — один раз за час
+    e.now += 3700
+    cur["v"] = sets[0]                                 # через час тот же набор снова сообщается
+    e._reflow_check()
+    assert sum(x.startswith("🔀 Перелив доли") for x in e.events) == 3

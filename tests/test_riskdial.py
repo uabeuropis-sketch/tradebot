@@ -295,3 +295,34 @@ def test_var_risk_per_capsule(tmp_path, monkeypatch):
     grid, _ = riskdial.var_risk(e, bots={"grid"})
     none, _ = riskdial.var_risk(e, bots={"trend"})
     assert none == 0.0 and 0 < grid <= whole + 1e-9
+
+
+def test_single_owner_beta_and_gross_contract(tmp_path, monkeypatch):
+    """04.12 карта конфликтов аудитора: потолки беты к BTC и валовой — только в riskdial, остальные читают.
+    Сторож: если число снова появится в другом модуле, тест упадёт."""
+    import pathlib
+    import re
+    from tradebot.crypto import factor
+    root = pathlib.Path(__file__).resolve().parents[1] / "tradebot"
+    bad = []
+    for f in root.rglob("*.py"):
+        if f.name == "riskdial.py":
+            continue
+        t = f.read_text(encoding="utf-8")
+        if re.search(r'getenv\(\s*"BETA_CAP_(EQ|MID|TREND)"|_f\(\s*"BETA_CAP_(EQ|MID|TREND)"|BETA_TARGET_EQ"', t):
+            bad.append(f"{f.name}: читает настройку беты сам")
+        if re.search(r"1\.25\s*\*\s*(self\.)?(eng\.)?mult|1\.25\s*\*\s*m\s*\*", t):
+            bad.append(f"{f.name}: скрытый потолок валовой 1,25 × плечо")
+        if re.search(r'BETA_CAP\s*=\s*\{', t):
+            bad.append(f"{f.name}: свои числа беты")
+    assert not bad, bad
+    e = drills._engine(tmp_path, persist=True)
+    for side in (-1, 0, 1):
+        assert factor.cap_now(e, None, side) == riskdial.beta_cap(e, side)
+    monkeypatch.setenv("BETA_CAP_TREND", "0.9")                  # выше «максимум 50%» не поднимается
+    assert riskdial.beta_caps()["strong"] <= riskdial.BETA_HARD_MAX
+    monkeypatch.setenv("RISK_GROSS_MULT", "3")                   # и валовую выше 1,25 × плечо не поднять
+    assert riskdial.gross_cap_usd(e, 1000) == pytest.approx(riskdial.GROSS_MULT * e.mult * 1000)
+    assert e.brain.limits(1000)["gross"] == pytest.approx(riskdial.gross_cap_usd(e, 1000))
+    from types import SimpleNamespace
+    assert riskdial.twin_beta_cap_usd(SimpleNamespace(beta_cap=5.0), 100) == pytest.approx(100.0)

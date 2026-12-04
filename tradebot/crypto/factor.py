@@ -28,11 +28,7 @@ import os
 
 ONE_BET_SHARE = 0.8        # |бета| ≥ 80% денег в сделках — одна ставка на BTC
 ONE_BET_MIN_GROSS = 0.03   # и в сделках хотя бы 3% счёта (иначе это пыль, а не ставка)
-BETA_CAP_EQ = 0.15         # 04.12 05:11 UTC Станислав: «зависимость от BTC максимально уменьшить… в остальных случаях
-                           # отвязываться в сторону сильных трендов» — обычный потолок чистой беты 15% счёта (было 30%)
-BETA_CAP_MID = 0.25        # 05:12 UTC уточнение: обычный направленный режим BTC (рост/падение, 2 голоса) — 25% в его сторону
-BETA_CAP_TREND = 0.5       # сильный рынок BTC (отдел режима: рост/падение с |счётом| ≥ BETA_STRONG_SCORE или шок) —
-                           # BTC торгуем как тренд: в сторону режима до 50% счёта, против режима — обычные 15%
+# 04.12 карта конфликтов аудитора: числа потолка беты живут только в riskdial (beta_caps/beta_cap); здесь — чтение.
 BETA_STRONG_SCORE = 3      # из 4 базовых голосов отдела режима (EMA 3 дня, EMA 10 дней, 50 дней, ширина рынка)
 SKIP_ORPHAN = ("hedge", "carry", "basis")     # страховка и кэрри однобоки по устройству (вторая нога виртуальная/на BTC)
 
@@ -138,20 +134,14 @@ def strong(eng) -> int:
 
 
 def cap_now(eng, x: dict | None = None, side: int = 0) -> float:
-    """Потолок чистой беты (доля счёта) для входа в сторону side (+1 лонг-бета, −1 шорт-бета, 0 — для отчёта).
-    Динамический (04.12 05:11–05:12 UTC, Станислав): слабый рынок BTC — BETA_CAP_EQ 15%; средний — BETA_CAP_MID 25%
-    в сторону BTC; сильный тренд — BETA_CAP_TREND 50% в его сторону. Против хода BTC — всегда 15%."""
-    lo = _f("BETA_CAP_EQ", BETA_CAP_EQ)
-    k, d = _btc(eng)
-    if k == "weak" or not d or (side and side != d):
-        return round(lo, 4)
-    cap = _f("BETA_CAP_TREND", BETA_CAP_TREND) if k == "strong" else _f("BETA_CAP_MID", BETA_CAP_MID)
-    return round(max(lo, cap), 4)
+    """Потолок чистой беты (доля счёта) для входа в сторону side. Владелец чисел — riskdial.beta_cap."""
+    from . import riskdial
+    return riskdial.beta_cap(eng, side)
 
 
 def room(eng, coin: str, side: int, usd: float) -> tuple[str, float] | None:
     """Потолок зависимости основного счёта от BTC (04.12): чистая бета всей книги (Σ доллары × бета монеты, лонги минус
-    шорты, все рукава) не больше cap_now (боковик 15% счёта, режим 25%, сильный тренд BTC 50% — в сторону режима); выше BETA_TARGET_EQ вход в ту же сторону — вдвое. Вход, который
+    шорты, все рукава) не больше cap_now (числа — riskdial.beta_caps); выше BETA_TARGET_EQ вход в ту же сторону — вдвое. Вход, который
     бету уменьшает, и монеты почти без связи с BTC (бета < 0,1) потолок не трогает. Возвращает (причина, сколько $
     ещё можно) или None. Это ужесточение риска: выходы и стопы не трогает."""
     if os.getenv("BETA_CAP", "on").lower() in ("off", "no", "0") or usd <= 0:
@@ -167,14 +157,16 @@ def room(eng, coin: str, side: int, usd: float) -> tuple[str, float] | None:
     cur = side * x["beta_usd"]                    # бета книги в сторону заявки
     c = cap_now(eng, x, side)
     cap = c * eq
-    tgt = min(_f("BETA_TARGET_EQ", c), c) * eq    # BETA_TARGET_EQ < потолка — зона «вдвое» перед потолком
+    from . import riskdial
+    tgt = riskdial.beta_target(c) * eq            # зона «вдвое» перед потолком (владелец — riskdial)
     left = max((cap - cur) / b, 0.0)
     if cur + usd * b <= tgt:
         return None
     where = f"чистая бета книги {x['beta_pct']:+.0%} счёта, с заявкой {(x['beta_usd'] + side * usd * b) / eq:+.0%}"
     if left < usd:
+        from . import riskdial
         mode = ("сильный тренд BTC — торгуем его как тренд" if strong(eng) == side else
-                "направленный режим BTC" if c > _f("BETA_CAP_EQ", BETA_CAP_EQ) else "слабый рынок BTC или против режима")
+                "направленный режим BTC" if c > riskdial.beta_caps()["weak"] + 1e-9 else "слабый рынок BTC или против режима")
         return f"зависимость от BTC: {where} — потолок {c:.0%} счёта ({mode})", left
     return f"зависимость от BTC: {where} — выше цели {tgt / eq:.0%}, размер вдвое", min(left, usd * 0.5)
 

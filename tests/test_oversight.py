@@ -387,3 +387,20 @@ def test_law_c5_starve_is_quiet():
     """04.12 вызовы №438/№571: простой из-за закона С-5 (ожидание отрицательное) — закон работает, не вызов."""
     assert oversight.starve_level("закон С-5: ожидание отрицательное: за 7 дн. 95 закрытий дали -61$") == "watch"
     assert oversight.starve_level("закон Т-2: против рынка") == "call"
+
+
+def test_streak_block_starve_is_quiet():
+    """04.12 вызов №572: простой из-за серии убытков (мозг перекрыл входы, закон П-4) — закон работает, не вызов."""
+    assert oversight.starve_level("11 убытков подряд — мозг перекрыл входы сразу, ставлю паузу") == "watch"
+
+
+def test_streak_on_pennies_is_not_a_call(tmp_path):
+    """04.12 вызов №573: «3 убыточных сделок подряд (убыток $0)» после сброса — серия на копейках, не вызов."""
+    from datetime import datetime
+    e, t0 = _eng(tmp_path)
+    _trades(tmp_path / "trades.csv", [(f"2026-12-01T0{i}:00:00+00:00", "grid", "SOL", "закрыта", -0.1)
+                                      for i in range(3)])
+    now = datetime.fromisoformat("2026-12-01T02:30:00+00:00").timestamp()
+    oversight.Oversight(tmp_path).tick([(e, "основной")], now)
+    rep = json.loads((tmp_path / "oversight.json").read_text())
+    assert not any(i["level"] == "call" and "подряд" in i["text"] for i in rep["items"])

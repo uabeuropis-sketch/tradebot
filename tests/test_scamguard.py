@@ -63,3 +63,10 @@ def test_gap_cap_by_tier_and_flag(tmp_path, monkeypatch):
     assert scamguard.budget() == scamguard.GAP_MAX                         # настройкой выше 3% не поднять
     monkeypatch.setenv("SCAMGUARD", "off")
     assert scamguard.gap_cap(e, coin, 1) is None
+
+
+def test_same_ticker_keeps_first_big_coin():
+    big = {"symbol": "ton", "market_cap": None, "fully_diluted_valuation": None, "total_volume": 300e6}
+    small = {"symbol": "ton", "market_cap": 13e6, "total_volume": 1e6}
+    d = scamguard.build([big, small], time.time())
+    assert d["coins"]["TON"]["level"] == 0                                 # мелкий тёзка не перекрывает Toncoin

@@ -73,6 +73,7 @@ def test_pair_stop_and_leg_stop_close_both_legs():
     assert _legs(b, acc)[0] > 0
     b._step(-4.1, _ctx(acc, 1))                               # ушло на 4 шага — стоп пары
     assert not b.book and _legs(b, acc) == (0.0, 0.0)
+    assert b.cool_until - _ctx(acc, 1).now <= 60              # пауза после стопа ≤ 1 мин (паузы недопустимы, 04.12)
     b._step(-1.5, _ctx(acc, 2))
     assert not b.book                                         # без пауз по часам: держит сам сигнал — нужен взвод
     b._step(-0.5, _ctx(acc, 3))                               # отношение прошло к средней — сигнал взведён

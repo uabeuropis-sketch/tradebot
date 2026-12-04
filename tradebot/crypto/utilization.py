@@ -27,8 +27,8 @@ def measure() -> str:
     """04.12 карточка Станислава «2%, мерить риском» (П-036): загрузку меряем как фонды — долей риск-бюджета в работе
     (риск всех позиций до стопов / разрешённый риск), а не долларами в позициях. При стопах ~10% от цены «90% долларами»
     было бы ~9% счёта под стопами — втрое больше дневного стопа. UTIL_MEASURE=gross — по-старому, доллары без плеча."""
-    v = os.getenv("UTIL_MEASURE", "risk").lower()
-    return v if v in ("risk", "gross") else "risk"
+    v = os.getenv("UTIL_MEASURE", "gross").lower()
+    return v if v in ("risk", "gross") else "gross"
 
 
 def _pos_floor(eng, sl) -> float:
@@ -147,7 +147,9 @@ def line(folder: Path, book: str) -> str:
     if "use" in u:
         mark = "⚠️" if u["use"] < util_min() or low else "✅"
         s = (f"{mark} В работе ({book}): {u['use']:.0%} " + ("риск-бюджета" if u.get("measure") == "risk" else "капитала")
-             + f" (норма ≥ {util_min():.0%}); долларами в позициях {u.get('gross1', 0):.0%} капитала")
+             + f" (норма ≥ {util_min():.0%}); "
+             + (f"долларами в позициях {u.get('gross1', 0):.0%} капитала" if u.get("measure") == "risk"
+                else f"риск-бюджета в работе {u.get('risk_use', 0):.0%}"))
     else:
         mark = "⚠️" if u["gross"] < LOW_GROSS or low else "✅"
         s = f"{mark} Капитал в работе ({book}): {u['gross']:.0%} от разрешённого"

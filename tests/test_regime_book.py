@@ -414,7 +414,11 @@ def test_shock_fuse_turns_grid_off_until_shock_ends(tmp_path, monkeypatch):
     assert "отставшая монета догоняет" in why
     p = regime_book.make_plan(e)["bots"]["grid"]
     assert not p["on"] and "предохранитель" in p["why"] and regime_book.shock_lot(e, "grid") == 1.0
-    e.desk.shock_until = e.now + 7200                             # новый шок — новая мерка
+    e.now += 3 * 3600                                             # шок сняли рано (PR 439), через 3 ч — снова шок
+    e.desk.shock_until = e.now + 7200
+    assert "предохранитель" in regime_book.shock_fuse(e)          # тот же обвал: память о минусе не обнуляется
+    e.now += 13 * 3600                                            # новый шок через 13 ч — новая мерка
+    e.desk.shock_until = e.now + 7200
     assert regime_book.shock_fuse(e) == ""
 
 

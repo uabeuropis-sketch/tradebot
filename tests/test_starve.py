@@ -24,3 +24,9 @@ def test_starved_bot_found_and_approved_bot_not(tmp_path):
     out = oversight.starved(p, T, 3)
     assert set(out) == {"grid"}
     assert out["grid"] == (5, "пауза после серии убытков")
+
+
+def test_no_capital_starve_is_quiet_not_a_call():
+    """04.12 №570: «у бота нет капитала» — решение распределителя кошелька, не инцидент."""
+    assert oversight.starve_level("нельзя поставить стоп: у бота нет капитала — без стопа не входим") == "watch"
+    assert oversight.starve_level("пауза после серии убытков") == "call"

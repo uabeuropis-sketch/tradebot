@@ -74,11 +74,12 @@ def test_pair_stop_and_leg_stop_close_both_legs():
     b._step(-4.1, _ctx(acc, 1))                               # ушло на 4 шага — стоп пары
     assert not b.book and _legs(b, acc) == (0.0, 0.0)
     b._step(-1.5, _ctx(acc, 2))
-    assert not b.book                                         # пауза сутки после стопа
-    b._step(-1.5, _ctx(acc, 26))
+    assert not b.book                                         # без пауз по часам: держит сам сигнал — нужен взвод
+    b._step(-0.5, _ctx(acc, 3))                               # отношение прошло к средней — сигнал взведён
+    b._step(-1.5, _ctx(acc, 4))
     assert b.book
     stop = b.st["ETH"]["stop"]
-    ctx = _ctx(acc, 27)
+    ctx = _ctx(acc, 5)
     b.on_bar("ETH", Bar(ctx.now, stop * 1.01, stop * 1.01, stop * 0.98, stop * 0.99), ctx)
     assert _legs(b, acc) == (0.0, 0.0) and not b.book         # стоп одной ноги закрыл обе — голой ноги нет
 

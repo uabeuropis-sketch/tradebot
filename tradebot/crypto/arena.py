@@ -643,7 +643,8 @@ class RatioGridBot(PairsBot):
     доллары, дешёвый — наоборот. Лот k закрывается, когда отношение вернулось на шаг (|z| ≤ k−1). Последний лот не
     закрывается на средней: дальше прибыль ведёт скольжение (устав У6) — выход, когда z отдал trail шага от лучшего.
     Стоп пары: |z| ≥ stop_z или нога −leg_stop от входа (закрываются ОБЕ ноги — голой ноги не бывает), по времени
-    max_h часов. Книга ужата под 85% бюджета риска бота до стопов ног, как у pairs. Входы — мейкером.
+    max_h часов; после стопа новый вход — когда сигнал взведён заново (отношение прошло среднюю), пауз по часам нет.
+    Книга ужата под 85% бюджета риска бота до стопов ног, как у pairs. Входы — мейкером.
     Год истории (часовые свечи, комиссии): 2 уровня +$162 (+0,13%/мес на $10 тыс. при книге ≤ $2,1 тыс. на ногу),
     3 уровня +$66, окно 72 ч +$7 — преимущество маленькое, но плюс во всех вариантах; судья — живая арена."""
     name = "pairs_ethbtc"
@@ -657,11 +658,18 @@ class RatioGridBot(PairsBot):
         self.cl: dict = {a: {}, b: {}}
         self.book: dict = {}       # {"d": сторона ETH, "units": [(z входа, qty_a, qty_b)], "t0", "best"}
         self.cool_until = 0
+        self.rearm = False         # после стопа новый вход — только когда сигнал сработает заново (|z| < 1, потом ≥ 1)
         self.last_z = None
+
+    def _after_stop(self, ctx):
+        # закон 03–04.12: пауз по часам нет (pauses.py, ≤ 1 мин); повтор держит сам сигнал — взвод заново через среднюю
+        from . import pauses
+        self.cool_until = pauses.until(ctx.now)
+        self.rearm = True
 
     # 04.12: сервер перезапускается до 6 раз в час — книга лотов и пауза после стопа должны переживать перезапуск
     def to_dict(self):
-        return {"st": self.st, "book": self.book, "cool": self.cool_until}
+        return {"st": self.st, "book": self.book, "cool": self.cool_until, "rearm": self.rearm}
 
     def load(self, d):
         d = d or {}
@@ -672,6 +680,7 @@ class RatioGridBot(PairsBot):
         if self.book.get("units"):
             self.book["units"] = [tuple(u) for u in self.book["units"]]
         self.cool_until = d.get("cool", 0)
+        self.rearm = bool(d.get("rearm"))
 
     def zscore(self):
         ca, cb = self.cl[self.a], self.cl[self.b]
@@ -737,7 +746,7 @@ class RatioGridBot(PairsBot):
             dev = -d * z                                   # насколько отношение ещё против нас (в шагах)
             hours = (ctx.now - self.book["t0"]) / 3600
             if dev >= self.stop_z:
-                self.cool_until = ctx.now + 24 * 3600
+                self._after_stop(ctx)
                 return self._close_all(ctx, f"ETH/BTC: СТОП пары — отношение ушло на {dev:.1f} шага от средней")
             if hours >= self.max_h:
                 return self._close_all(ctx, f"ETH/BTC: стоп по времени {self.max_h} ч — отношение не вернулось")
@@ -754,7 +763,9 @@ class RatioGridBot(PairsBot):
             if n < self.levels and dev >= n + 1 and ctx.can_open:
                 self._open_unit(d, z, ctx)
             return
-        if ctx.now < self.cool_until or not ctx.can_open or abs(z) < 1 or abs(z) >= self.stop_z - 1:
+        if self.rearm and abs(z) < 1:
+            self.rearm = False                                 # отношение вернулось к средней — сигнал взведён заново
+        if self.rearm or ctx.now < self.cool_until or not ctx.can_open or abs(z) < 1 or abs(z) >= self.stop_z - 1:
             return
         self._open_unit(-1 if z > 0 else 1, z, ctx)
 
@@ -796,7 +807,7 @@ class RatioGridBot(PairsBot):
         stop = s.get("stop")
         if stop and ((bar.low <= stop) if q > 0 else (bar.high >= stop)):
             px = min(stop, bar.open) if q > 0 else max(stop, bar.open)
-            self.cool_until = ctx.now + 24 * 3600
+            self._after_stop(ctx)
             self._close_all(ctx, f"ETH/BTC: СТОП ноги {coin} ({self.leg_stop:.0%} от входа) — закрыты обе ноги",
                             px={coin: px})
 

@@ -877,6 +877,8 @@ def main() -> None:
                 eng.hist.setdefault(c, [])
                 eng.cur.setdefault(c, None)
     feed = sorted(set(eng.all_coins) | set(arena.all_coins if arena else []))   # у арены монет больше
+    from tradebot.crypto import regime_book as _rb
+    _extra = set(_rb.shock_extra_coins())        # 04.12: запасные инструменты сетки основного в шоке (золото, валюта)
     dead = []
     # 03.12 скорость: история ~50 монет при запуске шла запросами по очереди (~15–25 с простоя после каждого
     # обновления). Теперь — параллельно (сеть, не процессор), обработка — в прежнем порядке и с прежними правилами.
@@ -1145,7 +1147,7 @@ def main() -> None:
                     watchdog.note_error("цены: монета не успела")
                     continue
                 if isinstance(new_bars, Exception):     # сбой одной монеты арены не останавливает остальные
-                    if c in eng.all_coins:
+                    if c in eng.all_coins and c not in _extra:   # 04.12: запасной сетки в шоке — как монета арены
                         raise new_bars
                     watchdog.note_error("цены арены")
                     continue

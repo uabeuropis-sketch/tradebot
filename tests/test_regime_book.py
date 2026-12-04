@@ -362,11 +362,12 @@ def test_shock_grid_works_on_calm_coins_only(tmp_path, monkeypatch):
     assert regime_book.coin_calm(e, calm) and not regime_book.coin_calm(e, hot)
     plan = regime_book.make_plan(e)["bots"]["grid"]
     assert plan["on"] and calm in plan["coins"] and hot not in plan["coins"] and plan["sides"] == [-1, 1]
-    assert "книга режимов" in regime_book.refuse(e, "grid", hot, -1.0)
+    why_hot = regime_book.refuse(e, "grid", hot, -1.0)
+    assert why_hot.startswith(f"шок у BTC: {hot} — ") and "книга режимов" not in why_hot   # причина по монете
     assert regime_book.shock_lot(e, "grid") == 0.5 and regime_book.shock_lot(e, "trend") == 1.0
     monkeypatch.setattr(regime_book, "btc_corr", lambda e_, c: 0.9)   # ходит вместе с BTC — не берём
     p2 = regime_book.make_plan(e)["bots"]["grid"]
-    assert not p2["on"] and "нет места под мандат" in p2["why"]
+    assert not p2["on"] and "нет места под мандат" in p2["why"] and "связь с BTC 0.90" in p2["why"]
     monkeypatch.setenv("GRID_SHOCK_COIN", "off")
     assert not regime_book.make_plan(e)["bots"]["grid"]["on"] and regime_book.shock_lot(e, "grid") == 1.0
 
@@ -462,3 +463,43 @@ def test_book_message_only_on_regime_change(tmp_path, monkeypatch):
     e.account.sleeves["grid"].capital += 0.1 * sum(s.equity(p) for s in e.account.sleeves.values())   # освободился капитал
     e._book_alloc()
     assert sum(x.startswith("📚 Книга режимов") for x in e.events) == 1
+
+
+def test_main_grid_in_shock_takes_calm_extra_instruments(tmp_path, monkeypatch):
+    """04.12 аудитор (закон №2): все 20 альтов сетки основного в шоке связаны с BTC — мозг даёт ей спокойные
+    запасные инструменты (золото, валюта Bybit) со своим шагом; вне шока они уходят; отказ называет причину по монете."""
+    from tradebot.crypto import drills
+    from tradebot.crypto.market import Bar
+    monkeypatch.setenv("GRID_SHOCK_EXTRA", "XAU,EURUSD")
+    e = _main(tmp_path, monkeypatch)
+    g = next(b for b in e.bots if b.name == "grid")
+    for c in ("XAU", "EURUSD"):
+        e.all_coins.append(c)
+        e.seed_history(c, drills._bars(200))
+        e.prices[c] = e.hist[c][-1].close
+    e.desk.state = -1
+    e.desk.shock_until = e.now + 3600
+    monkeypatch.setattr(e.brain, "_run_atr", lambda c: 0.5)
+    monkeypatch.setattr(regime_book, "btc_corr", lambda e_, c: 0.2 if c in ("XAU", "EURUSD") else 0.82)
+    assert regime_book.shock_extra_coins() == ["XAU", "EURUSD"]
+    assert "XAU" not in e.desk_coins()                            # режим крипты меряем только по крипте
+    plan = regime_book.make_plan(e)["bots"]["grid"]
+    assert plan["on"] and set(plan["coins"]) == {"XAU", "EURUSD"}
+    alt = g.coins[0]
+    assert regime_book.refuse(e, "grid", alt, 1.0) == (f"шок у BTC: {alt} — связь с BTC 0.82; сетка в шоке работает "
+                                                        f"только на монетах в своём боковике и без связи с BTC")
+    regime_book.shock_keeper(e, "XAU", Bar(e.now, 1, 1, 1, 1), 60)
+    assert "XAU" in g.coins and "EURUSD" in g.coins and 0.003 <= g.coin_step["XAU"] < g.step
+    assert regime_book.refuse(e, "grid", "XAU", 1.0) == ""
+    e.desk.shock_until = 0                                        # шок снят — запасные без позиции уходят
+    e.now += 60
+    regime_book.shock_keeper(e, "XAU", Bar(e.now, 1, 1, 1, 1), 60)
+    assert "XAU" not in g.coins and "XAU" not in g.coin_step
+
+
+def test_shock_extra_is_main_only_and_tradfi_only(monkeypatch):
+    monkeypatch.setenv("GRID_SHOCK_EXTRA", "XAU,QQQ,SOL")
+    monkeypatch.setenv("TRADFI_COINS", "XAU,CL")
+    assert regime_book.shock_extra_coins() == ["XAU"]             # только включённый TradFi; крипту и индексы не берём
+    monkeypatch.setenv("ARENA_TRADFI", "off")
+    assert regime_book.shock_extra_coins() == []

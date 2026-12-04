@@ -371,7 +371,8 @@ class GridBot(Bot):
             s["side"] = s.get("want", 1)
             s.pop("nb", None)
         d = s.get("side", 1)
-        st = self.step
+        # 04.12: свой шаг инструмента (запасные инструменты сетки в шоке — золото, валюта: 2% у них не случается)
+        st = (getattr(self, "coin_step", None) or {}).get(coin, self.step)
         if "nb" not in s:
             fs = st if self.first_step is None else self.first_step
             s["nb"] = bar.open * (1 - d * fs)

@@ -3,6 +3,9 @@ Description=tradebot: отдел развития, ночной прогон н�
 After=network-online.target
 
 [Service]
+# Правило №10 (04.12): упал (в т.ч. по памяти) — повтор через 5 мин (прогон тяжёлый), а не до следующего запуска таймера.
+Restart=on-failure
+RestartSec=300
 Type=oneshot
 User=bot
 WorkingDirectory=/home/bot/tradebot

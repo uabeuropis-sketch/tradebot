@@ -1,0 +1,174 @@
+"""Динамичные лимиты риска (riskdial.py, 04.12): общий пул, уверенность, защита от просадки, уровни монет."""
+import pytest
+
+from tradebot.crypto import arena, drills, pilot, riskdial
+
+
+def _grid_full(tmp_path, monkeypatch):
+    """Сетка заняла свой лимит риска, остальные боты простаивают."""
+    e = drills._engine(tmp_path, persist=True)
+    bot = next(b for b in e.bots if b.name == "grid")
+    bot.stop = 0
+    coins = [c for c in bot.coins if c in e.prices]
+    monkeypatch.setattr(pilot, "GOLD_SLOTS", len(coins) - 1)
+    eq = e.account.sleeves["grid"].equity(e.prices)
+    for c in coins[:pilot.GOLD_SLOTS]:
+        e.account.sleeves["grid"].positions[c] = type(e.account.sleeves["grid"].pos(c))(
+            qty=0.05 * eq / e.prices[c], avg=e.prices[c])
+    monkeypatch.setattr(riskdial, "tier", lambda eng, coin: "B")
+    riskdial.STATS["pool"].clear()
+    return e, coins[-1], eq
+
+
+def test_dd_curve_and_day_curve():
+    assert riskdial.dd_curve(0.0) == 1.0 and riskdial.dd_curve(-0.05) == 1.0
+    assert riskdial.dd_curve(-0.075) == pytest.approx(0.75)
+    assert riskdial.dd_curve(-0.12) == 0.5 and riskdial.dd_curve(-0.18) == 0.25
+    assert riskdial.day_curve(-0.01) == 1.0 and riskdial.day_curve(-0.02) == 0.5
+
+
+def test_pool_lends_idle_budget_only_when_on(tmp_path, monkeypatch):
+    e, other, eq = _grid_full(tmp_path, monkeypatch)
+    q = 0.05 * eq / e.prices[other]
+    monkeypatch.delenv("RISK_POOL", raising=False)
+    assert pilot.risk_room(e, "grid", other, q, e.prices[other])[0] == 0.0          # выключено — как раньше
+    monkeypatch.setenv("RISK_POOL", "on")
+    k, _ = pilot.risk_room(e, "grid", other, q, e.prices[other])
+    assert k > 0 and riskdial.STATS["pool"]["заём"] >= 1
+
+
+def test_pool_never_above_double_own_limit_and_day_law(tmp_path, monkeypatch):
+    e, other, eq = _grid_full(tmp_path, monkeypatch)
+    monkeypatch.setenv("RISK_POOL", "on")
+    cap = pilot.book_risk(e, "grid") * eq
+    ex, _ = riskdial.pool_extra(e, "grid", cap, eq, other)
+    assert 0 < ex <= cap + 1e-9                                                    # не больше своего лимита ещё раз
+    budget, used, loans, school = riskdial._core_budget(e)
+    acc = e.account.equity(e.prices)
+    assert budget + school + riskdial.gap_mult("B") * (loans + ex) <= riskdial.DAY_LAW * acc + 1e-6
+
+
+def test_pool_closed_on_bad_day_and_small_coins(tmp_path, monkeypatch):
+    e, other, eq = _grid_full(tmp_path, monkeypatch)
+    monkeypatch.setenv("RISK_POOL", "on")
+    cap = pilot.book_risk(e, "grid") * eq
+    e.day_start_equity = e.account.equity(e.prices) / 0.98                           # день −2%
+    assert riskdial.pool_extra(e, "grid", cap, eq, other)[0] == 0.0
+    e.day_start_equity = e.account.equity(e.prices)
+    monkeypatch.setattr(riskdial, "tier", lambda eng, coin: "C")
+    ex, why = riskdial.pool_extra(e, "grid", cap, eq, other)
+    assert ex == 0.0 and "мелкая" in why
+
+
+def test_pool_not_for_school_and_arena(tmp_path, monkeypatch):
+    e, other, eq = _grid_full(tmp_path, monkeypatch)
+    monkeypatch.setenv("RISK_POOL", "on")
+    assert not riskdial.pool_on(e, "sch_grid_short")
+    e.arena_names = {}
+    assert not riskdial.pool_on(e, "grid")
+
+
+def test_conviction_modes(tmp_path, monkeypatch):
+    e = drills._engine(tmp_path, persist=True)
+    monkeypatch.setattr(riskdial, "_brain_conf", lambda *a: None)   # проверяем факторы лимитов без оценки мозга
+    monkeypatch.setattr(riskdial, "factors", lambda eng, coin, sign: [("тренд за", 1.0), ("BTC за", 1.0), ("разведка", 1.0)])
+    monkeypatch.setattr(riskdial, "tier", lambda eng, coin: "A")
+    monkeypatch.setenv("RISK_CONV", "down")
+    assert riskdial.conviction(e, "trend", "BTC", 1)[0] == 1.0                     # основной пока не поднимает
+    monkeypatch.setenv("RISK_CONV", "on")
+    assert riskdial.conviction(e, "trend", "BTC", 1)[0] == 2.0
+    assert riskdial.conviction(e, "grid", "BTC", 1)[0] == 1.0                      # лоты сетки не поднимаем
+    monkeypatch.setattr(riskdial, "tier", lambda eng, coin: "C")
+    assert riskdial.conviction(e, "trend", "PEPE", 1)[0] == 1.0                    # мелкая монета — узкий коридор
+    monkeypatch.setattr(riskdial, "factors", lambda eng, coin, sign: [("тренд против", -1.0), ("BTC против", -1.0)])
+    monkeypatch.setenv("RISK_CONV", "down")
+    m, why = riskdial.conviction(e, "trend", "BTC", 1)
+    assert m == 0.5 and "уверенность" in why
+    monkeypatch.setenv("RISK_CONV", "off")
+    assert riskdial.conviction(e, "trend", "BTC", 1)[0] == 1.0
+
+
+def test_drawdown_cuts_new_entries_in_brain(tmp_path, monkeypatch):
+    e = drills._engine(tmp_path, persist=True)
+    coin = "SOL"
+    px = e.prices[coin]
+    eq = e.account.equity(e.prices)
+    q = 0.002 * eq / px
+    monkeypatch.setenv("RISK_DD", "off")
+    a2, v2, _ = e.brain._check_open("grid", coin, q, px, False, maker=True)
+    assert a2 > 0 and v2 == "одобрено"
+    monkeypatch.setenv("RISK_DD", "on")
+    e.peak = eq / 0.88                                                              # просадка −12% → ×0,5
+    m, why = riskdial.dd_mult(e, "grid")
+    assert m == 0.5 and "просадк" in why
+    a1, v1, w1 = e.brain._check_open("grid", coin, q, px, False, maker=True)
+    assert a1 == pytest.approx(a2 * 0.5) and v1 == "урезано" and "просадк" in w1
+
+
+def test_tiers_and_gap():
+    from types import SimpleNamespace
+    eng = SimpleNamespace(hist={}, all_coins=["BTC", "NEAR"])
+    assert riskdial.tier(eng, "BTC") == "A" and riskdial.tier(eng, "PEPE") == "C"
+    assert riskdial.tier(eng, "NEAR") == "B" and riskdial.tier(eng, "NEWCOIN") == "C"
+    assert riskdial.gap_mult("A") < riskdial.gap_mult("B") < riskdial.gap_mult("C")
+
+
+def test_arena_twins_registered():
+    for n in ("trend_dial", "breakout_dial", "grid_dial"):
+        assert n in arena.SHADOWS and arena.SHADOWS[n][2].get("risk_dial")
+
+
+def test_upsized_positions_capped_at_third_of_risk(tmp_path, monkeypatch):
+    e = drills._engine(tmp_path, persist=True)
+    monkeypatch.setattr(riskdial, "_brain_conf", lambda *a: None)   # проверяем факторы лимитов без оценки мозга
+    monkeypatch.setattr(riskdial, "factors", lambda eng, coin, sign: [("a", 1.0), ("b", 1.0), ("c", 1.0)])
+    monkeypatch.setattr(riskdial, "tier", lambda eng, coin: "A")
+    monkeypatch.setenv("RISK_CONV", "on")
+    monkeypatch.setattr(riskdial, "up_share", lambda eng: 0.2)
+    assert riskdial.conviction(e, "trend", "BTC", 1)[0] == 2.0
+    monkeypatch.setattr(riskdial, "up_share", lambda eng: 0.4)
+    assert riskdial.conviction(e, "trend", "BTC", 1)[0] == 1.0
+
+
+def test_brain_conf_needs_proof_and_no_objections(tmp_path, monkeypatch):
+    e = drills._engine(tmp_path, persist=True)
+    monkeypatch.setattr(riskdial, "factors", lambda eng, coin, sign: [("a", 1.0)])
+    monkeypatch.setattr(riskdial, "tier", lambda eng, coin: "A")
+    monkeypatch.setenv("RISK_CONV", "on")
+    riskdial.register_conf(lambda eng, b, c, s: {"conf": 1.5, "why": "x", "objections": 0, "proven": True})
+    try:
+        assert riskdial.conviction(e, "trend", "BTC", 1)[0] == 2.0
+        riskdial.register_conf(lambda eng, b, c, s: {"conf": 1.5, "why": "x", "objections": 1, "proven": True})
+        assert riskdial.conviction(e, "trend", "BTC", 1)[0] == 1.0
+        riskdial.register_conf(lambda eng, b, c, s: {"conf": 0.5, "why": "x", "objections": 0, "proven": False})
+        assert riskdial.conviction(e, "trend", "BTC", 1)[0] == pytest.approx(0.675)
+    finally:
+        riskdial.BRAIN_CONF.clear()
+
+
+def test_small_coin_notional_cap(tmp_path, monkeypatch):
+    e = drills._engine(tmp_path, persist=True)
+    monkeypatch.setattr(riskdial, "tier", lambda eng, coin: "C")
+    acc = e.account.equity(e.prices)
+    cap, why = riskdial.tier_cap(e, "PEPE", 1)
+    assert cap == pytest.approx(0.10 * acc) and "скама" in why
+    e.account.sleeves["grid"].positions["PEPE"] = type(e.account.sleeves["grid"].pos("PEPE"))(
+        qty=0.08 * acc / e.prices["PEPE"], avg=e.prices["PEPE"])
+    assert riskdial.tier_cap(e, "PEPE", 1)[0] == pytest.approx(0.02 * e.account.equity(e.prices), rel=1e-3)
+    monkeypatch.setattr(riskdial, "tier", lambda eng, coin: "A")
+    assert riskdial.tier_cap(e, "BTC", 1) is None
+
+
+def test_brain_conf_blocks_upsize_without_proof(tmp_path, monkeypatch):
+    """Подключённая оценка мозга (brainconf): без живого доказательства или с доводом отца ×>1 нет."""
+    e = drills._engine(tmp_path, persist=True)
+    monkeypatch.setattr(riskdial, "factors", lambda eng, coin, sign: [("a", 1.0), ("b", 1.0), ("c", 1.0)])
+    monkeypatch.setattr(riskdial, "tier", lambda eng, coin: "A")
+    monkeypatch.setenv("RISK_CONV", "on")
+    monkeypatch.setattr(riskdial, "up_share", lambda eng: 0.0)
+    monkeypatch.setattr(riskdial, "_brain_conf", lambda *a: {"conf": 1.5, "why": "x", "objections": 0, "proven": False})
+    assert riskdial.conviction(e, "trend", "BTC", 1)[0] == 1.0
+    monkeypatch.setattr(riskdial, "_brain_conf", lambda *a: {"conf": 1.5, "why": "x", "objections": 1, "proven": True})
+    assert riskdial.conviction(e, "trend", "BTC", 1)[0] == 1.0
+    monkeypatch.setattr(riskdial, "_brain_conf", lambda *a: {"conf": 1.5, "why": "x", "objections": 0, "proven": True})
+    assert riskdial.conviction(e, "trend", "BTC", 1)[0] == 2.0

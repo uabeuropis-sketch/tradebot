@@ -167,19 +167,68 @@ def first_trade(journal: Path, bots: set) -> dict:
     return out
 
 
-def arena_candidates(sd: Path, now: float, arena_rows: dict | None = None) -> list[dict]:
-    """Все боты арены с меркой и вердиктом ступени «в кошелёк»."""
+def since_cut(journal: Path, rows: dict, cut: float) -> tuple[dict, dict]:
+    """Мерка арены только по сделкам после эпохи (правило №9): закрыто после границы (прибыль − комиссия из журнала)
+    + переоценка открытых сейчас; сделки — исполнения с прибылью после границы. Возвращает (мерка, первая сделка).
+    Построчно, без чтения файла целиком. Фандинг до и после границы в журнал не пишется — в мерке его нет."""
     from . import honest
+    closed: dict = {}
+    n: dict = {}
+    first: dict = {}
+    try:
+        with Path(journal).open(newline="") as f:
+            for r in csv.DictReader(f):
+                b = r.get("bot")
+                if b not in rows:
+                    continue
+                try:
+                    t = datetime.fromisoformat(r["time_utc"]).timestamp()
+                except (KeyError, ValueError, TypeError):
+                    continue
+                if t < cut:
+                    continue
+                first.setdefault(b, t)
+                try:
+                    pnl = float(r.get("realized_pnl") or 0.0)
+                    fee = float(r.get("fee") or 0.0)
+                except ValueError:
+                    continue
+                closed[b] = closed.get(b, 0.0) + pnl - fee
+                if pnl:
+                    n[b] = n.get(b, 0) + 1
+    except OSError:
+        pass
+    out = {}
+    for b, r in rows.items():
+        c = round(closed.get(b, 0.0), 2)
+        o = float(r.get("open", 0.0))
+        x = {**r, "closed": c, "total": round(c + o, 2), "n": n.get(b, 0), "since": cut}
+        x["hides"] = honest.hides(x)
+        out[b] = x
+    return out, first
+
+
+def arena_candidates(sd: Path, now: float, arena_rows: dict | None = None) -> list[dict]:
+    """Все боты арены с меркой и вердиктом ступени «в кошелёк».
+    Судим только по сделкам после эпохи (epoch.cut — единственный источник границы, правило №9 04.12): лесенка
+    из прошлой версии правил не должна ни поднимать бота в кошелёк, ни держать его за дверью."""
+    from . import epoch, honest
     from .arenaproc import arena_dir
     ad = arena_dir(sd)
     rows = arena_rows if arena_rows is not None else honest.state_book(ad)
     if not rows:
         return []
+    cut = epoch.cut(ad)
+    first_cut: dict | None = None
+    if cut > 0:
+        rows, first_cut = since_cut(ad / "journal.csv", rows, cut)
     wk = honest.week(ad, now, rows)
+    if cut > now - 7 * 86400:                # неделя захватывает прошлую эпоху — неделя = мерка после границы
+        wk = {**wk, **{b: r["total"] for b, r in rows.items()}}
     crane = ((_read(ad / "crane.json", {}) or {}).get("level")) or {}
     ctrl = wk.get("coin")
     pre = {b for b, r in rows.items() if r["n"] >= MIN_TRADES and r["total"] > 0}
-    first = first_trade(ad / "journal.csv", pre)
+    first = first_cut if first_cut is not None else first_trade(ad / "journal.csv", pre)
     out = []
     for b, r in sorted(rows.items()):
         fam, why = kind(b)

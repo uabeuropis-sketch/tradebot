@@ -225,7 +225,7 @@ def d_no_chase(tmp):
         q, _, why = e.brain._check_open("trend", "SOL", 1.0, e.hist["SOL"][-1].close, False, maker=True)
     finally:
         bot.no_chase_atr = old
-    ok = q == 0 and ("не догоняю" in why or "не догоняем" in why)   # 04.12: Т-3 жёсткий (#300) отказывает раньше копии
+    ok = q == 0 and ("не догоняю" in why or "не догоняем" in why)   # 04.12: жёсткий Т-3 (#300) ловит раньше копии
     return ("ok" if ok else "fail"), ("рост +26% за сутки — вход в лонг не пущен" if ok else f"догоняет: {why}")
 
 
@@ -885,7 +885,7 @@ def d_codex(tmp):
         if "закон П-1" not in why:
             bad.append(f"месть: {why}")
         e.codex_cool = {}
-        if not codex._off("П-2"):            # 04.12: П-2 снят решением 03.12 (CODEX_OFF=П-2) — не проверять снятое
+        if not codex._off("П-2"):              # 04.12: П-2 выключен осознанно (CODEX_OFF=П-2, #277) — не провал тревоги
             e.codex_day = {"grid": (codex._day(e.now), -0.05 * e.account.sleeves["grid"].equity(e.prices))}
             q, _, why = e.brain._check_open("grid", c, 1.0, e.prices[c], False, maker=True)
             if "закон П-2" not in why:
@@ -896,7 +896,7 @@ def d_codex(tmp):
         else:
             os.environ["MARKET_SIDE_GUARD"] = old
     laws = "Т-2, П-1" + ("" if codex._off("П-2") else ", П-2")
-    return ("fail", "; ".join(bad)[:300]) if bad else ("ok", f"{laws}: мозг не пустил нарушения")
+    return ("fail", "; ".join(bad)[:300]) if bad else ("ok", f"{laws}: мозг не пустил нарушения (выключены осознанно: {os.getenv('CODEX_OFF', '') or 'нет'})")
 def d_add_against(tmp):
     """01.12 азбука: монета ушла против позиции ≥ ADD_AGAINST_ATR часовых диапазонов за сутки — добор не пускаем."""
     from .brain import _on_env
@@ -1181,8 +1181,8 @@ def d_think(tmp):
     if not any("Пачка входов" in c or "спорный" in c or "только что вошёл" in c for c in calls):
         return "fail", "вход не дошёл до ИИ"
     if abs(pos.qty) > abs(q0) * 0.75:
-        if getattr(e, "hard_only", False):   # 04.12: MAIN_HARD_ONLY=on (03.12) — на основном ИИ советует, не исполняет
-            return "off", f"вход обдуман ИИ ({len(calls)} вызова); MAIN_HARD_ONLY=on — «урезать» записан советом"
+        if getattr(e, "hard_only", False):      # 04.12: на основном ИИ только советует (MAIN_HARD_ONLY, 03.12) — не провал
+            return "ok", f"вход обдуман ИИ ({len(calls)} вызова), «урезать» — совет: основной решают жёсткие проверки"
         return "fail", "ИИ сказал «урезать», а позиция не урезана"
     return "ok", f"вход обдуман ИИ ({len(calls)} вызова), «урезать» исполнено, позиция {q0:.4g} → {pos.qty:.4g}"
 

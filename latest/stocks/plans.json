@@ -14,7 +14,7 @@
    "bstop": 32.68857142857143,
    "bstop_why": "стоп плана",
    "managed": true,
-   "best": 31.1,
+   "best": 30.97,
    "worst": 31.22,
    "armed": "",
    "be_hit": "",
@@ -46,7 +46,7 @@
    "bstop": 82.8432142857143,
    "bstop_why": "стоп плана",
    "managed": true,
-   "best": 80.42,
+   "best": 80.38,
    "worst": 80.755,
    "armed": "",
    "be_hit": "",
@@ -78,7 +78,7 @@
    "bstop": 92.19428571428573,
    "bstop_why": "стоп плана",
    "managed": true,
-   "best": 90.82,
+   "best": 90.795,
    "worst": 90.985,
    "armed": "",
    "be_hit": "",
@@ -192,6 +192,36 @@
    "critic": [
     "дата отчётности неизвестна"
    ]
+  },
+  "last30|QQQ": {
+   "bot": "last30",
+   "symbol": "QQQ",
+   "side": -1,
+   "entry": 653.704286,
+   "stop": 660.6546869862149,
+   "target": null,
+   "unit_pct": 0.02,
+   "unit": 13.074085720000001,
+   "be_at": 640.63020028,
+   "bstop": 660.6546869862149,
+   "bstop_why": "стоп плана",
+   "managed": true,
+   "best": 653.13,
+   "worst": 654.16,
+   "armed": "",
+   "be_hit": "",
+   "opened": "2026-12-04T20:30:11+00:00",
+   "decision": "АК-29",
+   "ctx": {
+    "trend": 0,
+    "sym_day": null,
+    "bench_day": null
+   },
+   "reasons": [
+    "план: вход $653.71, стоп $660.65 (1.1% от цены), внутри дня",
+    "ограничений нет"
+   ],
+   "critic": []
   }
  }
 }

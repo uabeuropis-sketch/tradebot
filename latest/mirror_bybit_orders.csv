@@ -1418,3 +1418,44 @@ time_utc,client_order_id,symbol,side,position_side,qty,note
 2026-12-04T19:12:02,mrc-11840-ZRO-sch.out.sl.na,ZROUSDT,BUY,SHORT,91.9,отправлен (закрытие 100% позиции биржи)
 2026-12-04T19:33:08,mrc-11929-INJ-grd.in.half.na,INJUSDT,SELL,SHORT,3.1,отправлен по рынку: лимитки maker отклонены биржей (цена шла через уровень)
 2026-12-04T19:33:09,mrc-11930-SKY-grd.in.half.na,SKYUSDT,SELL,SHORT,440,отправлен лимиткой maker 0.04349
+2026-12-04T19:51:06,mrc-11975-SKY-grd.out.step.na,SKYUSDT,BUY,SHORT,440,отправлен лимиткой maker 0.04239 (закрытие 100% позиции биржи)
+2026-12-04T19:52:10,mrc-11975-SKY-grd.out.step.na-mkt,SKYUSDT,BUY,SHORT,440,лимитка не исполнилась — остаток по рынку
+2026-12-04T19:54:03,mrc-11976-ALGO-grd.in.half.na,ALGOUSDT,SELL,SHORT,204.2,отправлен лимиткой maker 0.09335
+2026-12-04T19:58:05,mrc-11977-XRP-grd.out.step.na,XRPUSDT,BUY,SHORT,73.1,отправлен по рынку: лимитки maker отклонены биржей (цена шла через уровень) (закрытие 100% позиции биржи)
+2026-12-04T20:01:02,mrc-11978-BNB-trd.in.half.na,BNBUSDT,SELL,SHORT,0.21,отправлен лимиткой maker 482.18
+2026-12-04T20:01:02,mrc-11979-SOL-trd.part.brain.na,SOLUSDT,BUY,SHORT,0.1,отправлен (закрытие 1% позиции биржи)
+2026-12-04T20:03:01,mrc-11980-BNB-brk.in.half.na,BNBUSDT,SELL,SHORT,0.06,отправлен
+2026-12-04T20:03:01,mrc-11981-SKY-brk.in.half.na,SKYUSDT,SELL,SHORT,290,отправлен
+2026-12-04T20:04:03,mrc-11982-ADA-grd.out.step.na,ADAUSDT,BUY,SHORT,425,отправлен лимиткой maker 0.1336 (попытка 2) (закрытие 100% позиции биржи)
+2026-12-04T20:04:04,mrc-11983-DOGE-grd.out.step.na,DOGEUSDT,BUY,SHORT,1056,отправлен лимиткой maker 0.05364 (закрытие 28% позиции биржи)
+2026-12-04T20:04:06,mrc-11984-INJ-grd.out.step.na,INJUSDT,BUY,SHORT,3,отправлен лимиткой maker 6.007 (попытка 2) (закрытие 21% позиции биржи)
+2026-12-04T20:04:08,mrc-11985-PEPE-grd.out.step.na,1000PEPEUSDT,BUY,SHORT,9400,отправлен лимиткой maker 0.003113 (закрытие 16% позиции биржи)
+2026-12-04T20:04:09,mrc-11986-ZEC-grd.part.step.na,ZECUSDT,BUY,SHORT,0.05,отправлен лимиткой maker 926.82 (закрытие 35% позиции биржи)
+2026-12-04T20:07:02,mrc-11987-SUI-grd.out.step.na,SUIUSDT,BUY,SHORT,90,отправлен лимиткой maker 0.6034 (закрытие 100% позиции биржи)
+2026-12-04T20:16:06,mrc-12079-ALGO-grd.out.step.na,ALGOUSDT,BUY,SHORT,204.2,отправлен лимиткой maker 0.0916 (закрытие 100% позиции биржи)
+2026-12-04T20:18:06,mrc-12080-ICP-grd.out.step.na,ICPUSDT,BUY,SHORT,33.8,отправлен лимиткой maker 1.689 (закрытие 100% позиции биржи)
+2026-12-04T20:21:07,mrc-12081-ZEC-grd.add.half.na,ZECUSDT,SELL,SHORT,0.02,отправлен лимиткой maker 935.17 (попытка 2)
+2026-12-04T20:22:06,mrc-12082-SKY-grd.in.half.na,SKYUSDT,SELL,SHORT,510,отправлен лимиткой maker 0.04163 (попытка 2)
+2026-12-04T20:22:10,mrc-12081-ZEC-grd.add.half.na--mkt,ZECUSDT,SELL,SHORT,0.02,лимитка не исполнилась — остаток по рынку
+2026-12-04T20:24:06,mrc-12083-ALGO-grd.in.half.na,ALGOUSDT,SELL,SHORT,230.8,отправлен лимиткой maker 0.0928
+2026-12-04T20:25:08,mrc-12084-AVAX-grd.out.step.na,AVAXUSDT,BUY,SHORT,9.7,отправлен по рынку: лимитки maker отклонены биржей (цена шла через уровень) (закрытие 100% позиции биржи)
+2026-12-04T20:25:11,mrc-12085-ETH-grd.out.step.na,ETHUSDT,BUY,SHORT,0.03,отправлен по рынку: лимитки maker отклонены биржей (цена шла через уровень) (закрытие 10% позиции биржи)
+2026-12-04T20:25:13,mrc-12086-ETH-sch.out.step.na,ETHUSDT,BUY,SHORT,0.01,отправлен лимиткой maker 1519.72 (попытка 2) (закрытие 6% позиции биржи)
+2026-12-04T20:25:17,mrc-12087-SEI-grd.out.step.na,SEIUSDT,BUY,SHORT,1778,отправлен по рынку: лимитки maker отклонены биржей (цена шла через уровень) (закрытие 15% позиции биржи)
+2026-12-04T20:25:20,mrc-12088-SEI-sch.out.step.na,SEIUSDT,BUY,SHORT,2439,отправлен по рынку: лимитки maker отклонены биржей (цена шла через уровень) (закрытие 25% позиции биржи)
+2026-12-04T20:26:08,mrc-12089-SKY-grd.out.step.na,SKYUSDT,BUY,SHORT,500,отправлен по рынку: лимитки maker отклонены биржей (цена шла через уровень) (закрытие 63% позиции биржи)
+2026-12-04T20:26:09,mrc-12090-ZEC-grd.part.step.na,ZECUSDT,BUY,SHORT,0.02,отправлен лимиткой maker 926.53 (закрытие 17% позиции биржи)
+2026-12-04T20:32:06,mrc-12091-ARB-grd.out.step.na,ARBUSDT,BUY,SHORT,319.2,отправлен лимиткой maker 0.1188 (закрытие 100% позиции биржи)
+2026-12-04T20:32:46,sync-ARBUSDT-S-1796416365,ARBUSDT,BUY,SHORT,319.2,отправлен (закрытие 100% позиции биржи)
+2026-12-04T20:32:46,sync-ARBUSDT-S-1796416365,ARBUSDT,SYNC,SHORT,319.2,урезано: на бирже 319.2, нужно 0
+2026-12-04T20:33:07,mrc-12159-ZEC-grd.add.half.na,ZECUSDT,SELL,SHORT,0.01,отправлен по рынку: лимитки maker отклонены биржей (цена шла через уровень)
+2026-12-04T20:34:02,mrc-12160-ARB-grd.in.half.na,ARBUSDT,SELL,SHORT,177.8,отправлен лимиткой maker 0.12063
+2026-12-04T20:34:03,mrc-12161-INJ-grd.in.half.na,INJUSDT,SELL,SHORT,3.5,отправлен лимиткой maker 6.046
+2026-12-04T20:34:04,mrc-12162-PEPE-grd.in.half.na,1000PEPEUSDT,SELL,SHORT,6800,отправлен лимиткой maker 0.003136
+2026-12-04T20:34:07,mrc-12163-SOL-grd.in.half.na,SOLUSDT,SELL,SHORT,0.3,отправлен лимиткой maker 61.47 (попытка 3)
+2026-12-04T20:34:10,mrc-12164-TIA-grd.in.half.na,TIAUSDT,SELL,SHORT,79.6,отправлен по рынку: лимитки maker отклонены биржей (цена шла через уровень)
+2026-12-04T20:35:04,mrc-12165-AVAX-grd.in.half.na,AVAXUSDT,SELL,SHORT,3.6,отправлен по рынку: лимитки maker отклонены биржей (цена шла через уровень)
+2026-12-04T20:35:06,mrc-12166-DOGE-grd.in.half.na,DOGEUSDT,SELL,SHORT,400,отправлен лимиткой maker 0.05372 (попытка 2)
+2026-12-04T20:35:07,mrc-12167-SKY-grd.in.half.na,SKYUSDT,SELL,SHORT,520,отправлен лимиткой maker 0.0416
+2026-12-04T20:35:09,mrc-12168-SUI-grd.in.half.na,SUIUSDT,SELL,SHORT,30,отправлен лимиткой maker 0.6103 (попытка 2)
+2026-12-04T20:35:10,mrc-12169-XRP-grd.in.half.na,XRPUSDT,SELL,SHORT,27.7,отправлен лимиткой maker 0.7753

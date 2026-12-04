@@ -331,13 +331,29 @@ class Trust:
     # деньги, и не учитывает, что обычные сделки и так выигрывают в 55–78% случаев: голос «против» на арене получал
     # 15–22% «правоты» просто от частоты выигрышей. Урезания Т-3 на основном «ошибались» в 72% случаев, но сберегли
     # +$370 (урезанные сделки выигрывали понемногу, а проигрывали крупно). Теперь у каждого источника две суммы:
-    # сколько он принёс (pos) и сколько отнял (neg), с затуханием DECAY на каждую новую оценку (≈ последние 100).
+    # сколько он принёс (pos) и сколько отнял (neg), с затуханием по ВРЕМЕНИ (полураспад HALF_H часов): на арене
+    # тысячи закрытий в сутки, затухание «на сделку» помнило бы минуты (критик PR 313).
+    t_now: float | None = None                    # время закрытия проверяемой сделки (ставит score_money)
+
+    def _fade(self, a: dict, keys) -> None:
+        t = self.t_now
+        f = DECAY if t is None else 0.5 ** (max(0.0, t - a.get("t", t)) / (HALF_H * 3600))
+        for k in keys:
+            a[k] = a[k] * f
+        if t is not None:
+            a["t"] = t
+        h = None if t is None else int(t // 3600)      # число разных часов: сделки одного часа почти одинаковы,
+        if "h" in a:                                   # значимость считается по часам, а не по сделкам
+            a["h"] *= f
+            if h is None or h != a.get("hb"):
+                a["h"] += 1
+                a["hb"] = h
+
     def ew(self, key: str, val: float) -> None:
         a = self.st.get(key)
         if not isinstance(a, dict) or "pos" not in a:
             a = self.st[key] = {"pos": 0.0, "neg": 0.0, "n": 0.0}
-        for k in ("pos", "neg", "n"):
-            a[k] = a[k] * DECAY
+        self._fade(a, ("pos", "neg", "n"))
         a["n"] += 1
         a["pos" if val > 0 else "neg"] += abs(val)
 
@@ -361,9 +377,11 @@ class Trust:
         пользы, ни вреда от того, что рынок в эти дни был плохим или хорошим."""
         a = self.st.get(key)
         if not isinstance(a, dict) or "svp" not in a:
-            a = self.st[key] = {"n": 0.0, "sv": 0.0, "sp": 0.0, "svp": 0.0, "svv": 0.0, "spp": 0.0}
+            a = self.st[key] = {"n": 0.0, "sv": 0.0, "sp": 0.0, "svp": 0.0, "svv": 0.0, "spp": 0.0, "h": 0.0}
+        a.setdefault("h", a["n"])
+        self._fade(a, ("n", "sv", "sp", "svp", "svv", "spp"))
         for k, x in (("n", 1.0), ("sv", v), ("sp", p), ("svp", v * p), ("svv", v * v), ("spp", p * p)):
-            a[k] = a[k] * DECAY + x
+            a[k] += x
 
     def slope(self, key: str) -> tuple[float, float, float] | None:
         """(наклон: на сколько долей сделки лучше итог при голосе +1 против 0, корреляция голоса с итогом, оценок)."""
@@ -374,7 +392,8 @@ class Trust:
             f"{s} {self.p(s):.0%}/{self.n(s)}" + ("" if self.trusted(s) else " ⚠️ хуже монетки — к Центру") for s in SOURCES)
 
 
-DECAY = float(os.getenv("BRAIN_SKILL_DECAY", "0.99"))   # затухание честной мерки: свежие сделки весят больше
+DECAY = float(os.getenv("BRAIN_SKILL_DECAY", "0.99"))   # затухание, когда время сделки неизвестно (тесты)
+HALF_H = float(os.getenv("BRAIN_SKILL_HALF_H", "72"))     # полураспад честной мерки по времени: 3 суток
 
 
 def reg_stats(a) -> tuple[float, float, float] | None:
@@ -384,9 +403,10 @@ def reg_stats(a) -> tuple[float, float, float] | None:
     cv = a["svp"] / n - (a["sv"] / n) * (a["sp"] / n)
     vv = a["svv"] / n - (a["sv"] / n) ** 2
     pp = a["spp"] / n - (a["sp"] / n) ** 2
+    ne = min(n, a.get("h", n))                    # оценок для значимости — не больше числа разных часов
     if vv <= 1e-9:
-        return 0.0, 0.0, n                        # голос всегда один и тот же — информации нет
-    return cv / vv, (cv / math.sqrt(vv * pp) if pp > 1e-12 else 0.0), n
+        return 0.0, 0.0, ne                       # голос всегда один и тот же — информации нет
+    return cv / vv, (cv / math.sqrt(vv * pp) if pp > 1e-12 else 0.0), ne
 CUT_KINDS = (("Т-3", "мозг: Т-3 не догонять"), ("решение мозга", "мозг: доводы отделов"), ("Р-17", "риск-офис: сценарии"),
              ("сценари", "риск-офис: сценарии"), ("стоп-кран", "стоп-кран"), ("директива", "директива Центра"),
              ("волатильн", "всплеск волатильности"), ("золот", "риск бота до золотого стопа"),
@@ -430,16 +450,18 @@ def cut_useful(trust: Trust, src: str) -> tuple[bool, str]:
 BOT_MIN = 5          # сделок бота, после которых его голоса сравниваются с его же средним итогом
 
 
-def score_money(trust: Trust, dec: dict, pnl: float, pct: float | None, bot: str = "") -> list[str]:
+def score_money(trust: Trust, dec: dict, pnl: float, pct: float | None, bot: str = "", t: float | None = None) -> list[str]:
     """04.12 честная мерка (см. Trust.ew): урезание — в $ против той же сделки полным размером; голос отдела, закона,
     главы учебника и «большинство» — по итогу сделки относительно среднего итога обычной сделки."""
     out = []
+    trust.t_now = t
     asked, appr = _f(dec.get("asked")), _f(dec.get("approved"))
     if dec.get("verdict") == "урезано" and asked and appr and asked > appr > 0:
         saved = -pnl * (asked / appr - 1)              # урезанная сделка в минусе — сберегли; в плюсе — недобрали
         trust.ew("урезания $", saved)
-        for k in cut_kinds(dec.get("why") or ""):
-            trust.ew(f"урезания $: {k}", saved)
+        kinds = cut_kinds(dec.get("why") or "")
+        for k in kinds:                                # несколько причин — вклад делится поровну, без двойного счёта
+            trust.ew(f"урезания $: {k}", saved / len(kinds))
         out.append(f"урезание {'сберегло' if saved > 0 else 'недобрало'} {abs(saved):,.0f}$")
     if pct is None:
         return out
@@ -453,7 +475,8 @@ def score_money(trust: Trust, dec: dict, pnl: float, pct: float | None, bot: str
             a = trust.st[k] = {"s": 0.0, "n": 0.0, "c": 0}
         enough = a["c"] >= BOT_MIN
         adj = pct - (a["s"] / a["n"] if a["n"] else 0.0)
-        a["s"], a["n"], a["c"] = a["s"] * DECAY + pct, a["n"] * DECAY + 1, a["c"] + 1
+        trust._fade(a, ("s", "n"))
+        a["s"], a["n"], a["c"] = a["s"] + pct, a["n"] + 1, a["c"] + 1
         if not enough:
             return out
         pct = adj
@@ -501,12 +524,13 @@ def skill_map(trust: Trust, top: int = 12) -> str:
     return "\n".join(out)
 
 
-def check(trust: Trust, dec: dict, pnl: float, pct: float | None = None, bot: str = "") -> list[str]:
+def check(trust: Trust, dec: dict, pnl: float, pct: float | None = None, bot: str = "",
+          t: float | None = None) -> list[str]:
     """Сверка решения с итогом сделки. Возвращает строки «что мозг понял» для паспорта сделки."""
     out = []
     if not pnl:
         return out
-    out += score_money(trust, dec, pnl, pct, bot)
+    out += score_money(trust, dec, pnl, pct, bot, t)
     win = pnl > 0
     lv = dec.get("learn") or ""
     if lv in ("против", "сильно против", "за"):
@@ -546,11 +570,12 @@ class Advisor:
         self.logged: dict = {}
         self.decisions: dict[str, dict] = {}    # номер решения → что говорили отчёты (для проверки после закрытия)
         self.trust = Trust(eng.cfg.state_dir if eng.persist else None)
-        if eng.persist and "вклад: большинство" not in self.trust.st:
+        if eng.persist and "_засев" not in self.trust.st:
             try:                                   # 04.12: честная мерка стартует с опыта последней недели, а не с нуля
                 n = seed(self.trust, Path(eng.cfg.state_dir))
+                self.trust.st["_засев"] = {"сделок": n}       # один раз, даже если сделок не было (после обнуления)
+                self.trust.save()
                 if n:
-                    self.trust.save()
                     print(f"brain_trust: честная мерка засеяна по {n} закрытым сделкам", flush=True)
             except Exception as ex:  # noqa: BLE001 — засев не мешает торговле
                 print(f"brain_trust seed error: {type(ex).__name__}: {ex}", flush=True)
@@ -579,8 +604,12 @@ class Advisor:
         dec = self.decisions.pop(did, None) or (self._from_file(did) if did and self.eng.persist else None)
         if not dec:
             return ""
+        try:
+            tc = datetime.fromisoformat(str(rec.get("close_utc"))).timestamp()
+        except ValueError:
+            tc = float(self.eng.now or 0) or None
         lines = check(self.trust, dec, float(rec.get("pnl") or 0), _f(rec.get("pnl_pct")),
-                      str(rec.get("base") or rec.get("bot") or ""))
+                      str(rec.get("base") or rec.get("bot") or ""), tc)
         self.trust.save()
         return f"проверка решения {did}: " + "; ".join(lines) + ". " + self.trust.text() if lines else ""
     def _roots(self) -> tuple[list[Path], Path]:
@@ -752,7 +781,7 @@ def seed(trust: Trust, state_dir: Path, now: datetime | None = None) -> int:
             rows.append((t, r))
     rows.sort(key=lambda x: x[0])
     n = 0
-    for _, r in rows:
+    for _t, r in rows:
         pnl, pct = _f(r[col["pnl"]]), _f(r[col["pnl_pct"]])
         if not pnl or pct is None:
             continue
@@ -766,7 +795,7 @@ def seed(trust: Trust, state_dir: Path, now: datetime | None = None) -> int:
         dd = dict(dix.get(m.group(0)) or {}) if m else {}
         dd.update(votes=votes, laws=laws)
         bot = r[col["base"]] if "base" in col else r[col["bot"]] if "bot" in col else ""
-        score_money(trust, dd, pnl, pct, bot)
+        score_money(trust, dd, pnl, pct, bot, _t)
         n += 1
     return n
 

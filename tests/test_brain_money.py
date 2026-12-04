@@ -39,14 +39,14 @@ def test_law_silent_counts_as_abstain():
 def test_seed_from_tradedb(tmp_path):
     (tmp_path / "tradedb").mkdir()
     rows = ["id,close_utc,bot,pnl,pnl_pct,brain_in"]
-    for i in range(30):
+    for i in range(40):
         p = 0.01 if i % 2 else -0.02
         v = "за" if p > 0 else "против"
-        rows.append(f'{i + 1},2026-12-03T{i % 24:02d}:00:00+00:00,grid,{p * 500},{p},'
+        rows.append(f'{i + 1},2026-12-0{2 + i // 24}T{i % 24:02d}:00:00+00:00,grid,{p * 500},{p},'
                     f'"решение М-0312-{i:04d}-grid-ETH: одобрено.\n     • обучение: {v} — x\n     • критик: за — y"')
     (tmp_path / "tradedb" / "index.csv").write_text("\n".join(rows) + "\n")
     t = a.Trust(None)
-    assert a.seed(t, tmp_path, now=datetime(2026, 12, 4, tzinfo=timezone.utc)) == 30
+    assert a.seed(t, tmp_path, now=datetime(2026, 12, 4, tzinfo=timezone.utc)) == 40
     assert _w(t, "обучение") == 1.5 and _w(t, "критик") == 1.0 and _w(t, "режим рынка") == 1.0
     assert "обучение" in a.skill_map(t)
 
@@ -81,3 +81,23 @@ def test_seed_runs_once(tmp_path):
     n1 = a.Advisor(eng).trust.st["вклад: большинство"]["n"]
     n2 = a.Advisor(eng).trust.st["вклад: большинство"]["n"]
     assert n1 == n2 > 0
+
+
+def test_heavy_weights_never_raise_size_above_full():
+    from tradebot.crypto import decide as dc
+    t = a.Trust(None)
+    for i in range(60):
+        p = 0.02 if i % 2 else -0.02
+        a.check(t, {"verdict": "одобрено", "votes": [("умный", 1 if p > 0 else -1, "")]}, p * 1000, p)
+    assert _w(t, "умный") == 1.5
+    d = dc.decide({"bot": "grid", "coin": "ETH", "side": "лонг", "price": 1.0, "atr": 0.01, "trust": t,
+                   "votes": [("умный", 1, "x"), ("b", 1, "y"), ("c", 1, "z")], "learn": {}, "risk": {}})
+    assert d["mult"] <= 1.0
+
+
+def test_time_decay_and_hours_not_trades():
+    t = a.Trust(None)
+    for i in range(200):                                  # 200 сделок в один час — это один час, не 200 проверок
+        p = 0.02 if i % 2 else -0.02
+        a.check(t, {"verdict": "одобрено", "votes": [("шумный", 1 if p > 0 else -1, "")]}, p * 1000, p, t=1e9 + i)
+    assert t.slope("вклад: шумный")[2] <= 1.5 and _w(t, "шумный") == 1.0

@@ -256,10 +256,12 @@ def exp_since(eng, bot: str) -> float:
     """С-5 судит бота только по сделкам его ТЕКУЩИХ правил (вызов №202, 02.12: лесенку основного v2, включённую книгой
     режимов 02.12 с шагом 1,5% в обе стороны, отключал минус старой лесенки v1 за 01.12 — −$318 из −$183 за 7 дней).
     CODEX_EXP_SINCE_MAIN=«бот=ГГГГ-ММ-ДДTЧЧ:ММ,…» — только для основного счёта (у арены свои боты с теми же именами)."""
+    from . import epoch                                   # 04.12: сделки до сброса счёта и до эпохи (правило №9) С-5 не судит
+    sd = getattr(getattr(eng, "cfg", None), "state_dir", None) or "."
+    live = bool(getattr(eng, "persist", False))           # прогон на истории — своё время, эпоха не режет
     if hasattr(eng, "arena_names"):
-        return 0.0
-    from . import epoch                                   # 04.12: сделки до сброса счёта С-5 не судит
-    t_cut = epoch.reset_ts(getattr(getattr(eng, "cfg", None), "state_dir", None) or ".")
+        return epoch.cut(sd, live=live)                   # арена: общая эпоха (раньше — 0, судила 7 днями старых сделок)
+    t_cut = epoch.cut(sd, main=live, live=live)
     for part in os.getenv("CODEX_EXP_SINCE_MAIN", "").split(","):
         k, _, v = part.strip().partition("=")
         if k.strip() == bot and v.strip():

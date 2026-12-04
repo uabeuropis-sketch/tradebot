@@ -204,3 +204,20 @@ def test_brain_reads_sentinel_incidents(tmp_path):
     j = (tmp_path / "playbook_journal.csv").read_text()
     assert j.count("сторож: catchup") == 1
     assert "catchup" in (tmp_path / "chronicle.csv").read_text()
+
+
+def test_capture_forwards_cancel(tmp_path):
+    """04.12: отсев в мозг-процессе снял запрет по сделкам до сброса — снятие должно дойти до торговли (Ц-74)."""
+    e = engine(tmp_path)
+    bot = e.bots[0].name
+    now = time.time()
+    directives.get(e).add("основной", bot, "*", "no_short", "24", "отсев по ожиданию: старый счёт", now)
+    did = directives.get(e).active(now)[0]["id"]
+    out = []
+    with brainproc.capture_directives(e, "основной", out):
+        directives.get(e).cancel(did)
+    assert out == [f"!undirective основной {did}"]
+    assert directives.get(e).active(now)                                  # до рамки торговля ещё держит запрет
+    brainproc.post(tmp_path, out)
+    brainproc.drain(tmp_path, {"основной": e, "арена": None})
+    assert not directives.get(e).active(now)

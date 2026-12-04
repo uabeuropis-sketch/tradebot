@@ -232,20 +232,38 @@ class CarryDesk:
             return "C"
         return "B"
 
-    def cash_ok(self, c: str) -> tuple[bool, str]:
-        """Монета годится для кэрри: не уровень C; B — оборот ≥ CARRY_B_TURNOVER; перп и спот разошлись ≤ 0,5%."""
+    # Жёсткие причины: монета вне вселенной кэрри — выходим и не входим. Мягкие: только не входим (держим, гистерезис).
+    HARD = ("монеты нет в данных", "нет спота", "монета уровня C", "мемкоин", "нет пары на демо")
+
+    def eligible(self, c: str) -> tuple[str, str, str]:
+        """ЕДИНСТВЕННЫЙ владелец вселенной кэрри для входа И выхода (04.12, после FIGHT: вход и выход фильтровали
+        по-разному). Возвращает (вердикт, причина, уровень): «enter» — можно входить; «hold» — новую не открываем,
+        открытую держим (мягкое: оборот, спред, базис — как у фондов, порог входа строже порога выхода);
+        «out» — монета вне вселенной: открытую закрываем, новую не открываем. Других фильтров вселенной в рукаве нет
+        (сторож test_carry_universe_single_owner)."""
         r = self.snap.get(c)
-        if not r or not r.get("spot_bid"):
-            return False, "нет спота"
+        if not r:                                   # пустой ответ биржи — сбой данных, а не выход монеты
+            return ("out" if self.snap else "hold"), "монеты нет в данных", ""
+        if not r.get("spot_bid"):
+            alive = any(x.get("spot_bid") for x in self.snap.values())
+            return ("out" if alive else "hold"), "нет спота", ""
+        if c in MEMES:
+            return "out", "мемкоин", ""
         t = self.tier(c)
         if t == "C":
-            return False, "монета уровня C (мелкая, новая или TradFi)"
+            return "out", "монета уровня C (мелкая, новая или TradFi)", t
+        if self.ex and not self.ex.supports(c):                         # на демо: только где есть спот и USDC-перп
+            return "out", "нет пары на демо (спот + USDC-перп)", t
+        if r["turnover"] < self.min_turnover:
+            return "hold", "оборот ниже порога кэрри", t
         if t == "B" and r["turnover"] < self.b_turnover:
-            return False, "оборот мал для уровня B"
+            return "hold", "оборот мал для уровня B", t
+        if (r["ask"] - r["bid"]) / r["bid"] >= 0.0015:
+            return "hold", "спред перпа ≥ 0,15%", t
         mid_s = (r["spot_bid"] + r["spot_ask"]) / 2
         if abs(r["mark"] / mid_s - 1) > 0.005:
-            return False, "перп и спот разошлись > 0,5%"
-        return True, t
+            return "hold", "перп и спот разошлись > 0,5%", t
+        return "enter", t, t
 
     def beta(self, c: str, now: float) -> float:
         b = self.st["betas"].get(c)
@@ -398,11 +416,9 @@ class CarryDesk:
             perp = next(lg for lg in p["legs"] if lg["leg"] == "perp")
             m = r["mark"] if r else perp["px"]
             why = None
-            ok, t_why = self.cash_ok(c) if r else (False, "")
-            if r is None:
-                why = "монеты нет в данных"
-            elif not ok and t_why.startswith("монета уровня C"):
-                why = t_why
+            verdict, u_why, _ = self.eligible(c)
+            if verdict == "out":
+                why = u_why
             elif pred < 0 and (a24 is not None and a24 < ex):           # скорость: прогноз в минусе — выходим сейчас
                 why = f"прогноз фандинга {pred:+.0%} годовых и сутки {a24:+.0%}"
             elif a24 is not None and n24 >= 2 and a24 < ex and pred < ex:
@@ -418,11 +434,11 @@ class CarryDesk:
         if room <= 0:
             return
         cand = []
-        for c in self.universe():
+        tiers = {}
+        for c in list(self.snap):
             r = self.snap[c]
-            if f"cash:{c}" in self.st["pos"] or not self.cash_ok(c)[0]:
-                continue
-            if self.ex and not self.ex.supports(c):                     # на демо: только где есть спот и USDC-перп
+            verdict, _, tiers[c] = self.eligible(c)
+            if f"cash:{c}" in self.st["pos"] or verdict != "enter":
                 continue
             a72, n72 = self.avg_ann(c, now, 72)
             pred = ann(r["rate"], r["iv_h"])
@@ -431,7 +447,7 @@ class CarryDesk:
         cap = self._sleeve_cap("cash")
         usd = cap * 0.75 / self.cash_n                                   # спот целиком + маржа шорта при плече 3
         for a72, c in sorted(cand, reverse=True)[:room]:
-            k = 1.0 if self.tier(c) == "A" else 0.5                      # B — половина (гэп и делистинг)
+            k = 1.0 if tiers[c] == "A" else 0.5                      # B — половина (гэп и делистинг)
             self._open(now, "cash", c, [("spot", 1, usd * k), ("perp", -1, usd * k)],
                        f"кэрри: спот лонг + перп шорт, фандинг 3 дня {a72:+.0%} годовых, прогноз "
                        f"{ann(self.snap[c]['rate'], self.snap[c]['iv_h']):+.0%}")
@@ -523,8 +539,10 @@ class CarryDesk:
                 self._close(now, f"cash:{c}", "шорта на бирже нет (стоп у биржи) — спот продан")
         if hasattr(self.mkt, "launch_times") and now - self.st.get("launch_t", 0) > 12 * 3600:
             try:
-                self.st["launch"] = self.mkt.launch_times()
-                self.st["launch_t"] = now
+                lt = self.mkt.launch_times()
+                if lt:                                  # пустой список не превращает все монеты в C (и не закрывает их)
+                    self.st["launch"] = lt
+                    self.st["launch_t"] = now
             except Exception as e:  # noqa: BLE001 — нет списка: все не-A монеты считаются C (строже)
                 self.last_err = f"листинги: {e}"[:200]
         if not self.st.get("warmed") or now - self.st.get("warmed", 0) > 6 * 3600:

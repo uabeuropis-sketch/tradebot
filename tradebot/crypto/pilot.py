@@ -217,7 +217,17 @@ def _min_atr(eng, bot: str | None) -> float:
         for b in getattr(eng, "bots", None) or ():
             if b.name == bot:
                 v = getattr(b, "gold_min_atr", None)
-                return float(v) if v else GOLD_MIN_ATR
+                if v:
+                    return float(v)
+        # 04.12 общая модель (docs/MODEL_RU.md): своя ширина стопа у каждой семьи — GOLDEN_MIN_ATR_<ОСНОВА>
+        # (тренд и пробой держат ход дольше сетки). Нет своей — общая GOLDEN_MIN_ATR.
+        base = (getattr(eng, "desk_base", {}).get(bot) or getattr(eng, "bot_base", {}).get(bot, bot)).split("·")[0]
+        v = os.getenv(f"GOLDEN_MIN_ATR_{base.upper()}", "")
+        try:
+            if v and float(v) > 0:
+                return float(v)
+        except ValueError:
+            pass
     return GOLD_MIN_ATR
 
 

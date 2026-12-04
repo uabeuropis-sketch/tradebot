@@ -291,3 +291,14 @@ def test_arena_copy_has_its_own_min_stop(tmp_path):
     bot.gold_min_atr = pilot.GOLD_MIN_ATR * 3
     assert abs(pilot.gold_floor(e, coin, "grid") - 3 * base) < 1e-12 * max(1.0, base)
     assert pilot.gold_floor(e, coin) == base
+
+
+def test_min_atr_per_family_env(tmp_path, monkeypatch):
+    """04.12 общая модель (docs/MODEL_RU.md): своя ширина стопа у семьи — GOLDEN_MIN_ATR_<ОСНОВА>; атрибут копии главнее."""
+    e, bot, coin, px = _grid(tmp_path)
+    base = pilot.gold_floor(e, coin, "grid")
+    monkeypatch.setenv("GOLDEN_MIN_ATR_GRID", str(pilot.GOLD_MIN_ATR * 1.5))
+    assert abs(pilot.gold_floor(e, coin, "grid") - 1.5 * base) < 1e-9 * max(1.0, base)
+    assert pilot.gold_floor(e, coin) == base                  # без бота — общая ширина
+    bot.gold_min_atr = pilot.GOLD_MIN_ATR * 2
+    assert abs(pilot.gold_floor(e, coin, "grid") - 2 * base) < 1e-9 * max(1.0, base)

@@ -387,3 +387,36 @@ def test_neutral_leg_below_min_is_not_traded(tmp_path, monkeypatch):
     monkeypatch.setenv("NEUTRAL_MIN_LEG", "0")
     q, verdict, why = e.brain._check_open("sch_relval", c, 40 / px, px, False)
     assert "нейтральной пары" not in why
+
+
+def test_wallet_ceiling_is_share_of_account_var_one_owner(tmp_path, monkeypatch):
+    """04.12 карта конфликтов аудитора: 50 отказов «нет места: риск учебного кошелька» при свободном VaR счёта ($220 из
+    $301). У риска кошелька один владелец — общий потолок счёта (riskdial): кошелёк ≤ SCHOOL_VAR_SHARE VaR счёта,
+    рукав ≤ SCHOOL_SLEEVE_SHARE доли кошелька. Свой потолок суммы стопов (SCHOOL_BOOK_RISK) в режиме var не решает."""
+    from tradebot.crypto import pilot, riskdial
+    e = _main(tmp_path, monkeypatch)
+    c, c2 = e.cfg.coins[0], e.cfg.coins[1]
+    px = e.prices
+    e.account.fill("sch_rally_short", c, -300 / px[c], px[c], True, "тест")
+    q = -200 / px[c2]
+    monkeypatch.setenv("SCHOOL_BOOK_RISK", "0.0001")              # старый свой потолок кошелька — исчерпан
+    monkeypatch.setenv("RISK_CORE_MODE", "stops")
+    k_old, why_old = pilot.risk_room(e, "sch_retest_short", c2, q, px[c2])
+    assert k_old == 0.0 and "учебного кошелька" in why_old
+    monkeypatch.setenv("RISK_CORE_MODE", "var")                    # один владелец: доля VaR счёта
+    assert riskdial.wallet_var_on(e)
+    k_new, why_new = pilot.risk_room(e, "sch_retest_short", c2, q, px[c2])
+    assert k_new > 0, why_new
+    # доля кошелька в VaR счёта исчерпана — отказ с причиной «VaR счёта», не «сумма стопов кошелька»
+    monkeypatch.setenv("SCHOOL_VAR_SHARE", "0.000001")
+    k0, why0 = pilot.risk_room(e, "sch_retest_short", c2, q, px[c2])
+    assert k0 < k_new and "VaR счёта" in why0
+    # рукав не берёт больше SCHOOL_SLEEVE_SHARE доли кошелька
+    monkeypatch.setenv("SCHOOL_VAR_SHARE", "0.4")
+    sv, _ = riskdial.var_risk(e, None, {"sch_rally_short"})
+    cap = riskdial.school_cap_usd(e)
+    monkeypatch.setenv("SCHOOL_SLEEVE_SHARE", str(max(1e-6, 0.5 * sv / cap)))
+    ok, why = riskdial.wallet_var_room(e, "sch_rally_short", c2, -1, 5.0, 200)
+    assert ok == 0.0 and "рукава sch_rally_short" in why
+    ok2, _ = riskdial.wallet_var_room(e, "sch_retest_short", c2, -1, 5.0, 200)
+    assert ok2 > 0                                                 # другому рукаву место есть

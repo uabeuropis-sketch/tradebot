@@ -619,6 +619,56 @@ def core_room(eng, bot: str, coin: str, sign: int, add_risk: float, usd: float) 
 
 
 
+# ---------------- потолок учебного кошелька — доля общего VaR счёта (04.12, карта конфликтов аудитора) ----------------
+# Было: у кошелька свой потолок SCHOOL_BOOK_RISK (4% кошелька ≈ $80 суммы стопов) поверх VaR счёта — два владельца одного
+# решения. 50 отказов «нет места: риск учебного кошелька» при свободном VaR ($220 из $301 в 11:00 NY). Теперь у риска
+# кошелька один владелец — общий потолок счёта (core_cap_usd): кошелёк берёт не больше SCHOOL_VAR_SHARE этого потолка,
+# один рукав — не больше SCHOOL_SLEEVE_SHARE доли кошелька, всё той же меркой var_risk (пары — по чистому риску сами,
+# ноги гасят друг друга в P&L). Закон счёта −3% (core_room) проверяется после — он главнее. Только RISK_CORE_MODE=var
+# на основном; в режиме stops и на арене — прежний потолок суммы стопов (pilot.wallet_room).
+def school_var_share() -> float:
+    return _f("SCHOOL_VAR_SHARE", 0.4, 0.0, 0.6)
+
+
+def wallet_var_on(eng) -> bool:
+    return (core_cap_on(eng) and os.getenv("RISK_CORE_MODE", "stops").lower() == "var"
+            and school_var_share() > 0)
+
+
+def school_cap_usd(eng) -> float:
+    """Потолок дневного риска учебного кошелька, $: доля общего потолка счёта (−3% минус убыток дня)."""
+    return school_var_share() * core_cap_usd(eng)
+
+
+def wallet_var_room(eng, bot: str, coin: str, sign: int, add_risk: float, usd: float) -> tuple[float, str]:
+    """Сколько $ риска до стопов заявке учебного рукава можно добавить под долей кошелька в VaR счёта
+    (и рукава — в доле кошелька). Заявка, которая VaR не повышает (нога пары, хедж), не ограничивается."""
+    if add_risk <= 0:
+        return add_risk, ""
+    try:
+        sh = max(0.0, min(1.0, float(os.getenv("SCHOOL_SLEEVE_SHARE", "0.5") or 0.5)))
+    except ValueError:
+        sh = 0.5
+    cap = school_cap_usd(eng)
+    school = {b for b in eng.account.sleeves if _school(b)} | {bot}
+    k, why = 1.0, ""
+    for bots, lim, name in ((school, cap, "учебного кошелька"), ({bot}, (sh or 1.0) * cap, f"рукава {bot}")):
+        now, _ = var_risk(eng, None, bots)
+        after, how = var_risk(eng, (coin, sign, add_risk, usd), bots)
+        if after <= now + 1e-9:
+            continue
+        free = lim - now
+        kk = 0.0 if free <= 0 else min(1.0, free / (after - now))
+        if kk < k:
+            k = kk
+            why = (f"дневной риск {name} ${now:.0f} из ${lim:.0f} ({school_var_share():.0%} VaR счёта"
+                   + (f", рукав ≤ {sh:.0%} кошелька" if name != "учебного кошелька" else "") + f"): {how}")
+    if k < 1:
+        STATS["core"]["кошелёк: " + ("нет места" if k <= 0 else "урезано")] += 1
+    return add_risk * k, why
+
+
+
 # ---------------- экспозиция и залог счёта (04.12, рамки демо-крипты, вариант A) ----------------
 # Станислав 04.12 (карточка через координатора): валовая до 400–500%, чистая (лонг − шорт) ≤ 100% счёта, залог ≤ 50% счёта,
 # плечо до 10x на монетах уровня A и 3–4x на мелких, стоп минимум в 3 раза ближе ликвидации. Законы 1%/−3%/−20% те же.
@@ -706,6 +756,9 @@ def snapshot(eng) -> dict:
                 if os.getenv("RISK_CORE_MODE", "stops").lower() == "var":
                     vr, vhow = var_risk(eng)
                     out["core"].update({"day_risk": round(vr, 2), "day_risk_how": vhow})
+                if wallet_var_on(eng):
+                    sv, _ = var_risk(eng, None, {b for b in eng.account.sleeves if _school(b)})
+                    out["core"].update({"school_var": round(sv, 2), "school_cap": round(school_cap_usd(eng), 2)})
                 out["core"].update({"open_net": round(eff, 2), "open_gross": round(gross, 2),
                                     "open_cap": round(core_cap_usd(eng), 2), "open_how": how,
                                     "cap_hits": dict(STATS["core"])})

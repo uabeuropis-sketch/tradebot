@@ -30,6 +30,7 @@
 """
 from __future__ import annotations
 
+import math
 import os
 from collections import Counter, deque
 
@@ -37,7 +38,8 @@ DAY_LAW = 0.03            # закон Р-7: день −3% — потолок �
 DAY_STOP_BORROW = -0.015  # день хуже −1,5% — займов нет
 BOOK_SHARE_MAX = 0.5      # закон: ≤50% бюджета на одну стратегию
 
-STATS: dict = {"pool": Counter(), "pool_usd": 0.0, "conv": Counter(), "dd": Counter(), "last": deque(maxlen=20)}
+STATS: dict = {"pool": Counter(), "pool_usd": 0.0, "conv": Counter(), "dd": Counter(), "core": Counter(),
+               "last": deque(maxlen=20)}
 
 
 def _f(name: str, default: float, lo: float, hi: float) -> float:
@@ -456,6 +458,109 @@ def brief(eng) -> str:
         return ""
 
 
+
+# ---------------- общий потолок открытого риска ядра (04.12, плечо 200–300%) ----------------
+# Станислав 04.12 «да» на загрузку плечом 200–300% депозита; книга бота может вырасти до BOOK_RISK_MAX. Чтобы сумма
+# стопов всех ботов не обходила дневной закон −3%, открытый риск ядра основного ≤ RISK_CORE_CAP счёта минус убыток дня.
+# Как у фондов (pod-платформы, prime-брокер): встречные позиции считаются по чистому риску — лонг и шорт одной монеты
+# гасят друг друга, хедж разных монет (relval, пары, нейтральные книги) — по σ книги на сутки ×1,65 (VaR 95%), но не
+# меньше доли чистой бета-позиции и не меньше RISK_CORE_HEDGE_FLOOR валового риска (корреляции ломаются в шоке).
+VAR_Z = 1.65
+
+
+def core_cap_on(eng) -> bool:
+    return _is_main(eng) and os.getenv("RISK_CORE_CAP", "on").lower() not in ("off", "0", "")
+
+
+def _core_positions(eng, extra: tuple | None = None) -> dict:
+    """{монета: [риск лонгов до стопов $, риск шортов $, чистые доллары]} по рукавам ядра (+ заявка extra)."""
+    from . import pilot
+    px = eng.prices or {}
+    out: dict = {}
+    for b, sl in eng.account.sleeves.items():
+        if _school(b):
+            continue
+        for c, p in sl.positions.items():
+            q = getattr(p, "qty", 0) or 0
+            if abs(q) <= 1e-12:
+                continue
+            g = pilot.golden_stop(eng, b, q, p.avg, pilot.plan_budget(eng, b, c), c)
+            r = abs(q) * abs(p.avg - g) if g is not None else 0.0
+            row = out.setdefault(c, [0.0, 0.0, 0.0])
+            row[0 if q > 0 else 1] += r
+            row[2] += q * (px.get(c) or p.avg or 0)
+    if extra:
+        c, sign, r, usd = extra
+        row = out.setdefault(c, [0.0, 0.0, 0.0])
+        row[0 if sign > 0 else 1] += r
+        row[2] += sign * usd
+    return out
+
+
+def _var95(eng, rows: dict) -> float | None:
+    """σ книги на сутки ×1,65 по дневной волатильности и связям монет (часовые свечи за 3 дня). None — нет данных."""
+    from . import scenarios
+    coins = [c for c, r in rows.items() if abs(r[2]) > 1e-9]
+    vols = {}
+    for c in coins:
+        v = scenarios.vol_d(eng, c)
+        if not v:
+            return None
+        vols[c] = v
+    var = 0.0
+    for a in coins:
+        for b in coins:
+            var += rows[a][2] * rows[b][2] * vols[a] * vols[b] * (1.0 if a == b else scenarios.corr(eng, a, b))
+    return VAR_Z * math.sqrt(max(var, 0.0))
+
+
+def core_risk(eng, extra: tuple | None = None) -> tuple[float, float, str]:
+    """(чистый открытый риск ядра $, валовой $, как посчитан)."""
+    from . import scenarios
+    rows = _core_positions(eng, extra)
+    gross = sum(r[0] + r[1] for r in rows.values())
+    net_coin = sum(abs(r[0] - r[1]) for r in rows.values())      # лонг и шорт одной монеты гасят друг друга
+    if net_coin <= 0:
+        return 0.0, gross, "нет позиций"
+    notional = sum(abs(r[2]) for r in rows.values())
+    bnet = 0.0
+    for c, r in rows.items():
+        bnet += r[2] * (scenarios.beta(eng, c) or 1.0)
+    dir_share = min(1.0, abs(bnet) / notional) if notional > 0 else 1.0
+    floor = net_coin * max(_f("RISK_CORE_HEDGE_FLOOR", 0.5, 0.3, 1.0), dir_share)
+    v = _var95(eng, rows)
+    eff = min(net_coin, max(floor, v or 0.0)) if v is not None else min(net_coin, max(floor, net_coin * dir_share))
+    how = (f"чистый ${eff:.0f} из валового ${gross:.0f}: направленная доля {dir_share:.0%}"
+           + (f", σ книги ×1,65 ${v:.0f}" if v is not None else ""))
+    return eff, gross, how
+
+
+def core_cap_usd(eng) -> float:
+    acc = eng.account.equity(eng.prices or {})
+    return max(0.0, _f("RISK_CORE_CAP", DAY_LAW, 0.005, DAY_LAW) * acc + min(0.0, _day(eng)) * acc)
+
+
+def core_room(eng, bot: str, coin: str, sign: int, add_risk: float, usd: float) -> tuple[float, str]:
+    """Сколько $ риска до стопов заявке можно добавить под общим потолком ядра. Нога, которая снижает чистый риск
+    книги (хедж), не ограничивается: возвращает add_risk."""
+    if not core_cap_on(eng) or _school(bot) or add_risk <= 0:
+        return add_risk, ""
+    cap = core_cap_usd(eng)
+    now, gross, how = core_risk(eng)
+    after, _, _ = core_risk(eng, (coin, sign, add_risk, usd))
+    if after <= now + 1e-9:
+        STATS["core"]["хедж: не ограничен"] += 1
+        return add_risk, ""
+    free = cap - now
+    if free <= 0:
+        STATS["core"]["нет места"] += 1
+        return 0.0, f"общий риск ядра до стопов {how}, потолок ${cap:.0f} (−3% день минус убыток дня)"
+    k = min(1.0, free / (after - now))
+    if k < 1:
+        STATS["core"]["урезано"] += 1
+    return add_risk * k, (f"общий риск ядра до стопов {how}, потолок ${cap:.0f}" if k < 1 else "")
+
+
 def snapshot(eng) -> dict:
     """Для utilization.json / heartbeat: сколько раз сработал каждый слой с запуска процесса."""
     out = {"pool": dict(STATS["pool"]), "conv": dict(STATS["conv"]), "dd": dict(STATS["dd"]),
@@ -472,6 +577,11 @@ def snapshot(eng) -> dict:
                            # падает после входа (убыток рукава, наклон долей). over > 0 — граница превышена: новых
                            # займов нет, боты сверх лимита входят только в пределах своего лимита (pool_extra = 0)
                            "over": round(max(0.0, -allow), 2), "over_bots": _over_bots(eng)}
+            if core_cap_on(eng):
+                eff, gross, how = core_risk(eng)
+                out["core"].update({"open_net": round(eff, 2), "open_gross": round(gross, 2),
+                                    "open_cap": round(core_cap_usd(eng), 2), "open_how": how,
+                                    "cap_hits": dict(STATS["core"])})
     except Exception:  # noqa: BLE001
         pass
     return out

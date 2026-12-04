@@ -207,3 +207,31 @@ def test_dial_snapshot_reports_over_and_real_loans(tmp_path, monkeypatch):
     assert (e.__dict__.get("_dial_lent") or {}).get("grid", 0) > 0          # займ записан как выданный
     snap = riskdial.snapshot(e)["core"]
     assert "over" in snap and snap["over"] >= 0 and isinstance(snap["over_bots"], dict)
+
+
+def test_core_cap_limits_directional_and_frees_hedge(tmp_path, monkeypatch):
+    """04.12 плечо 200–300%: сумма стопов ядра ≤ −3% дня; встречная нога (хедж) не ограничивается."""
+    e, other, eq = _grid_full(tmp_path, monkeypatch)
+    monkeypatch.setenv("RISK_CORE_CAP", "0.005")                 # потолок 0,5% счёта — уже занят сеткой
+    eff, gross, how = riskdial.core_risk(e)
+    assert 0 < eff <= gross + 1e-9 and "чистый" in how
+    cap = riskdial.core_cap_usd(e)
+    assert cap == pytest.approx(0.005 * e.account.equity(e.prices))
+    # ещё лонг той же стороны — урезан
+    ok, why = riskdial.core_room(e, "grid", other, 1, 0.01 * eq, 0.05 * eq)
+    if eff >= cap:
+        assert ok == 0.0 and "общий риск ядра" in why
+    else:
+        assert ok < 0.01 * eq
+    # шорт монеты, где у ядра лонг, — хедж: не урезается
+    held = next(c for c, p in e.account.sleeves["grid"].positions.items() if (p.qty or 0) > 0)
+    ok2, _ = riskdial.core_room(e, "trend", held, -1, 1.0, 1.0)
+    assert ok2 == 1.0
+    monkeypatch.setenv("RISK_CORE_CAP", "off")
+    assert riskdial.core_room(e, "grid", other, 1, 0.01 * eq, 0.05 * eq)[0] == pytest.approx(0.01 * eq)
+
+
+def test_core_cap_only_main():
+    from types import SimpleNamespace
+    e = SimpleNamespace(arena_names={})
+    assert not riskdial.core_cap_on(e)                             # арена — без общего потолка ядра

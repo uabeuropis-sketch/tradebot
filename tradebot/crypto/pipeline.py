@@ -202,8 +202,11 @@ def _main_rows(sd: Path, eng=None) -> dict:
     return honest.state_book(sd, honest.prices_for(sd))
 
 
-def run(state_dir: Path, now: float | None = None, eng=None, arena_rows: dict | None = None) -> tuple[dict, list[str]]:
-    """Один прогон конвейера. Возвращает (новое состояние, строки протокола)."""
+def run(state_dir: Path, now: float | None = None, eng=None, arena_rows: dict | None = None,
+        promote: bool = True) -> tuple[dict, list[str]]:
+    """Один прогон конвейера. Возвращает (новое состояние, строки протокола). promote=False — только снятие
+    (04.12, «чинить сразу»: рукав в минусе снимается в тот же час, а не ждёт утреннего комитета; приём с арены —
+    по-прежнему утром на комитете)."""
     from . import toolkit
     sd = Path(state_dir)
     now = float(now or time.time())
@@ -248,6 +251,15 @@ def run(state_dir: Path, now: float | None = None, eng=None, arena_rows: dict | 
         elif n >= CORE_MIN_TRADES and hours >= CORE_MIN_H and tot > 0 and not r.get("hides"):
             cards.append(f"• кандидат в ядро **{b}**: {n} сделок за {hours:.0f} ч, с открытыми {tot:+,.0f}$ — "
                          f"Центр несёт карточку (доля в ядре только по «да» Станислава)")
+
+    if not promote:
+        if applied:
+            st.update(dropped=drop, wallet=wal, last=applied)
+            save(sd, st)
+        else:
+            st.update(wallet=wal)
+            save(sd, st)
+        return st, applied
 
     # 1. арена → кошелёк
     cand = arena_candidates(sd, now, arena_rows)

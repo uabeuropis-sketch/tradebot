@@ -70,3 +70,29 @@ def test_t3_skip_env(tmp_path, monkeypatch):
     e.brain._decide("trend", c, 1.0, e.prices[c], 1.0, "одобрено", "", None, None, None, True)
     e.brain._decide("grid", c, 1.0, e.prices[c], 1.0, "одобрено", "", None, None, None, True)
     assert seen[0].startswith("Т-3") and seen[1] == "" and seen[2].startswith("Т-3")
+
+
+def test_soft_cut_does_not_skip_laws(tmp_path, monkeypatch):
+    """04.12: Р-17 раньше возвращал «вдвое» досрочно — заявка шла мимо дневного стопа и других законов."""
+    e = _eng(tmp_path, monkeypatch)
+    _risk(e, -0.03)
+    c = next(x for x in e.prices if x != "BTC")
+    eq = e.account.equity(e.prices)
+    e.day_start_equity = eq / 0.5                       # за день −50% — дневной лимит мозга точно исчерпан
+    q, verdict, why = e.brain._check_open("grid", c, 50 / e.prices[c], e.prices[c], False, maker=True)
+    assert q == 0 and verdict == "отклонено" and "дневной лимит" in why
+
+
+def test_cuts_do_not_multiply(tmp_path, monkeypatch):
+    """04.12: Р-17 ×0,5 и решение мозга ×0,5 не дают ×0,25 — работает одно самое сильное, не ниже ×0,5."""
+    e = _eng(tmp_path, monkeypatch)
+    _risk(e, -0.03)
+    c = next(x for x in e.prices if x != "BTC")
+    q0 = 50 / e.prices[c]
+    e.brain._check_open("grid", c, q0, e.prices[c], False, maker=True)
+    assert abs(e.brain._hard_q - q0) < 1e-9
+    q, why = e.brain._cut_floor(q0 * 0.25, "урезано", "решение мозга; ранее: Р-17")
+    assert abs(q - q0 * 0.5) < 1e-9 and "не перемножаются" in why
+    assert e.brain._cut_floor(0.0, "отклонено", "закон")[0] == 0.0
+    monkeypatch.setenv("CUT_FLOOR", "0")
+    assert abs(e.brain._cut_floor(q0 * 0.25, "урезано", "x")[0] - q0 * 0.25) < 1e-12

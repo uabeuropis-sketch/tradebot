@@ -139,10 +139,12 @@ class Brain:
         if abs(open_part) < 1e-12:
             return qty
         self._cuts, self._cut_notes = [], []     # 02.12: какие урезания хотели сработать (для сверки с итогом)
+        self._hard_q = None
         approved, verdict, why = self._check_open(bot, coin, open_part, price, bad_px, maker)
         approved, verdict, why = self._directed(bot, coin, approved, verdict, why, p.qty != 0)
         approved, verdict, why = self._learned(bot, coin, approved, verdict, why)
         approved, verdict, why = self._advised(bot, coin, open_part, price, approved, verdict, why)
+        approved, why = self._cut_floor(approved, verdict, why)
         self._log(bot, coin, open_part, price, approved, verdict, why, reason)
         if approved:
             self.opens.setdefault(bot, deque()).append(e.now)
@@ -165,6 +167,21 @@ class Brain:
                     print(f"fan error: {type(ex).__name__}: {ex}", flush=True)
         return close_part + approved
 
+    def _cut_floor(self, approved, verdict, why):
+        """04.12 (ветка «Упростить и ускорить»): мягкие урезания не перемножаются. Раньше Р-17 ×0,5, ученик ×0,5,
+        директива ×0,5 и решение мозга ×0,5 шли цепочкой — 45 из 163 урезаний с 02.12 кончились на ×0,25 и меньше.
+        Как у фондов — один множитель риска на сделку: работает самое сильное урезание, но не меньше CUT_FLOOR (0,5)
+        от размера, который пропустили жёсткие лимиты (риск, размер сделки, монета, перекос, стоп-кран). Отказы
+        (законы, против рынка, дневной стоп) пол не трогает: там размер 0."""
+        hq = getattr(self, "_hard_q", None)
+        floor = float(os.getenv("CUT_FLOOR", "0.5"))
+        if not approved or verdict != "урезано" or not hq or floor <= 0 or (approved > 0) != (hq > 0):
+            return approved, why
+        if abs(approved) >= floor * abs(hq) - 1e-12:
+            return approved, why
+        new = floor * hq
+        return new, why + f"; урезания не перемножаются: итог ×{floor:g} от разрешённого лимитами"
+
     def _directed(self, bot, coin, q, verdict, why, adding: bool):
         """Директивы Центра (directives.py): мозг читает их перед каждым решением; только урезают или отказывают.
         03.12: при MAIN_HARD_ONLY директивы ИИ-мозга на основном — совет: пишутся в обоснование, вход не меняют."""
@@ -174,7 +191,8 @@ class Brain:
         try:
             from . import directives
             q2, notes, refuse = directives.get(self.eng).apply(self.eng.now or 0, bot, coin, q, adding,
-                                                               advise_ai=getattr(self.eng, "hard_only", False))
+                                                               advise_ai=getattr(self.eng, "hard_only", False),
+                                                               regime=directives.regime_of(self.eng))
         except Exception as ex:  # noqa: BLE001 — директивы не должны мешать торговле
             print(f"directives error: {type(ex).__name__}: {ex}", flush=True)
             return q, verdict, why
@@ -533,6 +551,72 @@ class Brain:
         return (f"риск-офис (Р-17): худшие 5% сценариев на сутки {w:+.2%} счёта хуже {on_:.1%} — новые входы вдвое, "
                 f"пока риск не вернётся выше {off_:.0%}")
 
+    def _late_move_why(self, bot, coin, q) -> str:
+        """04.12: все проверки «ход уже был» в одном месте — Т-3 жёсткий, растяжение, не усредняться против сильного
+        хода, не догонять, добор против рынка. Каждая — по своему флагу бота, как раньше; '' — можно."""
+        e = self.eng
+        acc = e.account
+        bobj0 = next((b for b in getattr(e, "bots", []) if b.name == bot), None)
+        t3b = t3_block_why(e, bot, coin, q)
+        if t3b:
+            return t3b
+        stw = stretch_why(e, bot, coin, q)
+        if stw:
+            return stw
+        if (_on_env("ADD_AGAINST_GUARD") and bot.split("_")[0] not in MARKET_NEUTRAL
+                and acc.sleeves[bot].pos(coin).qty * q > 0):
+            # 01.12 азбука (Станислав: «не детский садик»): не усредняемся против сильного хода. Монета за сутки ушла
+            # против позиции на ADD_AGAINST_ATR+ часовых диапазонов — добор не пускаем, стоп и выходы работают.
+            run = self._run_atr(coin)
+            if run is not None and -run * (1 if q > 0 else -1) >= ADD_AGAINST_ATR:
+                return (f"не усредняюсь против сильного хода: {coin} за сутки прошла "
+                                          f"{abs(run):.1f} часовых диапазона против позиции (порог {ADD_AGAINST_ATR:g})")
+        nc = getattr(bobj0, "no_chase_atr", 0)
+        if nc and acc.sleeves[bot].pos(coin).qty * q >= 0:
+            # 01.12 «не покупать на вершине» (проверка на арене): монета за сутки уже прошла в сторону сделки
+            # nc часовых диапазонов — не догоняем. На годе истории такие входы лучшие, за 29.11–01.12 — худшие.
+            run = self._run_atr(coin)
+            if run is not None and run * (1 if q > 0 else -1) >= nc:
+                return (f"не догоняю: {coin} за сутки уже прошла {abs(run):.1f} часовых диапазона "
+                                          f"в сторону сделки (порог {nc:g})")
+        if getattr(bobj0, "no_add_against", False) and acc.sleeves[bot].pos(coin).qty * q > 0:
+            # 1.12 надзор (сделка А-8667: 6 доборов шорта ARB на росте всего рынка): добор — это рост риска,
+            # и когда BTC и 60%+ монет идут против позиции, мозг добор не пускает. Стоп и выходы бота не трогаем.
+            side, why = self._breadth()
+            if side and side * q < 0:
+                return f"добор против рынка не пускаю: {why}"
+        return ""
+
+    def _against_market_why(self, bot, coin, q, mkt, sch_free, neutral) -> str:
+        """04.12: все три проверки «против рынка» в одном месте (режим основного, сторона BTC, ширина рынка).
+        Закон Станислава 01.12 — без входов против рынка; '' — можно."""
+        e = self.eng
+        if mkt and (q > 0) != (mkt > 0) and not sch_free and not neutral:
+            # 03.12 А-3: нога рыночно-нейтральной книги (пары, relval) — не ставка против рынка: без неё книга
+            # остаётся с одними шортами в падении и становится направленной (pairs 02.12: лонги отсечены, 3 шорта)
+            # 01.12 решение Станислава: рынок повернул — против рынка не входим
+            return f"против рынка: {e.mkt_why}"
+        bside, bwhy = self._btc_side(coin)
+        if bside and (q > 0) != (bside > 0) and self._range_exempt(bot):
+            bside = 0           # 02.12 копии *_range: возврат к среднему в боковике работает от обоих краёв (см. ниже)
+        if bside and (q > 0) != (bside > 0) and bot.split("_")[0] not in MARKET_NEUTRAL and not sch_free:
+            # 01.12 решение Станислава («чтобы я больше не видел сделок против рынка»): после −$2 066 тренд-шортов
+            # на растущем рынке вход и добор против направления BTC не пускаем никому, а не только при ширине 60%.
+            # Исключения: рыночно-нейтральные книги (пары, страховка) и монеты, почти не зависящие от BTC.
+            return f"против рынка: {bwhy}, а заявка — {'лонг' if q > 0 else 'шорт'}"
+        desk = getattr(e, "desk", None)
+        gate = float(os.getenv("BREADTH_GATE", "0.7"))
+        if getattr(e, "v2", False) and desk is not None and desk.state == 0 and 0.5 < gate < 1 and not sch_free and not neutral:
+            # 01.12 вечер, Станислав: «чтобы я больше не видел сделок против рынка». В боковике отдел режима не даёт
+            # стороны, и нейтральная сетка шортила слабые монеты, когда почти все монеты росли (BNB 20:33, ширина 100%).
+            # Как фильтр ширины рынка у О'Нила/Минервини и фильтр тренда CTA: когда ≥70% монет выше средней за 10 дней,
+            # новых шортов и доборов в шорт нет; ≤30% — нет лонгов. В росте и падении сторону и так задаёт отдел режима.
+            br = getattr(desk, "breadth", 0.5)
+            if (q < 0 and br >= gate) or (q > 0 and br <= 1 - gate):
+                return (f"против рынка: {br:.0%} монет выше средней за 10 дней — "
+                        f"{'шорт' if q < 0 else 'лонг'} не открываю")
+        return ""
+
     def _check_open(self, bot, coin, q, price, bad_px, maker=False):
         e = self.eng
         acc = e.account
@@ -597,27 +681,26 @@ class Brain:
         sch_free = toolkit.against(bot)   # 03.12 учебный кошелёк: нейтральные и «против рынка» — по своему паспорту
         mkt = getattr(e, "mkt", 0) if (getattr(e, "adapt", False) or getattr(e, "v2", False)) else 0
         neutral = bot.split("_")[0] in MARKET_NEUTRAL
-        if mkt and (q > 0) != (mkt > 0) and not sch_free and not neutral:
-            # 03.12 А-3: нога рыночно-нейтральной книги (пары, relval) — не ставка против рынка: без неё книга
-            # остаётся с одними шортами в падении и становится направленной (pairs 02.12: лонги отсечены, 3 шорта)
-            # 01.12 решение Станислава: рынок повернул — против рынка не входим
-            return 0.0, "отклонено", f"против рынка: {e.mkt_why}"
+        amw = self._against_market_why(bot, coin, q, mkt, sch_free, neutral)
+        if amw:
+            return 0.0, "отклонено", amw
         cc = self.corr_cap(bot, coin, q, price)
         if cc:
             return 0.0, "отклонено", cc
-        t3b = t3_block_why(e, bot, coin, q)
-        if t3b:
-            return 0.0, "отклонено", t3b
-        stw = stretch_why(e, bot, coin, q)
-        if stw:
-            return 0.0, "отклонено", stw
+        lmw = self._late_move_why(bot, coin, q)
+        if lmw:
+            return 0.0, "отклонено", lmw
+        # 04.12: мягкие урезания (всплеск, Р-17, календарь) раньше выходили из проверки досрочно — и заявка
+        # проходила мимо законов ниже (против рынка, С-5, Т-2, конфликт, дневной стоп Р-7, лимиты и риск Р-9).
+        # Теперь это ещё один лимит размера в общем списке: работает самый строгий, проверки идут до конца.
+        soft_caps: dict = {}
         vs = self.vol_spike() if not hasattr(e, "arena_names") else 0.0
         if vs >= float(os.getenv("VOL_SPIKE_X", "3")):
-            return q * 0.5, "урезано", (f"всплеск волатильности: час BTC в {vs:.1f} раза шире среднего за сутки — "
-                                        "размер вдвое, пока рынок не успокоится")
+            soft_caps[(f"всплеск волатильности: час BTC в {vs:.1f} раза шире среднего за сутки — "
+                       "размер вдвое, пока рынок не успокоится")] = 0.5
         sg = self.scen_guard() if not hasattr(e, "arena_names") else None
         if sg:
-            return q * 0.5, "урезано", sg
+            soft_caps[sg] = 0.5
         if not hasattr(e, "arena_names"):
             from . import events
             ev = events.window(float(getattr(e, "now", 0) or 0))
@@ -625,48 +708,13 @@ class Brain:
                 # 02.12 Станислав: «из-за календаря не становиться на паузу, работать с оглядкой» — без отказа,
                 # меньший размер нового входа в окне новости; открытые позиции, стопы и выходы не трогаются
                 when = f"через {ev['min']} мин" if ev["min"] > 0 else f"{-ev['min']} мин назад"
-                return q * ev["mult"], "урезано", (f"календарь: {ev['name']} {when} — вход {ev['mult']:.0%} размера, "
-                                                   "не пауза; после окна обычный размер")
-        bside, bwhy = self._btc_side(coin)
-        if bside and (q > 0) != (bside > 0) and self._range_exempt(bot):
-            bside = 0           # 02.12 копии *_range: возврат к среднему в боковике работает от обоих краёв (см. ниже)
-        if bside and (q > 0) != (bside > 0) and bot.split("_")[0] not in MARKET_NEUTRAL and not sch_free:
-            # 01.12 решение Станислава («чтобы я больше не видел сделок против рынка»): после −$2 066 тренд-шортов
-            # на растущем рынке вход и добор против направления BTC не пускаем никому, а не только при ширине 60%.
-            # Исключения: рыночно-нейтральные книги (пары, страховка) и монеты, почти не зависящие от BTC.
-            return 0.0, "отклонено", f"против рынка: {bwhy}, а заявка — {'лонг' if q > 0 else 'шорт'}"
-        desk = getattr(e, "desk", None)
-        gate = float(os.getenv("BREADTH_GATE", "0.7"))
-        if getattr(e, "v2", False) and desk is not None and desk.state == 0 and 0.5 < gate < 1 and not sch_free and not neutral:
-            # 01.12 вечер, Станислав: «чтобы я больше не видел сделок против рынка». В боковике отдел режима не даёт
-            # стороны, и нейтральная сетка шортила слабые монеты, когда почти все монеты росли (BNB 20:33, ширина 100%).
-            # Как фильтр ширины рынка у О'Нила/Минервини и фильтр тренда CTA: когда ≥70% монет выше средней за 10 дней,
-            # новых шортов и доборов в шорт нет; ≤30% — нет лонгов. В росте и падении сторону и так задаёт отдел режима.
-            br = getattr(desk, "breadth", 0.5)
-            if (q < 0 and br >= gate) or (q > 0 and br <= 1 - gate):
-                return 0.0, "отклонено", (f"против рынка: {br:.0%} монет выше средней за 10 дней — "
-                                          f"{'шорт' if q < 0 else 'лонг'} не открываю")
-        if (_on_env("ADD_AGAINST_GUARD") and bot.split("_")[0] not in MARKET_NEUTRAL
-                and acc.sleeves[bot].pos(coin).qty * q > 0):
-            # 01.12 азбука (Станислав: «не детский садик»): не усредняемся против сильного хода. Монета за сутки ушла
-            # против позиции на ADD_AGAINST_ATR+ часовых диапазонов — добор не пускаем, стоп и выходы работают.
-            run = self._run_atr(coin)
-            if run is not None and -run * (1 if q > 0 else -1) >= ADD_AGAINST_ATR:
-                return 0.0, "отклонено", (f"не усредняюсь против сильного хода: {coin} за сутки прошла "
-                                          f"{abs(run):.1f} часовых диапазона против позиции (порог {ADD_AGAINST_ATR:g})")
+                soft_caps[(f"календарь: {ev['name']} {when} — вход {ev['mult']:.0%} размера, "
+                           "не пауза; после окна обычный размер")] = ev["mult"]
         from . import codex                     # 01.12 свод законов: азбука трейдинга — жёстко, без теней
         law = codex.check(self, bot, coin, q, price)
         if law:
             return 0.0, "отклонено", f"закон {law[0]}: {law[1]}"
         bobj0 = next((b for b in getattr(e, "bots", []) if b.name == bot), None)
-        nc = getattr(bobj0, "no_chase_atr", 0)
-        if nc and acc.sleeves[bot].pos(coin).qty * q >= 0:
-            # 01.12 «не покупать на вершине» (проверка на арене): монета за сутки уже прошла в сторону сделки
-            # nc часовых диапазонов — не догоняем. На годе истории такие входы лучшие, за 29.11–01.12 — худшие.
-            run = self._run_atr(coin)
-            if run is not None and run * (1 if q > 0 else -1) >= nc:
-                return 0.0, "отклонено", (f"не догоняю: {coin} за сутки уже прошла {abs(run):.1f} часовых диапазона "
-                                          f"в сторону сделки (порог {nc:g})")
         crowd_mult, crowd_why = 1.0, ""
         if getattr(bobj0, "crowd_filter", False) and acc.sleeves[bot].pos(coin).qty * q >= 0:
             # 01.12 фильтр толпы по фандингу (решение Станислава), только копии *_crowd на арене: crowd.py
@@ -676,12 +724,6 @@ class Brain:
             crowd_mult, crowd_why = crowd.verdict(coin, 1 if q > 0 else -1, e.now or 0)
             if crowd_mult <= 0:
                 return 0.0, "отклонено", crowd_why
-        if getattr(bobj0, "no_add_against", False) and acc.sleeves[bot].pos(coin).qty * q > 0:
-            # 1.12 надзор (сделка А-8667: 6 доборов шорта ARB на росте всего рынка): добор — это рост риска,
-            # и когда BTC и 60%+ монет идут против позиции, мозг добор не пускает. Стоп и выходы бота не трогаем.
-            side, why = self._breadth()
-            if side and side * q < 0:
-                return 0.0, "отклонено", f"добор против рынка не пускаю: {why}"
         ban = (getattr(e, "side_ban", None) or {}).get(bot)
         if ban and ban[1] > (e.now or 0) and ban[0] * q > 0:
             # 01.12 право мозга (oversight._side_ban): эта сторона у бота доказанно проигрывает против текущего рынка —
@@ -816,6 +858,10 @@ class Brain:
         caps.update(budget.caps(e, bot, coin, sign, price))
         if risk_k < 1:
             caps["риск бота до золотых стопов (стоп не ближе 1,5 часового диапазона)"] = usd * risk_k
+        hard_room = min(min(caps.values()), usd)
+        self._hard_q = sign * max(hard_room, 0.0) / price    # 04.12: размер по жёстким лимитам — пол для урезаний
+        for k_, m_ in soft_caps.items():
+            caps[k_] = usd * m_
         name, room = min(caps.items(), key=lambda kv: kv[1])
         if room >= usd:
             return q, "одобрено", (f"в пределах всех лимитов: ${usd:,.0f}, ближе всего к краю «{name}» — "

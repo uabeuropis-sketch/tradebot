@@ -267,3 +267,20 @@ def test_core_bot_off_by_book_sends_no_orders(tmp_path, monkeypatch):
     assert e._ctx("trend", c).can_open is False
     e.desk.state = 1                                  # рост: тренд в книге
     assert e._ctx("trend", c).can_open is True
+
+
+def test_book_full_mutes_orders_until_risk_frees(tmp_path, monkeypatch):
+    """04.12 Р-22: «нет места для риска» — бот молчит, пока риск не освободится или не пройдёт 10 минут."""
+    from tradebot.crypto import pilot
+    e = _main(tmp_path, monkeypatch)
+    c = e.cfg.coins[0]
+    e.desk.state = 1
+    r = [5.0]
+    monkeypatch.setattr(pilot, "open_risk", lambda eng, b: r[0])
+    e._book_full = {"trend": (5.0, e.now)}
+    assert e._ctx("trend", c).can_open is False
+    r[0] = 3.0                                          # стоп или выход освободил риск
+    assert e._ctx("trend", c).can_open is True and "trend" not in e._book_full
+    e._book_full = {"trend": (5.0, e.now - 601)}        # 10 минут прошло
+    r[0] = 5.0
+    assert e._ctx("trend", c).can_open is True

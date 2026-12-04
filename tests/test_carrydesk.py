@@ -115,3 +115,113 @@ def test_market_error_does_not_crash(tmp_path):
     d = cd.CarryDesk(tmp_path, market=Bad(), capital=10000)
     d.step(1_800_000_000.0)
     assert "403" in d.last_err and (tmp_path / "status.json").exists()
+
+
+def test_cash_carry_skips_small_new_and_closes_tier_c(tmp_path, monkeypatch):
+    """04.12 живой первый вход был в FIGHT (уровень C): кэрри — только мейджоры и проверенные альты."""
+    monkeypatch.setenv("CARRY_DISP", "off")
+    m = FakeMarket()
+    t0 = 1_800_000_000.0
+    m.launch_times = lambda: {"NEWX": t0 - 5 * 86400, "LINK": t0 - 900 * 86400}
+    for c in ("FIGHT", "NEWX", "LINK"):
+        m.hist[f"{c}USDT"] = [(t0 - i * 8 * H, 0.0004) for i in range(9, 0, -1)]
+        m.set(c, 10, 0.0004, t0 + 8 * H, turnover=2e8)
+    d = cd.CarryDesk(tmp_path, market=m, capital=10000)
+    d.step(t0)
+    assert set(p["coin"] for p in d.st["pos"].values()) == {"LINK"}
+    # LINK — уровень B: половина размера
+    assert abs(d.st["pos"]["cash:LINK"]["legs"][0]["usd"] - 10000 * d.split["cash"] * 0.75 / 6 * 0.5) < 1
+    # старая позиция в монете уровня C закрывается
+    d.st["pos"]["cash:FIGHT"] = {"sleeve": "cash", "coin": "FIGHT", "t0": t0, "got": 0.0, "fee": 0.0,
+                                 "legs": [{"leg": "spot", "side": 1, "qty": 10, "px": 10, "usd": 100},
+                                          {"leg": "perp", "side": -1, "qty": 10, "px": 10, "usd": 100}]}
+    d.step(t0 + 60)
+    assert "cash:FIGHT" not in d.st["pos"] and "уровня C" in (tmp_path / "trades.csv").read_text()
+
+
+class FakeExec:
+    def __init__(self, ok=True):
+        self.ok, self.opened, self.closed, self.gone, self.fail_close = ok, [], [], [], False
+
+    def supports(self, c):
+        return c != "XRP"
+
+    def open(self, coin, usd, mark):
+        self.opened.append((coin, usd))
+        return {"spot_qty": usd / mark, "perp_qty": usd / mark} if self.ok else None
+
+    def close(self, coin, info, why):
+        if self.fail_close:
+            raise RuntimeError("биржа молчит")
+        self.closed.append(coin)
+
+    def reconcile(self, book):
+        return [c for c in self.gone if c in book]
+
+
+def _sol_market(t0):
+    m = FakeMarket()
+    m.hist["SOLUSDT"] = [(t0 - i * 8 * H, 0.0003) for i in range(9, 0, -1)]
+    m.set("SOL", 100, 0.0003, t0 + 8 * H)
+    return m
+
+
+def test_exec_demo_open_close_and_exchange_stop(tmp_path, monkeypatch):
+    monkeypatch.setenv("CARRY_DISP", "off")
+    t0 = 1_800_000_000.0
+    ex = FakeExec()
+    d = cd.CarryDesk(tmp_path, market=_sol_market(t0), capital=10000, executor=ex)
+    d.step(t0)
+    assert ex.opened and d.st["pos"]["cash:SOL"]["ex"]["spot_qty"] > 0
+    ex.fail_close, ex.gone = True, ["SOL"]                  # стоп у биржи сработал, но продать спот не вышло
+    d.step(t0 + 60)
+    assert "cash:SOL" in d.st["pos"] and "биржа молчит" in d.last_err   # книга держит и повторит
+    ex.fail_close = False
+    d.step(t0 + 120)
+    assert ex.closed == ["SOL"] and "стоп у биржи" in (tmp_path / "trades.csv").read_text()
+
+
+def test_exec_failure_leaves_no_book_and_waits_for_link(tmp_path, monkeypatch):
+    monkeypatch.setenv("CARRY_DISP", "off")
+    t0 = 1_800_000_000.0
+    d = cd.CarryDesk(tmp_path, market=_sol_market(t0), capital=10000, executor=FakeExec(ok=False))
+    d.step(t0)
+    assert not d.st["pos"]                                  # шорт не встал — в книге пусто
+    monkeypatch.setenv("CARRY_EXEC", "demo")
+    d2 = cd.CarryDesk(tmp_path / "b", market=_sol_market(t0), capital=10000, executor=None)
+    d2.step(t0)
+    assert not d2.st["pos"] and d2.status()["exec"] == "ждёт связи с демо"
+
+
+def test_carry_exec_unwinds_spot_when_short_fails(tmp_path):
+    from tradebot.crypto import carry_exec
+
+    class Resp:
+        def __init__(self, d):
+            self.d, self.status_code = d, 200
+
+        def json(self):
+            return self.d
+
+    calls = []
+
+    class Http:
+        def request(self, method, url, data=None, timeout=0, headers=None):
+            body = __import__("json").loads(data) if data else {}
+            calls.append((url.split("?")[0].rsplit("/v5", 1)[1], body))
+            if "order/create" in url and body.get("category") == "linear":
+                return Resp({"retCode": 110007, "retMsg": "нет маржи"})
+            if "order/create" in url:
+                return Resp({"retCode": 0, "result": {"orderId": "1"}})
+            if "order/history" in url:
+                return Resp({"retCode": 0, "result": {"list": [{"orderStatus": "Filled", "cumExecQty": "0.5"}]}})
+            if "wallet-balance" in url:
+                return Resp({"retCode": 0, "result": {"list": [{"coin": [{"coin": "SOL", "walletBalance": "0.5"}]}]}})
+            return Resp({"retCode": 0, "result": {}})
+
+    ex = carry_exec.CarryExec(tmp_path, "k", "s", session=Http())
+    ex.spot["SOL"] = {"sym": "SOLUSDT", "step": 0.001, "min_amt": 5}
+    ex.perp["SOL"] = {"sym": "SOLPERP", "step": 0.1, "min_qty": 0.1, "tick": 0.01}
+    assert ex.open("SOL", 50, 100) is None
+    sells = [b for u, b in calls if u == "/order/create" and b.get("side") == "Sell" and b.get("category") == "spot"]
+    assert sells and sells[0]["qty"] == "0.500"            # спот продан обратно — голой ноги нет

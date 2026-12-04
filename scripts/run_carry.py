@@ -54,7 +54,8 @@ def main() -> None:
         print("CARRY_DESK=off: капсула кэрри выключена", flush=True)
         time.sleep(600)
         return
-    desk = carrydesk.CarryDesk(sd, market=carrydesk.BybitMarket(), notify=notify)
+    from tradebot.crypto import carry_exec
+    desk = carrydesk.CarryDesk(sd, market=carrydesk.BybitMarket(), notify=notify, executor=carry_exec.from_env(sd))
     if "--once" in sys.argv:
         desk.step()
         print(desk.text(), flush=True)
@@ -72,6 +73,8 @@ def main() -> None:
                 print("carry probe:", {k: v.get("ok") for k, v in rep.items() if isinstance(v, dict)}, flush=True)
             except Exception as e:  # noqa: BLE001
                 print(f"carry probe упала: {type(e).__name__}: {e}", flush=True)
+        if desk.need_exec and desk.ex is None:              # связь с демо пропала или не поднялась — пробуем каждую минуту
+            desk.ex = carry_exec.from_env(sd)
         try:
             desk.step(t0)
             fails = 0

@@ -376,9 +376,18 @@ def shock_fuse(e) -> str:
     fam_bots = [b.name for b in getattr(e, "bots", []) if family(b) in MEANREV]
     pnl = sum(acc.sleeves[n].equity(p) - acc.sleeves[n].capital for n in fam_bots if n in acc.sleeves)
     st = e.__dict__.setdefault("grid_shock_fuse", {})
+    now = getattr(e, "now", 0) or 0
     if st.get("until") != until:
-        st.clear()
-        st.update(until=until, pnl0=pnl, eq0=max(acc.equity(p), 1e-9), off="")
+        # 04.12 (PR 439: шок снимается раньше 24 ч, когда рынок успокоился): «дребезг» — шок снят, через пару часов
+        # новый. Это тот же обвал: память о минусе сетки и «выключено» сохраняются, если новый шок начался в течение
+        # GRID_SHOCK_FUSE_MEM_H (12 ч) после последнего часа прошлого, иначе предохранитель обнулялся бы лазейкой.
+        mem = float(os.getenv("GRID_SHOCK_FUSE_MEM_H", "12")) * 3600
+        if st.get("seen") is not None and 0 <= now - st["seen"] <= mem:
+            st["until"] = until
+        else:
+            st.clear()
+            st.update(until=until, pnl0=pnl, eq0=max(acc.equity(p), 1e-9), off="")
+    st["seen"] = now
     if st.get("off"):
         return st["off"]
     lim = float(os.getenv("GRID_SHOCK_FUSE", "0.003"))

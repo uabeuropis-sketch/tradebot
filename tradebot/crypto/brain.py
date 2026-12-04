@@ -1010,6 +1010,10 @@ class Brain:
             from .pilot import risk_room
             k, rwhy = risk_room(e, bot, coin, q, price)
             if k <= 0:
+                if not hasattr(e, "arena_names"):
+                    # 04.12 Р-22 (сетка: ×409 за полчаса): книга исчерпана — бот молчит, пока риск не освободится
+                    from .pilot import open_risk
+                    e.__dict__.setdefault("_book_full", {})[bot] = (open_risk(e, bot), e.now or 0)
                 return 0.0, "отклонено", f"нет места для риска: {rwhy}"
             risk_k = k                       # урезание — в общем списке лимитов ниже, остальные проверки идут как обычно
         else:

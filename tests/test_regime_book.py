@@ -342,6 +342,27 @@ def test_reflow_message_not_repeated_when_set_flaps(tmp_path, monkeypatch):
     assert sum(x.startswith("🔀 Перелив доли") for x in e.events) == 3
 
 
+def test_reflow_message_not_repeated_after_restart(tmp_path, monkeypatch):
+    """04.12 (Т-794): служба перезапускается при каждом обновлении (раз в 10 мин), память «уже сказано» жила только
+    в памяти процесса — то же сообщение уходило после каждого перезапуска. Теперь память в state.json."""
+    monkeypatch.setenv("BOOK_REFLOW", "on")
+    monkeypatch.setattr(regime_book, "on", lambda: True)
+    monkeypatch.setattr(regime_book, "reflow_on", lambda: True)
+    e = _main(tmp_path, monkeypatch)
+    monkeypatch.setattr(e.brain, "blocked", lambda: {"grid": "книга режимов"})
+    e.events = []
+    e._reflow_check()
+    assert sum(x.startswith("🔀 Перелив доли") for x in e.events) == 1
+    e.save()
+    e2 = _main(tmp_path, monkeypatch)
+    assert e2.load()
+    monkeypatch.setattr(e2.brain, "blocked", lambda: {"grid": "книга режимов"})
+    e2.events = []
+    e2.now += 600
+    e2._reflow_check()
+    assert not [x for x in e2.events if x.startswith("🔀 Перелив")]   # после перезапуска молчит
+
+
 def test_shock_grid_works_on_calm_coins_only(tmp_path, monkeypatch):
     """04.12 «нет плохих ботов»: шок у BTC — сетка работает на монетах в своём боковике, монету в ходе не трогает."""
     from tradebot.crypto.market import Bar
@@ -393,7 +414,11 @@ def test_shock_fuse_turns_grid_off_until_shock_ends(tmp_path, monkeypatch):
     assert "отставшая монета догоняет" in why
     p = regime_book.make_plan(e)["bots"]["grid"]
     assert not p["on"] and "предохранитель" in p["why"] and regime_book.shock_lot(e, "grid") == 1.0
-    e.desk.shock_until = e.now + 7200                             # новый шок — новая мерка
+    e.now += 3 * 3600                                             # шок сняли рано (PR 439), через 3 ч — снова шок
+    e.desk.shock_until = e.now + 7200
+    assert "предохранитель" in regime_book.shock_fuse(e)          # тот же обвал: память о минусе не обнуляется
+    e.now += 13 * 3600                                            # новый шок через 13 ч — новая мерка
+    e.desk.shock_until = e.now + 7200
     assert regime_book.shock_fuse(e) == ""
 
 

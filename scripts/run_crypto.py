@@ -834,12 +834,13 @@ def main() -> None:
             if isinstance(bars, Exception):
                 raise bars
         except Exception as ex:  # noqa: BLE001 — монета только арены не должна ронять запуск
-            if c in eng.all_coins:
+            # 04.12: монеты разведки у охотников кошелька (hunt_wallet.extra_coins) запуск тоже не роняют
+            if c in set(eng.cfg.coins) | set(eng.cfg.trend_coins):
                 raise
             print(f"арена: монета {c} недоступна ({type(ex).__name__}), пропускаю")
             dead.append(c)
             continue
-        if not bars and c not in eng.all_coins:
+        if not bars and (c not in eng.all_coins or c not in set(eng.cfg.coins) | set(eng.cfg.trend_coins)):
             dead.append(c)
             continue
         for e, res in ((eng, resumed), (arena, a_resumed)):
@@ -856,6 +857,16 @@ def main() -> None:
         with arena.lock:
             arena.now = max(arena.now, hour)
     feed = [c for c in feed if c not in dead]
+    gone = [c for c in dead if c in eng.all_coins]   # 04.12: монета разведки без свечей — убрать у основного целиком
+    if gone:
+        with eng.lock:
+            eng.all_coins = [c for c in eng.all_coins if c not in gone]
+            for c in gone:
+                eng.hist.pop(c, None)
+                eng.cur.pop(c, None)
+            for b in eng.bots:
+                if any(c in b.coins for c in gone):
+                    b.coins = [c for c in b.coins if c not in gone]
     pcheck = None
     if os.getenv("PRICE_CHECK", "on").lower() not in ("off", "no", "0"):
         from tradebot.crypto.pricecheck import Checker

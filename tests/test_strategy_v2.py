@@ -286,3 +286,15 @@ def test_sideways_lends_breakout_share_to_grid(tmp_path, monkeypatch):
     e._v2_lend()
     assert e.lent == 0 and abs(e.account.sleeves["breakout"].equity(p) - bo0) < 1e-6
     assert "вернулась" in e.events[-1]
+
+
+def test_empty_desk_computes_mid_hour_after_restart(tmp_path, monkeypatch):
+    """04.12 запуск после сброса: отдел режима пуст — считает сразу, а не на границе часа (тренд и пробой молчали)."""
+    e = _v2(tmp_path, monkeypatch)
+    _seed(e, step=-0.002)
+    e.now += 20 * 60                                   # служба поднялась в :20
+    e._last_hour = int(e.now // 3600)                  # час уже «отмечен»
+    monkeypatch.setattr(e, "hour_tick", lambda: False)
+    e.end_of_slice(1.0)
+    assert e.desk.t is not None and e.desk.state == -1
+    assert all(b.desk == -1 for b in e.bots if b.desk is not None)

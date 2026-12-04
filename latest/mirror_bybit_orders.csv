@@ -1403,3 +1403,4 @@ time_utc,client_order_id,symbol,side,position_side,qty,note
 2026-12-04T18:25:08,mrc-11468-DOGE-grd.in.half.na,DOGEUSDT,SELL,SHORT,1058,отправлен лимиткой maker 0.05477
 2026-12-04T18:25:11,mrc-11469-ETH-grd.in.half.na,ETHUSDT,SELL,SHORT,0.03,отправлен по рынку: лимитки maker отклонены биржей (цена шла через уровень)
 2026-12-04T18:25:12,mrc-11470-XRP-grd.in.half.na,XRPUSDT,SELL,SHORT,73.1,отправлен лимиткой maker 0.7893
+2026-12-04T18:32:02,mrc-11471-ARB-grd.add.half.na,ARBUSDT,SELL,SHORT,468.1,отправлен лимиткой maker 0.12347

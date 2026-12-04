@@ -1,5 +1,6 @@
 """03.12 (план «До фондов», В-3…В-6, Е-1): разбор ответов источников без сети и сборка признаков."""
 import json
+import time
 
 from tradebot.crypto import altdata, staff
 
@@ -92,3 +93,58 @@ def test_execution_quality_per_fill(tmp_path):
     q = staff.execq(tmp_path, now=1796342400)["основной"]
     assert q["fills"] == 2 and 0.45 < q["maker_share"] < 0.55 and q["slip_bps"] > 0
     assert q["bots"]["grid"]["fills"] == 2
+
+
+class _Resp:
+    def __init__(self, d):
+        self.d = d
+
+    def raise_for_status(self):
+        pass
+
+    def json(self):
+        return self.d
+
+
+class _HL:
+    """Поддельный Hyperliquid: кошелёк 0x0…0x5 в шорте BTC, 0x6 (кит, вес мал) в лонге на $50 млн."""
+    def __init__(self):
+        self.calls = 0
+
+    def post(self, url, json=None, timeout=None):
+        self.calls += 1
+        a = json["user"]
+        szi, val = ("5", "50000000") if a == "0x6" else ("-1", "2000000")
+        return _Resp({"assetPositions": [{"position": {"coin": "BTC", "szi": szi, "positionValue": val}}]})
+
+
+def _list(tmp_path):
+    ws = [{"addr": f"0x{i}", "verdict": "учиться", "dd": 0.1, "life_d": 800, "pnl_all": 1e7} for i in range(6)]
+    ws.append({"addr": "0x6", "verdict": "только сверка", "dd": 0.29, "life_d": 100, "pnl_all": 9e8})
+    ws.append({"addr": "0x7", "verdict": "антипример", "dd": 0.9, "life_d": 900, "pnl_all": 9e8})
+    (tmp_path / "kb_wallets.json").write_text(json.dumps({"t": time.time(), "source": "x (TWR)", "wallets": ws}))
+
+
+def test_top_wallets_weighted_whale_cannot_flip_and_flash(tmp_path):
+    """04.12 (Станислав: топ-100 кошельков — подсмотреть, но не правило): вес по качеству, кит не перевешивает,
+    антипример не голосует; снимок при тревоге за один проход, строка к тревоге."""
+    altdata._cache.clear()
+    _list(tmp_path)
+    hl = _HL()
+    res = altdata.wallets_hourly(tmp_path, hl)
+    assert hl.calls == 7 and res["voters"] == 7                     # антипример не опрашиваем
+    btc = res["by_coin"]["BTC"]
+    assert btc["net_usd"] > 0 and btc["short"] == 6 and btc["bias"] < -0.9   # $ за кита, голос — за шестерыми
+    assert res["book"]["long_usd"] == 50_000_000
+    vs = dict((d, v) for d, v, _ in altdata.advisory_votes({"wallets": res}, "BTC", 1))
+    assert vs["кошельки лучших"] == 0                                 # $ и голоса спорят — перевеса нет
+    f = altdata.flash(tmp_path, hl)
+    assert hl.calls == 7 and f["age_s"] <= 1                         # свежий снимок — без новых запросов
+    assert "BTC 1 в лонге / 6 в шорте" in altdata.flash_text(f) and "не правило" in altdata.flash_text(f)
+
+
+def test_top_wallets_need_five_wallets_for_a_vote():
+    alt = {"wallets": {"by_coin": {"BTC": {"net_usd": -5e6, "long": 0, "short": 4, "bias": -1.0}}}}
+    assert dict((d, v) for d, v, _ in altdata.advisory_votes(alt, "BTC", 1))["кошельки лучших"] == 0
+    alt["wallets"]["by_coin"]["BTC"]["short"] = 5
+    assert dict((d, v) for d, v, _ in altdata.advisory_votes(alt, "BTC", 1))["кошельки лучших"] == -1

@@ -136,6 +136,7 @@ def snapshot(eng, folder: Path | None) -> dict:
         x = factor.exposure(eng)
         out["beta"] = {k: x[k] for k in ("beta_usd", "beta_pct", "beta_share", "neutral_share", "gross_pct")}
         out["beta"]["cap"] = factor.cap_now(eng, x)
+        out["beta"]["strong"] = factor.strong(eng)
     except Exception:  # noqa: BLE001
         pass
     if folder is not None:
@@ -165,7 +166,10 @@ def line(folder: Path, book: str) -> str:
         from .factor import BETA_CAP_EQ, ONE_BET_SHARE
         cap = bt.get("cap", BETA_CAP_EQ)
         hot = abs(bt["beta_pct"]) > cap or (bt["gross_pct"] >= 0.03 and bt["beta_share"] >= ONE_BET_SHARE)
-        s += (f"; {'⚠️ ' if hot else ''}бета к BTC {bt['beta_pct']:+.0%} счёта (потолок ±{cap:.0%}, к 11.12 ±{BETA_CAP_EQ:.0%}), "
+        mode = ("сильный тренд BTC — торгуем его как тренд" if bt.get("strong") else
+                "режим BTC, в сильном тренде до ±50%" if cap > BETA_CAP_EQ + 1e-9 else
+                "слабый рынок BTC, в режиме ±25%, в сильном тренде ±50%")
+        s += (f"; {'⚠️ ' if hot else ''}бета к BTC {bt['beta_pct']:+.0%} счёта (потолок ±{cap:.0%}: {mode}), "
               f"{bt['beta_share']:.0%} денег в сделках — ставка на BTC (норма < {ONE_BET_SHARE:.0%}), "
               f"нейтральных {bt['neutral_share']:.0%}")
     if low:

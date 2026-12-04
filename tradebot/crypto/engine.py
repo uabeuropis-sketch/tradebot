@@ -19,7 +19,7 @@ from .regime_desk import RegimeDesk
 from .strategies import BreakoutBot, Ctx, GridBot, LadderBot, TrendBot
 
 HIST_HOURS = 1400
-NAMES = {"ladder": "Лесенка", "grid": "Грид 2%", "breakout": "Пробой", "trend": "Тренд 4ч", "cta": "Тренд CTA (гипотеза)"}
+NAMES = {"ladder": "Лесенка", "grid": "Грид 2%", "breakout": "Пробой", "trend": "Тренд 4ч", "cta": "Тренд CTA (гипотеза)", "relval": "Относительная стоимость"}
 UTIL_SNAP_S = int(os.getenv("UTIL_SNAP_S", "300"))      # 03.12: снимок доли капитала в работе — раз в 5 мин
 
 
@@ -115,6 +115,14 @@ class Engine:
             for b in self.bots:
                 if b.name == "trend" and g and not getattr(b, "guard_be", 0):
                     b.guard_be = g
+            # 04.12 полный чекап, правка №1 комитета: тренд ядра — как двойник арены trend_brain (с открытыми +$603 на
+            # 84 сделках против −$2 124 у контроля orig_trend на 49): мозг слушает оба отчёта (обучение и риск-офис),
+            # сценарный риск и реакцию на ситуацию рынка. Всё только урезает вход или закрывает позицию против
+            # движения — ужесточение, законы не тронуты. MAIN_TREND_GATES=off — как было.
+            if os.getenv("MAIN_TREND_GATES", "off").lower() in ("on", "yes", "1"):
+                for b in self.bots:
+                    if b.name == "trend":
+                        b.learn_gate = b.risk_gate = b.scen_risk = b.situ_react = True
         self.mkt = 0                             # направление рынка по ширине (+1/−1), 0 — рынок не повернул
         self.mkt_why = ""
         self.brain = Brain(self)
@@ -532,6 +540,11 @@ class Engine:
             if C > 0:                                       # 03.12 рукав тренда CTA в ядре (карточка Станислава)
                 out = {b: v * (1 - C) for b, v in out.items()}
                 out["cta"] = C
+            from .regime_book import core_neutral_any
+            N = core_neutral_any() if not hasattr(self, "arena_names") else 0.0
+            if N > 0:                                       # 04.12 рыночно-нейтральный рукав ядра (relval)
+                out = {b: v * (1 - N) for b, v in out.items()}
+                out["relval"] = N
             return out
         w = self.cfg.weights
         return {b: w[b] / sum(w.values()) for b in ("ladder", "grid", "breakout", "trend")}
@@ -583,6 +596,15 @@ class Engine:
                 cb.name, cb.family = "cta", "trend"
                 arena.ARENA_NAMES.setdefault("cta", "Тренд CTA (ядро)")
                 bots.append(cb)
+            if "relval" in self.target_w:
+                # 04.12 рыночно-нейтральный источник в ядре (полномочие Станислава 23:40 NY): лонг 2 сильнейших к BTC +
+                # шорт 2 слабейших, стоп 3 ATR у каждой ноги, выход 72 ч — тот же класс, что капсула арены и sch_relval
+                from . import arena
+                from .toolkit import coins_default as _cd
+                rb = arena.RelValBot(_cd(cfg), risk=float(os.getenv("CORE_NEUTRAL_RISK", "0.005")))
+                rb.name, rb.family = "relval", "neutral"
+                arena.ARENA_NAMES.setdefault("relval", "Относительная стоимость (ядро)")
+                bots.append(rb)
             return bots
         return [LadderBot(cfg.coins, two_sided=ts),
                 GridBot(cfg.coins, two_sided=ts and os.getenv("CRYPTO_GRID_SHORT", "on") != "off",
@@ -1748,7 +1770,7 @@ class Engine:
         self.account.load(d["account"])
         from . import toolkit
         for b, sl_ in self.account.sleeves.items():
-            if (toolkit.is_school(b) or b == "cta") and b not in d["account"]:
+            if (toolkit.is_school(b) or b in ("cta", "relval")) and b not in d["account"]:
                 sl_.capital = 0.0        # кошелёк появился после сохранения: деньги придут книгой режимов из свободных
         self.school_st = d.get("school_st") or {"peak": 0.0, "until": 0}
         # сделки, которые попали в журнал после этого сохранения, при прогоне тех же минут не пишем второй раз

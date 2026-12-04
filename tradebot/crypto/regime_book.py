@@ -118,6 +118,21 @@ def core_cta(key: str = "") -> float:
         return 0.0
 
 
+def core_neutral(key: str = "") -> float:
+    """04.12 (полномочие Станислава 23:40 NY, шкала «рыночно-нейтральный источник в ядре»): доля рукава
+    «относительная стоимость» (relval: лонг сильных к BTC + шорт слабых, ставка на рынок ≈ 0) в ядре основного.
+    CORE_NEUTRAL_SHARE, своя доля режима — CORE_NEUTRAL_SHARE_UP/_DOWN/_RANGE; 0 — выключен; не больше 0,2."""
+    v = os.getenv(f"CORE_NEUTRAL_SHARE_{key.upper()}") if key else None
+    try:
+        return max(0.0, min(0.2, float((v if v not in (None, "") else os.getenv("CORE_NEUTRAL_SHARE", "0")) or 0)))
+    except ValueError:
+        return 0.0
+
+
+def core_neutral_any() -> float:
+    return max(core_neutral(k) for k in ("", "up", "down", "range"))
+
+
 def main_weights(key: str, e=None) -> dict:
     w = dict(MAIN_W.get(key) or MAIN_W["up"])
     for b in w:
@@ -133,6 +148,19 @@ def main_weights(key: str, e=None) -> dict:
         c = C if key in ("up", "down") else 0.0
         out = {b: v * (1 - c) for b, v in out.items()}
         out["cta"] = c
+    if core_neutral_any() > 0:
+        # 04.12 рыночно-нейтральный рукав ядра: доля N режима за счёт остальных пропорционально (во всех режимах,
+        # семья «neutral» входит и в шоке; 0 в режиме — деньги у остальных)
+        # доноры — CORE_NEUTRAL_FROM (по умолчанию все, кроме тренда: просьба ветки диверсификации 04.12 — нейтральный
+        # рукав не отбирает долю у тренда ядра, на истории это стоило −1,6%/мес); донора нет — пропорционально всем
+        n = core_neutral(key)
+        don = [b.strip() for b in os.getenv("CORE_NEUTRAL_FROM", "grid,ladder,breakout,cta").split(",") if b.strip()]
+        pool = sum(out.get(b, 0.0) for b in don)
+        if pool > n:
+            out = {b: (v - n * v / pool if b in don else v) for b, v in out.items()}
+        else:
+            out = {b: v * (1 - n) for b, v in out.items()}
+        out["relval"] = n
     if e is not None and getattr(e, "arena_names", None) is None:
         from . import booktilt               # Б-2: доли по свежей результативности (BOOK_PERF=on только по карточке)
         out = booktilt.apply(out)
@@ -146,11 +174,16 @@ def main_weights(key: str, e=None) -> dict:
         except Exception as ex:  # noqa: BLE001 — перелив не должен ломать книгу
             print(f"reflow error: {type(ex).__name__}: {ex}", flush=True)
             bl = {}
-        out = reflow(out, bl)
+        idl = {b: v for b, v in idle(out, e).items() if b not in bl}
+        out = reflow(out, {**idl, **bl}, keep={b: IDLE_KEEP for b in idl})
     if e is not None and getattr(e, "arena_names", None) is None:
         from . import rights                 # 04.12 право мозга «share»: доли ×0,5…×2, рамки 5–50%
         if rights.enabled():
             out = rights.get(e).tilt(out, getattr(e, "now", 0) or 0)
+        from ..kb import select as kbselect  # 04.12 отборщик по полкам базы — ядро только KB_SELECT_MAIN=on («да»)
+        if kbselect.main_enabled():
+            core = {b: v for b, v in out.items() if not b.startswith("sch_")}
+            out = {**out, **kbselect.main_tilt(e, core)}
     if e is not None:
         # 03.12 учебный кошелёк (toolkit.py): мозг выбрал стратегии под рынок — им доля SCHOOL_SHARE, ядру остальное.
         # Ни одна не подходит — вся доля у ядра (депозит не стоит). Рукава кошелька вне выбора — 0 (доводят позиции).
@@ -227,7 +260,40 @@ def reflow_on() -> bool:
     return os.getenv("BOOK_REFLOW", "on").lower() not in ("off", "no", "0")
 
 
-def reflow(w: dict, blocked: dict) -> dict:
+IDLE_H = float(os.getenv("REFLOW_IDLE_H", "0"))   # 04.12: выкл — на истории 2–12 ч хуже main на свежем окне (−1,2…−2,0%/мес)
+IDLE_KEEP = float(os.getenv("REFLOW_IDLE_KEEP", "0.2"))
+_SEEN: dict = {}
+
+
+def idle(w: dict, e) -> dict:
+    """04.12 (полный чекап: загрузка 4%, тренд и пробой держат 72% ядра и за час ни одной заявки): доля стратегии ядра,
+    у которой нет позиций и ни одного одобренного входа за REFLOW_IDLE_H часов, считается простаивающей и переливается
+    (reflow) тем, кто входит, — как у фондов капитал уходит от менеджера без идей. Первый же вход или позиция — доля
+    возвращается в следующую минуту. Первые IDLE_H часов после запуска процесса никого не считаем простаивающим.
+    REFLOW_IDLE_H=0 (по умолчанию) — выключено: на истории тренд терял первый, самый доходный вход движения
+    (входил с 20–50% доли). {бот: причина}."""
+    if IDLE_H <= 0 or e is None:
+        return {}
+    now = getattr(e, "now", 0) or 0
+    start = _SEEN.setdefault(id(e), now)
+    if now - start < IDLE_H * 3600:
+        return {}
+    acc = getattr(e, "account", None)
+    opens = getattr(getattr(e, "brain", None), "opens", None) or {}
+    out = {}
+    for b, v in w.items():
+        if v <= 0 or b.startswith("sch_") or acc is None or b not in acc.sleeves:
+            continue
+        if any(getattr(p, "qty", 0) for p in acc.sleeves[b].positions.values()):
+            continue
+        last = opens.get(b)
+        if last and last[-1] > now - IDLE_H * 3600:
+            continue
+        out[b] = f"простой: нет позиций и входов {IDLE_H:g} ч"
+    return out
+
+
+def reflow(w: dict, blocked: dict, keep: dict | None = None) -> dict:
     """03.12 Станислав («доля стоит без дела — почему мозг не распределил? почини срочно»): динамический риск-бюджет,
     как у фондов (капитал уходит от менеджера, который сейчас не может торговать, к тем, кто может). Стратегия ядра,
     которую мозг не пускает (законы С-5, Т-2 и др., brain.blocked), держит REFLOW_KEEP своей доли; остальное —
@@ -242,8 +308,9 @@ def reflow(w: dict, blocked: dict) -> dict:
     out = dict(w)
     free = 0.0
     for b in stuck:
-        free += out[b] * (1 - REFLOW_KEEP)
-        out[b] = out[b] * REFLOW_KEEP
+        k = (keep or {}).get(b, REFLOW_KEEP)
+        free += out[b] * (1 - k)
+        out[b] = out[b] * k
     for _ in range(4):                       # раздаём по весам, упираясь в потолок 50%, пока есть кому
         room = {b: CAP - out[b] for b in live if CAP - out[b] > 1e-9}
         if free <= 1e-9 or not room:

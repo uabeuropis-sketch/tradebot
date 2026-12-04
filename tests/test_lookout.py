@@ -69,3 +69,17 @@ def test_repeat_small_error_is_logged_not_called(tmp_path, monkeypatch):
     sig = lk._cost(SimpleNamespace(), now)
     assert [k for k, _ in sig] == ["big_loss:trend:BTC"]
     assert "повтор 6-й" in (tmp_path / "lookout.csv").read_text()
+
+
+def test_alarm_carries_top_wallets_snapshot(tmp_path, monkeypatch):
+    """04.12: тревога дозора несёт строку «что делают лучшие кошельки» — справка, не правило."""
+    from tradebot.crypto import altdata
+    (tmp_path / "kb_wallets.json").write_text("{}")
+    monkeypatch.setattr(altdata, "flash", lambda sd: {"by_coin": {"BTC": {"long": 2, "short": 9, "bias": -0.7}},
+                                                       "wallets": 11, "voters": 12, "age_s": 0})
+    lk = Lookout(tmp_path)
+    e = _eng({"BTC": 100.0})
+    lk.tick(e, 1_000_000)
+    e.prices["BTC"] = 103.0
+    msg = lk.tick(e, 1_000_600)
+    assert "лучшие кошельки (11 из 12" in msg and "BTC 2 в лонге / 9 в шорте" in msg

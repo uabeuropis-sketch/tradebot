@@ -205,11 +205,11 @@ def test_core_cta_15pct_in_down_card(monkeypatch):
     for k, v in re.findall(r"^(BOOK_W_\w+|CORE_CTA_SHARE\w*)=(.*)$", env.read_text(encoding="utf-8"), re.M):
         monkeypatch.setenv(k, v.strip())
     w = regime_book.main_weights("down")
-    want = {"grid": 0.13, "trend": 0.45, "breakout": 0.27, "cta": 0.15}
+    want = {"grid": 0.1224, "trend": 0.4232, "breakout": 0.2544, "cta": 0.20}   # 04.12 CTA 20% (PR 356)
     for b, v in want.items():
         assert abs(w[b] - v) < 0.002, (b, w[b])
     assert max(w.values()) <= 0.5
-    assert abs(regime_book.main_weights("up")["cta"] - 0.10) < 1e-9
+    assert abs(regime_book.main_weights("up")["cta"] - 0.20) < 1e-9
 
 
 def test_reflow_moves_blocked_share_to_working_within_50pct():
@@ -240,3 +240,66 @@ def test_brain_blocked_needs_most_requests_refused(tmp_path, monkeypatch):
     monkeypatch.setenv("BOOK_REFLOW", "off")
     w0 = regime_book.main_weights("down", e)
     assert w["grid"] < w0["grid"] and w["trend"] > w0["trend"]
+
+
+def test_idle_share_flows_to_entering(tmp_path, monkeypatch):
+    """04.12: доля без позиций и без входов IDLE_H часов — простой; первый вход возвращает долю."""
+    from collections import deque
+    e = _main(tmp_path, monkeypatch)
+    t = e.now or 0
+    monkeypatch.setattr(regime_book, "IDLE_H", 2.0)
+    regime_book._SEEN[id(e)] = t - 10 * 3600
+    w = {"trend": 0.4, "breakout": 0.3, "grid": 0.3}
+    for b in w:
+        for p in e.account.sleeves[b].positions.values():
+            p.qty = 0
+    coin = next(iter(e.prices))
+    e.account.sleeves["grid"].pos(coin).qty = 1.0
+    e.brain.opens = {"breakout": deque([t - 600])}
+    idl = regime_book.idle(w, e)
+    assert set(idl) == {"trend"}                      # у пробоя вход 10 мин назад, у сетки позиция
+    out = regime_book.reflow(w, idl)
+    assert out["trend"] < 0.4 and out["grid"] > 0.3 and max(out.values()) <= 0.5 + 1e-9
+    regime_book._SEEN[id(e)] = t                      # только что запустились — никого не трогаем
+    assert regime_book.idle(w, e) == {}
+
+
+def test_main_trend_gates_like_arena_twin(tmp_path, monkeypatch):
+    """04.12: MAIN_TREND_GATES=on — тренд ядра как trend_brain (справка, сценарии, ситуации); остальные как были."""
+    monkeypatch.setenv("MAIN_TREND_GATES", "on")
+    e = _main(tmp_path, monkeypatch)
+    t = next(b for b in e.bots if b.name == "trend")
+    assert t.learn_gate and t.risk_gate and t.scen_risk and t.situ_react
+    g = next(b for b in e.bots if b.name == "grid")
+    assert not g.scen_risk and not g.situ_react
+
+
+def test_core_neutral_sleeve_takes_not_from_trend(monkeypatch):
+    """04.12 рыночно-нейтральный рукав ядра (relval): доля CORE_NEUTRAL_SHARE берётся у сетки/лесенки/пробоя/CTA,
+    тренд ядра не трогаем (история: кошелёк нейтральных за счёт тренда стоил −1,6%/мес); потолок 20%."""
+    for k in ("CORE_NEUTRAL_SHARE", "CORE_NEUTRAL_SHARE_UP", "CORE_NEUTRAL_SHARE_DOWN", "CORE_NEUTRAL_SHARE_RANGE",
+              "CORE_NEUTRAL_FROM"):
+        monkeypatch.delenv(k, raising=False)
+    base = regime_book.main_weights("down")
+    assert "relval" not in base
+    monkeypatch.setenv("CORE_NEUTRAL_SHARE", "0.10")
+    w = regime_book.main_weights("down")
+    assert abs(w["relval"] - 0.10) < 1e-9
+    assert abs(w["trend"] - base["trend"]) < 1e-9
+    assert abs(sum(w.values()) - sum(base.values())) < 1e-9
+    monkeypatch.setenv("CORE_NEUTRAL_SHARE", "0.9")
+    assert regime_book.core_neutral("up") == 0.2
+    monkeypatch.setenv("CORE_NEUTRAL_SHARE", "0")
+    monkeypatch.setenv("CORE_NEUTRAL_SHARE_RANGE", "0.10")
+    assert regime_book.main_weights("up")["relval"] == 0.0
+    assert abs(regime_book.main_weights("range")["relval"] - 0.10) < 1e-9
+
+
+def test_core_neutral_bot_is_neutral_and_sees_btc(tmp_path, monkeypatch):
+    """Рукав relval ядра: семья neutral (потолок беты factor.room его не режет), монеты основного + BTC."""
+    from tradebot.crypto import codex
+    monkeypatch.setenv("CORE_NEUTRAL_SHARE", "0.10")
+    e = _main(tmp_path, monkeypatch)
+    rb = next(b for b in e.bots if b.name == "relval")
+    assert rb.family == "neutral" and "BTC" in rb.coins and codex.is_neutral("relval")
+    assert e.target_w["relval"] > 0

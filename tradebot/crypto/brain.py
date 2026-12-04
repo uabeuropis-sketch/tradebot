@@ -146,6 +146,8 @@ class Brain:
         self._log(bot, coin, open_part, price, approved, verdict, why, reason)
         if approved:
             self.opens.setdefault(bot, deque()).append(e.now)
+            if p.qty == 0 and hasattr(e, "arena_names") and self._crowd_fam(bot):  # Р-20: кто из копий арены вошёл в монету и сторону за час
+                self.__dict__.setdefault("crowd_log", {}).setdefault((coin, 1 if approved > 0 else -1), {})[bot] = e.now or 0
             pl = getattr(e, "pilot", None)
             if pl is not None and p.qty == 0:            # новая позиция — план сделки (pilot.py)
                 try:
@@ -477,6 +479,43 @@ class Brain:
         last = (h[-1].high - h[-1].low) / h[-1].close if h[-1].close else 0.0
         return last / avg if avg > 0 else 0.0
 
+    def crowd_cap(self, bot: str, coin: str, q: float) -> str:
+        """Р-20 (совещание 03.12): 15:18 UTC пять копий арены держали шорт ETH от ~$1 520, все получили золотой стоп
+        на $1 595,5 — −$525 на одной ставке. На арене новая позиция в монете в одну сторону — не больше
+        ARENA_CROWD_MAX (2) копий за ARENA_CROWD_H (1) ч; остальные ждут. Доборы своей позиции не считаются."""
+        e = self.eng
+        if not hasattr(e, "arena_names"):
+            return ""
+        lim = int(os.getenv("ARENA_CROWD_MAX", "2") or 0)
+        if lim <= 0:
+            return ""
+        if not self._crowd_fam(bot):
+            return ""
+        side = 1 if q > 0 else -1
+        p = e.account.sleeves[bot].pos(coin)
+        if p.qty and (p.qty > 0) == (side > 0):
+            return ""
+        now = e.now or 0
+        win = float(os.getenv("ARENA_CROWD_H", "1")) * 3600
+        log = self.__dict__.setdefault("crowd_log", {}).setdefault((coin, side), {})
+        for b, t in list(log.items()):
+            if now - t >= win:
+                del log[b]
+        others = [b for b in log if b != bot]
+        if len(others) >= lim:
+            return (f"Р-20: в {coin} {'лонг' if side > 0 else 'шорт'} за час уже вошли {len(others)} копии арены "
+                    f"({', '.join(sorted(others)[:3])}) — одна ставка не на всех")
+        return ""
+
+    def _crowd_fam(self, bot: str) -> bool:
+        """Р-20 касается направленных ставок (тренд, пробой, импульс, медвежьи); сетки и лесенки по устройству входят
+        во многие монеты сразу, а контроли (orig_*, v1_) — мерило, их не ограничиваем и не считаем."""
+        from . import regime_book
+        b = next((x for x in getattr(self.eng, "bots", []) if x.name == bot), None)
+        fam = regime_book.family(b) if b is not None else ""
+        fams = [f.strip() for f in os.getenv("ARENA_CROWD_FAMILIES", "trend,breakout,momentum,bear").split(",")]
+        return fam in fams and not regime_book.is_control(bot, fam)
+
     def corr_cap(self, bot: str, coin: str, q: float, price: float) -> str:
         """Лимит связанных монет: монеты с связью с BTC ≥ 0.8 (карта разведки) на одной стороне вместе не больше
         CORR_CAP (60%) капитала основного — пробой коридора не должен бить по всему депозиту сразу."""
@@ -605,6 +644,9 @@ class Brain:
         cc = self.corr_cap(bot, coin, q, price)
         if cc:
             return 0.0, "отклонено", cc
+        cw = self.crowd_cap(bot, coin, q)
+        if cw:
+            return 0.0, "отклонено", cw
         t3b = t3_block_why(e, bot, coin, q)
         if t3b:
             return 0.0, "отклонено", t3b

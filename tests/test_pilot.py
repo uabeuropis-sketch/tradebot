@@ -263,7 +263,7 @@ def test_golden_stop_never_beyond_max_dist(monkeypatch):
 
     import pytest
     monkeypatch.setattr(pilot, "GOLD_MAX_DIST", 0.15)
-    monkeypatch.setattr(pilot, "gold_floor", lambda eng, coin: 0.0)
+    monkeypatch.setattr(pilot, "gold_floor", lambda eng, coin, bot=None: 0.0)
     eng = SimpleNamespace()
     assert pilot.golden_stop(eng, "grid", 1e6, 3.3e-06, 96.0, "PEPE") == pytest.approx(3.3e-06 * 0.85)
     assert pilot.golden_stop(eng, "grid", -1.0, 100.0, 500.0, "ETH") == pytest.approx(115.0)
@@ -282,3 +282,12 @@ def test_core_side_risk_caps_correlated_positions(tmp_path, monkeypatch):
     k, why = pilot.risk_room(e, "grid", coin, -0.01 * eq / px, px)
     assert k == 0.0 and "шортов ядра" in why
     assert pilot.risk_room(e, "grid", coin, 0.01 * eq / px, px)[0] == 1.0
+
+
+def test_arena_copy_has_its_own_min_stop(tmp_path):
+    """04.12 П-036: копия арены с gold_min_atr ставит стоп дальше, остальные — по GOLDEN_MIN_ATR."""
+    e, bot, coin, px = _grid(tmp_path)
+    base = pilot.gold_floor(e, coin, "grid")
+    bot.gold_min_atr = pilot.GOLD_MIN_ATR * 3
+    assert abs(pilot.gold_floor(e, coin, "grid") - 3 * base) < 1e-12 * max(1.0, base)
+    assert pilot.gold_floor(e, coin) == base

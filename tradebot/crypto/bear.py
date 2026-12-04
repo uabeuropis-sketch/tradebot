@@ -284,9 +284,10 @@ class CtaTrendBot(BearBot):
     hold_h = 24 * 30.0
     max_side_open = 6
 
-    def __init__(self, coins, looks=(168, 480, 1200), stop_d=3.0, risk=0.005, side=-1):
+    def __init__(self, coins, looks=(168, 480, 1200), stop_d=3.0, risk=0.005, side=-1, need=2 / 3):
         super().__init__(coins)
         self.looks, self.stop_d, self.risk, self.side = looks, stop_d, risk, side
+        self.need = need        # 2/3 — все три горизонта согласны; 1/3 — большинство (в рынке почти всегда, как у CTA)
 
     def _signal(self, hist):
         c = hist[-1].close
@@ -316,7 +317,7 @@ class CtaTrendBot(BearBot):
                     s["stop"] = trail
             return
         d = self.side or (1 if sig > 0 else -1)        # side=0 — ядро: лонг и шорт, как у CTA
-        if not a or sig * d < 2 / 3 - 1e-9:
+        if not a or sig * d < self.need - 1e-9:
             return
         stop = b.close - d * self.stop_d * a
         take = b.close * (1 + d * 0.9)                  # цели нет: тренд держим до разворота (формально далеко)
@@ -337,10 +338,17 @@ BEAR_BOTS = {"rally_short": RallyShortBot,
              # История 308 дней: стоп 1 ATR −4,5%, 1,5 ATR −2,3%, 2 ATR +0,1%, 3 ATR +2,8% при том же риске на сделку.
              "retest_short_w3": lambda coins: _named(RetestShortBot(coins, stop_atr=3.0), "retest_short_w3"),
              "strong_weak": StrongWeakBot,
-             "alts_btc": AltsBtcBot, "capit_bounce": CapitulationBounceBot, "cta_trend": CtaTrendBot}
+             "alts_btc": AltsBtcBot, "capit_bounce": CapitulationBounceBot, "cta_trend": CtaTrendBot,
+             # 04.12 П-036: у фондов депозит загружен, потому что тренд CTA в рынке всегда (лонг или шорт по каждому
+             # рынку). cta_ls — как рукав ядра (лонг и шорт, риск 1%); cta_always — входит по большинству горизонтов
+             # (2 из 3), значит почти всегда в позиции. Контроль — cta_ls. На основной — только карточкой.
+             "cta_ls": lambda coins: _named(CtaTrendBot(coins, side=0, risk=0.01), "cta_ls"),
+             "cta_always": lambda coins: _named(CtaTrendBot(coins, side=0, risk=0.01, need=1 / 3), "cta_always")}
 ARENA_NAMES.update({"rally_short": "Медведь: шорт отскока к EMA20",
                     "rally_short50": "Медведь: шорт отскока к EMA50 при падающем BTC", "retest_short": "Медведь: шорт ретеста поддержки",
                     "retest_short_w3": "Медведь: шорт ретеста, стоп 3 ATR",
                     "strong_weak": "Медведь: сила против слабости", "alts_btc": "Медведь: альты против BTC",
                     "capit_bounce": "Медведь: отскок после капитуляции",
-                    "cta_trend": "Тренд CTA по всем монетам (шорт)"})
+                    "cta_trend": "Тренд CTA по всем монетам (шорт)",
+                    "cta_ls": "Тренд CTA по всем монетам (лонг и шорт, как в ядре)",
+                    "cta_always": "Тренд CTA всегда в рынке (большинство горизонтов)"})

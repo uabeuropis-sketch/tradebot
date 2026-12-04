@@ -152,6 +152,18 @@ class Brain:
         if rights.enabled() and p.qty * open_part >= 0:
             # 04.12 право мозга «boost»: размер нового входа ×1…×1,5; дальше режут все лимиты как обычно
             open_part *= rights.boost_for(e, bot)
+        self._conv = (1.0, "")
+        try:                                     # 04.12 слой 2 динамичных лимитов (riskdial.py): размер от уверенности
+            from . import riskdial
+            cm, cwhy = riskdial.conviction(e, bot, coin, 1 if open_part > 0 else -1)
+            self._conv = (cm, cwhy)
+            if cm > 1 and p.qty * open_part >= 0:
+                k0 = rights.boost_for(e, bot) if rights.enabled() else 1.0
+                open_part *= max(1.0, min(cm, 2.0 / max(k0, 1.0)))   # вместе с правом boost — не больше ×2
+                riskdial.note(e, bot, coin, "уверенность", cwhy)
+                riskdial.mark_up(e, bot, coin)
+        except Exception as ex:  # noqa: BLE001 — слой не должен ломать проверку
+            print(f"riskdial conviction error: {type(ex).__name__}: {ex}", flush=True)
         approved, verdict, why = self._check_open(bot, coin, open_part, price, bad_px, maker)
         approved, verdict, why = self._directed(bot, coin, approved, verdict, why, p.qty != 0)
         approved, verdict, why = self._learned(bot, coin, approved, verdict, why)
@@ -935,6 +947,19 @@ class Brain:
         cr = getattr(e, "crane", None)
         if cr is not None and cr.mult(bot) < 1:   # 01.12 стоп-кран риск-офиса: капсула ниже −5% от пика — вдвое
             caps["стоп-кран риск-офиса: капсула ниже −5% от пика"] = usd * cr.mult(bot)
+        try:                                     # 04.12 динамичные лимиты (riskdial.py): слой 3 и слабая уверенность
+            from . import riskdial
+            dm, dwhy = riskdial.dd_mult(e, bot)
+            if dm < 1:
+                caps[dwhy] = usd * dm
+            tc = riskdial.tier_cap(e, coin, 1 if q > 0 else -1)
+            if tc is not None:
+                caps[tc[1]] = tc[0]
+            cm, cwhy = getattr(self, "_conv", (1.0, ""))
+            if cm < 1:
+                caps[cwhy] = usd * cm
+        except Exception as ex:  # noqa: BLE001
+            print(f"riskdial caps error: {type(ex).__name__}: {ex}", flush=True)
         sp_ = toolkit.spec(bot) if toolkit.is_school(bot) else None
         if sp_ and sp_.get("against"):
             # 03.12 учебный кошелёк: стратегия против рынка (лонг после капитуляции) — только малым размером и с пометкой

@@ -131,6 +131,12 @@ def snapshot(eng, folder: Path | None) -> dict:
            "low_since": (prev.get("low_since") or eng.now) if low else None,
            "why": [f"{k} ×{v}" for k, v in why.most_common(5)],
            "paused": bool(getattr(eng, "paused", None)) or bool(getattr(eng, "brake_level", 0))}
+    try:                                   # 04.12 динамичные лимиты (riskdial.py): займы пула, уверенность, просадка
+        from . import riskdial
+        if getattr(eng, "arena_names", None) is None:
+            out["dial"] = riskdial.snapshot(eng)
+    except Exception:  # noqa: BLE001
+        pass
     try:                                   # 04.12 зависимость от BTC — в часовой чекап (heartbeat.json → utilization)
         from . import factor
         x = factor.exposure(eng)

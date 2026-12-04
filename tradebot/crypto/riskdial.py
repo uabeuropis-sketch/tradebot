@@ -1,0 +1,448 @@
+"""Динамичные лимиты риска (04.12, Станислав: «больше доверия мозгу и ботам, лимиты двигать, когда сходятся факторы,
+но с безопасным пределом и защитой от обвала»). Три слоя, как у фондов, пересчёт на каждой заявке (у фондов — раз в
+день или месяц). Документ: docs/RISK_DIAL_RU.md.
+
+Слой 1. Общий пул риска счёта (как риск-бюджет мульти-менеджера: незанятый бюджет одной команды работает у другой).
+  Было: у каждого бота свой сундук риска (GOLDEN_BOOK_RISK его капитала). Сетка упиралась в свои $24 и получала
+  «нет места для риска», пока у тренда и пробоя простаивала половина бюджета (04.12 06:00–06:30 UTC: 61 отказ,
+  занято 57% бюджета счёта). Теперь бот, упёршийся в свой лимит, берёт взаймы из простаивающего бюджета счёта.
+  Пределы (все одновременно):
+   · заём — только из свободного бюджета ядра сверх резерва RISK_POOL_RESERVE (10%) для хозяев;
+   · бот берёт не больше своего лимита ещё раз (×RISK_POOL_MULT = 2 к своему), не выше BOOK_RISK_MAX (4%) его капитала
+     и не больше половины бюджета ядра (закон «≤50% на стратегию»);
+   · ВСЕ лимиты ботов + займы ×1,5 (запас на гэп через стоп) ≤ остаток дневного закона: 3% счёта минус сегодняшний
+     убыток. То есть даже если хозяева потом займут свои лимиты целиком и все стопы сработают разом с проскальзыванием,
+     счёт не теряет больше дневного стопа −3%;
+   · займа нет, когда риск-офис режет входы вдвое (Р-17), сработал стоп-кран, тормоз счёта или день уже −1,5%;
+   · займ только у бота с неотрицательным результатом за окно наклона долей (booktilt, переоценка 72 ч), без данных —
+     половина займа.
+  Законы не меняются: сделка ≤1% счёта (Р-9), позиция ≤2% капитала бота до золотого стопа, день −3%, 50%, плечо.
+
+Слой 2. Размер от уверенности (conviction scaling, как у CTA и дискреционных фондов): факторы сходятся — до ×2 к базе,
+  расходятся — ×0,5. Факторы: свой тренд монеты (trendstrength), сторона BTC, точность режима за 7 дней (Г-3),
+  сигнал разведки трендов по монете (hunt.json). Режим RISK_CONV: off / down (только урезает — сразу на основном,
+  это ужесточение) / on (и увеличивает). Увеличение — сначала у двойников арены *_dial, на основной по живым цифрам.
+  Сетки, лесенки и DCA ведут лоты сами — им размер не поднимаем (как у права boost).
+
+Слой 3. Защита от просадки (drawdown de-risking, как у CTA и prop-фирм): риск новых входов плавно уменьшается
+  с глубиной просадки счёта от пика (−5% → ×1, −10% → ×0,5, ниже −15% → ×0,25; на −20% тормоз закрывает всё) и с
+  использованным дневным лимитом (день −1,5% → ×0,5, как «половина дневного лимита» у prop-фирм). Только ужесточение.
+"""
+from __future__ import annotations
+
+import os
+from collections import Counter, deque
+
+DAY_LAW = 0.03            # закон Р-7: день −3% — потолок кода, настройкой не поднимается
+DAY_STOP_BORROW = -0.015  # день хуже −1,5% — займов нет
+BOOK_SHARE_MAX = 0.5      # закон: ≤50% бюджета на одну стратегию
+
+STATS: dict = {"pool": Counter(), "pool_usd": 0.0, "conv": Counter(), "dd": Counter(), "last": deque(maxlen=20)}
+
+
+def _f(name: str, default: float, lo: float, hi: float) -> float:
+    try:
+        v = float(os.getenv(name, "") or default)
+    except ValueError:
+        v = default
+    return max(lo, min(hi, v))
+
+
+def _on(name: str, default: str = "off") -> bool:
+    return os.getenv(name, default).strip().lower() in ("on", "yes", "1")
+
+
+def gap_mult(tier: str = "B") -> float:
+    """Запас на гэп через стоп по уровню монеты (Станислав 04.12: «худший гэп редок — расширяем в его пользу»,
+    защита по уровням монет, а не одним худшим случаем на всё). 01–04.12 по минутным свечам 11 монет: стоп
+    3 часовых диапазона, исполнение по рынку — медиана ×1,00, 99% ×1,06…1,25, худшая минута ×1,45 (BTC 03.12).
+    A (мейджоры, TradFi) ×1,25; B (ликвидные альты) ×1,5; C (мелкие, мемы, бешеные) ×3 — обвал или скам (OM 13.04.2025
+    −90% за час) стоп не спасает."""
+    d = {"A": ("RISK_GAP_A", 1.25), "B": ("RISK_GAP_MULT", 1.5), "C": ("RISK_GAP_C", 3.0)}[tier if tier in "ABC" else "B"]
+    return _f(d[0], d[1], 1.2, 5.0)
+
+
+TIER_A = "BTC,ETH,SOL,BNB,XRP,XAU,XAG,CL,BZ,EURUSD,GBPUSD,USDJPY,QQQ,SPY,PAXG"
+TIER_C = "PEPE,SHIB,JASMY,KAS,SKY,FIGHT,INIT,WIF,BONK,FLOKI"
+WILD_ATR = 0.03          # часовой диапазон монеты больше 3% цены — уровень C
+
+
+def tier(eng, coin: str) -> str:
+    """Уровень монеты для коридоров: A — широкий коридор, B — обычный, C — узкий (без займов и без увеличения)."""
+    c = (coin or "").upper()
+    if c in {x.strip() for x in os.getenv("RISK_TIER_A", TIER_A).split(",")}:
+        return "A"
+    if c in {x.strip() for x in os.getenv("RISK_TIER_C", TIER_C).split(",")}:
+        return "C"
+    try:
+        from . import pilot
+        a = pilot.atr_of(eng, coin)
+        h = (getattr(eng, "hist", None) or {}).get(coin) or []
+        if a and h and h[-1].close and a / h[-1].close > WILD_ATR:
+            return "C"
+    except Exception:  # noqa: BLE001
+        pass
+    main = getattr(eng, "all_coins", None)
+    if main and c not in {str(x).upper() for x in main}:
+        return "C"                                   # не из списка счёта: охота, листинги, новые перпы
+    return "B"
+
+
+def _is_main(eng) -> bool:
+    return getattr(eng, "arena_names", None) is None
+
+
+def _bot_obj(eng, bot: str):
+    for b in getattr(eng, "bots", None) or ():
+        if getattr(b, "name", None) == bot:
+            return b
+    return None
+
+
+def _school(bot: str) -> bool:
+    return (bot or "").startswith("sch_")
+
+
+def tier_cap(eng, coin: str, sign: int) -> tuple[float, str] | None:
+    """Защита от скама и обвала мелкой монеты (уровень C): вся позиция счёта в монете долларами — не больше
+    RISK_TIER_C_NOTIONAL (10%) счёта. Обвал −90% за час (OM 13.04.2025) стоит не больше −9% счёта, обычный обвал
+    мема −40% — не больше −4%; стоп и подтягивающийся стоп работают как обычно. Только основной счёт."""
+    if not _is_main(eng) or tier(eng, coin) != "C":
+        return None
+    p = eng.prices or {}
+    acc = eng.account.equity(p)
+    lim = _f("RISK_TIER_C_NOTIONAL", 0.10, 0.02, 0.5) * acc
+    px = p.get(coin) or 0.0
+    have = 0.0
+    for sl in eng.account.sleeves.values():
+        q = getattr(sl.positions.get(coin), "qty", 0) or 0
+        if q * sign > 0:
+            have += abs(q) * px
+    return max(0.0, lim - have), f"мелкая/новая монета {coin}: вся позиция ≤ {lim / max(acc, 1):.0%} счёта (защита от скама)"
+
+
+# ---------------- слой 3: защита от просадки ----------------
+def dd_curve(dd: float) -> float:
+    """Множитель риска по просадке счёта от пика (dd ≤ 0): до −5% ×1, линейно до ×0,5 на −10%, ×0,5 до −15%,
+    дальше ×0,25 (на −20% тормоз счёта закрывает всё)."""
+    d = -min(dd, 0.0)
+    if d <= 0.05:
+        return 1.0
+    if d <= 0.10:
+        return 1.0 - 0.5 * (d - 0.05) / 0.05
+    if d <= 0.15:
+        return 0.5
+    return 0.25
+
+
+def day_curve(day: float) -> float:
+    """Множитель по сегодняшнему результату счёта: хуже −1,5% (половина дневного лимита) — ×0,5."""
+    return 0.5 if day <= DAY_STOP_BORROW else 1.0
+
+
+def _day(eng) -> float:
+    try:
+        eq = eng.account.equity(eng.prices or {})
+        d0 = float(getattr(eng, "day_start_equity", 0) or 0)
+        return eq / d0 - 1 if d0 > 0 else 0.0
+    except Exception:  # noqa: BLE001
+        return 0.0
+
+
+def _dd(eng, bot: str) -> float:
+    """Просадка от пика: основной — счёт; копия арены — её капсула (пики стоп-крана)."""
+    try:
+        if _is_main(eng):
+            pk = float(getattr(eng, "peak", 0) or 0)
+            eq = eng.account.equity(eng.prices or {})
+            return eq / pk - 1 if pk > 0 else 0.0
+        cr = getattr(eng, "crane", None)
+        sl = eng.account.sleeves.get(bot)
+        pk = (getattr(cr, "peak", None) or {}).get(bot) if cr is not None else None
+        if sl is None or not pk:
+            return 0.0
+        return sl.equity(eng.prices or {}) / pk - 1
+    except Exception:  # noqa: BLE001
+        return 0.0
+
+
+def dd_enabled(eng, bot: str) -> bool:
+    if _is_main(eng):
+        return _on("RISK_DD", "off")
+    return bool(getattr(_bot_obj(eng, bot), "risk_dial", False))
+
+
+def dd_mult(eng, bot: str) -> tuple[float, str]:
+    if not dd_enabled(eng, bot):
+        return 1.0, ""
+    dd = _dd(eng, bot)
+    m1 = dd_curve(dd)
+    day = _day(eng) if _is_main(eng) else 0.0
+    m2 = day_curve(day)
+    m = min(m1, m2)
+    if m >= 1:
+        return 1.0, ""
+    STATS["dd"][f"×{m:g}"] += 1
+    why = (f"защита от просадки: от пика {dd:+.1%}" if m1 <= m2 else f"защита от просадки: день {day:+.1%}") \
+        + f" — риск новых входов ×{m:g}"
+    return m, why
+
+
+# ---------------- слой 2: размер от уверенности ----------------
+def conv_mode(eng, bot: str) -> str:
+    if not _is_main(eng):
+        return "on" if getattr(_bot_obj(eng, bot), "risk_dial", False) else "off"
+    v = os.getenv("RISK_CONV", "off").strip().lower()
+    return v if v in ("off", "down", "on") else "off"
+
+
+def _hunt_vote(eng, coin: str, sign: int) -> tuple[float, str]:
+    try:
+        from . import hunt
+        for c in hunt.view().get("candidates", []):
+            if c.get("coin") == coin:
+                d = 1 if (c.get("d") or 0) > 0 else -1
+                size = float(c.get("size", 1) or 1)
+                if d == sign:
+                    return (1.0 if size >= 1 else 0.5), f"разведка: {coin} в игре ({c.get('tier', '')})"
+                return -1.0, f"разведка: {coin} идёт против"
+    except Exception:  # noqa: BLE001
+        pass
+    return 0.0, ""
+
+
+def factors(eng, coin: str, sign: int) -> list[tuple[str, float]]:
+    """Голоса за размер: +1 — фактор подтверждает сторону, −1 — против, 0 — молчит."""
+    out: list[tuple[str, float]] = []
+    try:
+        from . import trendstrength
+        d, t = trendstrength._memo(eng, coin)
+        if d and t >= trendstrength._f("TS_T", trendstrength.TS_T):
+            out.append(("свой тренд монеты " + ("за" if d == sign else "против"), 1.0 if d == sign else -1.0))
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        br = getattr(eng, "brain", None)
+        s, _ = br._btc_side(coin) if br is not None else (0, "")
+        if s:
+            out.append(("BTC " + ("за" if s == sign else "против"), 1.0 if s == sign else -1.0))
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        desk = getattr(eng, "desk", None)
+        if desk is not None and hasattr(desk, "conf_mult") and desk.conf_mult() < 1:
+            out.append(("режим ошибался 7 дней", -1.0))
+    except Exception:  # noqa: BLE001
+        pass
+    v, why = _hunt_vote(eng, coin, sign)
+    if v:
+        out.append((why, v))
+    return out
+
+
+def conv_curve(score: float) -> float:
+    """Сумма голосов → множитель: +3 и выше ×2, +2 ×1,7, +1 ×1,35, 0 ×1, −1 ×0,65, −2 и ниже ×0,5."""
+    return max(0.5, min(2.0, 1.0 + 0.35 * score))
+
+
+# 04.12 общий интерфейс с веткой мозга: мозг регистрирует оценку уверенности входа. Функция (eng, bot, coin, sign) →
+# {"conf": 0,5…2, "why": str, "objections": доводов «отца» (pessimist), "proven": живое доказательство ≥30 сделок в плюс}.
+# Итог = факторы × conf мозга × отец, в рамках 0,5…2; ×>1 запрещено при любом доводе отца и без живого доказательства.
+BRAIN_CONF: list = []
+
+
+def register_conf(fn) -> None:
+    BRAIN_CONF[:] = [fn]
+
+
+def _brain_conf(eng, bot, coin, sign) -> dict | None:
+    for fn in BRAIN_CONF:
+        try:
+            return fn(eng, bot, coin, sign) or None
+        except Exception as ex:  # noqa: BLE001 — оценка мозга не должна ломать заявку
+            print(f"riskdial brain conf error: {type(ex).__name__}: {ex}", flush=True)
+    return None
+
+
+UP_SHARE_MAX = 1 / 3       # правило мозга 04.12: позиции, увеличенные уверенностью, — не больше трети открытого риска
+
+
+def mark_up(eng, bot: str, coin: str) -> None:
+    eng.__dict__.setdefault("_dial_up", set()).add((bot, coin))
+
+
+def up_share(eng) -> float:
+    """Доля открытого риска основного до стопов в позициях, увеличенных уверенностью."""
+    marks = eng.__dict__.get("_dial_up") or set()
+    if not marks:
+        return 0.0
+    from . import pilot
+    tot = sum(pilot.open_risk(eng, b) for b in eng.account.sleeves)
+    up = 0.0
+    for b, c in list(marks):
+        sl = eng.account.sleeves.get(b)
+        p = sl.positions.get(c) if sl else None
+        if not p or abs(getattr(p, "qty", 0) or 0) <= 1e-12:
+            marks.discard((b, c))
+            continue
+        g = pilot.golden_stop(eng, b, p.qty, p.avg, pilot.plan_budget(eng, b, c), c)
+        if g is not None:
+            up += abs(p.qty) * abs(p.avg - g)
+    return up / tot if tot > 0 else 0.0
+
+
+def conviction(eng, bot: str, coin: str, sign: int) -> tuple[float, str]:
+    """Множитель размера по уверенности с учётом режима: off — 1; down — только ≤1; on — 0,5…2."""
+    md = conv_mode(eng, bot)
+    if md == "off" or not sign:
+        return 1.0, ""
+    fs = factors(eng, coin, sign)
+    sc = sum(v for _, v in fs)
+    m = conv_curve(sc)
+    bc = _brain_conf(eng, bot, coin, sign)
+    if bc:
+        m = max(0.5, min(2.0, m * float(bc.get("conf", 1.0) or 1.0)))
+        fs = fs + [("мозг: " + str(bc.get("why", "")), 0.0)]
+        if m > 1 and (int(bc.get("objections", 0) or 0) > 0 or not bc.get("proven", False)):
+            m = 1.0                                      # ×>1 только с живым доказательством и без доводов «отца»
+    if m > 1:
+        try:
+            if up_share(eng) >= UP_SHARE_MAX:
+                m = 1.0                                  # треть открытого риска уже в увеличенных позициях
+        except Exception:  # noqa: BLE001
+            pass
+    if m > 1 and tier(eng, coin) == "C":
+        m = 1.0                                          # мелкие и новые монеты — узкий коридор: размер не поднимаем
+    if m > 1 and (md != "on" or any(x in bot for x in ("grid", "ladder", "dca"))):
+        STATS["conv"]["был бы ×%.2f" % m] += 1          # тень: сколько раз основной поднял бы размер
+        m = 1.0
+    if m == 1.0:
+        return 1.0, ""
+    STATS["conv"][f"×{m:.2f}"] += 1
+    return m, f"уверенность ×{m:.2f} ({'; '.join(n for n, _ in fs)})"
+
+
+# ---------------- слой 1: общий пул риска счёта ----------------
+def pool_on(eng, bot: str) -> bool:
+    return _is_main(eng) and not _school(bot) and _on("RISK_POOL", "off")
+
+
+def _core_budget(eng) -> tuple[float, float, float, float]:
+    """(бюджет ядра, занято ядром, займы ядра сверх своих лимитов, бюджет учебного кошелька) в $."""
+    from . import pilot, toolkit
+    p = eng.prices or {}
+    budget = used = loans = 0.0
+    for b, sl in eng.account.sleeves.items():
+        if _school(b):
+            continue
+        cap = pilot.book_risk(eng, b) * max(sl.equity(p), 0.0)
+        u = pilot.open_risk(eng, b)
+        budget, used, loans = budget + cap, used + u, loans + max(0.0, u - cap)
+    try:
+        w = toolkit.base("sch_", eng.account, p) or 0.0
+        school = toolkit.book_risk() * w if w else 0.0
+    except Exception:  # noqa: BLE001
+        school = 0.0
+    return budget, used, loans, school
+
+
+def _blocked(eng) -> str:
+    br = getattr(eng, "brain", None)
+    if br is not None and getattr(br, "_scen_half", False):
+        return "риск-офис режет входы вдвое (Р-17)"
+    if getattr(eng, "brake_level", 0):
+        return "тормоз счёта"
+    if getattr(eng, "paused", None):
+        return "пауза счёта"
+    if _day(eng) <= DAY_STOP_BORROW:
+        return "день хуже −1,5%"
+    return ""
+
+
+def _perf_ok(bot: str) -> float:
+    """1 — результат бота за окно не минус, 0,5 — данных нет, 0 — минус."""
+    try:
+        from . import booktilt
+        m = (booktilt._STATE.get("mult") or {}).get(bot)
+    except Exception:  # noqa: BLE001
+        m = None
+    if m is None:
+        return 0.5
+    return 1.0 if m >= 1.0 else 0.0
+
+
+def pool_extra(eng, bot: str, cap_own: float, eq_bot: float, coin: str = "") -> tuple[float, str]:
+    """Сколько $ риска бот может занять у счёта сверх своего лимита. 0 — займа нет (второе — почему)."""
+    if not pool_on(eng, bot) or cap_own <= 0:
+        return 0.0, ""
+    tr = tier(eng, coin) if coin else "B"
+    if tr == "C":
+        STATS["pool"]["нет: монета уровня C"] += 1
+        return 0.0, "мелкая или новая монета — займа нет"
+    blk = _blocked(eng)
+    if blk:
+        STATS["pool"]["нет: " + blk] += 1
+        return 0.0, blk
+    bc = _brain_conf(eng, bot, coin, 0) if coin else None
+    if bc and int(bc.get("objections", 0) or 0) > 0:
+        STATS["pool"]["нет: доводы отца"] += 1
+        return 0.0, "у пессимиста есть доводы против — займа нет"
+    k = _perf_ok(bot)
+    if k <= 0:
+        STATS["pool"]["нет: минус за окно"] += 1
+        return 0.0, "результат бота за окно в минусе"
+    from . import pilot
+    budget, used, loans, school = _core_budget(eng)
+    reserve = _f("RISK_POOL_RESERVE", 0.10, 0.0, 0.5)
+    free = budget * (1 - reserve) - used
+    mult = _f("RISK_POOL_MULT", 2.0, 1.0, 2.0)
+    ceil_bot = min(cap_own * mult, pilot.BOOK_RISK_MAX * max(eq_bot, 0.0), BOOK_SHARE_MAX * budget)
+    own_loan = max(0.0, pilot.open_risk(eng, bot) - cap_own)
+    room_bot = ceil_bot - cap_own - own_loan
+    acc_eq = eng.account.equity(eng.prices or {})
+    allowance = DAY_LAW * acc_eq + min(0.0, _day(eng)) * acc_eq - budget - school - gap_mult("B") * loans
+    g = gap_mult(tr)
+    extra = max(0.0, min(free, room_bot, allowance / g)) * k
+    if extra <= 0:
+        STATS["pool"]["нет места в пуле"] += 1
+        return 0.0, "нет свободного бюджета счёта"
+    STATS["pool"]["заём"] += 1
+    STATS["pool_usd"] = round(extra, 2)
+    return extra, (f"заём из пула счёта до ${extra:.0f} (свободно ${free:.0f}, потолок дневного закона "
+                   f"${allowance / g:.0f} с запасом на гэп ×{g:g}, уровень монеты {tr})")
+
+
+def note(eng, bot: str, coin: str, layer: str, text: str) -> None:
+    if text:
+        STATS["last"].append({"t": getattr(eng, "now", 0), "bot": bot, "coin": coin, "layer": layer, "why": text})
+
+
+def brief(eng) -> str:
+    """Строка для размышлений мозга (think.py): что разрешают динамичные лимиты прямо сейчас."""
+    try:
+        b, u, l, sc = _core_budget(eng)
+        acc = eng.account.equity(eng.prices or {})
+        allow = DAY_LAW * acc + min(0.0, _day(eng)) * acc - b - sc - gap_mult("B") * l
+        blk = _blocked(eng)
+        return (f"динамичные лимиты (правило №11 «модель — живой организм»): бюджет ядра ${b:.0f}, занято ${u:.0f}, "
+                f"займы ${l:.0f}; свободно под займы ${max(allow, 0) / gap_mult('B'):.0f}"
+                + (f" — сейчас закрыто: {blk}" if blk else "")
+                + f"; уверенность RISK_CONV={os.getenv('RISK_CONV', 'off')}, защита от просадки "
+                + f"RISK_DD={os.getenv('RISK_DD', 'off')}. Мелкие и новые монеты (уровень C) — без займов и увеличения")
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def snapshot(eng) -> dict:
+    """Для utilization.json / heartbeat: сколько раз сработал каждый слой с запуска процесса."""
+    out = {"pool": dict(STATS["pool"]), "conv": dict(STATS["conv"]), "dd": dict(STATS["dd"]),
+           "modes": {"RISK_POOL": os.getenv("RISK_POOL", "off"), "RISK_CONV": os.getenv("RISK_CONV", "off"),
+                     "RISK_DD": os.getenv("RISK_DD", "off")},
+           "last": list(STATS["last"])[-5:]}
+    try:
+        if _is_main(eng):
+            b, u, l, s = _core_budget(eng)
+            out["core"] = {"budget": round(b, 2), "used": round(u, 2), "loans": round(l, 2), "school": round(s, 2)}
+    except Exception:  # noqa: BLE001
+        pass
+    return out

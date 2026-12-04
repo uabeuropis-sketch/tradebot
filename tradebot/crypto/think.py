@@ -723,6 +723,11 @@ def plan_case(eng) -> str:
         hb = hunt.brief(arenaproc.arena_dir(eng.cfg.state_dir))
         if hb:
             parts.append(hb)
+        if getattr(eng, "arena_names", None) is None:   # 04.12 динамичные лимиты (riskdial.py)
+            from . import riskdial
+            rb = riskdial.brief(eng)
+            if rb:
+                parts.append(rb)
     except Exception:  # noqa: BLE001
         pass
     try:

@@ -376,3 +376,22 @@ def test_btc_corr_bounds(tmp_path, monkeypatch):
     assert regime_book.btc_corr(e, "BTC") == 1.0
     v = regime_book.btc_corr(e, e.cfg.coins[1])
     assert -1.0001 <= v <= 1.0001
+
+
+def test_shock_fuse_turns_grid_off_until_shock_ends(tmp_path, monkeypatch):
+    """Аудитор 04.12: сетка в шоке −0,3% счёта — до конца шока работа на спокойных монетах выключена."""
+    e = _main(tmp_path, monkeypatch)
+    e.desk.state = -1
+    e.desk.shock_until = e.now + 3600
+    monkeypatch.setattr(e.brain, "_run_atr", lambda c: 0.5)
+    monkeypatch.setattr(regime_book, "btc_corr", lambda e_, c: 0.2)
+    monkeypatch.setattr(regime_book, "coin_calm", lambda e_, c, v=None: True)
+    assert regime_book.shock_fuse(e) == "" and regime_book.make_plan(e)["bots"]["grid"]["on"]
+    eq = e.account.equity(e.prices)
+    e.account.sleeves["grid"].realized -= 0.004 * eq             # минус 0,4% счёта за шок
+    why = regime_book.shock_fuse(e)
+    assert "отставшая монета догоняет" in why
+    p = regime_book.make_plan(e)["bots"]["grid"]
+    assert not p["on"] and "предохранитель" in p["why"] and regime_book.shock_lot(e, "grid") == 1.0
+    e.desk.shock_until = e.now + 7200                             # новый шок — новая мерка
+    assert regime_book.shock_fuse(e) == ""

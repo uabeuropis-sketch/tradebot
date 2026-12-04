@@ -32,6 +32,7 @@ from pathlib import Path
 HALF = 0.05        # −5% от пика капсулы → размер вдвое
 CLOSE = 0.075      # −7,5% → закрыть и выключить
 RECOVER = 0.025    # вернулась выше −2,5% от пика → снова полный размер
+DUST_USD = float(os.getenv("CRANE_DUST_USD", "50"))   # капсула меньше $50 без позиций — не капсула, кран молчит
 COOL_D = 7         # дней выключения
 MODES = ("on", "half", "watch", "off")
 EXEMPT_ROLES = ("контроль v2", "тень v1")
@@ -126,6 +127,13 @@ class Crane:
                 continue
             eq = sl.equity(p)
             if eq <= 0:
+                continue
+            if sl.capital < DUST_USD and not any(getattr(x, "qty", 0) for x in sl.positions.values()):
+                # 04.12 (Т-808, Т-811 С1): капсула без денег ($0,2 капитала) — «−100% от пика» на копейках, ложный С1.
+                # Пик забываем: когда капсуле дадут капитал, просадка считается от него.
+                if self.peak.pop(b, None) is not None:
+                    changed = True
+                self.cap.pop(b, None)
                 continue
             prev = self.cap.get(b)
             if prev is None:

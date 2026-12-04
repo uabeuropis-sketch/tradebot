@@ -151,6 +151,13 @@ class OptionsDesk:
             if not r:
                 continue
             why, roll = r
+            # рваная котировка: цена закрытия дальше половины риска от маркировки биржи — ждём до QUOTE_DEFER минут
+            gap = abs(p.pnl_liq() - p.pnl_mark()) if hasattr(p, "pnl_mark") else 0.0
+            if gap > 0.5 * max(p.risk, 1.0) and p.defer < int(os.getenv("OPT_QUOTE_DEFER", "3")):
+                p.defer += 1
+                self._event(f"⏸ Опционы · {p.id} {p.under}: «{why}», но котировка рваная (разрыв с маркировкой ${gap:,.0f}) — "
+                            f"жду минуту ({p.defer}/{os.getenv('OPT_QUOTE_DEFER', '3')})")
+                continue
             rec = self._close(pid, now, why)
             if why.startswith("стоп"):
                 self.gate.stopped(p.bot, p.under, now)

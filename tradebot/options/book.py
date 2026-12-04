@@ -35,9 +35,15 @@ class Leg:
     iv: float = 0.0
 
     def mid(self) -> float:
-        if self.bid > 0 and self.ask > 0:
-            return (self.bid + self.ask) / 2
-        return self.mark
+        """Середина bid/ask; при пустой или рваной стороне (спред шире половины цены) — цена маркировки биржи."""
+        if self.bid > 0 and self.ask > 0 and self.ask >= self.bid:
+            m = (self.bid + self.ask) / 2
+            if self.mark <= 0 or self.ask - self.bid <= 0.5 * m:
+                return m
+        return self.mark or (self.bid + self.ask) / 2
+
+    def value_mark(self) -> float:
+        return self.mark or self.mid()
 
 
 @dataclass
@@ -59,6 +65,9 @@ class Position:
     decision: str = ""
     why: str = ""
     kind: str = "credit"       # credit / debit
+    prev: float | None = None  # переоценка на прошлой минуте: выход и «лучший результат» — только по двум минутам подряд
+    prev_liq: float | None = None
+    defer: int = 0             # сколько раз отложили закрытие из-за рваной котировки (не больше QUOTE_DEFER)
 
     @property
     def exp(self) -> float:
@@ -83,6 +92,19 @@ class Position:
 
     def pnl_liq(self) -> float:
         return self.entry_cf + self.value_liq() - self.fees
+
+    def pnl_mark(self) -> float:
+        return self.entry_cf + sum(lg.qty * lg.value_mark() for lg in self.legs_obj()) - self.fees
+
+    def loss_pnl(self) -> float:
+        """Переоценка для стопов: убыток должен держаться две минуты подряд (одна рваная котировка — не повод)."""
+        cur = self.pnl_mid()
+        return cur if self.prev is None else max(cur, self.prev)
+
+    def gain_liq(self) -> float:
+        """Сколько реально заберём при закрытии — подтверждено двумя минутами подряд."""
+        cur = self.pnl_liq()
+        return cur if self.prev_liq is None else min(cur, self.prev_liq)
 
     def net_delta_usd(self) -> float:
         return sum(lg.qty * lg.delta for lg in self.legs_obj()) * (self.und or self.und0)
@@ -145,7 +167,11 @@ class Book:
                 if o:
                     lg.bid, lg.ask, lg.mark, lg.delta, lg.iv = o.bid, o.ask, o.mark, o.delta, o.iv
             p.legs = legs
-            p.peak = max(p.peak, p.pnl_mid())
+            cur, liq = p.pnl_mid(), p.pnl_liq()
+            # лучший результат — только если держался две минуты подряд (04.12: всплеск котировки ETH дал «+13 624$»)
+            if p.prev is not None:
+                p.peak = max(p.peak, min(cur, p.prev))
+            p.prev, p.prev_liq = cur, liq
 
     def close(self, pid: str, now: float, reason: str, settle: bool = False) -> dict:
         p = self.pos.pop(pid)

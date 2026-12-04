@@ -91,3 +91,21 @@ def test_learning_heals_when_growth_is_stale(tmp_path, monkeypatch):
     assert rc.learning_night_tick(eng, None, None, now=quiet) is False and not calls        # сброс счетов — ждём
     assert rc.learning_night_tick(eng, None, None, now=now) is True and calls == [1]
     assert rc.learning_night_tick(eng, None, None, now=now + 3600) is False and calls == [1]  # не чаще раза в 12 ч
+
+
+def test_learning_heal_retries_after_crash(tmp_path, monkeypatch):
+    """04.12: пачку самолечения убил OOM (learning не вернулся) — повтор через час, а не через 12 ч; дошла — хватит."""
+    import json
+    import os
+    rc = _rc()
+    calls = []
+    monkeypatch.setattr(rc, "learning", lambda eng, panel, arena=None: calls.append(1))
+    eng = SimpleNamespace(cfg=SimpleNamespace(state_dir=tmp_path))
+    now = calendar.timegm((2026, 12, 4, 6, 40, 0))
+    g = tmp_path / "growth.csv"
+    g.write_text("x\n")
+    os.utime(g, (now - 34 * 3600, now - 34 * 3600))
+    (tmp_path / "learning_heal.json").write_text(json.dumps({"t": now - 3700, "n": 1, "done": False}))  # прошлую убили
+    assert rc.learning_night_tick(eng, None, None, now=now) is True and calls == [1]
+    assert json.loads((tmp_path / "learning_heal.json").read_text())["done"] is True
+    assert rc.learning_night_tick(eng, None, None, now=now + 2 * 3600) is False and calls == [1]

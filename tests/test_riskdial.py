@@ -70,6 +70,7 @@ def test_pool_not_for_school_and_arena(tmp_path, monkeypatch):
 
 def test_conviction_modes(tmp_path, monkeypatch):
     e = drills._engine(tmp_path, persist=True)
+    monkeypatch.setattr(riskdial, "_brain_conf", lambda *a: None)   # проверяем факторы лимитов без оценки мозга
     monkeypatch.setattr(riskdial, "factors", lambda eng, coin, sign: [("тренд за", 1.0), ("BTC за", 1.0), ("разведка", 1.0)])
     monkeypatch.setattr(riskdial, "tier", lambda eng, coin: "A")
     monkeypatch.setenv("RISK_CONV", "down")
@@ -119,6 +120,7 @@ def test_arena_twins_registered():
 
 def test_upsized_positions_capped_at_third_of_risk(tmp_path, monkeypatch):
     e = drills._engine(tmp_path, persist=True)
+    monkeypatch.setattr(riskdial, "_brain_conf", lambda *a: None)   # проверяем факторы лимитов без оценки мозга
     monkeypatch.setattr(riskdial, "factors", lambda eng, coin, sign: [("a", 1.0), ("b", 1.0), ("c", 1.0)])
     monkeypatch.setattr(riskdial, "tier", lambda eng, coin: "A")
     monkeypatch.setenv("RISK_CONV", "on")
@@ -155,3 +157,18 @@ def test_small_coin_notional_cap(tmp_path, monkeypatch):
     assert riskdial.tier_cap(e, "PEPE", 1)[0] == pytest.approx(0.02 * e.account.equity(e.prices), rel=1e-3)
     monkeypatch.setattr(riskdial, "tier", lambda eng, coin: "A")
     assert riskdial.tier_cap(e, "BTC", 1) is None
+
+
+def test_brain_conf_blocks_upsize_without_proof(tmp_path, monkeypatch):
+    """Подключённая оценка мозга (brainconf): без живого доказательства или с доводом отца ×>1 нет."""
+    e = drills._engine(tmp_path, persist=True)
+    monkeypatch.setattr(riskdial, "factors", lambda eng, coin, sign: [("a", 1.0), ("b", 1.0), ("c", 1.0)])
+    monkeypatch.setattr(riskdial, "tier", lambda eng, coin: "A")
+    monkeypatch.setenv("RISK_CONV", "on")
+    monkeypatch.setattr(riskdial, "up_share", lambda eng: 0.0)
+    monkeypatch.setattr(riskdial, "_brain_conf", lambda *a: {"conf": 1.5, "why": "x", "objections": 0, "proven": False})
+    assert riskdial.conviction(e, "trend", "BTC", 1)[0] == 1.0
+    monkeypatch.setattr(riskdial, "_brain_conf", lambda *a: {"conf": 1.5, "why": "x", "objections": 1, "proven": True})
+    assert riskdial.conviction(e, "trend", "BTC", 1)[0] == 1.0
+    monkeypatch.setattr(riskdial, "_brain_conf", lambda *a: {"conf": 1.5, "why": "x", "objections": 0, "proven": True})
+    assert riskdial.conviction(e, "trend", "BTC", 1)[0] == 2.0

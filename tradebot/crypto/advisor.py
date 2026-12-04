@@ -344,9 +344,105 @@ class Trust:
         except OSError as e:
             print(f"brain_trust write failed: {e}", flush=True)
 
+    # ---- 04.12 честная мерка: вклад в деньгах относительно обычной сделки, свежее весит больше ----
+    # Было: «урезание верно, если сделка ушла в минус», «отдел прав, если угадал знак». Это меряет угадывание, а не
+    # деньги, и не учитывает, что обычные сделки и так выигрывают в 55–78% случаев: голос «против» на арене получал
+    # 15–22% «правоты» просто от частоты выигрышей. Урезания Т-3 на основном «ошибались» в 72% случаев, но сберегли
+    # +$370 (урезанные сделки выигрывали понемногу, а проигрывали крупно). Теперь у каждого источника две суммы:
+    # сколько он принёс (pos) и сколько отнял (neg), с затуханием по ВРЕМЕНИ (полураспад HALF_H часов): на арене
+    # тысячи закрытий в сутки, затухание «на сделку» помнило бы минуты (критик PR 313).
+    t_now: float | None = None                    # время закрытия проверяемой сделки (ставит score_money)
+
+    def _fade(self, a: dict, keys) -> None:
+        t = self.t_now
+        f = DECAY if t is None else 0.5 ** (max(0.0, t - a.get("t", t)) / (HALF_H * 3600))
+        for k in keys:
+            a[k] = a[k] * f
+        if t is not None:
+            a["t"] = t
+        h = None if t is None else int(t // 3600)      # число разных часов: сделки одного часа почти одинаковы,
+        if "h" in a:                                   # значимость считается по часам, а не по сделкам
+            a["h"] *= f
+            if h is None or h != a.get("hb"):
+                a["h"] += 1
+                a["hb"] = h
+
+    def ew(self, key: str, val: float) -> None:
+        a = self.st.get(key)
+        if not isinstance(a, dict) or "pos" not in a:
+            a = self.st[key] = {"pos": 0.0, "neg": 0.0, "n": 0.0}
+        self._fade(a, ("pos", "neg", "n"))
+        a["n"] += 1
+        a["pos" if val > 0 else "neg"] += abs(val)
+
+    def share(self, key: str) -> tuple[float, float] | None:
+        """Доля пользы в деньгах: принёс / (принёс + отнял). 50% — пользы нет, как у монетки."""
+        a = self.st.get(key)
+        if not isinstance(a, dict) or "pos" not in a or a["pos"] + a["neg"] <= 0:
+            return None
+        return a["pos"] / (a["pos"] + a["neg"]), a["n"]
+
+    def edge(self, key: str) -> tuple[float, float] | None:
+        """Средний вклад на одну оценку (в долях сделки для голосов, в $ для урезаний) и число оценок с затуханием."""
+        a = self.st.get(key)
+        if not isinstance(a, dict) or "pos" not in a or a["n"] <= 0:
+            return None
+        return (a["pos"] - a["neg"]) / a["n"], a["n"]
+
+    def reg(self, key: str, v: float, p: float) -> None:
+        """Голос v (+1 за / −1 против / 0 воздержался) и итог сделки p (доля): суммы для наклона и корреляции,
+        с тем же затуханием. Сравнение идёт внутри того же окна, поэтому голос «за всё подряд» не получает ни
+        пользы, ни вреда от того, что рынок в эти дни был плохим или хорошим."""
+        a = self.st.get(key)
+        if not isinstance(a, dict) or "svp" not in a:
+            a = self.st[key] = {"n": 0.0, "sv": 0.0, "sp": 0.0, "svp": 0.0, "svv": 0.0, "spp": 0.0, "h": 0.0}
+        a.setdefault("h", a["n"])
+        self._fade(a, ("n", "sv", "sp", "svp", "svv", "spp"))
+        for k, x in (("n", 1.0), ("sv", v), ("sp", p), ("svp", v * p), ("svv", v * v), ("spp", p * p)):
+            a[k] += x
+
+    def slope(self, key: str) -> tuple[float, float, float] | None:
+        """(наклон: на сколько долей сделки лучше итог при голосе +1 против 0, корреляция голоса с итогом, оценок)."""
+        return reg_stats(self.st.get(key))
+
     def text(self) -> str:
         return "точность отчётов: " + ", ".join(
             f"{s} {self.p(s):.0%}/{self.n(s)}" + ("" if self.trusted(s) else " ⚠️ хуже монетки — к Центру") for s in SOURCES)
+
+
+DECAY = float(os.getenv("BRAIN_SKILL_DECAY", "0.99"))   # затухание, когда время сделки неизвестно (тесты)
+HALF_H = float(os.getenv("BRAIN_SKILL_HALF_H", "72"))     # полураспад честной мерки по времени: 3 суток
+
+
+def reg_stats(a) -> tuple[float, float, float] | None:
+    if not isinstance(a, dict) or "svp" not in a or a["n"] <= 0:
+        return None
+    n = a["n"]
+    cv = a["svp"] / n - (a["sv"] / n) * (a["sp"] / n)
+    vv = a["svv"] / n - (a["sv"] / n) ** 2
+    pp = a["spp"] / n - (a["sp"] / n) ** 2
+    ne = min(n, a.get("h", n))                    # оценок для значимости — не больше числа разных часов
+    if vv <= 1e-9:
+        return 0.0, 0.0, ne                       # голос всегда один и тот же — информации нет
+    return cv / vv, (cv / math.sqrt(vv * pp) if pp > 1e-12 else 0.0), ne
+CUT_KINDS = (("Т-3", "мозг: Т-3 не догонять"), ("решение мозга", "мозг: доводы отделов"), ("Р-17", "риск-офис: сценарии"),
+             ("сценари", "риск-офис: сценарии"), ("стоп-кран", "стоп-кран"), ("директива", "директива Центра"),
+             ("волатильн", "всплеск волатильности"), ("золот", "риск бота до золотого стопа"),
+             ("риск бота", "риск бота до золотого стопа"), ("ученик", "ученик"), ("быстр", "быстрый цикл"))
+
+
+def cut_kinds(why: str) -> list[str]:
+    """Типы урезания по его причине (одна заявка может быть урезана несколькими)."""
+    out = []
+    for part in (why or "").split(";"):
+        if "ранее:" in part:
+            part = part.split("ранее:", 1)[1]
+        for k, name in CUT_KINDS:
+            if k in part:
+                if name not in out:
+                    out.append(name)
+                break
+    return out or ["другое"]
 
 
 CUT_MIN = int(os.getenv("BRAIN_CUT_MIN", "20"))   # урезанных сделок, после которых судим об источнике урезания
@@ -369,11 +465,90 @@ def cut_useful(trust: Trust, src: str) -> tuple[bool, str]:
     return cut_win < base, line
 
 
-def check(trust: Trust, dec: dict, pnl: float) -> list[str]:
+BOT_MIN = 5          # сделок бота, после которых его голоса сравниваются с его же средним итогом
+
+
+def score_money(trust: Trust, dec: dict, pnl: float, pct: float | None, bot: str = "", t: float | None = None) -> list[str]:
+    """04.12 честная мерка (см. Trust.ew): урезание — в $ против той же сделки полным размером; голос отдела, закона,
+    главы учебника и «большинство» — по итогу сделки относительно среднего итога обычной сделки."""
+    out = []
+    trust.t_now = t
+    asked, appr = _f(dec.get("asked")), _f(dec.get("approved"))
+    if dec.get("verdict") == "урезано" and asked and appr and asked > appr > 0:
+        saved = -pnl * (asked / appr - 1)              # урезанная сделка в минусе — сберегли; в плюсе — недобрали
+        trust.ew("урезания $", saved)
+        kinds = cut_kinds(dec.get("why") or "")
+        for k in kinds:                                # несколько причин — вклад делится поровну, без двойного счёта
+            trust.ew(f"урезания $: {k}", saved / len(kinds))
+        out.append(f"урезание {'сберегло' if saved > 0 else 'недобрало'} {abs(saved):,.0f}$")
+    if pct is None:
+        return out
+    if bot:
+        # 04.12 (ветка режима): сравнение внутри бота. Трендовые боты всегда идут по режиму и 03.12 входили поздно —
+        # без этой поправки их слабые входы записывались в вину голосу «режим рынка». Сравниваем итог сделки со
+        # средним итогом того же бота (свежее весит больше), а не со всеми сделками подряд.
+        k = f"бот: {bot}"
+        a = trust.st.get(k)
+        if not isinstance(a, dict) or "s" not in a:
+            a = trust.st[k] = {"s": 0.0, "n": 0.0, "c": 0}
+        enough = a["c"] >= BOT_MIN
+        adj = pct - (a["s"] / a["n"] if a["n"] else 0.0)
+        trust._fade(a, ("s", "n"))
+        a["s"], a["n"], a["c"] = a["s"] + pct, a["n"] + 1, a["c"] + 1
+        if not enough:
+            return out
+        pct = adj
+    seen = set()
+    for d, v, *_ in list(dec.get("votes") or []) + list(dec.get("laws") or []):
+        if d not in seen:
+            seen.add(d)
+            trust.reg(f"вклад: {d}", 1.0 if v > 0 else -1.0 if v < 0 else 0.0, pct)
+    if dec.get("votes"):          # закон и глава учебника звучат не в каждой сделке: молчал — значит «воздержался»
+        for k in [k for k in trust.st if k.startswith("вклад: ") and k != "вклад: большинство"]:
+            if k[7:] not in seen:
+                trust.reg(k, 0.0, pct)
+    za = sum(1 for d, v, *_ in (dec.get("votes") or []) if v > 0)
+    pr = sum(1 for d, v, *_ in (dec.get("votes") or []) if v < 0)
+    if dec.get("votes"):
+        trust.reg("вклад: большинство", 1.0 if za > pr else -1.0 if pr > za else 0.0, pct)
+    return out
+
+
+def skill_map(trust: Trust, top: int = 12) -> str:
+    """Карта решений мозга по честной мерке: урезания по типам (сберегли/недобрали в $) и голоса (доля пользы, вес)."""
+    from .decide import _w
+    cuts = []
+    for k, a in trust.st.items():
+        if k.startswith("урезания $: ") and isinstance(a, dict) and a.get("n"):
+            cuts.append((k.split(": ", 1)[1], a["pos"] - a["neg"], a["pos"] / max(a["pos"] + a["neg"], 1e-9), a["n"]))
+    vo = []
+    for k, a in trust.st.items():
+        r = reg_stats(a) if k.startswith("вклад: ") else None
+        if r and r[2] >= 1:
+            d = k.split(": ", 1)[1]
+            vo.append((d, r[0], r[1], r[2], _w(trust, d) if d != "большинство" else None))
+    if not cuts and not vo:
+        return "💵 Честная мерка (вклад в $): оценок пока нет."
+    out = ["💵 Честная мерка мозга (вклад в деньгах, свежее весит больше): урезание — $ против той же сделки полным "
+           "размером; голос — на сколько п.п. меняется итог сделки на ступень голоса (против → воздержался → за) "
+           "в сравнении с другими сделками тех же дней"]
+    if cuts:
+        out.append("   урезания: " + "; ".join(f"{k} {net:+,.0f}$ ({sh:.0%}, {n:.0f})"
+                                            for k, net, sh, n in sorted(cuts, key=lambda x: x[1])))
+    if vo:
+        vo.sort(key=lambda x: x[1])
+        out.append("   голоса: " + "; ".join(f"{d} {100 * b:+.1f} п.п./{n:.0f}" + (f" вес {w:g}" if w is not None else "")
+                                         for d, b, c, n, w in vo[:top]) + (" …" if len(vo) > top else ""))
+    return "\n".join(out)
+
+
+def check(trust: Trust, dec: dict, pnl: float, pct: float | None = None, bot: str = "",
+          t: float | None = None) -> list[str]:
     """Сверка решения с итогом сделки. Возвращает строки «что мозг понял» для паспорта сделки."""
     out = []
     if not pnl:
         return out
+    out += score_money(trust, dec, pnl, pct, bot, t)
     win = pnl > 0
     lv = dec.get("learn") or ""
     if lv in ("против", "сильно против", "за"):
@@ -413,11 +588,22 @@ class Advisor:
         self.logged: dict = {}
         self.decisions: dict[str, dict] = {}    # номер решения → что говорили отчёты (для проверки после закрытия)
         self.trust = Trust(eng.cfg.state_dir if eng.persist else None)
+        if eng.persist and "_засев" not in self.trust.st:
+            try:                                   # 04.12: честная мерка стартует с опыта последней недели, а не с нуля
+                n = seed(self.trust, Path(eng.cfg.state_dir))
+                self.trust.st["_засев"] = {"сделок": n}       # один раз, даже если сделок не было (после обнуления)
+                self.trust.save()
+                if n:
+                    print(f"brain_trust: честная мерка засеяна по {n} закрытым сделкам", flush=True)
+            except Exception as ex:  # noqa: BLE001 — засев не мешает торговле
+                print(f"brain_trust seed error: {type(ex).__name__}: {ex}", flush=True)
 
     def note(self, did: str, verdict: str, learn: dict, risk: dict | None, votes: list | None = None,
-             cuts: list | None = None, advisory: list | None = None) -> None:
+             cuts: list | None = None, advisory: list | None = None, laws: list | None = None, why: str = "",
+             asked: float | None = None, approved: float | None = None) -> None:
         self.decisions[did] = {"verdict": verdict, "learn": learn["verdict"], "cuts": cuts or [],
-                               "advisory": advisory or [],
+                               "advisory": advisory or [], "laws": [(d, v) for d, v, *_ in (laws or [])],
+                               "why": why, "asked": asked, "approved": approved,
                                "against": bool(risk and risk.get("against")),
                                "worst5_usd": (risk or {}).get("worst5_usd"), "votes": votes or []}
         if len(self.decisions) > 5000:
@@ -436,7 +622,12 @@ class Advisor:
         dec = self.decisions.pop(did, None) or (self._from_file(did) if did and self.eng.persist else None)
         if not dec:
             return ""
-        lines = check(self.trust, dec, float(rec.get("pnl") or 0))
+        try:
+            tc = datetime.fromisoformat(str(rec.get("close_utc"))).timestamp()
+        except ValueError:
+            tc = float(self.eng.now or 0) or None
+        lines = check(self.trust, dec, float(rec.get("pnl") or 0), _f(rec.get("pnl_pct")),
+                      str(rec.get("base") or rec.get("bot") or ""), tc)
         self.trust.save()
         return f"проверка решения {did}: " + "; ".join(lines) + ". " + self.trust.text() if lines else ""
     def _roots(self) -> tuple[list[Path], Path]:
@@ -557,6 +748,76 @@ INDEX_FIRST_BYTES = 16 << 20                                  # при перв�
 _INDEX: dict[str, list] = {}                                   # путь → [смещение, {номер решения: справка}]
 
 
+SEED_BYTES = 12 << 20          # засев честной мерки: хвост tradedb/index.csv (≈ последние дни арены)
+SEED_DAYS = 7
+_VOTE_LINE = None
+
+
+def seed(trust: Trust, state_dir: Path, now: datetime | None = None) -> int:
+    """Засеять честную мерку закрытыми сделками последних SEED_DAYS дней из tradedb/index.csv: голоса отделов, законов
+    и глав учебника берутся из обоснования входа (строки «• отдел: за/против/воздерживается»), урезания — из
+    dossiers.csv. Читается только хвост файла. Возвращает число учтённых сделок."""
+    import io
+    import re
+    global _VOTE_LINE
+    if _VOTE_LINE is None:
+        _VOTE_LINE = re.compile(r"• ([^:\n•]+): (за|против|воздерживается)")
+    from .deputy import VOICES
+    p = Path(state_dir) / "tradedb" / "index.csv"
+    if not p.exists():
+        return 0
+    with p.open("rb") as fh:
+        head = next(csv.reader([fh.readline().decode("utf-8", "replace")]), [])
+        size = fh.seek(0, 2)
+        off = max(0, size - SEED_BYTES)
+        fh.seek(off)
+        if off:
+            fh.readline()
+        rec_start = re.compile(rb"^\d+,\d{4}-\d\d-\d\dT")
+        while True:
+            at = fh.tell()
+            ln = fh.readline()
+            if not ln or rec_start.match(ln):
+                fh.seek(at)
+                break
+        text = fh.read().decode("utf-8", "replace")
+    col = {k: i for i, k in enumerate(head)}
+    if not all(k in col for k in ("close_utc", "pnl", "pnl_pct", "brain_in")):
+        return 0
+    now = now or datetime.now(timezone.utc)
+    since = (now.timestamp() - SEED_DAYS * 86400)
+    dix = dossier_index(state_dir)
+    rows = []
+    for r in csv.reader(io.StringIO(text)):
+        if len(r) < len(head):
+            continue
+        try:
+            t = datetime.fromisoformat(r[col["close_utc"]]).timestamp()
+        except ValueError:
+            continue
+        if t >= since:
+            rows.append((t, r))
+    rows.sort(key=lambda x: x[0])
+    n = 0
+    for _t, r in rows:
+        pnl, pct = _f(r[col["pnl"]]), _f(r[col["pnl_pct"]])
+        if not pnl or pct is None:
+            continue
+        txt = r[col["brain_in"]]
+        votes, laws = [], []
+        for d, v in _VOTE_LINE.findall(txt):
+            d = d.strip()
+            sv = 1 if v == "за" else -1 if v == "против" else 0
+            (votes if d in VOICES else laws).append((d, sv))
+        m = re.search(r"(А?М-[0-9]{4}-[0-9]{4}-[^ :]+)", txt)
+        dd = dict(dix.get(m.group(0)) or {}) if m else {}
+        dd.update(votes=votes, laws=laws)
+        bot = r[col["base"]] if "base" in col else r[col["bot"]] if "bot" in col else ""
+        score_money(trust, dd, pnl, pct, bot, _t)
+        n += 1
+    return n
+
+
 def dossier_index(state_dir: Path) -> dict:
     """Номер решения → что говорили отчёты; файл дочитывается с прошлого места, без повторного чтения целиком."""
     from collections import OrderedDict
@@ -582,9 +843,11 @@ def dossier_index(state_dir: Path) -> dict:
     for r in rows:
         if len(r) <= col["decision_id"] or r[0] == "time_utc" or not r[col["decision_id"]]:
             continue
-        idx[r[col["decision_id"]]] = {"verdict": r[col["verdict"]], "learn": r[col["learn_verdict"]],
-                                      "against": r[col["situation_against"]] == "да",
-                                      "worst5_usd": _f(r[col["scen_worst5_usd"]])}
+        e = {"verdict": r[col["verdict"]], "learn": r[col["learn_verdict"]],
+             "against": r[col["situation_against"]] == "да", "worst5_usd": _f(r[col["scen_worst5_usd"]])}
+        if e["verdict"] == "урезано" and "asked_usd" in col and len(r) > max(col["asked_usd"], col["approved_usd"]):
+            e.update(why=r[col["why"]], asked=_f(r[col["asked_usd"]]), approved=_f(r[col["approved_usd"]]))
+        idx[r[col["decision_id"]]] = e
     del rows
     while len(idx) > INDEX_KEEP:
         idx.popitem(last=False)

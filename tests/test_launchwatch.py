@@ -33,6 +33,7 @@ def test_launch_call_is_red_and_step_returns_calls(tmp_path, monkeypatch):
     assert oversight.severity(f"{lw.PREFIX}: загрузка: в сделках 15% денег") == "red"
     w = lw.LaunchWatch(tmp_path)
     w.score_t = 1e18                                  # балл не считаем в тесте
+    w.born = 0.0                                      # процесс давно жив (прогрев после перезапуска позади)
     monkeypatch.setattr(lw.LaunchWatch, "snapshot", lambda self, eng, now, pulse=None: {"gross1": 0.1, "equity": 1})
     calls = w.step(SimpleNamespace(), T0 + 3000)
     assert calls and calls[0][0] == "call" and calls[0][2].startswith(lw.PREFIX)
@@ -97,3 +98,13 @@ def test_launch_norm_by_risk_budget(monkeypatch):
     low = {"gross1": 0.2, "risk_use": 0.4, "equity": 10000}
     d = lw.deviations(low, T0 + 3600)
     assert d and "риск-бюджет занят на 40%" in d[0]
+
+
+def test_no_util_call_right_after_restart(tmp_path, monkeypatch):
+    """04.12 вызов №593: сразу после перезапуска установкой «риск-бюджет 0%, в сделках 0%» — не беда."""
+    import time as _t
+    from tradebot.crypto import launchwatch as lw
+    w = lw.LaunchWatch(tmp_path)
+    monkeypatch.setattr(lw, "active", lambda now, score: True)
+    monkeypatch.setattr(w, "snapshot", lambda eng, now, pulse=None: {"gross1": 0.0, "risk_use": 0.0})
+    assert not any("загрузка" in c[2] for c in w.step(None, _t.time() + 10 ** 6))

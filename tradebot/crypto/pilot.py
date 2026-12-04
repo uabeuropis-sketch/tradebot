@@ -352,7 +352,19 @@ def risk_room(eng, bot: str, coin: str, q: float, price: float) -> tuple[float, 
     room = cap - used
     why = (f"риск бота до стопов ${used:.0f} из ${cap:.0f} ({book_risk(eng, bot):.1%} капитала); "
            f"стоп не ближе {GOLD_MIN_ATR:g} часовых диапазонов — позиций меньше")
-    if w:                                      # и общий риск всех учебных рукавов — не больше SCHOOL_BOOK_RISK кошелька
+    need = (fl * (abs(q0) + abs(q)) - before) if fl > 0 else 1e-9 * eq
+    if not w and room < need:
+        # 04.12 слой 1 динамичных лимитов (riskdial.py): свой лимит бота кончился — заём из простаивающего бюджета
+        # счёта, под потолком дневного закона с запасом на гэп; законы сделки и позиции не меняются
+        try:
+            from . import riskdial
+            ex, ewhy = riskdial.pool_extra(eng, bot, cap, eq, coin)
+            if ex > 0:
+                room += ex
+                riskdial.note(eng, bot, coin, "пул", ewhy)
+        except Exception as e_:  # noqa: BLE001 — пул не должен ломать проверку
+            print(f"riskdial pool error: {type(e_).__name__}: {e_}", flush=True)
+    if w:                                     # и общий риск всех учебных рукавов — не больше SCHOOL_BOOK_RISK кошелька
         cap_w = toolkit.book_risk() * w
         used_w = sum(open_risk(eng, b_) for b_ in eng.account.sleeves if toolkit.is_school(b_))
         if cap_w - used_w < room:

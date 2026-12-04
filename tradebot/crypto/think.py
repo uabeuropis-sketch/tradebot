@@ -121,8 +121,9 @@ def _wisdom(sd) -> str:
     """04.12: памятка «от отца сыну» — ёмкие правила + выученное на повторах наших ошибок (kb/wisdom.py)."""
     try:
         from ..kb import wisdom
-        from . import pessimist
-        return "\n\n" + wisdom.text(sd) + "\n" + pessimist.LLM_ROLE + "\n" + pessimist.text(pessimist._last(sd))
+        # 04.12 07:10 (вопрос Станислава «отец — лишняя структура?»): роль «отца» в запросе к ИИ убрана — это
+        # 6 проверок в коде (pessimist.py), а не отдельный ИИ-слой; бюджет ИИ на него не тратим. Тень вето — до 11.12.
+        return "\n\n" + wisdom.text(sd)
     except Exception:  # noqa: BLE001
         return ""
 
@@ -723,6 +724,11 @@ def plan_case(eng) -> str:
         hb = hunt.brief(arenaproc.arena_dir(eng.cfg.state_dir))
         if hb:
             parts.append(hb)
+        if getattr(eng, "arena_names", None) is None:   # 04.12 динамичные лимиты (riskdial.py)
+            from . import riskdial
+            rb = riskdial.brief(eng)
+            if rb:
+                parts.append(rb)
     except Exception:  # noqa: BLE001
         pass
     try:

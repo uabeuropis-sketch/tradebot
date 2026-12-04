@@ -122,13 +122,28 @@ class Engine:
             # 84 сделках против −$2 124 у контроля orig_trend на 49): мозг слушает оба отчёта (обучение и риск-офис),
             # сценарный риск и реакцию на ситуацию рынка. Всё только урезает вход или закрывает позицию против
             # движения — ужесточение, законы не тронуты. MAIN_TREND_GATES=off — как было.
+            gated = set()
             if os.getenv("MAIN_TREND_GATES", "off").lower() in ("on", "yes", "1"):
-                for b in self.bots:
-                    if b.name == "trend":
-                        b.learn_gate = b.risk_gate = b.scen_risk = b.situ_react = True
+                gated.add("trend")
+            # 04.12 пул ботов (ветка «Пересобрать пул ботов»): то же для сетки и лесенки ядра. Арена 02–04.12, одни и те же
+            # входы, разный выход: ladder_brain +$44 / ladder_sc +$46 (средний убыток −$0,5 / −$0,2) против ladder_same
+            # −$110 (−$6,9); grid_brain +$2 против grid_same −$53. Минус возврата к среднему — редкие крупные стопы
+            # (основной: 53 тейка +$93, 2 стопа лесенки −$275); сценарный риск-офис закрывает такие позиции раньше стопа.
+            # Только ужесточение (закрыть/урезать, вход не увеличивает). MAIN_BRAIN_EXIT= (пусто) — как было.
+            gated |= {x.strip() for x in os.getenv("MAIN_BRAIN_EXIT", "").split(",") if x.strip()}
+            for b in self.bots:                # 04.12 пул ботов: размер тренда/пробоя от стопа (Bot.stop_budget)
+                sb = float(os.getenv(f"MAIN_STOP_BUDGET_{b.name.upper()}", "0") or 0)
+                if sb > 0 and b.name in ("trend", "breakout"):
+                    b.stop_budget = sb
+            for b in self.bots:
+                if b.name in gated:
+                    b.learn_gate = b.risk_gate = b.scen_risk = b.situ_react = True
         self.mkt = 0                             # направление рынка по ширине (+1/−1), 0 — рынок не повернул
         self.mkt_why = ""
         self.brain = Brain(self)
+        # 04.12 уверенность мозга в слое динамичных лимитов (riskdial.conviction): живое доказательство + доводы «отца»
+        from . import brainconf
+        brainconf.register()
         # 01.12 стоп-кран риск-офиса (crane.py): капсула −5% от пика → вдвое, −7,5% → закрыть и выключить (как в фондах)
         from .crane import Crane
         self.crane = Crane(self)

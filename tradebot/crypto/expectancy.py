@@ -12,6 +12,12 @@
 03.12 (Ц-47: сетка за сутки — 34 лонга −1,13$ на сделку и 13 шортов −0,16$, а отсев запретил ОБЕ стороны на 24 ч;
 в режиме «падение» это закрыло сетке именно ту сторону, которую дал отдел режима): каждая сторона отсеивается по
 своему ожиданию и только на своих ≥ MIN_N сделках. Сторона без достаточной истории не запрещается.
+
+04.12 (Ц-68: после сброса счёта к $10k в 01:00 NY отсев в 06:17 UTC запретил сетке шорты по сделкам ДО сброса —
+trades.csv при сбросе не архивируется, он остаётся для обучения): окно считается только с момента последнего сброса
+(reset_<метка>.json рядом с состоянием, фаза done). Директивы отсева, выданные после сброса по сделкам старого счёта,
+снимаются, если на новом счёте у этой стороны нет ≥ MIN_N сделок с минусом. Законы не ослабляются: как только новый
+счёт сам наберёт ≥ MIN_N убыточных сделок, отсев сработает как раньше.
 """
 from __future__ import annotations
 
@@ -33,6 +39,22 @@ def _ts(s: str) -> float:
         return 0.0
 
 
+def reset_ts(state_dir: Path) -> float:
+    """Время последнего завершённого сброса счёта (reset_<метка>.json, фаза done), 0 — сбросов не было."""
+    import json
+    best = 0.0
+    for p in Path(state_dir).glob("reset_*.json"):
+        try:
+            d = json.loads(p.read_text())
+        except (OSError, ValueError):
+            continue
+        if not isinstance(d, dict) or d.get("phase") != "done":
+            continue
+        t = float(d.get("t_begin") or d.get("t_done") or 0)
+        best = max(best, t)
+    return best
+
+
 def stats(state_dir: Path, now: float, hours: float = HOURS, by_side: bool = False) -> dict:
     """{бот: {n, win, avg_win, avg_loss, exp, total}} по закрытиям за hours; by_side — ключ (бот, сторона)."""
     out: dict[str, list[float]] = {}
@@ -41,7 +63,7 @@ def stats(state_dir: Path, now: float, hours: float = HOURS, by_side: bool = Fal
             rows = deque(csv.DictReader(fh), maxlen=50000)
     except OSError:
         return {}
-    since = now - hours * 3600
+    since = max(now - hours * 3600, reset_ts(state_dir))          # 04.12 Ц-68: сделки старого счёта не судят новый
     # 02.12: после SIGKILL позиция закрывалась в журнале второй раз сразу после перезапуска (в счёте — одно, последнее
     # закрытие); у строк разные номера, позицию узнаём по боту, монете, стороне и средней цене входа. Из двух закрытий
     # одной позиции в пределах REPEAT_S считаем последнее; закрытия дальше по времени — разные сделки (лесенка).
@@ -91,7 +113,7 @@ def cull(eng, book: str, now: float, st: dict | None = None) -> list[str]:
     st = st if st is not None else stats(eng.cfg.state_dir, now, by_side=True)
     bk = directives.get(eng)
     names = getattr(eng, "names", {}) or {}
-    out = []
+    out = _lift_pre_reset(eng, bk, st, now, names)
     for key, s in sorted(st.items(), key=lambda kv: kv[1]["exp"]):
         if s["n"] < MIN_N or s["exp"] >= 0:
             continue
@@ -108,6 +130,27 @@ def cull(eng, book: str, now: float, st: dict | None = None) -> list[str]:
             bk.add(book, bot, "*", k, str(HOURS), why, now)
         side_txt = f" в {side}" if side in ("лонг", "шорт") else ""
         out.append(f"⛔ {names.get(bot, bot)}: входы{side_txt} выключены на {HOURS} ч — {why}")
+    return out
+
+
+def _lift_pre_reset(eng, bk, st: dict, now: float, names: dict) -> list[str]:
+    """Снять директивы отсева, выданные по сделкам до сброса счёта: новый счёт их не подтверждает (04.12 Ц-68)."""
+    rt = reset_ts(eng.cfg.state_dir)
+    if not rt:
+        return []
+    out = []
+    side_of = {"no_long": "лонг", "no_short": "шорт"}
+    for d in list(bk.active(now)):
+        if not str(d.get("why", "")).startswith(TAG) or d.get("kind") not in side_of:
+            continue
+        if float(d.get("t") or 0) - HOURS * 3600 >= rt:
+            continue                                     # окно директивы целиком после сброса — судил новый счёт
+        s = st.get((d["bot"], side_of[d["kind"]])) or st.get(d["bot"])
+        if s and s["n"] >= MIN_N and s["exp"] < 0:
+            continue                                     # новый счёт сам подтверждает минус — запрет стоит
+        bk.cancel(d["id"])
+        out.append(f"↩️ {names.get(d['bot'], d['bot'])}: снят {d['id']} ({side_of[d['kind']]}) — выдан по сделкам "
+                   f"до сброса счёта, на новом счёте {s['n'] if s else 0} сделок этой стороны")
     return out
 
 

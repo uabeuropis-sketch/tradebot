@@ -100,8 +100,8 @@ def signal(coin: str, side: int, now: float) -> dict | None:
         try:
             if c.get("coin") != coin or int(c.get("d", 0)) != side or now - float(c.get("t", 0)) > FRESH_S:
                 continue
-            if float(c.get("atr") or 0) <= 0:
-                continue
+            if float(c.get("atr") or 0) <= 0 or c.get("entry_ok") is False:
+                continue                              # entry_ok=False: не из лучших на сторону за проход (одна ставка)
         except (TypeError, ValueError):
             continue
         if best is None or c.get("score", 0) > best.get("score", 0):

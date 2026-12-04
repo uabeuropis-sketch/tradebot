@@ -158,7 +158,7 @@ def test_call_echo_of_open_alert_is_not_new_alert():
             "до 1.0% капитала бота. Монета у бота на паузе 24 ч.")
     assert alertq.classify(echo) is None
     own = "📞 Вызов Центра №335: чекап: «сделки пересчитаны независимо» не выполнено — расхождения: арена 51"
-    assert alertq.classify(own) is not None
+    assert alertq.classify(own) is None          # 04.12: вызов надзора ведёт счёт сам, отдельной Т-N не нужно
 
 
 def test_brain_refusal_after_block_is_not_anomaly():
@@ -182,3 +182,11 @@ def test_streak_block_lasts_no_longer_than_pause(tmp_path):
     e.now = t0 + oversight.COOLDOWN_H * 3600 + 60
     assert e.brain.review("grid", coin, 50 / px, px, True, "тест") > 0
     assert e.loss_run["grid"] == 0
+
+
+def test_oversight_call_is_not_a_second_alert(tmp_path):
+    """04.12: вызов надзора №542 становился ещё и Т-643 — одна проблема, два ответа. Вызов ведёт счёт сам."""
+    from tradebot.crypto import alertq
+    out = alertq.capture(tmp_path, "📞 Вызов Центра №542: основной: мозг отклонил 34 из 34 заявок за час — причины: закон С-5 ×17")
+    assert "📥 Т-" not in out
+    assert not alertq.load(tmp_path)["rows"]

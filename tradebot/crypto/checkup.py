@@ -56,9 +56,27 @@ def check_brain_saw_entries(state_dir: Path, now: float, book: str) -> dict:
     since = (datetime.fromtimestamp(now, timezone.utc) - timedelta(days=1)).isoformat(timespec="seconds")
     rows = [r for r in _rows(Path(state_dir) / "trades.csv")
             if (r.get("time_utc") or "") >= since and r.get("action") in ("открыта", "добор")]
-    bad = [r.get("id", "?") for r in rows if not (r.get("brain") or "").strip()]
+    miss = [r for r in rows if not (r.get("brain") or "").strip()]
+    old = [r.get("id", "?") for r in miss if _dust_before_guard(r)]
+    bad = [r.get("id", "?") for r in miss if not _dust_before_guard(r)]
     return {"name": f"каждый вход прошёл через мозг ({book})", "ok": not bad, "n": len(rows),
-            "detail": f"входов за сутки {len(rows)}" + (f", без решения мозга: {', '.join(bad[:10])}" if bad else "")}
+            "detail": f"входов за сутки {len(rows)}" + (f", без решения мозга: {', '.join(bad[:10])}" if bad else "")
+            + (f"; пыль до починки #464 (не вход, унаследовано): {', '.join(old[:10])}" if old else "")}
+
+
+# 04.12 (Центр, Д-6): «пылевые» открытия $0,00 (ноги пар 17:00 UTC) шли мимо мозга — мозг не решает по пустой заявке,
+# а бумага её исполняла. Корень закрыт в paper.open (#464, 17:39 UTC): открывающая часть меньше MIN_OPEN_USD не
+# исполняется. Записи пыли ДО этой починки — унаследованные (как в ревизии), а любая пыль после — снова красная.
+DUST_GUARD_UTC = "2026-12-04T17:39:40+00:00"
+
+
+def _dust_before_guard(r: dict) -> bool:
+    try:
+        usd = abs(float(r.get("usd") or 0))
+    except ValueError:
+        return False
+    # только пустая заявка ($0,00) — по ней мозгу нечего решать; вход на $1+ без решения остаётся красным всегда
+    return usd < 0.005 and (r.get("time_utc") or "") < DUST_GUARD_UTC
 
 
 def check_leverage(state_dir: Path) -> dict:

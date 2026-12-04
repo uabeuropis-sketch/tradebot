@@ -54,6 +54,7 @@ CALL_REPEAT_H = 12                                       # та же беда в
 COOLDOWN_STREAK = int(os.getenv("OVERSIGHT_COOLDOWN_STREAK", "5"))
 COOLDOWN_H = float(os.getenv("OVERSIGHT_COOLDOWN_H", "4"))
 STREAK_CALL_FRESH_H = float(os.getenv("OVERSIGHT_STREAK_CALL_FRESH_H", "2"))   # короткая серия без новых убытков дольше — наблюдение
+STREAK_CALL_MIN_PCT = float(os.getenv("OVERSIGHT_STREAK_CALL_MIN_PCT", "0.001"))   # серия дешевле 0,1% счёта — наблюдение (№573)
 # 01.12 (тень dca24: 9 шортов подряд в убыток на растущем рынке): если сторона бота против рынка за неделю дала не
 # меньше SIDE_N закрытых сделок, в сумме минус и убыточных ≥ SIDE_LOSS_SHARE, мозг выключает эту сторону, пока рынок
 # против неё (проверка раз в 5 мин, срок SIDE_BAN_H, продлевается). Только арена: на основном v2 и так не входит против рынка.
@@ -356,7 +357,14 @@ class Oversight:
             # 04.12 (вызов №378 висел 11 ч, №463 — 6 ч): серия без новых убытков дольше STREAK_CALL_FRESH_H — наблюдение.
             # Длинная серия тоже: пауза мозга уже стоит (ниже, _cooldown), новых убытков нет — звонить не о чем.
             stale = now - (_ts(last) or now) > STREAK_CALL_FRESH_H * 3600
-            if c_lvl and n >= c_lvl and not stale:
+            # 04.12 (вызов №573: «3 убытка подряд, убыток $0» сразу после сброса): серия на копейках — наблюдение;
+            # вызов — когда серия стоит хотя бы STREAK_CALL_MIN_PCT счёта (0,1%).
+            try:
+                eq_ = float(eng.account.equity(eng.prices or {}))
+            except Exception:  # noqa: BLE001
+                eq_ = 0.0
+            tiny = eq_ > 0 and -s < STREAK_CALL_MIN_PCT * eq_
+            if c_lvl and n >= c_lvl and not stale and not tiny:
                 add("call", f"«{nm(bot)}» {n} убыточных сделок подряд (убыток ${-s:,.0f})")
             elif n >= w_lvl:
                 long_ones.append(f"{nm(bot)} ×{n}")

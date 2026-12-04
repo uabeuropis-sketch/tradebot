@@ -122,6 +122,59 @@ def _key(text: str) -> str:
     return re.sub(r"[\d.,%+−$-]+", "N", text)
 
 
+# ---------- три уровня тревог (04.12, решение Станислава) ----------
+# «Приходит только срочная тревога — деньги, убытки, риски, стопы, обвал; остальное — в папку для чекапа, Центр
+# разбирает её каждые 30 минут.» Уровни (docs/OVERSIGHT_RU.md):
+#   КРАСНЫЙ — вызов сразу: дневной лимит, просадка от пика, позиция без стопа, дорогая сделка или бот за сутки,
+#             обвал BTC, сервер/служба/торговля стоит (тишина книги), бот остановлен, свежая серия убытков,
+#             портфель против рынка.
+#   ОРАНЖЕВЫЙ — вызов, если держится ORANGE_RUN проверок подряд или появляется ORANGE_N раз за ORANGE_S:
+#             ошибки биржи и заявок, сверка, нет свежих цен, отставание версии, застрявшая позиция,
+#             все в одну сторону, пробой коридора, бот на паузе, −2% за день; простой депозита — если ниже плана дня (UTIL_PLAN) дольше UTIL_PLAN_H.
+#   ТИХО — строка в checkup_inbox.csv (ветка reports, latest/), Центр разбирает на чекапе; если вспыхивает
+#             ESCALATE_N раз за ESCALATE_S — становится вызовом с пометкой ⏫.
+RED_RE = re.compile(
+    r"исчерпан дневной лимит|дневн\S* лимит убытка|портфель на паузе|от пика|без стоп|стоила|потерял|обвал|"
+    r"BTC [^.]{0,30}за час|сервер не|служба|не отвечает|завис|упал|бот остановлен|торговля стоит|тишина|"
+    r"убыточных сделок подряд|против рынка|против него|против нас", re.I)
+ORANGE_RE = re.compile(
+    r"ошибк|отклон|биржа|ордер|сверка не сходится|нет свежих цен|устарел|отстаёт|самообновление|застрял|"
+    r"одну сторону|пробой коридора|на паузе|за день|депозит простаивает", re.I)
+QUIET_PREFIX = ("чекап:", "очередь тревог:", "разбор причин:", "мозг отклонил", "простой:")
+ORANGE_RUN = int(os.getenv("OVERSIGHT_ORANGE_RUN", "3"))
+ORANGE_N = int(os.getenv("OVERSIGHT_ORANGE_N", "5"))
+ORANGE_S = float(os.getenv("OVERSIGHT_ORANGE_S", "1800"))
+ESCALATE_N = int(os.getenv("OVERSIGHT_ESCALATE_N", "20"))
+ESCALATE_S = float(os.getenv("OVERSIGHT_ESCALATE_S", "1800"))
+INBOX = "checkup_inbox.csv"
+
+
+def severity(text: str) -> str:
+    """'red' / 'orange' / 'quiet' по тексту пункта надзора."""
+    t = text.split("дозор: ", 1)[-1] if text.startswith("дозор: ") else text
+    if t.startswith(QUIET_PREFIX):
+        return "quiet"
+    if RED_RE.search(t):
+        return "red"
+    if ORANGE_RE.search(t):
+        return "orange"
+    return "quiet"
+
+
+def urgent(text: str) -> bool:
+    """Срочно (красный или оранжевый) — то, что касается денег, риска и того, что торговля встала."""
+    return severity(text) != "quiet"
+
+
+def _util_below_plan(text: str) -> bool:
+    """Простой депозита: «в работе N%» ниже плана дня UTIL_PLAN (по умолчанию — норма UTIL_MIN)."""
+    m = re.search(r"в работе (\d+(?:[.,]\d+)?)%", text)
+    if not m:
+        return True
+    plan = float(os.getenv("UTIL_PLAN", os.getenv("UTIL_MIN", "0.5")))
+    return float(m.group(1).replace(",", ".")) / 100 < plan
+
+
 # ---------- проверки (чистые функции, тестируются по отдельности) ----------
 STARVE_H = float(os.getenv("OVERSIGHT_STARVE_H", "3"))
 STARVE_MIN = 3
@@ -654,7 +707,60 @@ class Oversight:
                 print(f"restore loss_run error: {type(e).__name__}: {e}", flush=True)
 
     # ---------- память, вызовы, файлы ----------
+    def _triage(self, items: list[dict], now: float) -> list[dict]:
+        """04.12: красный — вызов; оранжевый — вызов, если держится или повторяется; тихое — папка чекапа."""
+        prev = self.mem.get("open", {})
+        flap = self.mem.setdefault("flap", {})
+        run = self.mem.setdefault("run", {})
+        inbox, seen_now = [], set()
+        for it in items:
+            if it["level"] != "call":
+                continue
+            sev = severity(it["text"])
+            if sev == "red":
+                continue
+            k = _key(it["text"])
+            seen_now.add(k)
+            hits = [t for t in flap.get(k, []) if now - t < max(ORANGE_S, ESCALATE_S)]
+            if k not in prev:                          # новое появление (держится — не считаем каждую минуту)
+                hits.append(now)
+            flap[k] = hits
+            r = run.get(k) or [0, now]
+            run[k] = [r[0] + 1, r[1]]                  # сколько проверок подряд держится, с какого времени
+            if sev == "orange":
+                if "депозит простаивает" in it["text"]:
+                    hold = float(os.getenv("UTIL_PLAN_H", "1")) * 3600
+                    if _util_below_plan(it["text"]) and now - run[k][1] >= hold:
+                        continue
+                elif run[k][0] >= ORANGE_RUN or sum(1 for t in hits if now - t < ORANGE_S) >= ORANGE_N:
+                    continue
+            elif sum(1 for t in hits if now - t < ESCALATE_S) >= ESCALATE_N:
+                it["text"] = f"⏫ несрочное повторилось {len(hits)} раз за {ESCALATE_S / 60:.0f} мин: " + it["text"]
+                continue
+            it["level"] = "watch"
+            it["inbox"] = sev
+            if k not in prev:
+                inbox.append(it)
+        self.mem["run"] = {k: v for k, v in run.items() if k in seen_now}
+        self.mem["flap"] = {k: v for k, v in flap.items() if v and now - v[-1] < max(ORANGE_S, ESCALATE_S)}
+        if inbox:
+            try:
+                p = self.state_dir / INBOX
+                p.parent.mkdir(parents=True, exist_ok=True)
+                new = not p.exists()
+                with p.open("a", newline="") as fh:
+                    w = csv.writer(fh)
+                    if new:
+                        w.writerow(["time_utc", "level", "book", "key", "text", "n_30m"])
+                    for it in inbox:
+                        k = _key(it["text"])
+                        w.writerow([_iso(now), it["inbox"], it["book"], k[:120], it["text"], len(flap.get(k, []))])
+            except OSError as e:
+                print(f"checkup inbox write failed: {e}", flush=True)
+        return items
+
     def _update(self, items: list[dict], books: dict, now: float, acts: list[str]) -> str | None:
+        items = self._triage(items, now)
         cur = {}
         for it in items:
             k = _key(it["text"])

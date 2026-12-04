@@ -134,6 +134,7 @@ FAMILY_CAPSULE = {"trend": "trend", "breakout": "trend", "momentum": "trend", "b
 # Имя (без sch_/orig_/v1_) → капсула, где смысл бота не совпадает с классом (правки ветки капсул 04.12).
 NAME_CAPSULE = {"strong_weak": "pairs", "alts_btc": "pairs", "capit_bounce": "grid",
                 "carry": "carry", "basis": "carry", "basis_snap": "carry", "funding_clock": "carry",
+                "carry_cash": "carry", "carry_disp": "carry",
                 "edge": "hybrids"}
 
 

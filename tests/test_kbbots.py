@@ -33,7 +33,7 @@ def walk(n, seed, drift=0.0):
 
 def test_twenty_bots_registered_as_kb_strategies():
     ids = {s["id"]: s for s in STRATEGIES}
-    assert len(KB_BOTS) == 31
+    assert len(KB_BOTS) == 32
     for n, cls in KB_BOTS.items():
         assert n in ARENA_BOTS and n in ARENA_NAMES and n in ids, n
         assert live.strategy_of(n) == n
@@ -50,7 +50,7 @@ def test_agg_and_adx():
     assert x > 20 and pdi > mdi
 
 
-@pytest.mark.parametrize("name", sorted(set(KB_BOTS) - {"liq_snap", "whale_follow", "basis_snap", "funding_clock"}))
+@pytest.mark.parametrize("name", sorted(set(KB_BOTS) - {"liq_snap", "whale_follow", "basis_snap", "funding_clock", "squeeze_fade"}))
 def test_each_bot_enters_with_stop_on_right_side(tmp_path, name):
     coins = ["BTC", "ETH", "SOL", "XRP", "DOGE", "ADA", "LINK", "AVAX", "DOT", "LTC", "BNB"]
     e = ArenaEngine(CryptoConfig(coins=coins, trend_coins=["BTC"], state_dir=tmp_path), persist=False, bots=[name])
@@ -81,7 +81,13 @@ def test_our_bots_are_our_strategies_and_liq_snap_buys_cascade():
     from tradebot.crypto.kbbots import LiqSnapBot
     ours = {s["id"]: s for s in OURS}
     arena = {k for k in KB_BOTS if k in ours}
-    assert len(arena) == 11 and all(ours[k]["status"] == "arena" for k in arena)
+    assert len(arena) == 12 and all(ours[k]["status"] in ("arena", "refuted") for k in arena)
+    # 04.12: опровергнутые на истории сняты с арены по умолчанию, в базе — статус «refuted»
+    from tradebot.crypto.arena import RETIRED_DEFAULT
+    from tradebot.kb.ours import REFUTED
+    assert REFUTED and all(k in RETIRED_DEFAULT.split(",") and ours[k]["status"] == "refuted" for k in REFUTED)
+    from tradebot.kb.priority import level
+    assert all(level(k)[0] == 5 for k in REFUTED) and level("grid_to_trend")[0] == 4
     h = walk(100, 7)
     p = h[-1].close
     h.append(Bar(h[-1].t + 3600, p, p * 1.002, p * 0.90, p * 0.99))
@@ -161,3 +167,22 @@ def test_funding_clock_against_crowd_before_settlement(tmp_path, monkeypatch):
     monkeypatch.setattr(kbbots, "_fund", lambda c, now, hours=8: 0.1)              # обычный фандинг — молчим
     b2 = kbbots.FundingClockBot(["ETH"])
     assert not b2.before_settle(day + 3 * 3600 + 46 * 60)                         # не перед расчётом
+
+
+def test_squeeze_fade_shorts_squeeze_only_in_down_and_not_into_crowd(monkeypatch):
+    """04.12: сквиз вверх с продажей тени → шорт со стопом над тенью; лонга (каскад вниз) у бота нет;
+    мандат — только падение; фандинг ≤ −50% годовых (толпа в шорте) — пропуск."""
+    from tradebot.crypto import kbbots
+    from tradebot.crypto.kbbots import SqueezeFadeBot
+    h = walk(100, 7)
+    p = h[-1].close
+    up = h + [Bar(h[-1].t + 3600, p, p * 1.15, p * 0.998, p * 1.02)]
+    dn = h + [Bar(h[-1].t + 3600, p, p * 1.002, p * 0.90, p * 0.99)]
+    b = SqueezeFadeBot(["BTC"])
+    monkeypatch.setattr(kbbots, "_fund", lambda *a, **k: None)
+    sig = b.signal("BTC", up, up, SimpleNamespace(now=up[-1].t))
+    assert sig and sig[0] == -1 and sig[1] > up[-1].high > up[-1].close > sig[2]
+    assert b.signal("BTC", dn, dn, SimpleNamespace(now=dn[-1].t)) is None
+    monkeypatch.setattr(kbbots, "_fund", lambda *a, **k: -0.8)
+    assert b.signal("BTC", up, up, SimpleNamespace(now=up[-1].t)) is None
+    assert b.mandate == {"down": {-1}} and b.fam == "bear"

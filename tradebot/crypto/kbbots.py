@@ -653,6 +653,28 @@ class LiqSnapBot(KbBot):
         return None
 
 
+class SqueezeFadeBot(LiqSnapBot):
+    """Наша: шорт сквиза в падающем рынке (04.12, отдел гибридов; Станислав: «зарабатывать на обвале»).
+    В падении резкая свеча вверх ≥ 3 ATR к максимуму 48 ч, закрытая ниже середины (шорты выбило, покупателей
+    нет) — шорт: стоп над тенью + 0,2 ATR, цель 1,5R, держим ≤ 6 ч. Фильтр толпы: средний фандинг за 8 ч ≤ −50%
+    годовых — толпа всё ещё в шорте, топлива для второго сквиза много — пропуск. Год истории (59 инструментов,
+    тейкер 0,12%): 143 сделки, +48,5R, PF 2,98, обе половины в плюсе — единственная клетка liq_snap с плюсом
+    в обеих половинах. Шорт сквиза в боковике и росте — минус, поэтому мандат только «падение»."""
+    name, fam = "squeeze_fade", "bear"
+    risk = 0.005
+    F_CROWD = -0.50
+    mandate = {"down": {-1}}
+
+    def signal(self, coin, bars, hist, ctx):
+        sig = super().signal(coin, bars, hist, ctx)
+        if not sig or sig[0] != -1:
+            return None
+        f = _fund(coin, getattr(ctx, "now", 0) or 0, 8)
+        if f is not None and f <= self.F_CROWD:
+            return None
+        return sig[0], sig[1], sig[2], "шорт сквиза в падении: " + sig[3]
+
+
 class NewsConfirmBot(KbBot):
     """Наша: событие с подтверждением ценой. Свеча-событие ≥ 2,5 ATR, следующая продолжила в ту же сторону и не
     вернулась за середину события — вход по ходу, стоп за серединой события, выход на обратной свече или через 3 ч."""
@@ -808,6 +830,9 @@ class WeekendGridThinBot(KbBot):
     стоп 2 ATR, риск 0,25%; всё закрыть к 21 UTC воскресенья (до открытия CME)."""
     name, fam, need, hold_h = "weekend_grid_thin", "grid", 30, 24.0
     risk = 0.0025
+    # 04.12 год истории по режимам (BTC неделя к EMA 240 ч): плюс в обеих половинах только шорт в падении
+    # (+37,7R, PF 1,12, 774 сделки); лонги в боковике и падении −283R/−288R — назначение «шорт в падении».
+    mandate = {"down": {-1}}
 
     @staticmethod
     def _weekend(t: int) -> bool:
@@ -998,7 +1023,7 @@ KB_BOTS = {c.name: c for c in (Rsi2Bot, BollFadeBot, ZScoreBot, IbsBot, KeltnerF
                                IchimokuBot, TrendMtfBot, Nr7Bot, VolBreakoutBot, LondonBreakBot, BreakdownShortBot,
                                LowerHighShortBot, LiqSnapBot, NewsConfirmBot, SqueezeRideBot,
                                StopHuntReclaimBot, GridToTrendBot, BtcLeadAltsBot, SessionHandoffBot, WeekendGridThinBot,
-                               WhaleFollowBot, BasisSnapBot, FundingClockBot)}
+                               WhaleFollowBot, BasisSnapBot, FundingClockBot, SqueezeFadeBot)}
 ARENA_NAMES.update({
     "rsi2_crypto": "База: откат RSI(2)", "boll_fade": "База: возврат от полос Боллинджера",
     "zscore": "База: z-оценка к средней", "ibs": "База: IBS дня", "keltner_fade": "База: возврат от канала Кельтнера",
@@ -1013,7 +1038,7 @@ ARENA_NAMES.update({
     "grid_to_trend": "Наша: сетка → тренд", "btc_lead_alts": "Наша: BTC ведёт альты",
     "session_handoff": "Наша: пробой на смене сессий", "weekend_grid_thin": "Наша: сетка выходных",
     "whale_follow": "Наша: следом за лучшими кошельками", "basis_snap": "Наша: схождение перекоса перп/индекс",
-    "funding_clock": "Наша: часы фандинга"})
+    "funding_clock": "Наша: часы фандинга", "squeeze_fade": "Наша: шорт сквиза в падении"})
 
 # семья и по имени класса: конвейер арены (pipeline.py) и книга режимов читают regime_book.FAMILY_BY_CLASS
 from . import regime_book as _rb  # noqa: E402

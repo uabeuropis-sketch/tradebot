@@ -250,7 +250,7 @@ def test_our_strategies_marked_and_linked_to_shelves():
     ours = [s for s in kb.STRATEGIES if s["cat"] == "ours"]
     assert len(ours) == len(OURS) >= 15 and "наши" in kb.CATEGORIES["ours"].lower()
     for s in ours:
-        assert "наша" in s["who"] and s["status"] in ("know", "arena"), s["id"]
+        assert "наша" in s["who"] and s["status"] in ("know", "arena", "refuted"), s["id"]
         assert SHELF_LINKS[s["id"]] and s["id"] in NEEDS, s["id"]
         assert set(kb.STRAT_SHELVES[s["id"]]) == set(SHELF_LINKS[s["id"]]), s["id"]
     assert "·наша" in kb.brief("liq_cascade_long")

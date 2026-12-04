@@ -501,7 +501,7 @@ momentum» (Moskowitz, Ooi, Pedersen, 2012) — знак доходности з
 суточного хода против 0,89 у тренда; итог на минутных данных −$148 на $10 000 за 3 дня обвала (прогон без мозга).
 Арена с 04.12. ГИПОТЕЗА.
 ## Д-30 Наши: скорость и ИИ (liq_snap, news_confirm, squeeze_ride, stop_hunt_reclaim, grid_to_trend, btc_lead_alts, session_handoff, weekend_grid_thin) — ГИПОТЕЗА
-**Ключ:** liq_snap, news_confirm, squeeze_ride, stop_hunt_reclaim, grid_to_trend, btc_lead_alts, session_handoff, weekend_grid_thin, whale_follow, basis_snap, funding_clock
+**Ключ:** liq_snap, news_confirm, squeeze_ride, stop_hunt_reclaim, grid_to_trend, btc_lead_alts, session_handoff, weekend_grid_thin, whale_follow, basis_snap, funding_clock, squeeze_fade
 **Семья:** возврат к среднему / пробой / тренд / сетка (по боту) · **Порог поломки:** доля плюсовых < 35%
 **Главное правило:** реагируем на событие быстрее фонда (первый час, а не дневная свеча), стоп у каждой позиции, короткое удержание 3–12 ч.
 

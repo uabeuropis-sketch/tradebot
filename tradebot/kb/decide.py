@@ -48,6 +48,10 @@ def proof(strategy: str) -> dict:
     if strategy in BEST:
         b = BEST[strategy]
         return {"verdict": "гипотеза лучших", "sits": [], "regimes": set(b["regimes"]), "line": b["line"]}
+    from .ours import HISTORY            # 04.12 техосмотр наших гибридов по режимам (отдел гибридов)
+    if strategy in HISTORY:
+        v, line = HISTORY[strategy]
+        return {"verdict": v, "sits": [], "line": line}
     r = PS.get(PROOF_OF[strategy]) if strategy in PROOF_OF else None if strategy in SIMILAR else PS.get(strategy)
     if r:
         return r

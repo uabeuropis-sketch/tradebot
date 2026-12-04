@@ -345,6 +345,10 @@ class GridBot(Bot):
     def on_bar(self, coin, bar, ctx):
         s = self.st[coin]
         acc = ctx.account
+        if self.side and not getattr(self, "mkt_flip_h", 0):
+            # 04.12 чекап 11:00 NY (sch_grid_short ×85 «открывает только шорт»): после перезапуска «want» ещё не задан
+            # часовым шагом, по умолчанию был лонг — сетка всегда-в-шорт слала лонг-лоты до первого on_hour
+            s["want"] = self.side
         lots = s.setdefault("lots", [])
         if lots:
             # аудит 01.12: позицию могли закрыть или урезать снаружи (стоп-дублёр, Центр, книга ситуаций, сценарии),

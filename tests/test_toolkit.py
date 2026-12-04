@@ -342,3 +342,48 @@ def test_low_since_not_before_account_reset(tmp_path, monkeypatch):
     assert utilization._low_since(e, tmp_path, {"low_since": e.now - 40 * 3600}) == reset
     assert utilization._low_since(e, tmp_path, {"low_since": e.now - 3600}) == e.now - 3600
     assert "срок" in promises._eta("Д-68") and promises._eta("Д-1") == ""
+
+
+def test_fixed_side_grid_never_sends_long_lots_before_first_hour(tmp_path, monkeypatch):
+    """04.12 чекап 11:00 NY: sch_grid_short после перезапуска слал «сетка лонг» (×85 отказов) до первого on_hour."""
+    from tradebot.crypto.market import Bar
+    e = _main(tmp_path, monkeypatch)
+    g = next(b for b in e.bots if b.name == "sch_grid_short")
+    c = g.coins[0]
+    g.st[c] = {}
+    px = e.prices[c]
+    g.on_bar(c, Bar(e.now, px, px * 1.01, px * 0.95, px * 0.96), e._ctx("sch_grid_short"))
+    assert g.st[c]["want"] == -1 and g.st[c].get("side", -1) == -1
+    assert e.account.sleeves["sch_grid_short"].pos(c).qty <= 0
+
+
+def test_one_bet_gives_neutral_wallet_books_a_real_share_under_selector(tmp_path, monkeypatch):
+    """04.12 аудитор: отборщик полок (KB_SELECT) давал sch_relval/sch_pairs_rev 5% веса — $1,5 капитала, входов нет,
+    neutral_share 0 при бете 91%. При «одной ставке» нейтральные книги получают долю как выбранные; сумма ≤ доли кошелька."""
+    from tradebot.crypto import factor
+    e = _main(tmp_path, monkeypatch)
+    e._kb_select = {"picks": ["a", "b", "c", "d"]}
+    monkeypatch.setattr(toolkit, "_sel", lambda e_, n: None)
+    monkeypatch.setattr(factor, "one_bet", lambda e_, x=None: False)
+    w0 = toolkit.weights(e, "down")
+    monkeypatch.setattr(factor, "one_bet", lambda e_, x=None: True)
+    w1 = toolkit.weights(e, "down")
+    assert w1["sch_relval"] > 4 * w0["sch_relval"] and w1["sch_pairs_rev"] > 4 * w0["sch_pairs_rev"]
+    assert w1["sch_grid_short"] == w0["sch_grid_short"] or w1["sch_grid_short"] < w0["sch_grid_short"]
+    assert sum(w1.values()) <= toolkit.share() + 1e-9
+
+
+def test_neutral_leg_below_min_is_not_traded(tmp_path, monkeypatch):
+    """04.12 сравнение 11:30 NY: ноги нейтральных пар по $4–40 съедали комиссии. Нога < NEUTRAL_MIN_LEG ($200) —
+    мозг отказывает, а бот такую ногу и не шлёт; направленные рукава не задеты."""
+    from tradebot.crypto.codex import neutral_min_leg
+    e = _main(tmp_path, monkeypatch)
+    assert neutral_min_leg("sch_relval") == 200 and neutral_min_leg("relval") == 200
+    assert neutral_min_leg("sch_grid_short") == 0
+    c = e.cfg.coins[0]
+    px = e.prices[c]
+    q, verdict, why = e.brain._check_open("sch_relval", c, 40 / px, px, False)
+    assert q == 0 and verdict == "отклонено" and "нейтральной пары" in why
+    monkeypatch.setenv("NEUTRAL_MIN_LEG", "0")
+    q, verdict, why = e.brain._check_open("sch_relval", c, 40 / px, px, False)
+    assert "нейтральной пары" not in why

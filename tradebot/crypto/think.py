@@ -58,6 +58,22 @@ def learn_share() -> float:
         return 0.3
 DIR_MAX_H = 4
 ACTIONS = ("держать", "закрыть", "урезать", "ничего")
+LATE_TRIM_S = 900          # 04.12: «урезать спорный вход» позже 15 мин после входа и в минусе — не исполнять
+
+
+def late_trim_held(eng, pos, coin: str, action: str, kind: str, asked: float | None) -> bool:
+    """True — позднее «урезать» спорного входа в минусе не исполняем (THINK_LATE_HOLD=off — исполнять, как раньше).
+    «Закрыть», стопы, золотой стоп, законы риска и урезания по другим случаям (убыток, против плана) не трогаются."""
+    if action != "урезать" or kind != "позиция: спорный вход" or asked is None or not _on("THINK_LATE_HOLD"):
+        return False
+    try:
+        late = float(os.getenv("THINK_LATE_S", LATE_TRIM_S))
+    except ValueError:
+        late = LATE_TRIM_S
+    if (eng.now or 0) - asked < late:
+        return False
+    px = (eng.prices or {}).get(coin, pos.avg)
+    return (px - pos.avg) * (1 if pos.qty > 0 else -1) < 0
 HEAD = ["time_utc", "kind", "key", "cost_usd", "action", "guilty", "lesson", "rule", "did"]
 
 SYSTEM = """Ты — мозг торговой модели (бумажный счёт, крипта, плечо до 4x), опытный трейдер и риск-менеджер.
@@ -536,7 +552,7 @@ class Thinker:
             a, t, did = job["ans"], job.get("target") or {}, []
             now = eng.now or job["now"]
             if a["action"] in ("закрыть", "урезать") and t.get("bot") and job["kind"].startswith("позиция"):
-                r = self._act(eng, t, a["action"], a.get("lesson", ""))
+                r = self._act(eng, t, a["action"], a.get("lesson", ""), kind=job["kind"], asked=job.get("now"))
                 if r:
                     did.append(r)
             for x in a.get("entries") or []:              # пачка входов: решение по каждому
@@ -622,13 +638,20 @@ class Thinker:
             self.save()
         return out
 
-    def _act(self, eng, t: dict, action: str, why_txt: str) -> str:
+    def _act(self, eng, t: dict, action: str, why_txt: str, kind: str = "", asked: float | None = None) -> str:
         """Закрыть или урезать вдвое позицию по ответу ИИ — только снижение риска; THINK_ACT=off — только пишет."""
         if not _on("THINK_ACT") or not t.get("bot") or not t.get("qty"):
             return ""
         sl = eng.account.sleeves.get(t["bot"])
         pos = sl.pos(t["coin"]) if sl else None
         if not (pos and pos.qty and (pos.qty > 0) == (t["qty"] > 0)):
+            return ""
+        if late_trim_held(eng, pos, t["coin"], action, kind, asked):
+            # 04.12 разбор sch_trend_cap BNB: «урезать спорный вход» пришло через 44 мин, на пике отскока (508,80 —
+            # максимум часа), и зафиксировало −$7,16; без урезания позиция сейчас −$5,3 против −$10,3. Как у фондов:
+            # размер решает проверка ДО сделки; после входа позицию ведут стоп и правила выхода, а не позднее
+            # сомнение. Позднее «урезать» в минусе не исполняем — урок уходит в правило на испытание (следующие входы).
+            self.st["late_held"] = self.st.get("late_held", 0) + 1
             return ""
         try:                                       # 02.12: 5 из 6 убытков основного за день — ранние закрытия сетки ИИ-мозгом
             if eng.brain._range_exempt(t["bot"]) and _on("THINK_RANGE_HOLD"):
@@ -664,7 +687,8 @@ class Thinker:
                 f"${self.budget:.0f} (темп ${self.pace(now):.2f}); входов обдумано {th} из {n}"
                 + (f", не успел {self.st.get('missed', 0)}" if self.st.get("missed") else "")
                 + f", ждут {len(self.entries)}; всего ${self.st.get('total', 0):.2f}, закрыл/урезал {self.st.get('acts', 0)},"
-                f" директив {self.st.get('dirs', 0)}, правил на испытание {self.st.get('rules', 0)}"
+                + (f" позднее урезание в минусе удержано {self.st['late_held']}," if self.st.get("late_held") else "")
+                + f" директив {self.st.get('dirs', 0)}, правил на испытание {self.st.get('rules', 0)}"
                 + f"; на обучение ${self.learn_spent():.2f} (доля до {learn_share():.0%}, торговля первой)"
                 + (f"\n   по видам: {kinds}" if kinds else "") + ("; лимит дня исчерпан." if left <= 0.05 else "."))
 

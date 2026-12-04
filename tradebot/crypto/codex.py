@@ -131,6 +131,17 @@ def is_neutral(bot: str) -> bool:
     return any(b == n or b.startswith(n + "_") for n in NEUTRAL_NAMES)
 
 
+def neutral_min_leg(bot: str) -> float:
+    """04.12 (сравнение 11:30 NY): нейтральные пары открывали ноги по $4–40 и отдавали всё комиссиям (−$1,9). Нога
+    нейтральной книги не меньше NEUTRAL_MIN_LEG ($200); меньше — рукав не торгует, риск переливается другим. 0 — выкл."""
+    if not is_neutral(bot):
+        return 0.0
+    try:
+        return max(0.0, float(os.getenv("NEUTRAL_MIN_LEG", "200") or 0))
+    except ValueError:
+        return 200.0
+
+
 def side_of(bars, ma_h: int = MA_H, back: int = BACK_H) -> int:
     """+1 — тренд вверх (выше средней ma_h ч и выше, чем back ч назад), −1 — вниз, 0 — нет тренда."""
     if not bars or len(bars) <= max(ma_h, back):

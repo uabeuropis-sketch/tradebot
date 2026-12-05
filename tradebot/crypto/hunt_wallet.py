@@ -33,6 +33,9 @@ COOL_S = pauses.after_stop_s()  # после стопа ≤ 1 мин (04.12, б�
 # на закрытии свечи сигнала — на выдохе серии. Как у тренд-фолловеров: ждём отката к сигналу (PULL_ATR диапазона против
 # движения) в пределах свежести сигнала, стоп — за структурой (экстремум 6 свечей сигнала + запас), а не по ATR от входа.
 PULL_ATR = float(os.getenv("HUNT_WALLET_PULL_ATR", "0.25"))
+# 05.12 (живое 04.12: книги разведки 39 сделок, 19 дошли до +1R, 15 из них вернулись к 0; двойник «половина на +1R» лучше
+# основной с обеих сторон — шорт +$76 против +$39, лонг −$21 против −$28): на +1R забираем половину, остаток как был.
+PART_R = float(os.getenv("HUNT_PART_R", "1.0"))
 SWING_PAD_ATR = 0.2           # запас стопа за экстремумом
 _CACHE: dict = {"p": None, "mt": 0.0, "v": {}}
 KEEP_S = 48 * 3600          # монета разведки остаётся у рукава 48 ч (позиция живёт ≤12 ч — открытая не теряется)
@@ -149,7 +152,7 @@ class HuntWalletBot(BearBot):
         s = self.st[coin]
         if ctx.account.sleeves[self.name].pos(coin).qty:
             if not self.time_stop(coin, ctx, self.hold_h, bar.close):
-                self.manage(coin, bar, ctx, be_r=1.0)
+                self.manage(coin, bar, ctx, be_r=1.0, part_r=PART_R)
             return
         if "entry" in s:
             self._flat(coin)

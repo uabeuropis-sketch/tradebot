@@ -95,13 +95,19 @@ def tier(score: float) -> tuple[str, float]:
         if score >= lo:
             return name, k
     return "", 0.0
-BOOKS = {"hunt_long": 1, "hunt_short": -1, "hunt_listing": -1, "hunt_long_tp": 1, "hunt_short_tp": -1}
-# 04.12 двойники с частичной фиксацией (разбор 39 сделок книг: 19 из 39 дошли до +1R, но 15 из них закрыты около 0 —
-# безубыток на +1R отдавал всё обратно; средний R −0,4). Как у скальперов и CTA: на +1R закрыть половину, остаток —
-# безубыток и трейлинг как у основной книги. Сравнение основной и двойника — по одним и тем же сигналам.
-PARTIAL = {"hunt_long_tp", "hunt_short_tp"}
+BOOKS = {"hunt_long": 1, "hunt_short": -1, "hunt_listing": -1, "hunt_long_tp": 1, "hunt_short_tp": -1,
+         "hunt_long_be": 1, "hunt_short_be": -1}
+# 04.12 двойники с частичной фиксацией (разбор 39 сделок: 19 дошли до +1R, 15 из них закрыты около 0 — безубыток
+# отдавал прибыль). 05.12 живое за сутки: двойник лучше основной с обеих сторон (шорт +$76 против +$39, лонг −$21
+# против −$28) — поменяли местами (правило №8, аудитор): основные книги берут половину на +1R, старый выход
+# (только безубыток на +1R) — двойники *_be для сверки. Книги *_tp доводят открытые позиции и новых не берут.
+PARTIAL = {"hunt_long", "hunt_short", "hunt_long_tp", "hunt_short_tp"}
+RETIRED = {"hunt_long_tp", "hunt_short_tp"}
 PARTIAL_FRAC = 0.5
-NAMES = {"hunt_long_tp": "Охотник-двойник: лонг, половина на +1R", "hunt_short_tp": "Охотник-двойник: шорт, половина на +1R",
+NAMES = {"hunt_long_tp": "Охотник-двойник: лонг, половина на +1R (доводит открытые)",
+         "hunt_short_tp": "Охотник-двойник: шорт, половина на +1R (доводит открытые)",
+         "hunt_long_be": "Охотник-двойник: лонг, старый выход (безубыток на +1R)",
+         "hunt_short_be": "Охотник-двойник: шорт, старый выход (безубыток на +1R)",
          "hunt_long": "Охотник: лонг сильных трендов", "hunt_short": "Охотник: шорт сильных падений",
          "hunt_listing": "Наша: шорт выдоха после листинга"}
 # 04.12 kb/ours.py listing_fade_fast: новые перпы Bybit (launchTime из instruments-info, без ленты объявлений) —
@@ -559,7 +565,7 @@ class Hunt:
             day = time.strftime("%Y-%m-%d", time.gmtime(now))
             if b.day != day:
                 b.day, b.day_start = day, b.equity(self.px)
-            if b.paused:
+            if b.paused or b.name in RETIRED:
                 continue
             eq = b.equity(self.px)
             if eq <= b.day_start * (1 - DAY_STOP):

@@ -774,6 +774,10 @@ def plan_case(eng) -> str:
             rb = riskdial.brief(eng)
             if rb:
                 parts.append(rb)
+            from . import protocols                # 05.12 протоколы слабых мест: мозг видит, что горит и кто хозяин
+            pb = protocols.brief(eng)
+            if pb:
+                parts.append(pb)
     except Exception:  # noqa: BLE001
         pass
     try:

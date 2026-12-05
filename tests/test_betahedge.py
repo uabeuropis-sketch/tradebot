@@ -1,6 +1,7 @@
 """04.12 бета-хедж книги (Станислав «да»): книга −27% беты к BTC упиралась в VaR −3% дня на 30% валовой. Хедж держит
 чистую бету в коридоре, VaR книги падает, законы не меняются. Сторожа: хедж только против беты книги, уменьшает
 VaR счёта, у хеджа есть стоп, без беты вне коридора — хеджа нет."""
+import pytest
 from tradebot.crypto import betahedge, riskdial
 from tradebot.crypto.charter import capsule_of
 from tradebot.crypto.strategies import Bar
@@ -136,3 +137,15 @@ def test_strategy_entry_against_hedge_takes_coin_not_conflict(tmp_path, monkeypa
     approved, verdict, why = e.brain._check_open("grid", "BTC", -200 / px, px, False, True)
     assert not e.account.sleeves["hedge"].pos("BTC").qty, (verdict, why)
     assert "конфликт" not in why
+
+
+def test_bounce_test_caps_corridor_even_in_strong_trend(monkeypatch):
+    """05.12 протокол «одна ставка»: BTC +10% против книги — не больше 2% счёта, коридор ×2 в сильном тренде урезан."""
+    from types import SimpleNamespace
+    from tradebot.crypto import betahedge, factor
+    monkeypatch.setenv("BETA_HEDGE", "on")
+    monkeypatch.setenv("BETA_HEDGE_BAND", "0.15")
+    monkeypatch.setattr(betahedge, "book_beta", lambda eng: (-3_000.0, 10_000.0))       # бета −30% счёта
+    monkeypatch.setattr(factor, "_btc", lambda eng: ("strong", -1))                    # сильное падение в сторону книги
+    h, why = betahedge.target(SimpleNamespace())
+    assert h == pytest.approx(1_000.0) and "±20%" in why                               # коридор 30% → 20% (2% / 10%)

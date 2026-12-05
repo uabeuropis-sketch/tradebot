@@ -724,6 +724,15 @@ def wallet_var_room(eng, bot: str, coin: str, sign: int, add_risk: float, usd: f
         sh = 0.5
     cap = school_cap_usd(eng)
     school = {b for b in eng.account.sleeves if _school(b)} | {bot}
+    if os.getenv("RISK_BOOK_REDUCER", "on").lower() not in ("off", "no", "0"):
+        # 05.12 чекап дня (шок 22:00–01:35 UTC): 31 лонг учебного кошелька при шорт-книге −27% — все отказы. Заявка,
+        # которая снижает дневной риск ВСЕГО счёта (бета вниз), — страховка книги, а не ставка кошелька: доля кошелька
+        # её не режет. Закон счёта −3% (core_room) и ≤1% сделки остаются; следующий вход кошелька видит свою долю как раньше.
+        b_now, _ = var_risk(eng)
+        b_after, _ = var_risk(eng, pair_extras(eng, bot, (coin, sign, add_risk, usd)))
+        if b_after < b_now - 1e-9:
+            STATS["core"]["кошелёк: снижает риск счёта"] += 1
+            return add_risk, ""
     k, why = 1.0, ""
     for bots, lim, name in ((school, cap, "учебного кошелька"), ({bot}, (sh or 1.0) * cap, f"рукава {bot}")):
         now, _ = var_risk(eng, None, bots)

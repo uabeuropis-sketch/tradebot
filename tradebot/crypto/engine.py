@@ -2022,7 +2022,7 @@ class Engine:
             lines += ["", "Бот: баланс (реализовано / открыто / комиссии / фандинг) · закрытых в плюсе"]
             for b, s in self.account.sleeves.items():
                 n = s.wins + s.losses
-                pz = f" ⏸ {self.bot_paused[b]}" if b in self.bot_paused else ""
+                pz = f" {pauses.label(self.bot_paused[b])}" if b in self.bot_paused else ""
                 # фандинг отдельно: шорты его получают (+), и раньше он прятал комиссии (2.99 − 1.86 показывалось как «−1»)
                 lines.append(f"{self.names.get(b, b)}: ${s.equity(p):,.0f} ({s.realized:+,.0f} / {s.unrealized(p):+,.0f} / "
                              f"−{s.fees:,.2f} / {-s.funding:+,.2f}) · {s.wins}/{n}{pz}")

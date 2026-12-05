@@ -1365,7 +1365,7 @@ class Brain:
                 elif min(room, usd) < nm:  # 04.12: нога нейтральной пары меньше минимума — комиссии съедают
                     return 0.0, "отклонено", (f"нога нейтральной пары ${min(room, usd):,.0f} < ${nm:,.0f}: "
                                               f"комиссии съедят доход, рукав не торгует (край «{name}»)")
-        if (room < mo <= usd and "кран" in name and not hasattr(e, "arena_names")
+        if (room < mo <= usd and "кран" in name and not hasattr(e, "arena_names") and not bot.startswith("sch_")
                 and os.getenv("CRANE_MIN_TICKET", "on").lower() not in ("off", "no", "0")
                 and min((v for k_, v in caps.items() if k_ != name), default=mo) >= mo):
             # 05.12 вызов №672 (чекапы): сетка ядра 6 ч стояла «нет места: стоп-кран» ×188 — капитал рукава $75, заявка

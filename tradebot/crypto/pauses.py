@@ -55,6 +55,21 @@ def center_half(eng, bot: str) -> bool:
     return fastmode.mode() == "fast"
 
 
+def half_why(why: str) -> bool:
+    """Причина паузы, которая на демо — не стоп, а ×0,5 с тенью (пауза Центра, правило 8). По тексту, без движка —
+    для отчётов, которые читают сохранённое состояние (export summary.md)."""
+    if not str(why or "").startswith("Центр:") or os.getenv("CENTER_PAUSE_HALF", "on").lower() in ("off", "no", "0"):
+        return False
+    from . import fastmode
+    return fastmode.mode() == "fast"
+
+
+def label(why: str) -> str:
+    """05.12 (координатор, ветка арены): в /status и summary.md пауза Центра на демо пишется «×0,5 (Центр)», а не
+    «пауза» — иначе отчёт противоречит правилу 8 и контролёру M7 (PR 549)."""
+    return "×0,5 (Центр)" if half_why(why) else f"⏸ {why}"
+
+
 def blocks(eng, bot: str) -> bool:
     """Бот на паузе и не входит совсем (пауза Центра на демо — не блок, а размер ×0,5)."""
     return bot in (getattr(eng, "bot_paused", None) or {}) and not center_half(eng, bot)

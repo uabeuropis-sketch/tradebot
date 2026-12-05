@@ -99,12 +99,36 @@ def learn_night() -> bool:
     return os.getenv("LEARN_NIGHT", "on").lower() not in ("off", "no", "0")
 
 
+LEARN_DONE = "learning_done.json"
+PACK_ONLY = (LEARN_DONE, "execution.json")      # файлы, которые пишет только ночная пачка (не часовые задачи)
+
+
+def _pack_age(state_dir: Path, now: float) -> float | None:
+    """Сколько секунд назад ночная пачка дошла до конца. Свежайший из файлов только пачки; нет ни одного —
+    по табелю роста (старый счёт до 05.12)."""
+    ts = []
+    for name in PACK_ONLY:
+        try:
+            ts.append((state_dir / name).stat().st_mtime)
+        except OSError:
+            continue
+    if not ts:
+        try:
+            ts.append((state_dir / "growth.csv").stat().st_mtime)
+        except OSError:
+            return None
+    return now - max(ts)
+
+
 def _learning_stale(state_dir: Path, now: float) -> bool:
     """П-037 (04.12): отметку съела упавшая пачка — growth.csv стоял 34 ч до следующего вечернего разбора.
     Табель роста старше LEARN_STALE_H (30 ч) — пачка запускается сама (повтор через час, если прошлую убили; до 4 раз за 12 ч), не в 05:45–06:20 UTC
     (00:45–01:20 NY: сброс счетов и установка версии)."""
-    g = state_dir / "growth.csv"
-    if not g.exists() or now - g.stat().st_mtime < float(os.getenv("LEARN_STALE_H", "30")) * 3600:
+    # 05.12 (вызов №670): табель роста growth.csv с 04.12 перезаписывает и часовой чекап (growth.refresh) — по нему
+    # пачка всегда «свежая», и самолечение не срабатывало: ученик, brain.db и execution.json стояли 31 ч. Возраст
+    # пачки — по файлам, которые пишет только она: отметка конца learning_done.json и execution.json.
+    age = _pack_age(state_dir, now)
+    if age is None or age < float(os.getenv("LEARN_STALE_H", "30")) * 3600:
         return False
     tm = time.gmtime(now)
     if 5 * 60 + 45 <= tm.tm_hour * 60 + tm.tm_min < 6 * 60 + 20:
@@ -331,6 +355,10 @@ def learning(eng, panel, arena=None) -> None:
         panel.digest(progress.daily(eng.cfg.state_dir, eng.now), "строительство модели")
     except Exception as e:  # noqa: BLE001
         print(f"progress error: {type(e).__name__}: {e}", flush=True)
+    try:                                         # отметка «пачка дошла до конца» — по ней самолечение меряет возраст
+        (Path(eng.cfg.state_dir) / LEARN_DONE).write_text(json.dumps({"t": time.time()}))
+    except OSError:
+        pass
     if datetime.fromtimestamp(eng.now, timezone.utc).weekday() == 6:
         crit = learn.critic(learn.weekly_pack(dirs))
         if crit:

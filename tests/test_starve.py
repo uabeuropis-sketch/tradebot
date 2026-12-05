@@ -58,3 +58,40 @@ def test_opposing_position_law_is_by_design_not_a_call():
     assert re.search(r"встречную позицию не открываю", src)
     assert oversight.starve_level("конфликт: другие боты держат шорт по SKY, встречную позицию не открываю") == "watch"
     assert oversight.starve_level("закон Т-2: против рынка") == "call"
+
+
+def test_brain_bot_off_right_is_by_design_not_a_call():
+    """№629: «мозг выключил бота (П-69)» — право мозга bot_off со сроком (rights.py) сработало как задумано: простой
+    такого бота — в папку чекапа, без вызова Центра. Текст отказа в brain.py обязан совпадать с BY_DESIGN."""
+    from pathlib import Path
+    src = (Path(__file__).resolve().parents[1] / "tradebot/crypto/brain.py").read_text()
+    assert "мозг выключил бота (" in src
+    assert oversight.starve_level("мозг выключил бота (П-69): 9 из 9 входов «не надо было входить»") == "watch"
+
+
+def test_starve_and_reject_share_one_by_design_list():
+    """№630: «нет места для риска» молчал в «мозг отклонил N из N», но звал Центра в «простой бота» — два списка
+    одного смысла разошлись. Класс: законный отказ тих в одном вызове и громок в другом. Любая причина, тихая для
+    reject_level, тиха и для starve_level."""
+    for q in oversight.REJECT_QUIET + oversight.BY_DESIGN:
+        assert oversight.starve_level(q + ": подробности") == "watch", q
+    assert oversight.starve_level(
+        "нет места для риска: дневной риск учебного кошелька $65 из $45 (15% VaR счёта)") == "watch"
+
+
+def test_every_law_and_mandate_gate_of_owners_is_quiet_data_calls():
+    """№642: законный отказ из реестра owners.HARD_GATES («нога нейтральной пары $0 < $200») звал Центра 3 ч без
+    действия — списки надзора вели руками. Сторож: КАЖДЫЙ закон/мандат реестра тих, сбой данных — вызов."""
+    from tradebot.crypto.owners import HARD_GATES, DATA
+    for k, (lvl, _, _) in HARD_GATES.items():
+        if "{" in k or not k.strip():
+            continue
+        why = k + " (пример причины)"
+        if lvl == DATA:
+            assert oversight.starve_level(why) == "call", k
+        elif k in oversight.CALL_ANYWAY:
+            assert oversight.starve_level(why) == "call", k
+        else:
+            assert oversight.starve_level(why) == "watch", k
+    assert oversight.starve_level("нога нейтральной пары $0 < $200: комиссии съедят доход, рукав не торгует "
+                                  "(край «гэп-стресс SEI»)") == "watch"

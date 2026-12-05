@@ -278,3 +278,24 @@ def test_main_takes_half_at_1r_old_exit_twin_gives_back(tmp_path):
     rows = [x.split(",") for x in (tmp_path / "hunt_trades.csv").read_text().splitlines()[1:]]
     res = {x[1]: float(x[9]) for x in rows}
     assert res["hunt_long"] > 0.4 and res["hunt_long_be"] < 0.1               # основная +~0,5R, старый выход ~0
+
+
+def test_long_in_down_shadow_only_in_falling_market_strong_and_small(tmp_path):
+    """05.12 (аудитор): тень лонга в падении — только при режиме основного «падение», только сильные, риск ×0,25."""
+    api = FakeApi(_flat_then_run(1), {})
+    h = hunt.Hunt(tmp_path / "a1", api)
+    h.tick(NOW)
+    assert h.books["hunt_long"].orders and not h.books["hunt_long_down"].orders   # режима нет — тень молчит
+    (tmp_path / "regime_log.csv").write_text("t,state,score,btc\n1,-1,-4,40000\n")
+    h = hunt.Hunt(tmp_path / "a2", api)
+    h.tick(NOW)
+    c = next(x for x in h.cands if x["d"] > 0)
+    assert c["tier"] == "сильный"
+    o, main = h.books["hunt_long_down"].orders["RUNUSDT"], h.books["hunt_long"].orders["RUNUSDT"]
+    r_down, r_main = o["qty"] * (o["px"] - o["stop"]), main["qty"] * (main["px"] - main["stop"])
+    assert 0 < r_down <= 0.25 * hunt.CAPITAL * hunt.RISK * 1.0001 and r_down < r_main   # риск ×0,25 (основную режет потолок объёма)
+    for x in h.cands:                                                   # средний сигнал — тень не берёт
+        x["tier"] = "средний"
+    h.books["hunt_long_down"].orders.clear()
+    h.place(NOW)
+    assert not h.books["hunt_long_down"].orders

@@ -157,6 +157,7 @@ def test_wallet_takes_half_at_1r_then_breakeven(tmp_path, monkeypatch):
     """05.12: охотник кошелька забирает половину на +1R, остаток — стоп в безубыток (как книги разведки на арене)."""
     from tradebot.crypto.market import Bar
     e = _main(tmp_path, monkeypatch)
+    monkeypatch.setattr(hunt_wallet, "PART_R", 1.0)                   # включается HUNT_PART_R после 30 сделок двойника
     b = next(x for x in e.bots if x.name == "sch_hunt_short")
     c = [x for x in e.cfg.coins if x != "BTC"][0]
     bar = e.hist[c][-1]

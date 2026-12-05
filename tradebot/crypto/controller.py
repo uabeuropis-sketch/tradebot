@@ -220,14 +220,16 @@ def hybrid(eng, u: dict, pos: list[dict], reds: list[dict], moves: list[tuple[st
                     None if not strong else len(rode) >= min(2, len(strong)),
                     "сильных трендов нет" if not strong else
                     f"в {len(rode)} из {len(strong)}: " + ", ".join(f"{c} {m:+.0%}" for c, m in strong), "Торговая модель"))
-    asked = 0
-    for d in list(getattr(getattr(eng, "brain", None), "recent", []) or [])[-200:]:
-        try:
-            t = datetime.fromisoformat(str(d[0])).timestamp()
-        except (ValueError, IndexError, TypeError):
-            continue
-        asked += now - t <= 1800 and d[6] != "выход"
-    out.append(_chk("H4", "модель шевелится: заявки за 30 мин", asked > 0, f"заявок {asked}", "скорость"))
+    # 05.12 чекапы (В12): по brain.recent H4 видел 0 заявок, а надзор — 15–24. Источник — поминутный след заявок мозга
+    # (brain.trail: время, отказ, причина) — тот же, что у перелива; «шевелится» = есть заявки И хоть одна прошла за час.
+    asked = passed = 0
+    for _b, tr in ((getattr(getattr(eng, "brain", None), "trail", None) or {}).items()):
+        for t, rej, _w in list(tr):
+            if now - t <= 3600:
+                passed += not rej
+                asked += now - t <= 1800
+    out.append(_chk("H4", "модель торгует: заявки за 30 мин и хоть одна прошла за час", asked > 0 and passed > 0,
+                    f"заявок за 30 мин {asked}, прошли за час {passed}", "скорость / мозг"))
     out.append(_chk("H5", "службы не режут прибыль (правила №1, №2)", not reds,
                     "; ".join(f"{a['cls']} ${a['missed']:.0f}/{a['plus']}" for a in reds[:3]) or "срезов в плюс нет",
                     "аудитор (владелец снятия)"))
@@ -237,14 +239,21 @@ def hybrid(eng, u: dict, pos: list[dict], reds: list[dict], moves: list[tuple[st
 def ideal(eng, moves: list[tuple[str, float]], eq_hist: list[tuple[float, float]], now: float) -> dict:
     """Уровень 3 — «идеал»: взято книгой за сутки ÷ что дали бы сильнейшие 5 трендов при целевой загрузке."""
     eq = float(eng.account.equity(eng.prices or {}) or 0)
-    old = [e for t, e in eq_hist if t <= now - 24 * 3600] or [e for _t, e in eq_hist[:1]]
+    old = [e for t, e in eq_hist if t <= now - 24 * 3600]
+    hours = 24.0
+    if not old:
+        # 05.12 чекапы: после перезапуска окна нет (hours 0, «0% хода») — база — капитал на начало дня движка
+        d0 = float(getattr(eng, "day_start_equity", 0) or 0)
+        old = [d0] if d0 > 0 else [e for _t, e in eq_hist[:1]]
+        hours = (now % 86400) / 3600 if d0 > 0 else (round((now - eq_hist[0][0]) / 3600, 1) if eq_hist else 0.0)
     took = eq - old[-1] if old else 0.0
     top = [abs(m) for _c, m in moves[:5]]
     ideal_usd = eq * _f("CONTROLLER_IDEAL_GROSS", 2.5) / 5 * sum(top) if top else 0.0
+    ideal_usd *= min(1.0, max(hours, 1.0) / 24)        # окно короче суток — идеал за ту же часть суток
     return {"took_usd": round(took, 2), "ideal_usd": round(ideal_usd, 2),
             "capture": round(took / ideal_usd, 4) if ideal_usd > 0 else None,
             "top": [(c, round(m, 4)) for c, m in moves[:5]],
-            "hours": round((now - eq_hist[0][0]) / 3600, 1) if eq_hist else 0.0}
+            "hours": round(hours, 1)}
 
 
 def line(rep: dict) -> str:

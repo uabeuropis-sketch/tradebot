@@ -940,6 +940,24 @@ class Brain:
         neutral = _neutral(bot)
         from . import trendstrength          # 04.12 TREND_DECOUPLE: свой сильный тренд инструмента — свой рынок (как у CTA)
         own = trendstrength.decouple(e, coin, 1 if q > 0 else -1, bot)
+        if toolkit.is_school(bot) and toolkit.own_trend_mode(e, bot):
+            # 05.12 охотник кошелька в падении/шоке: лонг только по монете со своим сильным трендом вверх — она свой
+            # рынок (как у CTA), фильтры «против BTC» к ней не применяются; размер ×0,5 и тень полного размера (правило 8)
+            if not trendstrength.strong(e, coin, 1 if q > 0 else -1):
+                return 0.0, "отклонено", (f"охотник кошелька против рынка: только монеты со своим сильным трендом — "
+                                          f"у {coin} его нет (режим «{toolkit.regime(e)}»)")
+            own = True
+            r_ = fastmode.half(e, bot, f"охотник: свой тренд {coin} против рынка", soft)
+            if r_:
+                return r_
+            vb = getattr(e, "virtual", None)
+            if vb is not None and price and getattr(e, "persist", False):
+                try:
+                    from .tradedb import _atr_pct
+                    vb.add(int(e.now or 0), bot, coin, q, price, f"охотник: свой тренд {coin} против рынка",
+                           lambda: _atr_pct(list(e.hist.get(coin, []))[-30:], int(e.now or 0)))
+                except Exception as ex:  # noqa: BLE001 — тень не мешает входу
+                    print(f"virtual add (own trend) failed: {ex}", flush=True)
         if mkt and (q > 0) != (mkt > 0) and not sch_free and not neutral and not own:
             # 03.12 А-3: нога рыночно-нейтральной книги (пары, relval) — не ставка против рынка: без неё книга
             # остаётся с одними шортами в падении и становится направленной (pairs 02.12: лонги отсечены, 3 шорта)

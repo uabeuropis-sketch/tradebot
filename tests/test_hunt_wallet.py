@@ -17,6 +17,7 @@ def _feed(e, coin, d, t, atr_frac=0.01):
 
 
 def test_hunt_books_in_wallet_with_sides_and_regimes(tmp_path, monkeypatch):
+    monkeypatch.setenv("HUNT_OWN_TREND", "off")     # режим «свой тренд монеты» — tests/test_hunt_own_trend.py
     e = _main(tmp_path, monkeypatch)
     names = {b.name for b in e.bots}
     assert {"sch_hunt_long", "sch_hunt_short"} <= names

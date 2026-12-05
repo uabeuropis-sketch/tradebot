@@ -138,7 +138,7 @@ CATALOG: list[dict] = [
              "ГИПОТЕЗА до живых ≥30 сделок; конвейер снимет при минусе с открытыми",
      "bot": ("bear", "BEAR_BOTS:cta15", {})},
     {"id": "hunt_long", "name": "Охотник разведки: лонг сильных трендов", "status": "school", "regimes": {"up", "range"},
-     "side": 1,
+     "side": 1, "own_trend": {"down", "shock"},
      "entry": "разведка трендов (hunt.py, все перпы Bybit раз в 5 мин): монета основного в игре вверх — серия ≥5 свечей "
               "15 мин, пробой 48 свечей на объёме ×1,8 или разворот после −8% за сутки; не догоняем дальше 4 ATR от EMA20",
      "exit": "цель 3R, безубыток +1R, трейлинг 1,5R, выход через 12 ч", "stop": "1,5 ATR(15 мин), 0,6…4% от входа",
@@ -416,7 +416,37 @@ def choose(e, key: str | None = None) -> dict:
             continue                         # рукав отборщика без совета полок в этот час — без новых входов
         elif key in s["regimes"]:
             out[n] = f"{s['name']}: рынок — {RN[key]}, стратегия для него"
+        elif key in (s.get("own_trend") or ()) and own_trend_on() and own_trend_coins(e, s.get("side", 1)):
+            # 05.12 (чекапы и Станислав: CKB +90%, STRK, ALGO росли на падающем BTC — их не взял никто; рукав охотника
+            # стоял с капиталом 0 «не для режима»). Как у CTA: свой сильный тренд монеты — свой рынок. В падении и шоке
+            # лонг-охотник работает только по монетам со своим сильным трендом вверх, размер ×0,5 с тенью (brain).
+            out[n] = (f"{s['name']}: рынок — {RN[key]}, но у монет свой сильный тренд вверх "
+                      f"({', '.join(own_trend_coins(e, s.get('side', 1))[:4])}) — только они, ×0,5")
     return out
+
+
+def own_trend_on() -> bool:
+    return os.getenv("HUNT_OWN_TREND", "on").lower() not in ("off", "no", "0")
+
+
+def own_trend_coins(e, side: int = 1) -> list[str]:
+    """Монеты со своим сильным трендом в сторону side (trendstrength: все окна туда, ≥ TS_T σ за неделю) И со свежим
+    сигналом разведки в ту же сторону. Без сигнала рукав доли не берёт: пустая доля в падении только отнимала бы
+    капитал у ядра и других рукавов (history-gate PR 567: доля без сделок −0,29%/мес OOS на перекладке капитала)."""
+    try:
+        from . import hunt_wallet, trendstrength
+        now = float(getattr(e, "now", 0) or 0)
+        return [r["coin"] for r in trendstrength.rank(e)
+                if r["strong"] and r["dir"] == side and hunt_wallet.signal(r["coin"], side, now)]
+    except Exception:  # noqa: BLE001 — справка не ломает выбор рукавов
+        return []
+
+
+def own_trend_mode(e, name: str) -> bool:
+    """Рукав сейчас работает в режиме «свой тренд монеты» (режим рынка не его, но own_trend разрешает)."""
+    s = spec(name) or {}
+    key = regime(e)
+    return bool(key) and key not in s.get("regimes", ()) and key in (s.get("own_trend") or ()) and own_trend_on()
 
 
 def _sel(e, n: str):
@@ -573,7 +603,7 @@ def refuse(e, name: str, q: float) -> str:
         return ""
     if s.get("dropped"):
         return f"учебный кошелёк: {s['name']} снят конвейером (минус с открытыми) — новых входов нет, позиции доводятся стопами"
-    if key and key not in s["regimes"]:
+    if key and key not in s["regimes"] and not (key in (s.get("own_trend") or ()) and own_trend_on()):
         return f"учебный кошелёк: {s['name']} не для режима «{RN.get(key, key)}» — мозг её сейчас не включает"
     side = 1 if q > 0 else -1
     if key and side not in sides(name, key):

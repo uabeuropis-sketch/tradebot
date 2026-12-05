@@ -845,14 +845,40 @@ class Engine:
                     if coin in bot.coins:
                         self._safe(bot, "on_hour", coin, self.hist[coin])
 
-    def _safe(self, bot, method: str, coin: str, data) -> None:
+    def warm_cold(self, coin: str) -> list[str]:
+        """05.12 (Центр, чекап 09:00 NY: пирамида из #534 час стояла без заявок). Корень: при продолжении счёта история
+        ставится без on_hour (seed_history — только для нового счёта), поэтому НОВЫЙ бот (или монета, у которой бот
+        ещё не считал индикаторы) ждал до часа закрытия ближайшей свечи — после каждой заливки нового рукава.
+        Класс: любой бот без состояния по монете. Прогрев — on_hour по уже закрытой истории с can_open=False
+        (входы на старом часе не открываются, только индикаторы). Боты с позицией по монете не трогаются."""
+        warmed: list[str] = []
+        with self.lock:
+            h = self.hist.get(coin) or []
+            if not h:
+                return warmed
+            for bot in self.bots:
+                st = getattr(bot, "st", None)
+                if coin not in bot.coins or not isinstance(st, dict) or st.get(coin):
+                    continue
+                sl = self.account.sleeves.get(bot.name)
+                p = sl.positions.get(coin) if sl else None
+                if p is not None and getattr(p, "qty", 0):
+                    continue
+                self._safe(bot, "on_hour", coin, h, can_open=False)
+                warmed.append(bot.name)
+        return warmed
+
+    def _safe(self, bot, method: str, coin: str, data, can_open: bool | None = None) -> None:
         """Сбой кода одного бота не останавливает остальных (принцип 29.11: боты не мешают друг другу).
         Ошибка — в журнал и дежурному; три ошибки подряд — этот бот на паузу с тревогой, остальные торгуют.
         04.12: по TradFi-монете бот видит СВОЙ режим инструмента (tradfi.own_regime), а не режим крипты: отдел режима
         (desk) и поворот рынка (mkt_override) на время вызова подменяются и сразу возвращаются (_own_market)."""
         own = self._own_market(bot, coin)
         try:
-            getattr(bot, method)(coin, data, self._ctx(bot.name, coin))
+            ctx = self._ctx(bot.name, coin)
+            if can_open is not None:
+                ctx.can_open = ctx.can_open and can_open
+            getattr(bot, method)(coin, data, ctx)
             if self.bot_errors.get(bot.name):
                 self.bot_errors[bot.name] = 0
         except Exception as e:  # noqa: BLE001

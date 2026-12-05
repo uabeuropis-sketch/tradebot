@@ -982,6 +982,8 @@ def main() -> None:
                 e.prices[c] = bars[-1].close
             if not res:
                 e.seed_history(c, bars)
+            else:
+                e.warm_cold(c)          # 05.12: новый бот при продолжении счёта не ждёт часа (engine.warm_cold)
     with eng.lock:
         eng.now = max(eng.now, hour)
     if arena:

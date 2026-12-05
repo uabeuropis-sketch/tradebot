@@ -121,3 +121,18 @@ def test_hedge_size_from_risk_and_no_opposite_position(tmp_path, monkeypatch):
     risk = q * (sl.pos("ETH").avg - stop)
     eq = e.account.equity(px)
     assert risk <= betahedge._f("BETA_HEDGE_RISK", 0.005, 0, 0.01) * eq * 1.01, (risk, eq)
+
+
+def test_strategy_entry_against_hedge_takes_coin_not_conflict(tmp_path, monkeypatch):
+    """05.12 единая модель, «один владелец»: хедж держит лонг BTC, стратегия ядра входит в шорт BTC — мозг не режет
+    её «конфликтом», а хедж уступает монету (закрывается), встречных позиций на счёте нет."""
+    e, hb = _eng(tmp_path, monkeypatch)
+    px = e.prices["BTC"]
+    gate, e.account.gate = e.account.gate, None
+    e.account.fill("hedge", "BTC", 300 / px, px, True, "тест")
+    e.account.gate = gate
+    from tradebot.crypto import regime_book
+    monkeypatch.setattr(regime_book, "refuse", lambda *a, **k: "")      # книга режимов и план — не предмет теста
+    approved, verdict, why = e.brain._check_open("grid", "BTC", -200 / px, px, False, True)
+    assert not e.account.sleeves["hedge"].pos("BTC").qty, (verdict, why)
+    assert "конфликт" not in why

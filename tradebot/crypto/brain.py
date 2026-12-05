@@ -951,6 +951,13 @@ class Brain:
             if core and (core > 0) == (q > 0):
                 return 0.0, "отклонено", (f"кошелёк не дублирует ядро: ядро уже держит {'лонг' if core > 0 else 'шорт'} "
                                           f"по {coin} — рукав берёт другие монеты")
+        from .betahedge import NAME as _HEDGE
+        hq = acc.sleeves[_HEDGE].pos(coin).qty if bot != _HEDGE and _HEDGE in acc.sleeves else 0.0
+        if hq and (hq > 0) != (q > 0) and coin in (e.prices or {}):
+            # 05.12 единая модель, правило «один владелец»: бета-хедж — страховка книги, а не ставка; он не держит
+            # монету против стратегии. Стратегия входит встречно — хедж уступает монету сразу (снова встанет на
+            # другой монете из HEDGE_COINS на следующем пересмотре), а не блокирует вход «конфликтом».
+            acc.close(_HEDGE, coin, e.prices[coin], f"{bot} входит в {coin}: бета-хедж уступает монету стратегии")
         if e.cfg.no_conflict and not mkt:          # разворот по рынку «конфликт» не блокирует (Р-8, 01.12)
             others = sum(sl.pos(coin).qty for b, sl in acc.sleeves.items() if b != bot)
             if others * (1 if q > 0 else -1) < 0:

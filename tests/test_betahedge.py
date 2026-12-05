@@ -100,7 +100,7 @@ def test_hedge_off_by_default_and_in_settings(monkeypatch):
     monkeypatch.delenv("BETA_HEDGE", raising=False)
     assert not betahedge.on() and betahedge.share() == 0.0
     env = (Path(__file__).resolve().parents[1] / "config" / "settings.env").read_text(encoding="utf-8")
-    assert "\nBETA_HEDGE=on\n" in env and "\nRISK_PAIR_JOINT=off\n" in env   # 05.12 починено — включено в settings
+    assert "\nBETA_HEDGE=on\n" in env and "\nRISK_PAIR_JOINT=on\n" in env   # 05.12 починено — включено в settings
 
 
 def test_hedge_size_from_risk_and_no_opposite_position(tmp_path, monkeypatch):

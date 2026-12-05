@@ -58,6 +58,7 @@ HARD_GATES = {
     "план мозга: сторона": (MANDATE, "regime_book / план мозга + rulebook.HALF", "сторона плана на основном → ×0,5 (правило 8)"),
     "закон С-5": (MANDATE, "codex.check + rulebook.HALF", "ожидание стратегии → ×0,5 (правило 8)"),
     "закон П-1": (MANDATE, "codex.check + rulebook.HALF", "без мести → ×0,5 (правило 8)"),
+    "пауза Центра": (MANDATE, "oversight (команда Центра) + rulebook.HALF", "на демо ×0,5 + тень, снимает resume Центра (правило 8)"),
     "пауза после серии": (MANDATE, "oversight + rulebook.HALF", "серия → ×0,5, ≥10 подряд ×0,25 (правило 8)"),
     "серия убытков": (MANDATE, "engine.loss_run + rulebook.HALF", "серия → ×0,5 (правило 8)"),
     "сторона выключена": (MANDATE, "oversight._side_ban + rulebook.HALF", "сторона → ×0,5 (правило 8)"),

@@ -740,13 +740,22 @@ class Brain:
             self._anomaly(bot, "заявка на открытие во время паузы")
             return 0.0, "отклонено", f"портфель на паузе ({e.paused})"
         if bot in e.bot_paused:
-            self._anomaly(bot, "заявка на открытие, хотя бот на паузе")
-            return 0.0, "отклонено", "бот на паузе"
+            from . import pauses
+            if not pauses.center_half(e, bot):
+                self._anomaly(bot, "заявка на открытие, хотя бот на паузе")
+                return 0.0, "отклонено", "бот на паузе"
+            center_pause = True                  # 05.12 правило 8: пауза Центра на демо — ×0,5 + тень, не стоп
+        else:
+            center_pause = False
         from . import rights
         rg = rights.get(e) if rights.enabled() else None
         off = rg.active(e.now or 0, "bot_off", bot) if rg else None
         cd = getattr(e, "cooldown", None) or {}
         soft: list = []                        # 04.12 мягкие отказы, ставшие учебной ставкой (fastmode.py)
+        if center_pause:
+            r_ = _gate(e, bot, f"пауза Центра: {e.bot_paused[bot][7:80]}", soft, coin=coin, q=q, price=price)
+            if r_:
+                return r_
         if off:
             # 04.12 единая модель (правило №5 «советник не отказывает»; аудитор: П-69 держал sch_pairs_rev 12 ч по
             # таймеру): bot_off — совет ИИ-мозга. На демо (арена, кошелёк) — учебная ставка ×0,25: бот даёт свежие

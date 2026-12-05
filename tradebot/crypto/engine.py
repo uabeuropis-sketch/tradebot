@@ -16,6 +16,7 @@ from .market import Bar
 from .brain import Brain
 from .paper import PaperAccount
 from . import memstore
+from . import pauses
 from .regime_desk import RegimeDesk
 from .strategies import BreakoutBot, Ctx, GridBot, LadderBot, TrendBot
 
@@ -714,7 +715,7 @@ class Engine:
             if memo is not None:
                 self._room_memo = (rev, room)
         ok = (not self.paused and not self.stale and room
-              and (bot is None or bot not in self.bot_paused)
+              and (bot is None or not pauses.blocks(self, bot))
               and (bot is None or not bot.startswith("sch_") or self._school_has_share(bot))
               and (bot is None or bot.startswith("sch_") or not self._core_book_off(bot, coin))
               and (bot is None or not self._book_full_now(bot))

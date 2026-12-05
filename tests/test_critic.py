@@ -54,7 +54,6 @@ def test_value_mark_and_summary():
 
 def test_key_strips_newline_and_quotes(monkeypatch):
     """04.12: секрет с переводом строки → «Illegal header value» у Anthropic (PR 314)."""
-    from scripts import critic
     monkeypatch.setenv("ANTHROPIC_API_KEY", ' "sk-test-123"\n')
     assert critic._key("ANTHROPIC_API_KEY") == "sk-test-123"
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
@@ -101,3 +100,14 @@ def test_hard_checks_risk_loosening_only():
     assert any("GOLDEN_RISK_TREND" in x for x in critic.hard_checks("+GOLDEN_RISK_TREND=0.03\n"))
     assert not critic.hard_checks("+BOOK_W_DOWN_GRID=0.2\n")
     assert critic.hard_checks("+OPTIONS_TRADING=on\n")
+
+
+def test_guard_delta_after_main_merge_has_no_foreign_lines():
+    """05.12 (PR 510): после слияния main в ветку дельта prev..head несла чужое EVENTS_DAY_STOP из #512 → ложное 🔴."""
+    full = "+++ b/config/settings.env\n@@ -1 +1 @@\n-THINK_BUDGET_USD=10\n+THINK_BUDGET_USD=17\n"
+    delta = ("+++ b/config/settings.env\n@@ -1,2 +1,2 @@\n-EVENTS_DAY_STOP=0.03\n+EVENTS_DAY_STOP=200\n"
+             "-THINK_BUDGET_USD=10\n+THINK_BUDGET_USD=17\n")
+    own = critic.own_delta(delta, full)
+    assert "EVENTS_DAY_STOP" not in own and "THINK_BUDGET_USD=17" in own
+    assert not critic.hard_checks(full)
+    assert critic.own_delta("+++ b/x.py\n+foreign = 1\n", full) == ""

@@ -24,7 +24,7 @@ import os
 import time
 from dataclasses import replace
 
-from . import pauses
+from . import ddbasis, pauses
 from .config import CryptoConfig
 from .engine import NAMES, Engine
 from . import regime_book
@@ -118,8 +118,9 @@ class RiskBot(Bot):
                  **extra)
         return True
 
-    def manage(self, coin, bar, ctx, be_r: float = 0.0) -> None:
-        """Стоп/тейк внутри свечи (путь open→экстремумы→close, худший порядок для нас)."""
+    def manage(self, coin, bar, ctx, be_r: float = 0.0, part_r: float = 0.0) -> None:
+        """Стоп/тейк внутри свечи (путь open→экстремумы→close, худший порядок для нас).
+        part_r (05.12, охотники разведки): на +part_r рисков забрать половину лимиткой, остаток — безубыток и трейлинг."""
         s = self.st[coin]
         acc = ctx.account
         q = acc.sleeves[self.name].pos(coin).qty
@@ -141,6 +142,16 @@ class RiskBot(Bot):
                     self.st[coin] = {k: v for k, v in s.items() if k in ("losses", "cool_until", "day")}
                     self.st[coin]["losses"] = 0
                     return
+                if part_r and not s.get("part") and d * (b - s["entry"]) >= part_r * s["r"]:
+                    tp = s["entry"] + d * part_r * s["r"]
+                    acc.fill(self.name, coin, -q / 2, tp, True,
+                             f"{ARENA_NAMES.get(self.name, self.name)}: забираю половину на +{part_r:g}R, остаток — безубыток")
+                    s["part"], s["be"] = True, True
+                    s["stop"] = s["entry"] * (1 + d * 0.002)
+                    q = acc.sleeves[self.name].pos(coin).qty
+                    if not q:
+                        self._flat(coin)
+                        return
                 # 30.11: ход считаем только в нашу сторону (раньше abs: цена у стопа «против нас» тоже включала безубыток)
                 if be_r and not s.get("be") and d * (b - s["entry"]) >= be_r * s["r"]:
                     s["be"] = True
@@ -202,6 +213,28 @@ class PyramidBot(RiskBot):
         s["atr"] = atr4(hist)
         s["reg"] = market_regime(hist)
 
+    @staticmethod
+    def add_k(n: int, d: int, new_stop: float, avg: float) -> tuple[float, float, str]:
+        """Размер доливки (05.12 Станислав 08:17–08:20 UTC: «зафиксировать прибыль и тогда увеличивать доливки»).
+        PYR_ADD_MODE: equal — каждая часть с равным риском (классика «черепах»); down — убывающие (1, ½, ⅓…, Livermore);
+        up — растущие ×(1 + PYR_ADD_STEP·(n−1)) начиная со 2-й доливки, ТОЛЬКО на защищённой прибыли: общий стоп
+        сразу не хуже средней цены всей позиции (безубыток), а риск самой доливки — не больше закона сделки (law_usd)."""
+        mode = os.getenv("PYR_ADD_MODE", "up").strip().lower()
+        if mode == "down":
+            return 1.0 / (n + 1), new_stop, ", доливка убывающая"
+        if mode == "up" and n >= 2:
+            be = max(new_stop, avg) if d > 0 else min(new_stop, avg)
+            k = 1.0 + float(os.getenv("PYR_ADD_STEP", "0.5") or 0.5) * (n - 1)
+            return k, be, f", доливка ×{k:g} на защищённой прибыли (стоп ≥ безубытка всей позиции)"
+        return 1.0, new_stop, ""
+
+    def law_usd(self, ctx, px: float, stop_px: float) -> float:
+        """Закон сделки: риск одной части ≤ 1% капитала рукава (в режиме обучения на демо — ×learning.trade_k)."""
+        from . import learning
+        eq = max(ctx.account.sleeves[self.name].equity(ctx.prices), 0.0)
+        dist = abs(px - stop_px) / px
+        return 0.01 * learning.trade_k() * eq / dist if dist > 0 else 0.0
+
     def on_bar(self, coin, bar, ctx):
         s = self.st[coin]
         if "atr" not in s or not s["atr"]:
@@ -214,11 +247,13 @@ class PyramidBot(RiskBot):
             if s["n"] < self.units and ctx.can_open and ((bar.high >= nxt) if d > 0 else (bar.low <= nxt)):
                 px = max(nxt, bar.open) if d > 0 else min(nxt, bar.open)
                 new_stop = px - d * self.stop_atr * s["atr"]
-                usd = min(self.size_usd(ctx, px, new_stop), self.alloc(ctx) * ctx.mult - abs(q) * px)
+                k, new_stop, how = self.add_k(s["n"], d, new_stop, acc.sleeves[self.name].pos(coin).avg)
+                usd = min(self.size_usd(ctx, px, new_stop) * k, self.alloc(ctx) * ctx.mult - abs(q) * px,
+                          self.law_usd(ctx, px, new_stop))
                 if usd > 5:
                     acc.fill(self.name, coin, d * usd / px, px, False,
                              f"пирамида: докупка {s['n'] + 1} из {self.units}, позиция в плюсе на "
-                             f"{self.add_atr:g} ATR, общий стоп подтянут до {new_stop:.6g}", edge=self.stop_atr * s["atr"] / px)
+                             f"{self.add_atr:g} ATR, общий стоп подтянут до {new_stop:.6g}{how}", edge=self.stop_atr * s["atr"] / px)
                     if acc.last_filled:
                         s["n"] += 1
                 s["last"] = px
@@ -678,10 +713,30 @@ class PairsBot(RiskBot):
         lg_ok, sh_ok = [c for c in want if want[c] > 0], [c for c in want if want[c] < 0]
         seq = [c for pair in zip(lg_ok, sh_ok) for c in pair] + lg_ok[len(sh_ok):] + sh_ok[len(lg_ok):]
         what = "сильнейшие в лонг, слабейшие в шорт" if self.mode > 0 else "отставшие в лонг, ушедшие вперёд в шорт"
+        # 04.12 аудитор: потолки риска судят ногу пары вместе с остальными ногами этого пересмотра (riskdial.pair_extras),
+        # иначе первая нога (шорт BTC) несёт всю бету и упирается в VaR, а гасящая её вторая до проверки не доходит
+        self.plan_legs = {c: (want[c] * legs[c], self.stop) for c in seq
+                          if not sl.pos(c).qty and c in self.st and c in legs}
+        try:
+            opened = self._open_legs(ctx, seq, want, legs, sl, acc, fresh, what)
+        finally:
+            self.plan_legs = {}
+        # критик 05.12: потолки VaR судили ногу вместе с парой — значит, пара входит целиком или не входит. Вошла
+        # одна сторона (вторую отклонили) — откатываем вошедшие ноги этого пересмотра сразу, а не через час сироты
+        sides = {1 if (sl.pos(c).qty or 0) > 0 else -1 for c in opened if sl.pos(c).qty}
+        if opened and len(sides) < 2:
+            for c in opened:
+                if sl.pos(c).qty:
+                    acc.close(self.name, c, ctx.prices[c], "пары: вторая сторона не вошла — откат ноги, пара целиком или никак")
+                    self._flat(c)
+
+    def _open_legs(self, ctx, seq, want, legs, sl, acc, fresh, what) -> list:
+        opened = []
         for c in seq:
             d = want[c]
             if sl.pos(c).qty or c not in self.st:
                 continue
+            self.plan_legs.pop(c, None)              # эта нога сейчас подаётся заявкой — не считаем её дважды
             px = ctx.prices[c]
             leg = legs[c]
             from .codex import neutral_min_leg
@@ -693,6 +748,8 @@ class PairsBot(RiskBot):
                             f"вторая сторона книги гасит общий ход рынка", edge=dd)
             if acc.last_filled:
                 self.st[c] = {"d": d, "entry": fill, "stop": fill * (1 - d * dd), "t0": ctx.now, "dist": dd}
+                opened.append(c)
+        return opened
 
     def on_bar(self, coin, bar, ctx):
         s = self.st[coin]
@@ -2232,7 +2289,9 @@ class ArenaEngine(Engine):
         p = self.prices
         for b, s in self.account.sleeves.items():
             eq = s.equity(p)
-            self.bot_peak[b] = max(self.bot_peak.get(b, self.capital_each), eq)
+            # 05.12 ddbasis: у трендовых пик — закрытый капитал, откат открытой прибыли не тормоз
+            self.bot_peak[b] = max(self.bot_peak.get(b, self.capital_each),
+                                   ddbasis.peak_value(b, s, p, next((x for x in self.bots if x.name == b), None)))
             if b in self.bot_paused and not self._brake_lift(b, eq):
                 continue
             if b in self.comeback and eq >= self.comeback[b]:

@@ -21,12 +21,13 @@ def _arena_in_cooldown(tmp_path):
     return a, bot
 
 
-def test_fast_mode_turns_cooldown_into_small_learning_bet(tmp_path, monkeypatch):
+def test_fast_mode_turns_cooldown_into_half_size(tmp_path, monkeypatch):
+    """05.12 правило 8: пауза после серии — не отказ и не ×0,25, а размер ×0,5 (+ тень полного размера)."""
     monkeypatch.setenv("BRAIN_MODE", "fast")
     a, bot = _arena_in_cooldown(tmp_path)
     q, verdict, why = a.brain._check_open(bot, "SOL", 1.0, 100.0, False)
-    assert verdict == "урезано" and 0 < q <= 0.25 + 1e-9 and "учебная ставка" in why
-    assert a.fast_stat.get("пауза после серии") == 1
+    assert verdict == "урезано" and 0.25 < q <= 0.5 + 1e-9 and "×0.5" in why, (q, why)
+    assert a.fast_stat.get("свод: ×0,5") == 1
 
 
 def test_careful_mode_keeps_refusal(tmp_path, monkeypatch):
@@ -47,12 +48,13 @@ def test_live_money_forces_careful(monkeypatch):
     assert fastmode.mode() == "fast"
 
 
-def test_hard_streak_still_blocks(tmp_path, monkeypatch):
+def test_deep_streak_is_quarter_not_pause(tmp_path, monkeypatch):
+    """05.12 правило 8: серия ≥ 2× порога (10+) — не пауза, а размер ×0,25; меньше — ×0,5."""
     monkeypatch.setenv("BRAIN_MODE", "fast")
     a, bot = _arena_in_cooldown(tmp_path)
     a.loss_run = {bot: 12}
-    q, _, why = a.brain._check_open(bot, "SOL", 1.0, 100.0, False)
-    assert q == 0 and "даже учебной ставки нет" in why
+    q, verdict, why = a.brain._check_open(bot, "SOL", 1.0, 100.0, False)
+    assert verdict == "урезано" and 0 < q <= 0.25 + 1e-9, (q, why)
 
 
 def test_hard_rules_still_refuse_in_fast_mode(tmp_path, monkeypatch):
@@ -137,12 +139,20 @@ def test_pulse_brake_reads_brain_rows_and_load_is_not_sev1():
     assert alertq.severity("🛑 ТОРМОЗ бота grid") == "С1"
 
 
-def test_fifth_loss_blocks_fully_like_law_p4(tmp_path, monkeypatch):
-    """Т-661 (04.12): «Зеркальная сетка в шорт» дошла до 11 убытков подряд — учебная ставка шла до 10-го.
-    Договорённость (закон П-4): на 5-м убытке входы перекрыты полностью, без учебной ставки."""
+def test_fifth_loss_is_half_size_not_full_block(tmp_path, monkeypatch):
+    """Т-661 (04.12) перекрывал входы на 5-м убытке полностью (П-4). 05.12 правило 8 единой модели: вместо паузы —
+    ×0,5 и тень полного размера; тени ≥30 в минусе — ворота снова жёсткие сами (rulebook.judge_half)."""
     monkeypatch.setenv("BRAIN_MODE", "fast")
     monkeypatch.delenv("FAST_HARD_STREAK", raising=False)
     a, bot = _arena_in_cooldown(tmp_path)
     a.loss_run = {bot: 5}
+    q, verdict, why = a.brain._check_open(bot, "SOL", 1.0, 100.0, False)
+    assert verdict == "урезано" and 0.25 < q <= 0.5 + 1e-9, (q, why)
+
+
+def test_half_refuses_on_live_money(tmp_path, monkeypatch):
+    monkeypatch.setenv("BRAIN_MODE", "fast")
+    a, bot = _arena_in_cooldown(tmp_path)
+    monkeypatch.setenv("CRYPTO_MODE", "live")
     q, _, why = a.brain._check_open(bot, "SOL", 1.0, 100.0, False)
-    assert q == 0 and "даже учебной ставки нет" in why
+    assert q == 0 and why.startswith("пауза после серии")

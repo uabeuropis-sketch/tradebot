@@ -137,7 +137,10 @@ class Rights:
         if kind == "share":
             it["val"] = max(0.5, min(2.0, float(r.get("val") or 1)))
         elif kind == "boost":
-            it["val"] = max(1.0, min(_f("RIGHTS_BOOST_MAX", 1.5), float(r.get("val") or 1)))
+            # 05.12 мандат управляющего (Станислав 08:24 UTC «×0,5–×2»): в режиме обучения на демо boost до ×2
+            from . import learning
+            bmax = _f("LEARN_BOOST_MAX", 2.0) if learning.on() else _f("RIGHTS_BOOST_MAX", 1.5)
+            it["val"] = max(1.0, min(bmax, float(r.get("val") or 1)))
         elif kind == "param":
             name = str(r.get("param") or "")
             if name not in PARAMS or not hasattr(bobj, name):
@@ -158,6 +161,15 @@ class Rights:
             it["eq0"] = float(sl.equity(eng.prices or {})) if sl is not None else 0.0
         except Exception:  # noqa: BLE001
             it["eq0"] = 0.0
+        if kind == "bot_off":
+            # 04.12 единая модель: снятие условием, а не часами — режим рынка при выключении и итог учебных сделок
+            it["desk0"] = _desk_state(eng)
+            try:
+                sl = eng.account.sleeves.get(bot)
+                it["n0"] = int(sl.wins + sl.losses) if sl is not None else 0
+                it["c0"] = float(sl.realized - sl.fees - sl.funding) if sl is not None else 0.0
+            except Exception:  # noqa: BLE001
+                it["n0"], it["c0"] = 0, 0.0
         self.n += 1
         it["id"] = f"П-{self.n}"
         self.items.append(it)
@@ -192,6 +204,8 @@ class Rights:
             reason = ""
             if it["until"] <= now:
                 reason = "срок вышел"
+            elif it["kind"] == "bot_off" and _off_lift(eng, it):
+                reason = _off_lift(eng, it)
             else:
                 try:
                     sl = eng.account.sleeves.get(it["bot"])
@@ -207,7 +221,7 @@ class Rights:
                         setattr(bobj, it["param"], it["old"])
                 msg = f"↩️ {it['id']} {it['kind']} {it['bot']} снято: {reason}"
                 self._log(now, it["id"], "снято", msg)
-                if "откат" in reason:
+                if "откат" in reason or it["kind"] == "bot_off" and reason != "срок вышел":
                     out.append(msg)
             else:
                 keep.append(it)
@@ -304,10 +318,43 @@ def get(eng) -> Rights:
 PROMPT = """
 ПРАВА ГЛАВНОГО ТРЕЙДЕРА (включены): ты не только урезаешь риск — ты ведёшь модель. В ответе можно дать ОДНО поле
 "right": {"kind": "bot_on|bot_off|share|boost|param|task", "bot": имя бота (для task — "dept": отдел),
- "val": число (share 0.5..2, boost 1..1.5, param — новое значение в коридоре ×0.5..×2 от текущего),
+ "val": число (share 0.5..2, boost 1..1.5 (в режиме обучения на демо до 2), param — новое значение в коридоре ×0.5..×2 от текущего),
  "param": только для param — step|tp|stop|stop_atr|levels|nmax|n_in|n_out|first_step|tp_atr,
  "hours": 1..24, "why": "довод по рынку одной фразой"}.
 Пользуйся, когда видишь по рынку, что расстановка не та: стратегия, которой место в этом рынке, стоит — bot_on;
 стратегия режет деньги — bot_off или share 0.5; хорошо идёт — share/boost; шаг или тейк не под ширину рынка — param;
 отдел молчит или ошибается — task с конкретным сроком. Одна правка на бота за 2 ч; минус 2% рукава после правки —
 откат сам. Законы, стопы, риск сделки, дневной стоп и «против рынка» правами не отменяются."""
+
+
+OFF_LIFT_N = 3
+
+
+def _desk_state(eng):
+    d = getattr(eng, "desk", None)
+    if d is None or getattr(d, "t", None) is None:
+        main = getattr(eng, "main", None)
+        d = getattr(main, "desk", None) if main is not None else None
+    return getattr(d, "state", None) if d is not None else None
+
+
+def _off_lift(eng, it: dict) -> str:
+    """04.12 единая модель (правило №7 «паузы — условием»; аудитор, П-69): выключение бота мозгом снимается, когда
+    (1) рынок перешёл в другой режим, чем при выключении (у бота новое назначение), или (2) после выключения бот закрыл
+    ≥ OFF_LIFT_N учебных сделок (ставка ×0,25 на демо) и они вместе в плюсе. Срок права — только верхняя граница."""
+    d0 = it.get("desk0")
+    d1 = _desk_state(eng)
+    if d0 is not None and d1 is not None and d1 != d0:
+        return "режим рынка сменился — у бота новое назначение"
+    try:
+        sl = eng.account.sleeves.get(it["bot"])
+        if sl is None or "n0" not in it:
+            return ""
+        n = int(sl.wins + sl.losses) - int(it["n0"])
+        pnl = float(sl.realized - sl.fees - sl.funding) - float(it.get("c0", 0.0))
+        if n >= OFF_LIFT_N and pnl > 0:
+            return f"после выключения {n} учебных сделок в плюсе (${pnl:+.2f})"
+    except Exception:  # noqa: BLE001
+        pass
+    return ""
+

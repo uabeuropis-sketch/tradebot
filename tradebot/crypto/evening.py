@@ -107,6 +107,17 @@ def shadows_block(eng, now: float) -> str:
     try:
         from . import virtual
         out.append(virtual.text(virtual.load(eng.cfg.state_dir), " (основной)"))
+        try:
+            from . import rulebook
+            rb = rulebook.text(eng.cfg.state_dir)
+            if rb:
+                out.append(rb)
+            from . import remedy                 # 05.12 цикл исправления: «ошибка → правка → результат»
+            rm = remedy.text(eng.cfg.state_dir)
+            if rm:
+                out.append(rm)
+        except Exception:  # noqa: BLE001
+            pass
     except Exception:  # noqa: BLE001
         pass
     if not out:

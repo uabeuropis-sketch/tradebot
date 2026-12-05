@@ -516,6 +516,31 @@ def test_bybit_maker_falls_back_to_market(tmp_path):
     assert m3.check_pending() == 0 and not m3.pending
 
 
+def test_bybit_reduce_limit_remainder_never_exceeds_live_position(tmp_path):
+    """05.12 (дежурство, ошибка зеркала 110017 «current position is zero»): лимитка закрытия не исполнилась, а позицию
+    тем временем закрыл стоп биржи — остаток по рынку не больше живой позиции; нет позиции — ничего не шлём."""
+    h = _BybBookHttp([{"symbol": "SOLUSDT", "side": "Buy", "size": "1.0"}], status="New", done="0")
+    m = _byb(h, tmp_path)
+    m.handle({"coin": "SOL", "bot": "grid", "price": 71, "qty": -1.0, "before_qty": 1.0, "after_qty": 0.0,
+              "side_total_before": 1.0, "maker": True}, "2")
+    (cid, o), = m.pending.items()
+    assert o["reduce"] is True
+    h.positions = []                                                          # стоп биржи закрыл позицию
+    n_post = len([c for c in h.calls if c[0] == "POST"])
+    assert m.check_pending(now=o["t"] + 61) == 0 and not m.pending
+    posts = [c[2] for c in h.calls if c[0] == "POST"][n_post:]
+    assert posts == [{"category": "linear", "symbol": "SOLUSDT", "orderLinkId": cid}]   # только снятие лимитки
+    h2 = _BybBookHttp([{"symbol": "SOLUSDT", "side": "Buy", "size": "1.0"}], status="New", done="0")
+    m2 = _byb(h2, tmp_path)
+    m2.handle({"coin": "SOL", "bot": "grid", "price": 71, "qty": -1.0, "before_qty": 1.0, "after_qty": 0.0,
+               "side_total_before": 1.0, "maker": True}, "2")
+    (cid2, o2), = m2.pending.items()
+    h2.positions = [{"symbol": "SOLUSDT", "side": "Buy", "size": "0.3"}]      # часть закрыта стопом
+    assert m2.check_pending(now=o2["t"] + 61) == 1
+    last = [c[2] for c in h2.calls if c[0] == "POST"][-1]
+    assert last["orderType"] == "Market" and last["qty"] == "0.3" and last["reduceOnly"] is True
+
+
 class _BybSeqHttp(_BybBookHttp):
     """Статусы лимиток по очереди: первые отклонены PostOnly, потом встала."""
     def __init__(self, statuses, execs=(), positions=()):

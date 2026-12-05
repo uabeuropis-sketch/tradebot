@@ -814,6 +814,11 @@ def departments_hour(eng, arena, panel, cfg, today, heads_hour: int, depts: bool
                     passport.run(cfg.state_dir, list(eng.account.sleeves), now=eng.now or None)
                 except Exception as e:  # noqa: BLE001
                     print(f"passport hour error: {type(e).__name__}: {e}", flush=True)
+                try:                           # 05.12 аудитор: табло писалось только вечерним разбором и застряло
+                    from tradebot.crypto import scoreboard   # на 03.12 — теперь раз в час, как паспорта
+                    scoreboard.build(cfg.state_dir, eng, now=eng.now or None)
+                except Exception as e:  # noqa: BLE001
+                    print(f"scoreboard hour error: {type(e).__name__}: {e}", flush=True)
                 from tradebot.crypto import expectancy
                 culled = []
                 for e_, bk in ((eng, "основной"), (arena, "арена")):
@@ -1389,6 +1394,14 @@ def main() -> None:
                     panel.send(ann)
             except Exception as e:  # noqa: BLE001 — сторож не мешает торговле
                 print(f"launchwatch error: {type(e).__name__}: {e}", flush=True)
+            try:                               # 05.12 контролёр модели: три уровня (фонды / гибрид / идеал) и срезы служб
+                from tradebot.crypto import controller as ctl_mod
+                if getattr(eng, "controller", None) is None:
+                    eng.controller = ctl_mod.Controller(cfg.state_dir)
+                with eng.lock:
+                    launch = launch + eng.controller.step(eng, time.time())
+            except Exception as e:  # noqa: BLE001 — контролёр не мешает торговле
+                print(f"controller error: {type(e).__name__}: {e}", flush=True)
             with eng.lock:
                 look = eng.lookout.extra(eng, time.time()) + launch
             # 01.12 «мозг в моменте»: новая сделка или новая беда дозора — надзор в ту же минуту, иначе раз в 5 минут

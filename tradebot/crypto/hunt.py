@@ -95,13 +95,24 @@ def tier(score: float) -> tuple[str, float]:
         if score >= lo:
             return name, k
     return "", 0.0
-BOOKS = {"hunt_long": 1, "hunt_short": -1, "hunt_listing": -1, "hunt_long_tp": 1, "hunt_short_tp": -1}
-# 04.12 двойники с частичной фиксацией (разбор 39 сделок книг: 19 из 39 дошли до +1R, но 15 из них закрыты около 0 —
-# безубыток на +1R отдавал всё обратно; средний R −0,4). Как у скальперов и CTA: на +1R закрыть половину, остаток —
-# безубыток и трейлинг как у основной книги. Сравнение основной и двойника — по одним и тем же сигналам.
-PARTIAL = {"hunt_long_tp", "hunt_short_tp"}
+BOOKS = {"hunt_long": 1, "hunt_short": -1, "hunt_listing": -1, "hunt_long_tp": 1, "hunt_short_tp": -1,
+         "hunt_long_be": 1, "hunt_short_be": -1, "hunt_long_down": 1}
+# 05.12 (аудитор): тень лонга в падении для мандата кошелька «лонг только в росте/боковике». Входит только когда отдел
+# режима основного говорит «падение», только по сильным сигналам и размером ×0,25. 30 сделок в плюсе (мерка honest) —
+# основание пустить sch_hunt_long в падении ×0,25; строка в config/experiments.csv.
+DOWN_ONLY = {"hunt_long_down": 0.25}
+# 04.12 двойники с частичной фиксацией (разбор 39 сделок: 19 дошли до +1R, 15 из них закрыты около 0 — безубыток
+# отдавал прибыль). 05.12 живое за сутки: двойник лучше основной с обеих сторон (шорт +$76 против +$39, лонг −$21
+# против −$28) — поменяли местами (правило №8, аудитор): основные книги берут половину на +1R, старый выход
+# (только безубыток на +1R) — двойники *_be для сверки. Книги *_tp доводят открытые позиции и новых не берут.
+PARTIAL = {"hunt_long", "hunt_short", "hunt_long_tp", "hunt_short_tp", "hunt_long_down"}
+RETIRED = {"hunt_long_tp", "hunt_short_tp"}
 PARTIAL_FRAC = 0.5
-NAMES = {"hunt_long_tp": "Охотник-двойник: лонг, половина на +1R", "hunt_short_tp": "Охотник-двойник: шорт, половина на +1R",
+NAMES = {"hunt_long_tp": "Охотник-двойник: лонг, половина на +1R (доводит открытые)",
+         "hunt_short_tp": "Охотник-двойник: шорт, половина на +1R (доводит открытые)",
+         "hunt_long_be": "Охотник-двойник: лонг, старый выход (безубыток на +1R)",
+         "hunt_long_down": "Охотник-тень: лонг в падении рынка, только сильные ×0,25",
+         "hunt_short_be": "Охотник-двойник: шорт, старый выход (безубыток на +1R)",
          "hunt_long": "Охотник: лонг сильных трендов", "hunt_short": "Охотник: шорт сильных падений",
          "hunt_listing": "Наша: шорт выдоха после листинга"}
 # 04.12 kb/ours.py listing_fade_fast: новые перпы Bybit (launchTime из instruments-info, без ленты объявлений) —
@@ -551,20 +562,39 @@ class Hunt:
     # ---- входы ----
     def _risk_mult(self, b: Book) -> float:
         eq = b.equity(self.px)
-        b.peak = max(b.peak, eq)
+        b.peak = max(b.peak, self._peak_val(b, eq))
         return 0.5 if eq <= b.peak * (1 - CRANE_HALF) else 1.0
+
+    def main_regime(self) -> int:
+        """Режим отдела основного (последняя строка <state_dir>/regime_log.csv): −1 падение, 0 боковик, +1 рост; 0 — нет данных."""
+        p = self.dir.parent / "regime_log.csv"
+        try:
+            mt = p.stat().st_mtime
+            if getattr(self, "_reg", None) and self._reg[0] == mt:
+                return self._reg[1]
+            last = p.read_text(encoding="utf-8").strip().splitlines()[-1].split(",")
+            v = int(float(last[1]))
+        except (OSError, ValueError, IndexError):
+            return 0
+        self._reg = (mt, v)
+        return v
 
     def place(self, now: float) -> None:
         for b in self.books.values():
             day = time.strftime("%Y-%m-%d", time.gmtime(now))
             if b.day != day:
                 b.day, b.day_start = day, b.equity(self.px)
-            if b.paused:
+            if b.paused or b.name in RETIRED:
                 continue
             eq = b.equity(self.px)
             if eq <= b.day_start * (1 - DAY_STOP):
                 continue                               # закон −3% в день: только ведём открытые
+            down_k = DOWN_ONLY.get(b.name)
+            if down_k is not None and self.main_regime() != -1:
+                continue                               # тень лонга в падении: только когда рынок падает
             for c in self.cands + self.list_cands:
+                if down_k is not None and c.get("tier") != "сильный":
+                    continue
                 if c["d"] != b.side or c["symbol"] in b.pos or c["symbol"] in b.orders or not c.get("entry_ok", True):
                     continue
                 if c.get("book", "") != ("hunt_listing" if b.name == "hunt_listing" else ""):
@@ -586,6 +616,8 @@ class Hunt:
                     if stop_d <= 0 or stop_d > entry * LISTING_MAX_STOP:
                         continue
                 risk_usd = eq * RISK * self._risk_mult(b) * (LISTING_RISK if lst else float(c.get("size", 1.0)))
+                if down_k is not None:
+                    risk_usd *= down_k
                 qty = risk_usd / stop_d
                 notional = qty * entry
                 cap = min(eq * 0.25, (eq * MAX_GROSS - b.gross(self.px)), q["turnover"] * 0.0005)
@@ -680,9 +712,16 @@ class Hunt:
                    "hold_min": round((now - p["t"]) / 60), "exit_why": why, "entry_why": p["why"]})
         self.events.append(f"{'✅' if pnl > 0 else '❌'} {NAMES[b.name]}: {p['coin']} {why}, {pnl:+.2f}$")
 
+    @staticmethod
+    def _peak_val(b: Book, eq: float) -> float:
+        """05.12 ddbasis: охотники — трендовые книги; пик — закрытый капитал (CAPITAL + cash_pnl), открытая прибыль
+        его не поднимает, её защищает трейлинг позиции."""
+        from . import ddbasis
+        return min(eq, CAPITAL + b.cash_pnl) if ddbasis.on() else eq
+
     def _crane(self, b: Book, now: float) -> None:
         eq = b.equity(self.px)
-        b.peak = max(b.peak, eq)
+        b.peak = max(b.peak, self._peak_val(b, eq))
         if not b.paused and eq <= b.peak * (1 - CRANE_STOP):
             for sym in list(b.pos):
                 self._close(b, sym, self.px.get(sym, b.pos[sym]["entry"]), "стоп-кран −7,5%", now)

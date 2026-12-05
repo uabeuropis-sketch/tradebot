@@ -108,3 +108,19 @@ def test_arena_tradfi_entry_refused_when_base_market_closed(monkeypatch):
     why = regime_book.refuse(e, "grid", "XAU", 1.0)
     assert "закрыт" in why
     assert regime_book.refuse(e, "grid", "XAU", 0.0) == ""          # без заявки (проверка бота) — не режем
+
+
+def test_arena_fx_grid_step_from_atr(tmp_path):
+    """05.12: сетка 2% на валюте простаивала — шаг от часового ATR валюты, только на арене и только валюта."""
+    e = _eng(tmp_path)
+    h = [Bar(T0 + i * 3600, 1.08, 1.0806, 1.0794, 1.08) for i in range(100)]      # ATR ≈ 0,11%
+    e.hist["EURUSD"], e.hist["XAU"] = h, h
+    g = strategies.GridBot(["EURUSD", "XAU"], step=0.02)
+    e._own_market(g, "EURUSD")
+    assert not (g.__dict__.get("coin_step") or {})          # основной счёт — шаг бота
+    e.arena_names = {}
+    e._own_market(g, "EURUSD")
+    e._own_market(g, "XAU")                                    # металл — не по умолчанию
+    st = g.coin_step
+    assert "XAU" not in st and 0.0015 <= st["EURUSD"] < 0.005 and g.step_of("EURUSD") == st["EURUSD"]
+    assert g.step_of("XAU") == 0.02

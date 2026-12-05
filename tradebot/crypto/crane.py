@@ -29,6 +29,8 @@ import os
 from datetime import datetime, timezone
 from pathlib import Path
 
+from . import ddbasis
+
 HALF = 0.05        # −5% от пика капсулы → размер вдвое
 CLOSE = 0.075      # −7,5% → закрыть и выключить
 RECOVER = 0.025    # вернулась выше −2,5% от пика → снова полный размер
@@ -36,6 +38,11 @@ DUST_USD = float(os.getenv("CRANE_DUST_USD", "50"))   # капсула мень�
 COOL_D = 7         # дней выключения
 MODES = ("on", "half", "watch", "off")
 EXEMPT_ROLES = ("контроль v2", "тень v1")
+
+
+def _no_pause() -> bool:
+    """05.12 правило 8: после −7,5% капсула не выключается (ни на 7 дней, ни до человека), а торгует четвертью."""
+    return os.getenv("CRANE_NO_PAUSE", "on").strip().lower() not in ("off", "no", "0")
 
 
 def mode(book: str) -> str:
@@ -106,7 +113,7 @@ class Crane:
             from . import toolkit
             if self.book == "основной" and toolkit.is_school(b) and toolkit.on():
                 share = float(os.getenv("SCHOOL_CRANE_SHARE", "0.125") or 0.125)
-                return max(peak, toolkit.wallet(eng.account, eng.prices) * share)
+                return max(peak, (toolkit.base(b, eng.account, eng.prices) or 0.0) * share)
         except Exception:  # noqa: BLE001 — без кошелька база прежняя
             pass
         return peak
@@ -189,14 +196,17 @@ class Crane:
                 continue
             if b in eng.bot_paused:                       # на паузе по другой причине — пик не трогаем
                 continue
+            pv = ddbasis.peak_value(b, sl, p, bot)    # 05.12: у трендовых пик — закрытый капитал (ddbasis)
             if b not in self.peak:
-                self.peak[b] = eq
+                self.peak[b] = pv
                 changed = True
-            self.peak[b] = max(self.peak[b], eq)
+            self.peak[b] = max(self.peak[b], pv)
             den = self._den(eng, b, self.peak[b])
             dd = (eq - self.peak[b]) / den
             if dd <= -CLOSE:
-                if m == "on" and self.book == "арена" and lvl != 3:
+                if m == "on" and (_no_pause() or (self.book == "арена" and lvl != 3)):
+                    # 05.12 правило 8 единой модели («пауз нет»): позиции закрыты (закон −7,5%), дальше четверть
+                    # размера до +2,5% — на основном тоже, и второй удар не выключает капсулу, а снова закрывает
                     # арена — лаборатория: позиции закрыты, но капсула торгует четвертью размера, чтобы данные шли
                     bot.close_all(eng._ctx(), f"стоп-кран риск-офиса: −{CLOSE:.1%} от пика капсулы")
                     self.peak[b], self.level[b], self.need[b] = eq, 3, eq * (1 + RECOVER)

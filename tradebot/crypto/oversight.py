@@ -70,6 +70,14 @@ USE_MIN = {"основной": 0.30, "арена": 0.70}               # дол�
 SILENCE_H = {"основной": float(os.getenv("OVERSIGHT_SILENCE_H", "4")), "арена": 6.0}   # нет ни одного входа дольше
 REJECT_SHARE, REJECT_MIN = 0.9, int(os.getenv("OVERSIGHT_REJECT_MIN", "8"))   # отказов мозга за час — доля и минимум
 AUTOPAUSE_H = float(os.getenv("BRAIN_AUTOPAUSE_H", "12"))   # срок автопаузы мозга: потом снимается сама
+# 05.12 аудитор (правило №8, sch_cta15 7/0 стоял на паузе Центра с 04.12 22:18 UTC): пауза Центра снималась только
+# командой resume — Центр забывал, бот стоял. Теперь потолок CENTER_PAUSE_MAX_H (24 ч) или resume; новая версия кода
+# паузу Центра НЕ снимает (критик 510: выкладки идут каждые 10 мин, «любая версия» ≠ исправление). На демо бот на
+# паузе Центра и так торгует ×0,5 с тенью (pauses.center_half, PR 496). Срок и версия помнят причину паузы: смена
+# причины у того же бота начинает отсчёт заново (pause_why).
+TIMED_PAUSES = ("автопауза мозга",)
+VERSION_PAUSES = ("сбой кода", "Центр:")        # ветка снятия: «сбой кода» — версия, «Центр:» — потолок
+CENTER_PAUSE_MAX_H = float(os.getenv("CENTER_PAUSE_MAX_H", "24"))
 
 
 def _deployed() -> str:
@@ -130,7 +138,12 @@ def _key(text: str) -> str:
     """Ключ без чисел: та же беда с новыми цифрами — не новая беда.
     03.12 (вызовы №238–247: простой депозита звонил каждые 3 мин): список причин отказов и «мозг снял директивы»
     меняются каждую минуту — это подробности той же беды, в ключ они не входят."""
-    text = re.split(r"\. (?:Отказы за|Главные причины отказов|Мозг снял)", text)[0]
+    text = re.split(r"\. (?:Отказы за|Главные причины отказов|Мозг снял)| — причины: ", text)[0]   # №653/№655: порядок причин — подробность
+    # 05.12 (вызовы №650 → №651): «чаще всего «шок у BTC: SOL — …»» — пример причины меняется с монетой, и та же беда
+    # звонила новым номером. В ключ идёт только КЛАСС главной причины (reason_class), пример — подробность.
+    m = re.search(r"чаще всего «", text)
+    if m:
+        text = text[:m.end()] + re.split(r"[:»]", text[m.end():], maxsplit=1)[0].strip() + "»"
     return re.sub(r"[\d.,%+−$-]+", "N", text)
 
 
@@ -168,6 +181,8 @@ def severity(text: str) -> str:
         return "quiet"
     if t.startswith("🚀 сторож запуска"):          # 04.12: первый час после запуска модели — любое отклонение будит Центра
         return "red"
+    if t.startswith("контролёр:"):                 # 05.12 контролёр модели: служба режет стратегию / минимум фондов ✗
+        return "red"
     if RED_RE.search(t):
         return "red"
     if ORANGE_RE.search(t):
@@ -189,9 +204,31 @@ def _util_below_plan(text: str) -> bool:
     return float(m.group(1).replace(",", ".")) / 100 < plan
 
 
+def idle_lawful(text: str) -> bool:
+    """05.12 (вызов №656, правка аудитора): «депозит простаивает» не зовёт, только если ≥67% отказов за час держат
+    БАЗОВЫЕ ЗАКОНЫ (уровень LAW реестра owners.HARD_GATES: стоп, ≤1%, −3%, −20%, 50%, плечо). Стопоры и мандаты
+    («шок у BTC», «кошелёк не дублирует ядро», «нет места», сторона) — не законы: простой из-за них и есть недогрузка
+    модели, вызов остаётся (их цену в $ меряет и контролёр срезов служб)."""
+    tail = text.split("Отказы за час:", 1)[1] if "Отказы за час:" in text else ""
+    parts = []
+    for p in (x.strip() for x in tail.split(". Мозг снял")[0].split(";") if x.strip()):
+        w, _, k = p.rpartition(" ×")
+        w = w.split(": ", 1)[1] if ": " in w else w            # «бот: причина» → причина
+        parts.append((w, int(k)) if k.isdigit() else (p, 1))
+    if not parts:
+        return False
+    from .owners import HARD_GATES, LAW
+    laws = tuple(g for g, (lvl, _, _) in HARD_GATES.items() if lvl == LAW and "{" not in g and g.strip())
+    loud = sum(k for w, k in parts if not any(w.startswith(g) for g in laws))
+    return loud < REJECT_LOUD_SHARE * sum(k for _, k in parts)
+
+
 # ---------- проверки (чистые функции, тестируются по отдельности) ----------
 STARVE_H = float(os.getenv("OVERSIGHT_STARVE_H", "3"))
 STARVE_MIN = 3
+# 05.12 (вызов №647): причины со своим сроком не застревают — право мозга bot_off живёт до rights.until и само
+# снимается (автооткат); вызов по ним висел открытым до конца срока, хотя Центр уже проверил (Е1 красный).
+DATED = ("мозг выключил бота",)
 ESCALATE_H = float(os.getenv("OVERSIGHT_ESCALATE_H", "6"))   # законный отказ дольше — вызов (методичка тревог)
 
 
@@ -250,10 +287,21 @@ def reject_level(rej: str, lvl: str) -> str:
     не включает семью в этом режиме, распределитель не дал рукаву доли), отказы законны — наблюдение, а не вызов Центра.
     Хоть одна другая причина (законы, директивы, данные) — прежний уровень."""
     tail = rej.split("причины:", 1)[1] if "причины:" in rej else ""
-    parts = [p.strip().rsplit(" ×", 1)[0] for p in tail.split(", ") if p.strip()]
-    if parts and all(starve_level(p) == "watch" for p in parts):     # одна мерка с простоем бота (№643)
+    parts = []
+    for p in (x.strip() for x in tail.split(", ") if x.strip()):
+        w, _, k = p.rpartition(" ×")
+        parts.append((w, int(k)) if w and k.isdigit() else (p, 1))
+    if parts and all(starve_level(w) == "watch" for w, _ in parts):     # одна мерка с простоем бота (№643)
+        return "watch"
+    # 05.12 (вызовы №653, №655): «26 из 26 — шок у BTC ×16, кошелёк не дублирует ядро ×9, против рынка ×1» звал Центра
+    # из-за ОДНОГО отказа меньшинства. Вызов — если не-законные причины держат хотя бы REJECT_LOUD_SHARE отказов.
+    loud = sum(k for w, k in parts if starve_level(w) != "watch")
+    if parts and loud < REJECT_LOUD_SHARE * sum(k for _, k in parts):
         return "watch"
     return lvl
+
+
+REJECT_LOUD_SHARE = float(os.getenv("OVERSIGHT_REJECT_LOUD_SHARE", "0.33"))
 
 
 def starved(path: Path, now: float, hours: float) -> dict:
@@ -277,8 +325,25 @@ def starved(path: Path, now: float, hours: float) -> dict:
                     why.setdefault(bot, Counter())[(r.get("why") or "")[:80]] += 1
     except OSError:
         return {}
-    return {b: (n, why[b].most_common(1)[0][0]) for b, n in asked.items()
+    return {b: (n, top_reason(why[b])) for b, n in asked.items()
             if n >= STARVE_MIN and not ok[b] and b in why}
+
+
+def reason_class(why: str) -> str:
+    """Класс причины отказа — текст до первого двоеточия: «шок у BTC: SOL — ход 5.7…» и «шок у BTC: XRP …» — один класс."""
+    return (why or "").split(":", 1)[0].strip()
+
+
+def top_reason(c) -> str:
+    """05.12 (вызов №649): «чаще всего» — по КЛАССУ причины, а не по полному тексту. Отказ «шок у BTC: <монета> — ход N»
+    дробился по монетам (×1040 в сумме, ≤7 на текст), а постоянный текст «пауза после серии убытков» (×24) выходил
+    в главные — и надзор судил простой по меньшинству. Возвращает самый частый полный текст внутри главного класса."""
+    from collections import Counter
+    cls: Counter = Counter()
+    for w, n in c.items():
+        cls[reason_class(w)] += n
+    best = cls.most_common(1)[0][0]
+    return max((w for w in c if reason_class(w) == best), key=lambda w: c[w])
 
 
 def loss_streaks(rows: list[dict], since: dict | None = None) -> dict[str, tuple[int, float, str]]:
@@ -572,7 +637,7 @@ class Oversight:
             dpath = Path(eng.cfg.state_dir) / "decisions.csv"
             early = starved(dpath, now - (ESCALATE_H - STARVE_H) * 3600, STARVE_H)     # простой был и в начале окна
             for bot, (n_ask, why) in starved(dpath, now, ESCALATE_H).items():
-                if bot in early and starve_level(why) == "watch":
+                if bot in early and starve_level(why) == "watch" and not why.startswith(DATED):
                     add("call", f"застрял законный отказ: «{nm(bot)}» {ESCALATE_H:g} ч без входов — отклонено {n_ask} "
                                 f"заявок, чаще всего «{why}». Проверить, не застрял ли сам закон или мандат.")
         summ = {"equity": round(eq, 2), "day_pct": round(day * 100, 2), "n_long": n_long, "n_short": n_short,
@@ -638,7 +703,7 @@ class Oversight:
             ver = f"{os.getenv('MAIN_STRATEGY', 'v1')}|{epoch.main_since_iso()}"
             sv = self.mem.setdefault("strategy_ver", {})
             if sv.get(book) and sv[book] != ver:
-                lifted = [b for b in list(eng.bot_paused) if eng.bot_paused[b].startswith("автопауза мозга")]
+                lifted = [b for b in list(eng.bot_paused) if eng.bot_paused[b].startswith(TIMED_PAUSES + ("Центр:",))]
                 for b in lifted:
                     del eng.bot_paused[b]
                 for k in [k for k in self.mem["cooldown"] if k.startswith(book + "|")]:
@@ -652,38 +717,51 @@ class Oversight:
                                f"версии: " + ", ".join(nmf.get(b, b) for b in dict.fromkeys(lifted)))
             sv[book] = ver
         info = {}
+        pw = self.mem.setdefault("pause_why", {})
         for b, w in list(eng.bot_paused.items()):
             k = f"{book}|{b}"
-            if w.startswith("автопауза мозга"):
+            cls = w.split(":", 1)[0]                  # класс причины (до «:»), а не текст: счётчики в тексте не
+            if pw.get(k) != cls:                      # должны обнулять срок; новый класс — срок и версия с нуля
+                pw[k] = cls
+                pu.pop(k, None)
+                (self.mem.get("autopause_ver") or {}).pop(k, None)
+            if w.startswith(TIMED_PAUSES):
                 pu.setdefault(k, now + AUTOPAUSE_H * 3600)
                 if now >= pu[k]:
                     del eng.bot_paused[b]
                     pu.pop(k, None)
                     out.append(f"🧠▶️ Мозг ({book}): срок автопаузы «{nmf.get(b, b)}» ({AUTOPAUSE_H:g} ч) истёк — бот "
-                               f"снова входит. Причина паузы была: {w[len('автопауза мозга: '):][:80]}")
+                               f"снова входит. Причина паузы была: {w.split(': ', 1)[-1][:80]}")
                     continue
                 info[b] = f"{w} · до {_iso(pu[k])[11:16]} UTC {_iso(pu[k])[:10]}"
-            elif w.startswith("сбой кода"):
+            elif w.startswith(VERSION_PAUSES):
                 # 04.12 аудитор, карта №8: «сбой кода» (3 исключения подряд) держался до ручного /resume_bot. Тот же
                 # класс, что автопауза: подозрение на ошибку кода → снимается новой версией кода (стопы бота ведёт
                 # код; без исправления он снова упадёт трижды и снова встанет — сторож сам себя повторяет).
                 pv = self.mem.setdefault("autopause_ver", {})
                 cur = _deployed()
                 pv.setdefault(k, cur)
-                if cur and pv[k] and cur != pv[k]:
+                center = w.startswith("Центр:")
+                if center:
+                    pu.setdefault(k, now + CENTER_PAUSE_MAX_H * 3600)
+                if (not center and cur and pv[k] and cur != pv[k]) or (center and now >= pu[k]):
                     del eng.bot_paused[b]
                     pv.pop(k, None)
+                    pu.pop(k, None)
                     errs = getattr(eng, "bot_errors", None)
                     if isinstance(errs, dict):
                         errs[b] = 0
-                    out.append(f"🧠▶️ Мозг ({book}): вышла новая версия кода {cur[:8]} — пауза «{nmf.get(b, b)}» "
-                               f"после сбоя кода снята (условие). Было: {w[:80]}")
+                    out.append(f"🧠▶️ Мозг ({book}): пауза «{nmf.get(b, b)}» снята по условию (новая версия кода "
+                               f"{(cur or '')[:8]} или потолок паузы Центра {CENTER_PAUSE_MAX_H:g} ч). Было: {w[:80]}")
                     continue
-                info[b] = f"{w} · до новой версии кода"
+                info[b] = (f"{w} · до {_iso(pu[k])[11:16]} UTC {_iso(pu[k])[:10]} или resume" if center
+                           else f"{w} · до новой версии кода")
             else:
                 info[b] = f"{w} · без срока, снимает владелец правила"
         for k in [k for k in pu if k.startswith(book + "|") and k.split("|", 1)[1] not in eng.bot_paused]:
             pu.pop(k)
+        for k in [k for k in pw if k.startswith(book + "|") and k.split("|", 1)[1] not in eng.bot_paused]:
+            pw.pop(k)
         pv = self.mem.get("autopause_ver") or {}
         for k in [k for k in pv if k.startswith(book + "|") and k.split("|", 1)[1] not in eng.bot_paused]:
             pv.pop(k)
@@ -859,7 +937,7 @@ class Oversight:
             if sev == "orange":
                 if "депозит простаивает" in it["text"]:
                     hold = float(os.getenv("UTIL_PLAN_H", "1")) * 3600
-                    if _util_below_plan(it["text"]) and now - run[k][1] >= hold:
+                    if _util_below_plan(it["text"]) and now - run[k][1] >= hold and not idle_lawful(it["text"]):
                         continue
                 elif run[k][0] >= ORANGE_RUN or sum(1 for t in hits if now - t < ORANGE_S) >= ORANGE_N:
                     continue
@@ -1026,10 +1104,25 @@ def parse_actions(text: str) -> list[tuple]:
     return out
 
 
+def action_why(text: str) -> str:
+    """Причина действия Центра — из самой записки, а не из заголовка журнала. 05.12 аудитор: notes.fetch_new
+    ставит первой строкой «🧭 Центр вмешался», и у всех действий (пауза, закрытие 6 позиций sch_cta15 по закону
+    стоп-крана 04.12 22:14 UTC) причиной писалась эта строка — разбор не видел, почему Центр закрыл позиции.
+    Пропускаем заголовки журнала (notes.ICONS) и команды «!», снимаем «#», берём до двух содержательных строк."""
+    try:
+        from .notes import ICONS
+        heads = set(ICONS.values()) | {"🧠 Журнал Claude"}
+    except Exception:  # noqa: BLE001
+        heads = set()
+    lines = [ln.strip().lstrip("#").strip() for ln in text.splitlines()]
+    lines = [ln for ln in lines if ln and not ln.startswith("!") and ln not in heads]
+    return (" · ".join(lines[:2]) or "без причины в записке Центра")[:200]
+
+
 def apply_actions(ov: Oversight, engines: dict, text: str, now: float) -> list[str]:
     """engines: {"основной": движок, "арена": движок}. Возвращает отчёт по каждой команде."""
     out = []
-    why = next((ln.strip() for ln in text.splitlines() if ln.strip() and not ln.strip().startswith("!")), "")[:200]
+    why = action_why(text)
     for cmd, book, bot, arg in parse_actions(text):
         eng = engines.get(book) if book else None
         if eng is None:

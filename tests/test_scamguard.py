@@ -55,6 +55,8 @@ def test_gap_cap_by_tier_and_flag(tmp_path, monkeypatch):
     monkeypatch.setattr(scamguard, "level", lambda c, hunt_level=None, now=None: (2, ["тест"]))
     room2, _ = scamguard.gap_cap(e, coin, 1)
     assert abs(room2 * 0.9 - 0.02 * acc * 0.85) < 1e-6                    # OM-сценарий на входе 1,7% счёта
+    room_s, why_s = scamguard.gap_cap(e, coin, -1)                       # 05.12: шорт стрессуется сквизом вверх
+    assert abs(room_s * 0.6 - 0.02 * acc * 0.85) < 1e-6 and "сквиз +60%" in why_s
     monkeypatch.setenv("GAP_STRESS_ENTRY", "1")
     room3, _ = scamguard.gap_cap(e, coin, 1)
     assert abs(room3 * 0.9 - 0.02 * acc) < 1e-6                           # без запаса — ровно 2% счёта

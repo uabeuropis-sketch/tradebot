@@ -36,7 +36,7 @@ OWNERS: dict[tuple[str, str], tuple[str, str]] = {
     ("regime_book", "sync_extra"): (LAW, "базовый рынок закрывается"),
     ("factor", "orphans"): (LAW, "нейтральная книга без второй ноги"),
     ("factor", "dust"): (LAW, "пыль: позиция меньше минимальной заявки"),
-    ("brain", "_check_open"): (LAW, "ядро главнее учебного кошелька"),
+    ("brain", "_check_open"): (LAW, "ядро главнее учебного кошелька; стратегия главнее бета-хеджа"),
     # стоп или правило самой стратегии, исполняемое движком
     ("engine", "_trail"): (STRATEGY, "стоп бота (guard_stop) и подтягивающийся стоп"),
     ("engine", "_desk_sweep"): (STRATEGY, "правило стратегии «против режима рынка закрыть» сразу после пересчёта режима (#466)"),
@@ -102,6 +102,11 @@ def note(acc, bot: str, coin: str, qty: float, price: float, reason: str) -> str
     except Exception:  # noqa: BLE001
         return ""
     STATS[cls] += 1
+    try:                                       # 05.12 контролёр: закрытие не стратегией — упустило ли прибыль (controller.py)
+        from . import controller as _ctl
+        _ctl.note_exit(acc, bot, coin, qty, price, cls, reason)
+    except Exception:  # noqa: BLE001
+        pass
     if cls == UNOWNED:
         STATS["unowned:" + owner] += 1
     j = getattr(acc, "journal", None)

@@ -38,6 +38,7 @@ import bisect
 import csv
 import re
 import json
+import os
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -1003,3 +1004,52 @@ def status_text(main_dir: Path, arena_dir: Path | None, now: float | None = None
         for r in proposals(d, 7, now)[-4:]:
             out.append("  " + r["text"][:400])
     return "\n\n".join(out)
+
+
+# 05.12 (Станислав: «если бот плохо отработал, не надо его ставить на паузу и наказывать — вопросы к тому, кто
+# открывал сделку и кто впускал бота»): серия убытков сначала ищет виновный слой по разборам inquest.csv.
+# Размер бота режется (правило 8, ×0,5 + тень) только когда обрыв в самой стратегии. Обрыв решения, исполнения,
+# данных или связи — вопрос к этому слою (повторы → предложение Центру, repeats/proposals), «нет обрыва» — рынок
+# не дал хода, это цена торговли. Нет разборов — как раньше (×0,5): незнание не ослабляет правило.
+_CULPRIT_CACHE: dict = {}
+SERIES_MIN_ROWS = 3
+
+
+def cached_rows(tradedb_dir) -> list[dict]:
+    """inquest.csv с кэшем по времени изменения: серия и цикл исправления читают его на каждой заявке."""
+    try:
+        p = Path(tradedb_dir) / "inquest.csv"
+        mt = p.stat().st_mtime
+    except (OSError, TypeError):
+        return []
+    c = _CULPRIT_CACHE.get(str(p))
+    if not c or c[0] != mt:
+        c = (mt, load(p.parent))
+        _CULPRIT_CACHE[str(p)] = c
+    return c[1]
+
+
+def series_culprit(tradedb_dir, bot: str, n: int) -> dict | None:
+    """Виновный слой последних n убыточных сделок бота: {"break", "dept", "share", "rows"} или None (мало разборов
+    или нет большинства). Чтение кэшируется по времени изменения файла: вызов идёт на каждой заявке."""
+    try:
+        p = Path(tradedb_dir) / "inquest.csv"
+        mt = p.stat().st_mtime
+    except (OSError, TypeError):
+        return None
+    neg = [r for r in cached_rows(p.parent) if r.get("bot") == bot and _f(r.get("pnl")) < 0][-max(1, int(n)):]
+    if len(neg) < SERIES_MIN_ROWS:
+        return None
+    cnt: dict = {}
+    for r in neg:
+        cnt[r.get("break") or ""] = cnt.get(r.get("break") or "", 0) + 1
+    brk, k = max(cnt.items(), key=lambda kv: kv[1])
+    if not brk or k * 2 <= len(neg):
+        return None
+    dept = next((r.get("dept") for r in reversed(neg) if r.get("break") == brk), "")
+    return {"break": brk, "dept": dept, "share": k / len(neg), "rows": len(neg)}
+
+
+def series_not_bot(c: dict | None) -> bool:
+    """Серия — не вина стратегии бота: большинство обрывов в другом слое или рынок не дал хода."""
+    return bool(c) and c["break"] != "стратегия" and os.getenv("SERIES_CULPRIT", "on").lower() not in ("off", "no", "0")

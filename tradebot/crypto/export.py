@@ -29,6 +29,8 @@ EXPORT_FILES = ("journal.csv", "decisions.csv", "state.json",
 EXPORT_FILES += ("altdata.json", "execq.csv")
 EXPORT_FILES += ("checkup_inbox.csv",)   # 04.12 папка чекапа: тихие тревоги надзора
 EXPORT_FILES += ("launch_watch.json",)   # 04.12 минутный сторож запуска модели
+EXPORT_FILES += ("controller.json",)     # 05.12 контролёр модели: три уровня и срезы служб (controller.py)
+EXPORT_FILES += ("rulebook.json", "fixes.csv")   # 04.12 живой свод правил: ворота жёстко/мягко по теням (rulebook.py)
 # 04.12 капсула «фандинг и базис» (tradebot-carry): состояние книги, сделки, проверка демо Bybit
 EXPORT_FILES += ("carry/status.json", "carry/trades.csv", "carry/probe.json",
                  "carry/exec.json", "carry/exec_orders.csv")

@@ -45,7 +45,7 @@ def run(state_dir: Path, bots: list[str] | None = None, now: float | None = None
         path: Path = PASSPORTS) -> dict:
     pp = load(path)
     trades = scoreboard.load_trades(state_dir)
-    start = scoreboard._dt(since or scoreboard.BOARD_FROM)
+    start = scoreboard._dt(since or scoreboard.board_from())
     if start is not None:
         trades = [t for t in trades if t["t"] >= start]
     off = _crane_off(state_dir)

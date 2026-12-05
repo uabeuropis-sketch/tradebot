@@ -128,6 +128,17 @@ def family(bot: str) -> str:
     return p[1] if p[0] in ("orig", "v1") and len(p) > 1 else p[0]
 
 
+def idea(bot: str) -> str:
+    """05.12 Идея стратегии для правила «кошелёк не дублирует ядро»: тренд (trend, breakout, pyramid, cta, ahl, hunt),
+    возврат к среднему (grid, ladder, dca, flush), остальные — своя семья. Дубль — одна идея дважды на одной монете."""
+    f = family(bot)
+    if f in TREND_FAMILY or f.startswith(("cta", "breakout", "ahl", "hunt", "fastbo")):
+        return "тренд"
+    if f in MEAN_REV:
+        return "возврат к среднему"
+    return f
+
+
 def is_neutral(bot: str) -> bool:
     """Рыночно-нейтральная книга (лонг сильных + шорт слабых, пары, страховка, кэрри): арена, учебный кошелёк
     (sch_*), копии с суффиксами и метками «·v1»."""
@@ -361,10 +372,12 @@ def check(brain, bot: str, coin: str, q: float, price: float, skip: tuple = ()) 
         d, v = (getattr(e, "codex_day", None) or {}).get(bot, ("", 0.0))
         if d == _day(now) and v < 0:
             base = sl.equity(e.prices or {coin: price}) - v
+            from . import toolkit              # 04.12 класс «база размера ≠ база мерки»: рукав кошелька — от кошелька
+            base = toolkit.base(bot, e.account, e.prices or {coin: price}) or base
             if base > 0 and v / base <= -BOT_DAY_LOSS:
                 return "П-2", f"стоп-день бота: за сутки {v:+,.0f}$ ({v / base:+.1%} капитала), новых входов до завтра"
     # П-1: без мести
-    if not _off("П-1"):
+    if not _off("П-1") and "П-1" not in skip:
         until = (getattr(e, "codex_cool", None) or {}).get((bot, coin, sign), 0)
         if until > now:
             return "П-1", (f"без мести рынку: {coin} {word} только что закрыт в убыток, "

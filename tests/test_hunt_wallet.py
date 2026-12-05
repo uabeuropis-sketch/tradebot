@@ -101,7 +101,8 @@ def test_no_reentry_right_after_stop(tmp_path, monkeypatch):
     hunt_wallet._CACHE["mt"] = 0
     b.on_bar(c, bar, e._ctx())
     stop = b.st[c]["stop"]
-    assert e.account.sleeves["sch_hunt_short"].pos(c).qty < 0
+    q1 = e.account.sleeves["sch_hunt_short"].pos(c).qty
+    assert q1 < 0
     up = Bar(bar.t + 60, bar.close, stop * 1.01, bar.close, stop * 1.005)
     b.on_bar(c, up, e._ctx())                                    # стоп выбило
     assert not e.account.sleeves["sch_hunt_short"].pos(c).qty
@@ -109,7 +110,8 @@ def test_no_reentry_right_after_stop(tmp_path, monkeypatch):
     _feed(e, c, -1, e.now)                                       # новый проход сканера с тем же сигналом
     hunt_wallet._CACHE["mt"] = 0
     b.on_bar(c, bar, e._ctx())
-    assert not e.account.sleeves["sch_hunt_short"].pos(c).qty
+    # 05.12 правило 8: месть (П-1) — не отказ, а повторный вход не больше половины первого (+ тень полного размера)
+    assert abs(e.account.sleeves["sch_hunt_short"].pos(c).qty) <= 0.5 * abs(q1) + 1e-9
     assert b.st[c]["cool_until"] >= e.now + hunt_wallet.COOL_S - 120
 
 
@@ -151,3 +153,26 @@ def test_short_skips_when_structure_broken(tmp_path, monkeypatch):
     hi = px * 1.015
     b.on_bar(c, Bar(bar.t + 60, px, hi, px, hi), e._ctx())                       # цена выше экстремума — тезис сломан
     assert not e.account.sleeves["sch_hunt_short"].pos(c).qty and b.st[c].get("seen")
+
+
+def test_wallet_takes_half_at_1r_then_breakeven(tmp_path, monkeypatch):
+    """05.12: охотник кошелька забирает половину на +1R, остаток — стоп в безубыток (как книги разведки на арене)."""
+    from tradebot.crypto.market import Bar
+    e = _main(tmp_path, monkeypatch)
+    b = next(x for x in e.bots if x.name == "sch_hunt_short")
+    c = [x for x in e.cfg.coins if x != "BTC"][0]
+    bar = e.hist[c][-1]
+    _feed(e, c, -1, e.now)
+    hunt_wallet._CACHE["mt"] = 0
+    b.on_bar(c, bar, e._ctx())
+    sl = e.account.sleeves["sch_hunt_short"]
+    q0 = sl.pos(c).qty
+    assert q0 < 0
+    s = b.st[c]
+    tgt = s["entry"] - 1.2 * s["r"]
+    down = Bar(bar.t + 60, s["entry"], s["entry"], tgt, tgt)
+    b.on_bar(c, down, e._ctx())
+    q1 = sl.pos(c).qty
+    assert q1 < 0 and abs(q1 - q0 / 2) < abs(q0) * 1e-6               # половина забрана, остаток в работе
+    assert b.st[c]["part"] and b.st[c]["stop"] <= s["entry"]           # шорт: стоп остатка — безубыток (не выше входа)
+    assert sl.realized > 0

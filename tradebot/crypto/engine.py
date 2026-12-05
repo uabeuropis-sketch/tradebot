@@ -16,11 +16,12 @@ from .market import Bar
 from .brain import Brain
 from .paper import PaperAccount
 from . import memstore
+from . import pauses
 from .regime_desk import RegimeDesk
 from .strategies import BreakoutBot, Ctx, GridBot, LadderBot, TrendBot
 
 HIST_HOURS = 1400
-NAMES = {"ladder": "Лесенка", "grid": "Грид 2%", "breakout": "Пробой", "trend": "Тренд 4ч", "cta": "Тренд CTA (гипотеза)", "relval": "Относительная стоимость"}
+NAMES = {"ladder": "Лесенка", "grid": "Грид 2%", "breakout": "Пробой", "trend": "Тренд 4ч", "cta": "Тренд CTA (гипотеза)", "relval": "Относительная стоимость", "hedge": "Бета-хедж книги", "pyramid": "Пирамида (ядро)"}
 UTIL_SNAP_S = int(os.getenv("UTIL_SNAP_S", "300"))      # 03.12: снимок доли капитала в работе — раз в 5 мин
 
 
@@ -36,6 +37,9 @@ class Engine:
         self.v2 = self.strategy == "v2" and not hasattr(self, "arena_names")
         self.desk = RegimeDesk()
         self.day_stop = float(os.getenv("DAY_STOP", "0.03")) if self.v2 else 0.0
+        if self.day_stop:                        # 05.12 режим обучения (демо): дневной стоп −3% → −5%
+            from . import learning
+            self.day_stop = learning.day_law(self.day_stop)
         self.dstop_day = None                    # UTC-сутки, с начала которых считаем дневной стоп
         self.dstop_eq = None
         self.v2_migrated = False
@@ -119,6 +123,12 @@ class Engine:
                 if tr and not getattr(b, "trail_atr", 0):
                     b.trail_atr = tr
             self.half_dd_on = os.getenv("MAIN_HALF_DD", "off").lower() not in ("off", "no", "0")
+            # 05.12 фирменная модель Mercury: тренд ядра выходит люстрой, как у CTA (У6, арена trend_chand), а не на +1–2%.
+            # MAIN_TREND_CHAND=k ATR (0 — как было).
+            ch = float(os.getenv("MAIN_TREND_CHAND", "0") or 0)
+            for b in self.bots:
+                if ch and b.name == "trend" and hasattr(b, "chand_atr") and not b.chand_atr:
+                    b.chand_atr = ch
             g = float(os.getenv("MAIN_GUARD_BE_TREND", "0") or 0)
             for b in self.bots:
                 if b.name == "trend" and g and not getattr(b, "guard_be", 0):
@@ -581,11 +591,23 @@ class Engine:
             if C > 0:                                       # 03.12 рукав тренда CTA в ядре (карточка Станислава)
                 out = {b: v * (1 - C) for b, v in out.items()}
                 out["cta"] = C
+            # 05.12 корень «пирамида не торгует» (чекап «пирамида −50%»): рукав был в книге режимов (main_weights), но
+            # не в целевых весах счёта — бот «pyramid» не создавался вовсе, доля уходила в никуда. Как CTA: доля сюда.
+            from .regime_book import core_pyramid
+            P = max(core_pyramid(k) for k in ("", "up", "down", "shock")) if not hasattr(self, "arena_names") else 0.0
+            if P > 0:
+                out = {b: v * (1 - P) for b, v in out.items()}
+                out["pyramid"] = P
             from .regime_book import core_neutral_any
             N = core_neutral_any() if not hasattr(self, "arena_names") else 0.0
             if N > 0:                                       # 04.12 рыночно-нейтральный рукав ядра (relval)
                 out = {b: v * (1 - N) for b, v in out.items()}
                 out["relval"] = N
+            from . import betahedge
+            H = betahedge.share() if not hasattr(self, "arena_names") else 0.0
+            if H > 0:                                       # 04.12 бета-хедж книги (betahedge.py, «да» Станислава)
+                out = {b: v * (1 - H) for b, v in out.items()}
+                out["hedge"] = H
             return out
         w = self.cfg.weights
         return {b: w[b] / sum(w.values()) for b in ("ladder", "grid", "breakout", "trend")}
@@ -648,16 +670,42 @@ class Engine:
                 cb.name, cb.family = "cta", "trend"
                 arena.ARENA_NAMES.setdefault("cta", "Тренд CTA (ядро)")
                 bots.append(cb)
+            if "pyramid" in self.target_w:
+                # 05.12 фирменная модель Mercury: пирамида «черепах» в ядре (regime_book.core_pyramid) — разгон прибыли
+                # в историческом тренде: добор на каждом +1 ATR в плюсе, общий стоп за последним добором
+                from . import arena
+                pb = arena.PyramidBot(sorted(set(cfg.trend_coins) | set(cfg.coins)),
+                                      units=int(float(os.getenv("CORE_PYRAMID_UNITS", "4") or 4)),
+                                      risk=min(float(os.getenv("CORE_PYRAMID_RISK", "0.005") or 0.005), 0.01))
+                pb.name, pb.family = "pyramid", "trend"
+                arena.ARENA_NAMES.setdefault("pyramid", "Пирамида (ядро)")
+                bots.append(pb)
             if "relval" in self.target_w:
                 # 04.12 рыночно-нейтральный источник в ядре (полномочие Станислава 23:40 NY): лонг 2 сильнейших к BTC +
                 # шорт 2 слабейших, стоп 3 ATR у каждой ноги, выход 72 ч — тот же класс, что капсула арены и sch_relval
                 from . import arena
                 from .toolkit import coins_default as _cd
-                rb = arena.RelValBot(_cd(cfg), risk=float(os.getenv("CORE_NEUTRAL_RISK", "0.005")))
+                # 05.12 фирменная модель Mercury: нейтральная корзина — основа загрузки (как market-neutral книги
+                # мультистратов): ног каждой стороны CORE_NEUTRAL_K (4 = 4 лонга сильных + 4 шорта слабых из 10 монет)
+                # 05.12: корзина нейтрали — СВОИ монеты (CORE_NEUTRAL_COINS), отдельные от направленных книг. Корень «одной
+                # ставки»: 10 монет ядра + закон «без встречных» (Д-66) — в падении все монеты заняты шортами, лонг-ногам
+                # нейтрали места нет (n = min(лонги, шорты) → 0). Фонды держат нейтральную книгу на широкой вселенной.
+                _nc = [c.strip() for c in os.getenv("CORE_NEUTRAL_COINS", "").split(",") if c.strip()]
+                if _nc and "BTC" not in _nc:
+                    _nc.append("BTC")
+                rb = arena.RelValBot(_nc or _cd(cfg), k=max(1, int(float(os.getenv("CORE_NEUTRAL_K", "2") or 2))),
+                                     risk=float(os.getenv("CORE_NEUTRAL_RISK", "0.005")))
                 rb.name, rb.family = "relval", "neutral"
                 rb.shared = True                    # общий счёт: ноги — только на монеты без встречных позиций
                 arena.ARENA_NAMES.setdefault("relval", "Относительная стоимость (ядро)")
                 bots.append(rb)
+            if "hedge" in self.target_w:
+                # 04.12 бета-хедж книги: BTC-перп против чистой беты книги, коридор BETA_HEDGE_BAND (betahedge.py)
+                from . import arena, betahedge
+                hb = betahedge.BetaHedgeBot()
+                hb.eng = self
+                arena.ARENA_NAMES.setdefault("hedge", "Бета-хедж книги (ядро)")
+                bots.append(hb)
             return bots
         return [LadderBot(cfg.coins, two_sided=ts),
                 GridBot(cfg.coins, two_sided=ts and os.getenv("CRYPTO_GRID_SHORT", "on") != "off",
@@ -702,12 +750,14 @@ class Engine:
             if memo is not None:
                 self._room_memo = (rev, room)
         ok = (not self.paused and not self.stale and room
-              and (bot is None or bot not in self.bot_paused)
+              and (bot is None or not pauses.blocks(self, bot))
               and (bot is None or not bot.startswith("sch_") or self._school_has_share(bot))
               and (bot is None or bot.startswith("sch_") or not self._core_book_off(bot, coin))
               and (bot is None or not self._book_full_now(bot))
               and (coin is None or not self._crash_blocked(coin)))
-        return Ctx(self.account, self.prices, self.mult, ok, self.now)
+        # 05.12 режим обучения, дневной лимит −10% («да» Станислава 10:00 UTC): лесенка дня — фактический убыток
+        # за сутки −5% → новые входы ×0,5, −7,5% → ×0,25 (learning.day_size_k); выходы и стопы не трогает
+        return Ctx(self.account, self.prices, self.mult * getattr(self, "day_k", 1.0), ok, self.now)
 
     def _crash_blocked(self, coin: str) -> bool:
         """Блок монеты после аварии −20% за час (04.12 Станислав: «да» на замену паузы условием). Снимается раньше
@@ -836,10 +886,16 @@ class Engine:
             is_tf = tf[coin] = tradfi.is_tradfi(coin)
         if not is_tf:
             return None
+        from . import tradfi
+        from .strategies import GridBot
+        if getattr(self, "arena_names", None) is not None and isinstance(bot, GridBot):
+            # 05.12: сетка арены на валюте — шаг от ATR инструмента (2% по валюте простаивал), сторона — свой режим
+            st = tradfi.atr_step(coin, self.hist.get(coin) or [], getattr(bot, "step", 0.0))
+            if st:
+                bot.__dict__.setdefault("coin_step", {})[coin] = st
         desk, mo = getattr(bot, "desk", None), getattr(bot, "mkt_override", 0)
         if desk is None and not mo:
             return None
-        from . import tradfi
         if desk is not None:
             bot.desk = tradfi.own_regime(coin, self.hist.get(coin) or [])
         bot.mkt_override = 0
@@ -1255,6 +1311,14 @@ class Engine:
                 kb.note_main(self)
             except Exception as e:  # noqa: BLE001 — база знаний не должна мешать торговле
                 print(f"kb error: {type(e).__name__}: {e}", flush=True)
+        if not hasattr(self, "arena_names"):
+            try:
+                from . import mind               # 05.12: мозг думает о рынке целиком — сильный тренд → разгон
+                ev = mind.think(self)
+                if ev:
+                    self.events.append(ev)
+            except Exception as e:  # noqa: BLE001 — мысль не должна мешать торговле
+                print(f"mind error: {type(e).__name__}: {e}", flush=True)
         self._book_alloc()
         if self.shadows is not None:
             rec = self.shadows.recommend_h() if self.fast_guard_base else None
@@ -1457,6 +1521,7 @@ class Engine:
         day = self.now // 86400
         if self.dstop_day != day:
             self.dstop_day, self.dstop_eq = day, eq
+            self.day_k = 1.0
             if self.paused.startswith("дневной стоп"):
                 self.paused = ""
                 self.events.append("▶️ Новые сутки: дневной стоп снят, боты снова открывают сделки.")
@@ -1464,6 +1529,9 @@ class Engine:
         # 01.12 аудит «сюрпризов»: при ручной паузе (/pause) дневной стоп молчал — `if self.paused: return`, и открытые
         # позиции могли терять сколько угодно: пауза закрывает только входы. Теперь стоп срабатывает при любой паузе,
         # кроме уже сработавших стопов (дневной, тормоз, kill), один раз за сутки; ручную паузу не снимает.
+        if self.dstop_eq:
+            from . import learning
+            self.day_k = learning.day_size_k(eq / self.dstop_eq - 1)
         if (self.paused.startswith(("дневной стоп", "тормоз", "kill")) or getattr(self, "dstop_hit", None) == day
                 or not self.dstop_eq or eq / self.dstop_eq - 1 > -self.day_stop):
             return
@@ -1587,6 +1655,14 @@ class Engine:
                 self._day_stop(eq)
                 eq = self.account.equity(p)
             self.peak = max(self.peak, eq)
+            # 05.12 ddbasis: пик по закрытому капиталу — для мерок размера трендовых рукавов (RISK_DD); закон −20% от пика
+            # счёта (self.peak) не меняется
+            try:
+                from . import ddbasis
+                ce = sum(ddbasis.closed_equity(s) for s in self.account.sleeves.values())
+                self.peak_closed = max(getattr(self, "peak_closed", 0.0) or min(eq, ce), min(eq, ce))
+            except Exception:  # noqa: BLE001
+                pass
             dd = eq / self.peak - 1
             self._brake(dd)
             if getattr(self, "crane", None) is not None:
@@ -1613,7 +1689,12 @@ class Engine:
                         print(f"budget snapshot error: {type(e).__name__}: {e}", flush=True)
                     try:                          # 01.12 чекап: мозг отказывает боту почти во всём — капитал простаивает
                         last = self.__dict__.setdefault("_starve_alert", {})
+                        from .oversight import starve_level
                         for b, sh, n, why in ([] if hasattr(self, "arena_names") else self.brain.starved()):
+                            # 05.12 методичка тревог (Т-993, Т-1002): законный отказ (закон/мандат по реестру) — не
+                            # «части модели противоречат»; застрявший закон ловит надзор «застрял законный отказ».
+                            if starve_level(why) == "watch":
+                                continue
                             if self.now - last.get(b, -1e18) >= 6 * 3600:
                                 last[b] = self.now
                                 self.events.append(f"🛡 Риск-офис · капитал простаивает: мозг отказал «{b}» в {sh:.0%} "
@@ -1750,12 +1831,16 @@ class Engine:
             if b in self.bot_paused or old.get(b, 0) <= 0:
                 continue
             ch = new[b] / old[b] - 1
+            from . import toolkit              # 04.12 класс «база размера ≠ база мерки»: рукав кошелька — от кошелька
+            wb = toolkit.base(b, self.account, self.prices)
+            if wb:
+                ch = (new[b] - old[b]) / wb
             if ch <= -self.cfg.bot_month_stop:
                 for bot in self.bots:
                     if bot.name == b:
                         bot.close_all(self._ctx(), f"бот {b}: −{self.cfg.bot_month_stop:.0%} за 30 дней")
                 self.bot_paused[b] = f"{ch:.0%} за 30 дней"
-                self.events.append(f"⏸ {self.names[b]} потерял {ch:.0%} за 30 дней: позиции закрыты, бот на паузе. "
+                self.events.append(f"⏸ {self.names.get(b, b)} потерял {ch:.0%} за 30 дней: позиции закрыты, бот на паузе. "
                                    f"Разберём вместе; включить: /resume_bot {b}")
 
     def rebalance(self) -> str:
@@ -1776,7 +1861,7 @@ class Engine:
                 delta = total * w.get(b, 0.0) - s.equity(p)
                 s.capital += delta
                 if abs(delta) >= 1:
-                    moves.append(f"{self.names[b]} {delta:+,.0f}")
+                    moves.append(f"{self.names.get(b, b)} {delta:+,.0f}")
             msg = "🔄 Ребаланс долей: " + (", ".join(moves) if moves else "без изменений")
             return msg
 
@@ -1905,7 +1990,7 @@ class Engine:
                 n = s.wins + s.losses
                 pz = f" ⏸ {self.bot_paused[b]}" if b in self.bot_paused else ""
                 # фандинг отдельно: шорты его получают (+), и раньше он прятал комиссии (2.99 − 1.86 показывалось как «−1»)
-                lines.append(f"{self.names[b]}: ${s.equity(p):,.0f} ({s.realized:+,.0f} / {s.unrealized(p):+,.0f} / "
+                lines.append(f"{self.names.get(b, b)}: ${s.equity(p):,.0f} ({s.realized:+,.0f} / {s.unrealized(p):+,.0f} / "
                              f"−{s.fees:,.2f} / {-s.funding:+,.2f}) · {s.wins}/{n}{pz}")
             lines.append("Смотри на «Счёт»: убытки открытых позиций уже внутри баланса.")
             pi = getattr(self, "pause_info", None) or {}
@@ -1927,7 +2012,7 @@ class Engine:
                 w0, l0 = wl0.get(b, (0, 0))
                 dw, dl = s.wins - w0, s.losses - l0
                 r = s.equity(p) / bots0[b] - 1 if bots0.get(b) else 0
-                lines.append(f"{self.names[b]}: {r:+.2%} за неделю · закрыто {dw + dl}, в плюсе {dw}")
+                lines.append(f"{self.names.get(b, b)}: {r:+.2%} за неделю · закрыто {dw + dl}, в плюсе {dw}")
             lines += ["", "Ориентир из тестов при 4x: обычная неделя от −8% до +10%, в среднем около +2%.",
                       "Правило: стратегию меняем только после проверки на свежих данных, не после одной плохой недели."]
             return "\n".join(lines)
@@ -1964,7 +2049,7 @@ class Engine:
                 for c, pos in s.positions.items():
                     if pos.qty:
                         pnl = pos.qty * (self.prices[c] - pos.avg)
-                        out.append(f"{self.names[b]} {c}: {'лонг' if pos.qty > 0 else 'шорт'} ${abs(pos.qty) * self.prices[c]:,.0f} "
+                        out.append(f"{self.names.get(b, b)} {c}: {'лонг' if pos.qty > 0 else 'шорт'} ${abs(pos.qty) * self.prices[c]:,.0f} "
                                    f"по {pos.avg:.6g}, сейчас {self.prices[c]:.6g} ({pnl:+,.0f})")
             return "\n".join(out) or "Открытых позиций нет."
 
@@ -2011,7 +2096,7 @@ class Engine:
         self.account.load(d["account"])
         from . import toolkit
         for b, sl_ in self.account.sleeves.items():
-            if (toolkit.is_school(b) or b in ("cta", "relval")) and b not in d["account"]:
+            if (toolkit.is_school(b) or b in ("cta", "relval", "hedge")) and b not in d["account"]:
                 sl_.capital = 0.0        # кошелёк появился после сохранения: деньги придут книгой режимов из свободных
         self.school_st = d.get("school_st") or {"peak": 0.0, "until": 0}
         # сделки, которые попали в журнал после этого сохранения, при прогоне тех же минут не пишем второй раз

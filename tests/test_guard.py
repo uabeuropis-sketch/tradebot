@@ -68,7 +68,7 @@ def test_side_ban_after_proven_losses_against_market(tmp_path):
     e.side_ban = {"grid": (-1, T0 + 3600, "тест")}
     e.market_turn = lambda upto=0: (1, "BTC и 80% монет растут")
     q, verdict, why = e.brain._check_open("grid", "SOL", -1.0, 100.0, False, maker=True)
-    assert q == 0 and "выключена мозгом" in why
+    assert abs(q) <= 0.5 + 1e-9 and "выключена мозгом" in why     # 05.12 правило 8: ×0,5 + тень, не отказ
     q, verdict, why = e.brain._check_open("grid", "SOL", 1.0, 100.0, False, maker=True)
     assert "выключена мозгом" not in why
 

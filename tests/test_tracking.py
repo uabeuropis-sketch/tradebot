@@ -186,3 +186,40 @@ def test_bybit_gap_breakdown_by_coin(tmp_path):
     assert g["valuation_usd"] == -8.0          # шорт SOL: mark на $1 выше цены бумаги — биржа видит на $8 меньше
     assert abs(g["size_usd"] - 150.0) < 1e-9   # на бирже шорт ETH на $150 меньше бумаги (×масштаб)
     assert m.stat["coins"]["SOLUSDT S"]["ex_avg"] == 62.2
+
+
+def test_point_of_other_formula_is_not_mixed_with_new_one(tmp_path):
+    """05.12 (разрыв Bybit +$191 после выката #500): точка суток записана формулой #499 (ex0 = счёт минус полная
+    стоимость опционов = $9 850 при счёте $10 104), а «сейчас» считала уже новая формула (минус ход опционов с точки):
+    биржа +2,34% при счёте, упавшем на 0,5%. Сторож: база другой формулы не смешивается — новая точка с текущей пары."""
+    import json
+    from tradebot.crypto import tracking
+    (tmp_path / "tracking_bybit.json").write_text(json.dumps(
+        {"t0": T0, "day": tracking._day(T0), "ex0": 9_850.0, "ref0": 10_357.0, "why": "новые сутки UTC", "own": 1}))
+
+    class M(AutoScale):
+        auto, name, sd = True, "bybit", tmp_path
+
+        def __init__(self):
+            self.stat = {}
+            self.eq = 10_104.0
+
+        def _exchange_equity(self):
+            return self.eq
+
+        def _foreign_parts(self, since):
+            return 0.0, 254.0                           # опционы на счёте, хода с точки нет
+
+    m = M()
+    m.set_ref_equity(10_357.0)
+    m._refresh_equity(force=True)
+    assert m._tracker.base["formula"] == tracking.FORMULA and m._tracker.base["ex0"] == 10_104.0
+    m.eq, m.ex_eq_t = 10_050.0, 0
+    m.set_ref_equity(10_398.5)
+    m._refresh_equity(force=True)
+    tr = m.stat["track"]
+    assert tr["exchange_pct"] < 0 and tr["gap_usd"] < 0, tr     # биржа упала — разрыв не может быть «в плюс»
+    # любая запись без нынешней метки формулы — не точка отсчёта
+    (tmp_path / "tracking_x.json").write_text(json.dumps(
+        {"t0": T0, "day": tracking._day(T0), "ex0": 1.0, "ref0": 1.0, "formula": "old"}))
+    assert Tracking(tmp_path, "x").update(100.0, 100.0, T0 + 60)["gap_pct"] == 0

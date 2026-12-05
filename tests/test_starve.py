@@ -213,3 +213,13 @@ def test_one_minority_refusal_does_not_call_and_reason_order_keeps_the_key():
     assert oversight.reject_level(a, "call") == "watch" and oversight.reject_level(b, "call") == "watch"
     assert oversight.reject_level("мозг отклонил 6 из 6 — причины: шок у BTC ×4, против рынка ×2", "call") == "call"
     assert oversight._key("основной: " + a) == oversight._key("основной: " + b)
+
+
+def test_idle_deposit_held_by_lawful_refusals_is_not_a_call():
+    """Вызов №656: «депозит простаивает» при 77% риск-бюджета, держат «шок у BTC ×1892», «кошелёк не дублирует ядро
+    ×1004», «против рынка ×8» — законно; вызов только если незаконные отказы ≥33%. Та же мерка, что reject_level."""
+    t = ("дозор: депозит простаивает 16.2 мин: в работе 77% риск-бюджета (норма ≥ 90%). Отказы за час: grid: шок у BTC "
+         "×1892; sch_grid_short: кошелёк не дублирует ядро ×1004; grid: нет места ×23; grid: против рынка ×8")
+    assert oversight.idle_lawful(t)
+    assert not oversight.idle_lawful("депозит простаивает 20 мин: в работе 40%. Отказы за час: grid: нет свежих цен ×30")
+    assert not oversight.idle_lawful("депозит простаивает 20 мин: в работе 40%. Отказы за час: боты не просят входов")

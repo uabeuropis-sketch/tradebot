@@ -202,6 +202,22 @@ def _util_below_plan(text: str) -> bool:
     return float(m.group(1).replace(",", ".")) / 100 < plan
 
 
+def idle_lawful(text: str) -> bool:
+    """05.12 (вызов №656): «депозит простаивает … Отказы за час: grid: шок у BTC ×1892; sch_grid_short: кошелёк не
+    дублирует ядро ×1004; grid: нет места ×23» — простой держат законные отказы (та же мерка, что reject_level).
+    Не вызов, а папка чекапа: цену такого простоя в $ меряют упущенная прибыль (В11) и контролёр срезов служб."""
+    tail = text.split("Отказы за час:", 1)[1] if "Отказы за час:" in text else ""
+    parts = []
+    for p in (x.strip() for x in tail.split(". Мозг снял")[0].split(";") if x.strip()):
+        w, _, k = p.rpartition(" ×")
+        w = w.split(": ", 1)[1] if ": " in w else w            # «бот: причина» → причина
+        parts.append((w, int(k)) if k.isdigit() else (p, 1))
+    if not parts:
+        return False
+    loud = sum(k for w, k in parts if starve_level(w) != "watch")
+    return loud < REJECT_LOUD_SHARE * sum(k for _, k in parts)
+
+
 # ---------- проверки (чистые функции, тестируются по отдельности) ----------
 STARVE_H = float(os.getenv("OVERSIGHT_STARVE_H", "3"))
 STARVE_MIN = 3
@@ -916,7 +932,7 @@ class Oversight:
             if sev == "orange":
                 if "депозит простаивает" in it["text"]:
                     hold = float(os.getenv("UTIL_PLAN_H", "1")) * 3600
-                    if _util_below_plan(it["text"]) and now - run[k][1] >= hold:
+                    if _util_below_plan(it["text"]) and now - run[k][1] >= hold and not idle_lawful(it["text"]):
                         continue
                 elif run[k][0] >= ORANGE_RUN or sum(1 for t in hits if now - t < ORANGE_S) >= ORANGE_N:
                     continue

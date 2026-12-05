@@ -38,3 +38,32 @@ def test_untouched_laws_are_not_read_through_learning():
         g = src[src.index("def _golden"):src.index("def _golden") + 3000]
         assert "learning" not in g
     assert riskdial.DAY_LAW == 0.03 and riskdial.BOOK_SHARE_MAX == 0.5   # базовые числа в коде не меняются
+
+
+def test_protected_positions_do_not_count_in_strategy_share(monkeypatch):
+    from types import SimpleNamespace
+    from tradebot.crypto import pilot
+    pos = {"BTC": SimpleNamespace(qty=-1.0, avg=48000.0), "ETH": SimpleNamespace(qty=-10.0, avg=1500.0)}
+    eng = SimpleNamespace(prices={"BTC": 42000.0, "ETH": 1400.0},
+                          account=SimpleNamespace(sleeves={"trend": SimpleNamespace(positions=pos)}))
+    monkeypatch.setattr(riskdial, "_bot_obj", lambda e, b: SimpleNamespace(name=b))
+    # шорт BTC: стоп 46 000 ниже входа 48 000 — прибыль защищена; ETH: стоп 1 550 выше входа — риск открыт
+    monkeypatch.setattr(pilot, "protective_stop", lambda e, b, c, q, a: ({"BTC": 46000.0, "ETH": 1550.0}[c], ""))
+    assert abs(riskdial.protected_share(eng, {"trend"}) - 42000 / (42000 + 14000)) < 1e-9
+
+
+def test_worst_day_stress_sees_crash_correlation():
+    """Слабое место 4: худшие сутки истории на текущей книге — связи монет как в обвал, а не как в обычный день."""
+    from types import SimpleNamespace
+    from tradebot.crypto import riskdial
+    from tradebot.crypto.market import Bar
+
+    def bars(cl):
+        return [Bar(t=i * 3600, open=c, high=c, low=c, close=c) for i, c in enumerate(cl)]
+    flat = [100.0] * 200
+    crash = flat + [100 * (1 - 0.01 * i) for i in range(1, 25)] + [76.0] * 50   # −24% за сутки у обеих монет
+    eng = SimpleNamespace(hist={"A": bars(crash), "B": bars(crash)})
+    longs = {"A": [0, 0, 1000.0], "B": [0, 0, 1000.0]}
+    assert abs(riskdial.worst_day(eng, longs) - 480.0) < 1e-6
+    pair = {"A": [0, 0, 1000.0], "B": [0, 0, -1000.0]}
+    assert riskdial.worst_day(eng, pair) < 1e-6                     # нейтральная пара в обвал не теряет

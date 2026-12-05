@@ -661,12 +661,53 @@ def var_risk(eng, extra: tuple | None = None, bots: set | None = None) -> tuple[
     stress = abs(bnet) * _f("RISK_STRESS_BTC", 0.10, 0.05, 0.30)
     gap = max((abs(r[2]) for c, r in rows.items() if tier(eng, c) in ("B", "C")), default=0.0) \
         * _f("RISK_GAP_SHOCK", 0.30, 0.1, 0.5)                    # аудитор: гэп −30% по крупнейшей монете B/C
-    eff = max(var or 0.0, stress, gap)
+    worst = worst_day(eng, rows)
+    # 05.12 Станислав (слабое место 4, «стресс корреляции по худшим дням»): как у фондов — исторический стресс-тест
+    # (в обвал связи монет → 1, VaR по обычным дням это занижает). Худшие сутки окна RISK_WORST_DAYS (56) на ТЕКУЩЕЙ
+    # книге; лимит стресса, как у фондов, шире VaR: худшие сутки ≤ RISK_WORST_K (2) × дневного закона.
+    eff = max(var or 0.0, stress, gap, worst / _f("RISK_WORST_K", 2.0, 1.0, 4.0))
     if var is None and bots is None:                 # нет истории — не легче суммы стопов с хеджами
         eff = max(eff, core_risk(eng, extra)[0])
     how = (f"дневной риск книги ${eff:.0f}: VaR 99% " + (f"${var:.0f}" if var is not None else "—")
-           + f", стресс BTC ±10% ${stress:.0f}, гэп −30% крупнейшей B/C ${gap:.0f}")
+           + f", стресс BTC ±10% ${stress:.0f}, гэп −30% крупнейшей B/C ${gap:.0f}"
+           + (f", худшие сутки истории ${worst:.0f}" if worst else ""))
     return eff, how
+
+
+_R24: dict = {}
+
+
+def worst_day(eng, rows: dict) -> float:
+    """Убыток текущей книги ($) в худшие сутки последних RISK_WORST_DAYS дней (скользящие 24 ч по факту цен, со
+    связями монет как они были в обвал). Ряды 24-часовых ходов кешируются до новой свечи — считается каждую минуту."""
+    try:
+        import numpy as np
+    except ImportError:                                   # pragma: no cover
+        return 0.0
+    n = int(_f("RISK_WORST_DAYS", 56, 7, 58) * 24)
+    hist = getattr(eng, "hist", None) or {}
+    vecs, usd = [], []
+    for c, r in rows.items():
+        if abs(r[2]) < 1e-9:
+            continue
+        h = hist.get(c) or []
+        if len(h) < 48:
+            continue
+        key = (id(eng), c)
+        t_last = (getattr(h[-1], "t", None), h[-1].close, len(h))
+        hit = _R24.get(key)
+        if not hit or hit[0] != t_last or hit[2] != n:
+            if len(_R24) > 4000:
+                _R24.clear()
+            cl = np.array([b.close for b in h[-(n + 24):]], dtype=float)
+            hit = _R24[key] = (t_last, cl[24:] / cl[:-24] - 1.0, n)
+        vecs.append(hit[1])
+        usd.append(r[2])
+    if not vecs:
+        return 0.0
+    m = min(len(v) for v in vecs)
+    pnl = np.array(usd) @ np.vstack([v[-m:] for v in vecs])
+    return float(max(0.0, -pnl.min()))
 
 
 def core_cap_usd(eng) -> float:
@@ -840,6 +881,31 @@ def capsule_bots(eng, cap: str) -> set:
     return {b for b in eng.account.sleeves if capsule_of(eng, b) == cap}
 
 
+def protected_share(eng, bots: set) -> float:
+    """Доля денег в позициях рукавов bots, у которых защитный стоп в безубытке или в прибыли (0…1)."""
+    from .pilot import protective_stop
+    px = eng.prices or {}
+    tot = prot = 0.0
+    for b in bots:
+        sl = eng.account.sleeves.get(b)
+        bobj = _bot_obj(eng, b)
+        if sl is None:
+            continue
+        for c, ps in sl.positions.items():
+            q = getattr(ps, "qty", 0) or 0
+            if not q or c not in px:
+                continue
+            usd = abs(q) * px[c]
+            tot += usd
+            try:
+                st, _ = protective_stop(eng, bobj, c, q, ps.avg) if bobj is not None else (None, "")
+            except Exception:  # noqa: BLE001
+                st = None
+            if st is not None and (st - ps.avg) * (1 if q > 0 else -1) >= 0:
+                prot += usd
+    return prot / tot if tot > 0 else 0.0
+
+
 def capsule_var_room(eng, bot: str, coin: str, sign: int, add_risk: float, usd: float) -> tuple[float, str]:
     """Сколько $ риска до стопов заявке можно добавить под долей капсулы в VaR счёта."""
     if add_risk <= 0 or not capsule_var_on(eng):
@@ -855,6 +921,10 @@ def capsule_var_room(eng, bot: str, coin: str, sign: int, add_risk: float, usd: 
         return add_risk, ""
     from . import learning                       # 05.12 обучение: трендовая капсула по ходу сильного рынка — до 90%
     sh = learning.capsule_share(capsule_var_share(), strong_signal(eng, bot, sign))
+    if learning.on():
+        # 05.12 Станислав 08:31 UTC («если сделка защищена… лимиты убрать»): позиции капсулы со стопом в безубытке
+        # или в прибыли (люстра) в долю стратегии не идут — в потолке только незащищённый риск
+        now = now * (1 - protected_share(eng, bots))
     lim = sh * core_cap_usd(eng)
     free = lim - now
     k = 0.0 if free <= 0 else min(1.0, free / (after - now))

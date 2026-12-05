@@ -591,6 +591,13 @@ class Engine:
             if C > 0:                                       # 03.12 рукав тренда CTA в ядре (карточка Станислава)
                 out = {b: v * (1 - C) for b, v in out.items()}
                 out["cta"] = C
+            # 05.12 корень «пирамида не торгует» (чекап «пирамида −50%»): рукав был в книге режимов (main_weights), но
+            # не в целевых весах счёта — бот «pyramid» не создавался вовсе, доля уходила в никуда. Как CTA: доля сюда.
+            from .regime_book import core_pyramid
+            P = max(core_pyramid(k) for k in ("", "up", "down")) if not hasattr(self, "arena_names") else 0.0
+            if P > 0:
+                out = {b: v * (1 - P) for b, v in out.items()}
+                out["pyramid"] = P
             from .regime_book import core_neutral_any
             N = core_neutral_any() if not hasattr(self, "arena_names") else 0.0
             if N > 0:                                       # 04.12 рыночно-нейтральный рукав ядра (relval)

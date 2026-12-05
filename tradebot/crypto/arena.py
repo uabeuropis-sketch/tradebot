@@ -213,6 +213,28 @@ class PyramidBot(RiskBot):
         s["atr"] = atr4(hist)
         s["reg"] = market_regime(hist)
 
+    @staticmethod
+    def add_k(n: int, d: int, new_stop: float, avg: float) -> tuple[float, float, str]:
+        """Размер доливки (05.12 Станислав 08:17–08:20 UTC: «зафиксировать прибыль и тогда увеличивать доливки»).
+        PYR_ADD_MODE: equal — каждая часть с равным риском (классика «черепах»); down — убывающие (1, ½, ⅓…, Livermore);
+        up — растущие ×(1 + PYR_ADD_STEP·(n−1)) начиная со 2-й доливки, ТОЛЬКО на защищённой прибыли: общий стоп
+        сразу не хуже средней цены всей позиции (безубыток), а риск самой доливки — не больше закона сделки (law_usd)."""
+        mode = os.getenv("PYR_ADD_MODE", "up").strip().lower()
+        if mode == "down":
+            return 1.0 / (n + 1), new_stop, ", доливка убывающая"
+        if mode == "up" and n >= 2:
+            be = max(new_stop, avg) if d > 0 else min(new_stop, avg)
+            k = 1.0 + float(os.getenv("PYR_ADD_STEP", "0.5") or 0.5) * (n - 1)
+            return k, be, f", доливка ×{k:g} на защищённой прибыли (стоп ≥ безубытка всей позиции)"
+        return 1.0, new_stop, ""
+
+    def law_usd(self, ctx, px: float, stop_px: float) -> float:
+        """Закон сделки: риск одной части ≤ 1% капитала рукава (в режиме обучения на демо — ×learning.trade_k)."""
+        from . import learning
+        eq = max(ctx.account.sleeves[self.name].equity(ctx.prices), 0.0)
+        dist = abs(px - stop_px) / px
+        return 0.01 * learning.trade_k() * eq / dist if dist > 0 else 0.0
+
     def on_bar(self, coin, bar, ctx):
         s = self.st[coin]
         if "atr" not in s or not s["atr"]:
@@ -225,11 +247,13 @@ class PyramidBot(RiskBot):
             if s["n"] < self.units and ctx.can_open and ((bar.high >= nxt) if d > 0 else (bar.low <= nxt)):
                 px = max(nxt, bar.open) if d > 0 else min(nxt, bar.open)
                 new_stop = px - d * self.stop_atr * s["atr"]
-                usd = min(self.size_usd(ctx, px, new_stop), self.alloc(ctx) * ctx.mult - abs(q) * px)
+                k, new_stop, how = self.add_k(s["n"], d, new_stop, acc.sleeves[self.name].pos(coin).avg)
+                usd = min(self.size_usd(ctx, px, new_stop) * k, self.alloc(ctx) * ctx.mult - abs(q) * px,
+                          self.law_usd(ctx, px, new_stop))
                 if usd > 5:
                     acc.fill(self.name, coin, d * usd / px, px, False,
                              f"пирамида: докупка {s['n'] + 1} из {self.units}, позиция в плюсе на "
-                             f"{self.add_atr:g} ATR, общий стоп подтянут до {new_stop:.6g}", edge=self.stop_atr * s["atr"] / px)
+                             f"{self.add_atr:g} ATR, общий стоп подтянут до {new_stop:.6g}{how}", edge=self.stop_atr * s["atr"] / px)
                     if acc.last_filled:
                         s["n"] += 1
                 s["last"] = px

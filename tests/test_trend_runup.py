@@ -131,16 +131,19 @@ def test_mind_boosts_trend_sleeves_when_capture_low(monkeypatch):
     flat = [50000.0] * 300
     btc = _bars(flat + [50000 * (1 - 0.006 * i) for i in range(1, 25)])   # −14% за сутки
     tr, gr = SimpleNamespace(name="trend", family="trend"), SimpleNamespace(name="grid", family="")
+    rs, cb = SimpleNamespace(name="sch_rally_short", family=""), SimpleNamespace(name="sch_capit_bounce", family="")
     acc = SimpleNamespace(equity=lambda p: 10000.0)
-    eng = SimpleNamespace(hist={"BTC": btc}, account=acc, prices={}, bots=[tr, gr], persist=False,
+    eng = SimpleNamespace(hist={"BTC": btc}, account=acc, prices={}, bots=[tr, gr, rs, cb], persist=False,
                           brain=SimpleNamespace(day={"одобрено": 5}), now=0)
     eng.mind_st = {"k": 1.0, "thoughts": 0, "eq": [10000.0] * 23}
     ev = mind.think(eng)
-    assert tr.mind_k > 1 and gr.mind_k == 1.0
-    assert "взяла" in ev and "законы" in ev
+    assert tr.mind_k > 1 and gr.mind_k == 0.5                        # капитал перетекает к тренду, сетка ×0,5
+    assert rs.mind_k == tr.mind_k and cb.mind_k == 1.0               # шторм: шорт-рукава разгоняются, отскок — нет
+    assert "взяла" in ev and "законы" in ev and eng.mind_st["event_t"] == 0
+    assert "сетки ×0.5" in mind.text(eng)
     monkeypatch.setattr(factor, "strong", lambda eng: 0)
     mind.think(eng)
-    assert tr.mind_k == 1.0                                          # тренд ослаб — обычный размер
+    assert tr.mind_k == 1.0 and gr.mind_k == 1.0 and rs.mind_k == 1.0  # тренд ослаб — все ×1
 
 
 def test_risk_reserve_kept_for_strong_signals(monkeypatch):
@@ -155,3 +158,59 @@ def test_risk_reserve_kept_for_strong_signals(monkeypatch):
     assert riskdial.reserve_cut(None, "grid", -1)[0] == 0.3
     monkeypatch.setenv("RISK_RESERVE", "0")
     assert riskdial.reserve_cut(None, "grid", -1)[0] == 0.0
+
+
+def test_mind_shadow_stops_ladder_when_runup_loses(monkeypatch):
+    """Решение > ×1 идёт с тенью: разгон проигрывает ×1 шесть часов подряд — лестница стоит ×1."""
+    from types import SimpleNamespace
+    from tradebot.crypto import mind
+    monkeypatch.setattr(factor, "strong", lambda eng: 1)
+    tr = SimpleNamespace(name="trend", family="trend")
+    eng = SimpleNamespace(hist={}, account=SimpleNamespace(equity=lambda p: 10000.0), prices={}, bots=[tr],
+                          persist=False, brain=SimpleNamespace(day={}), now=0)
+    pnl = [0.0]
+    monkeypatch.setattr(mind, "_trend_pnl", lambda eng: pnl[0])
+    eng.mind_st = {"k": 1.0, "thoughts": 0, "eq": []}
+    mind.think(eng)
+    assert tr.mind_k > 1
+    for _ in range(7):
+        pnl[0] -= 50
+        mind.think(eng)
+    sh = eng.mind_st["sh"]
+    assert sh["bad"] >= 6 and sh["with"] < sh["at1"]
+    assert tr.mind_k == 1.0 and "тень" in eng.mind_st["why"]
+
+
+def test_rights_boost_up_to_x2_only_in_learning_mode(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+    from tradebot.crypto import rights
+    monkeypatch.setenv("BRAIN_RIGHTS", "on")
+    bot = SimpleNamespace(name="trend")
+    eng = SimpleNamespace(bots=[bot], account=SimpleNamespace(sleeves={}), prices={})
+    for mode, want in (("off", 1.5), ("on", 2.0)):
+        monkeypatch.setenv("LEARNING_MODE", mode)
+        r = rights.Rights(tmp_path / mode, persist=False)
+        txt = r.grant(eng, {"kind": "boost", "bot": "trend", "val": 3, "why": "сильный тренд, книга берёт мало"}, 0.0)
+        assert txt.startswith("✅") and r.items[-1]["val"] == want
+
+
+def test_core_pyramid_is_created_when_share_set(monkeypatch):
+    """Класс «рукав в книге режимов, но не в весах счёта»: каждая доля ядра из regime_book — бот на счёте."""
+    from tradebot.crypto import regime_book
+    monkeypatch.setenv("CORE_PYRAMID_SHARE_DOWN", "0.2")
+    from tradebot.crypto.engine import Engine
+    w = Engine._target_weights(type("E", (), {"v2": True, "V2_WEIGHTS": Engine.V2_WEIGHTS})())
+    assert w.get("pyramid") == 0.2 and abs(sum(w.values()) - 1) < 1e-9
+    assert regime_book.main_weights("down").get("pyramid") == 0.2
+
+
+def test_pyramid_rising_adds_only_on_protected_profit(monkeypatch):
+    from tradebot.crypto.arena import PyramidBot
+    monkeypatch.setenv("PYR_ADD_MODE", "up")
+    assert PyramidBot.add_k(1, 1, 95.0, 100.0) == (1.0, 95.0, "")            # 1-я доливка — как обычно
+    k, stop, how = PyramidBot.add_k(2, 1, 98.0, 101.0)
+    assert k == 1.5 and stop == 101.0 and "безубытка" in how                 # 2-я: ×1,5 и стоп на безубыток
+    k, stop, _ = PyramidBot.add_k(3, -1, 105.0, 99.0)
+    assert k == 2.0 and stop == 99.0                                         # шорт: стоп не выше средней
+    monkeypatch.setenv("PYR_ADD_MODE", "down")
+    assert PyramidBot.add_k(3, 1, 95.0, 100.0)[0] == 0.25

@@ -40,6 +40,9 @@ from .mirror import STOP_MOVE, AutoScale, _decimals, client_id, close_fraction, 
 PX_KEEP = 3000
 
 
+NEED_AGREEMENT = "110126"     # Bybit: «You must sign the required agreement before trading this contract»
+
+
 def _base_cid(cid: str) -> str:
     """Номер заявки без хвостов перевыставления и добора по рынку (-r1, -mkt)."""
     for tail in ("-mkt",):
@@ -83,6 +86,7 @@ class BybitDemoMirror(AutoScale):
         self.base = None
         self.q: queue.Queue = queue.Queue(maxsize=2000)
         self.rules: dict[str, dict] = {}
+        self.agreement: set[str] = set()          # символы, где биржа требует подписать соглашение (110126)
         self.rest: dict[tuple, float] = {}
         self.targets: dict | None = None     # (монета, сторона) -> (позиция всех ботов основного, цена); None — ещё не знаем
         self.drift: dict[tuple, int] = {}    # (символ, сторона) -> сколько сверок подряд позиция не та
@@ -144,7 +148,8 @@ class BybitDemoMirror(AutoScale):
                     p["cursor"] = cursor
                 res = self._req("GET", "/v5/market/instruments-info", p)
                 for s in res.get("list", []):
-                    if s.get("quoteCoin") != "USDT" or s.get("status", "Trading") != "Trading":
+                    if (s.get("quoteCoin") != "USDT" or s.get("status", "Trading") != "Trading"
+                            or s["symbol"] in self.agreement):
                         continue
                     lot, pf = s.get("lotSizeFilter") or {}, s.get("priceFilter") or {}
                     self.rules[s["symbol"]] = {"step": float(lot.get("qtyStep") or 0.001),
@@ -250,7 +255,21 @@ class BybitDemoMirror(AutoScale):
         self.rest[k] = want - n
         closing = (side == "SELL") == (pos_side == "LONG")
         self.side_report("paper_px", self._remember_px, cid, price)
-        kind = self._send(sym, side, pos_side, n, closing, cid, maker)
+        try:
+            kind = self._send(sym, side, pos_side, n, closing, cid, maker)
+        except RuntimeError as e:
+            if NEED_AGREEMENT not in str(e):
+                raise
+            # 05.12: контракт требует подписанного соглашения биржи (TradFi Bybit: золото, нефть, валюта, индексы —
+            # «110126 You must sign the required agreement»). Корень: ошибка сверки прерывала цикл reconcile на этом
+            # символе, и остальные монеты не догонялись; заявка повторялась каждую минуту. Символ снимается с зеркала
+            # до перезапуска (основной на бумаге его держит), причина — в mirror_*.json → agreement.
+            self.rules.pop(sym, None)
+            self.agreement.add(sym)
+            self.stat["agreement"] = sorted(self.agreement)
+            self.stat["skipped"] += 1
+            self._log(cid, sym, side, pos_side, n, "пропуск: биржа требует подписать соглашение по контракту")
+            return
         self.stat["sent"] += 1
         self.stat["last_order"] = f"{time.strftime('%m-%d %H:%M', time.gmtime())} {side} {pos_side} {n:g} {sym} ({cid})"
         self._log(cid, sym, side, pos_side, n, "отправлен" + kind)
@@ -435,11 +454,27 @@ class BybitDemoMirror(AutoScale):
                     continue
             self.pending.pop(cid, None)
             step = self.rules[o["sym"]]["step"]
+            mcid = (cid[:30] + "-mkt")[:36]
+            if o["reduce"]:
+                # 05.12 (дежурство, 110017 «current position is zero»): пока лимитка закрытия ждала, позицию закрыл
+                # стоп биржи или сверка — остаток закрытия не больше живой позиции, как в _close.
+                try:
+                    have = self._pos_size(o["sym"], o["pos_side"])
+                except Exception:  # noqa: BLE001 — не знаем позицию: сверка позиций доделает
+                    continue
+                if have < left:
+                    self.stat["skipped"] += 1
+                    self._log(mcid, o["sym"], o["side"], o["pos_side"], left - have,
+                              "лимитка закрытия: позицию уже закрыли (стоп биржи/сверка) — остаток не добираю")
+                left = min(left, have)
             left = math.floor(left / step + 1e-6) * step
             if left <= 0:
                 continue
-            mcid = (cid[:30] + "-mkt")[:36]
-            self._send(o["sym"], o["side"], o["pos_side"], left, o["reduce"], mcid, False)
+            try:
+                self._send(o["sym"], o["side"], o["pos_side"], left, o["reduce"], mcid, False)
+            except RuntimeError as e:      # одна заявка не останавливает разбор остальных лимиток
+                self.stat["last_error"] = f"{time.strftime('%m-%d %H:%M', time.gmtime())} лимитки: {e}"[:300]
+                continue
             self.last_fill[o["sym"]] = now
             self.stat["maker_market"] += 1
             self._log(mcid, o["sym"], o["side"], o["pos_side"], left,
@@ -454,7 +489,9 @@ class BybitDemoMirror(AutoScale):
             if r is None:
                 self.stat["skipped"] += 1
                 self.stat["no_coin"] += 1
-                self._log(cid, f["coin"], side, pos_side, qty, "пропуск: монеты нет на Bybit")
+                agr = any(sym in self.agreement for sym, _ in candidates(f["coin"]))
+                self._log(cid, f["coin"], side, pos_side, qty, "пропуск: " + (
+                    "биржа требует подписать соглашение по контракту" if agr else "монеты нет на Bybit"))
                 continue
             sym, mult = r
             self.last_fill[sym] = time.time()
@@ -695,6 +732,21 @@ class BybitDemoMirror(AutoScale):
                 continue
             elif not have and (sym, idx) in sl_orders:
                 n_ok += 1                                # стоп уже стоит отдельной заявкой (частичный режим)
+                continue
+            mark = float(p.get("markPrice") or 0)
+            if mark > 0 and (px >= mark if ps == "LONG" else px <= mark):
+                # 05.12 (дежурство, 10001 «StopLoss … should lower than base_price»): марка уже прошла стоп бота —
+                # стоп по смыслу сработал. Как у фондов: закрыть по рынку сразу (reduceOnly), а не переставлять стоп
+                # дальше; бумага закроется своим стопом, сверка подождёт (last_fill).
+                cid = f"stop-{sym}-{ps}-{int(time.time())}"[:36]
+                try:
+                    self._close(sym, "SELL" if ps == "LONG" else "BUY", ps, 1.0, cid, False)
+                    self.last_fill[sym] = time.time()
+                    self.stat["stops_hit_market"] = self.stat.get("stops_hit_market", 0) + 1
+                    n_ok += 1
+                except RuntimeError as e:
+                    unprotected.append(f"{sym} {ps}")
+                    self.stat["stops_error"] = f"{time.strftime('%m-%d %H:%M', time.gmtime())} {sym} {ps}: стоп пройден, закрытие: {e}"[:300]
                 continue
             err = self._place_stop(sym, ps, idx, px, tick, float(p.get("size") or 0))
             if err:

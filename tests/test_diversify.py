@@ -219,3 +219,40 @@ def test_school_bear_bot_never_asks_against_core():
         b.st["SOL"] = {"sig": (1, 90.0, 120.0, "тест: лонг против шорта ядра")}
         b.on_bar("SOL", SimpleNamespace(close=100.0, high=100.0, low=100.0, open=100.0, t=10), ctx)
         assert not asked, f"{name}: просит вход против позиции ядра"
+
+
+def test_orphan_leg_hedged_longer_when_beta_hedge_on(monkeypatch):
+    """05.12 опись лимитов В5: при включённом бета-хедже голую ногу не закрываем через час — её бету держит хедж."""
+    monkeypatch.setenv("NEUTRAL_ORPHAN_MIN", "60")
+    monkeypatch.setenv("BETA_HEDGE", "on")
+    e, closed = _fake(now=0.0)
+    assert factor.orphans(e) == []
+    e.now = 61 * 60
+    assert factor.orphans(e) == []
+    e.now = 241 * 60
+    assert factor.orphans(e) == ["sch_strong_weak:ETH"]
+
+
+def test_pairs_leg_prefers_coin_not_crowded_by_core(monkeypatch):
+    """05.12 вызовы №665/№666: нога пары $0 — «гэп-стресс NEAR/SEI [уровень C]»: ядро уже в шорте монеты, место монеты
+    исчерпано. Нейтральная книга кошелька берёт сначала монеты, где ядро не стоит в ту же сторону."""
+    from tradebot.crypto.arena import PairsBot
+    from tradebot.crypto.bear import crowded
+    core = Sleeve(1000.0)
+    core.pos("NEAR").qty = -5.0
+    me = Sleeve(1000.0)
+    ctx = SimpleNamespace(account=SimpleNamespace(sleeves={"trend": core, "sch_pairs_rev": me}), now=100 * 3600,
+                          prices={c: 10.0 for c in "ABCDEF"} | {"NEAR": 10.0}, can_open=False)
+    assert crowded(ctx, "sch_pairs_rev", "NEAR", -1) and not crowded(ctx, "sch_pairs_rev", "NEAR", 1)
+    assert not crowded(ctx, "pairs_rev", "NEAR", -1)                # арена: свой счёт
+    b = PairsBot(["A", "B", "C", "D", "E", "F", "NEAR"], k=1, mode=-1)
+    b.name = "sch_pairs_rev"
+    # NEAR ушла вперёд сильнее всех (первая в шорт при mode=-1), но ядро уже в шорте NEAR — берём следующую
+    b.score = {"A": (100, -0.2), "B": (100, -0.1), "C": (100, 0.0), "D": (100, 0.05), "E": (100, 0.1),
+               "F": (100, 0.2), "NEAR": (100, 0.5)}
+    seen = {}
+    monkeypatch.setattr(PairsBot, "_legs", lambda self, want, eq, k: seen.setdefault("want", dict(want)) or {})
+    ctx.can_open = True
+    b._rebalance(ctx, 100)
+    sh = [c for c, d in seen["want"].items() if d < 0]
+    assert sh and "NEAR" not in sh, seen

@@ -314,3 +314,39 @@ def test_min_atr_per_family_env(tmp_path, monkeypatch):
     assert pilot.gold_floor(e, coin) == base                  # без бота — общая ширина
     bot.gold_min_atr = pilot.GOLD_MIN_ATR * 2
     assert abs(pilot.gold_floor(e, coin, "grid") - 2 * base) < 1e-9 * max(1.0, base)
+
+
+def test_breakeven_moves_protective_stop_when_rule_acts(tmp_path, monkeypatch):
+    """05.12 чекап (SOL/INJ шорт пробоя +9–10%): «безубыток» в плане сработал, а защитный уровень (сторож, риск до стопа)
+    оставался исходным стопом за входом. Класс «правило сработало, стоп не сдвинулся»: при действующем правиле защитный
+    уровень — безубыток плана; в тени — не двигаем."""
+    monkeypatch.setenv("PILOT_BE_LIVE", "off")
+    for act in (True, False):
+        e, bot, coin, px = _open(tmp_path / str(act), act)
+        p = e.pilot.plans[pilot.Pilot.key(bot.name, coin)]
+        q = e.account.sleeves[bot.name].pos(coin).qty
+        before, _ = pilot.protective_stop(e, bot, coin, q, px)
+        hi = px + 1.6 * p["atr"]
+        e.pilot.on_bar(e, coin, Bar(int(e.now), px, hi, px, hi))
+        assert "безубыток" in p["fired"]
+        lv, src = pilot.protective_stop(e, bot, coin, q, px)
+        if act:
+            assert src == "безубыток плана мозга" and abs(lv - p["be"]) < 1e-9 and lv >= px
+        else:
+            assert lv == before and src != "безубыток плана мозга"
+
+
+def test_breakeven_is_live_by_default_on_main(tmp_path, monkeypatch):
+    """05.12 сервер: «стоп в безубыток» на основном был в тени (_acts=False) — SOL/INJ шорт в плюсе без защиты. Безубыток —
+    защита: живёт по умолчанию (PILOT_BE_LIVE), в тень только выключателем или если опыт/история бота против."""
+    monkeypatch.setenv("PILOT_BE_LIVE", "on")
+    e, bot, coin, px = _open(tmp_path / "a", False)
+    p = e.pilot.plans[pilot.Pilot.key(bot.name, coin)]
+    hi = px + 1.6 * p["atr"]
+    e.pilot.on_bar(e, coin, Bar(int(e.now), px, hi, px, hi))
+    q = e.account.sleeves[bot.name].pos(coin).qty
+    lv, src = pilot.protective_stop(e, bot, coin, q, px)
+    assert src == "безубыток плана мозга" and lv >= px
+    monkeypatch.setenv("PILOT_BE_LIVE", "off")
+    lv2, src2 = pilot.protective_stop(e, bot, coin, q, px)
+    assert src2 != "безубыток плана мозга"

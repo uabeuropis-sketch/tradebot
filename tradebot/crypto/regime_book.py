@@ -156,7 +156,7 @@ def core_neutral(key: str = "") -> float:
 
 
 def core_neutral_any() -> float:
-    return max(core_neutral(k) for k in ("", "up", "down", "range"))
+    return max(core_neutral(k) for k in ("", "up", "down", "range", "shock"))
 
 
 def main_weights(key: str, e=None) -> dict:
@@ -171,12 +171,16 @@ def main_weights(key: str, e=None) -> dict:
     if C > 0:
         # 03.12 карточка Станислава «Рукав 10% в ядро»: тренд CTA по всем монетам (лонг и шорт, гипотеза) — доля C
         # в росте и падении за счёт остальных пропорционально; в боковике тренду не место — капитал у сетки/лесенки
-        c = C if key in ("up", "down") else 0.0
+        # 05.12 07:40 NY: и в шоке — CTA по всем монетам в обе стороны и есть источник сигналов в обвале (как у CTA-фондов
+        # в 2008/2020: кризис — их лучший период); семья тренда в шоке входит. Откат: CORE_CTA_SHARE_SHOCK=0.
+        c = core_cta(key) if key in ("up", "down", "shock") else 0.0
         out = {b: v * (1 - c) for b, v in out.items()}
         out["cta"] = c
-    P = max(core_pyramid(k) for k in ("", "up", "down"))
+    P = max(core_pyramid(k) for k in ("", "up", "down", "shock"))
     if P > 0:
-        pp = core_pyramid(key) if key in ("up", "down") else 0.0
+        # 05.12 07:40 NY (координатор, «по умолчанию агрессивно»): пирамида и в шоке — обвал BTC 04.12 и есть
+        # «исторический тренд», где книга взяла 30% хода; семья тренда в шоке входит (BOOK «shock»)
+        pp = core_pyramid(key) if key in ("up", "down", "shock") else 0.0
         out = {b: v * (1 - pp) for b, v in out.items()}
         out["pyramid"] = pp
     if core_neutral_any() > 0:
@@ -537,6 +541,15 @@ def _is_main(e) -> bool:
     return getattr(e, "arena_names", None) is None and bool(getattr(e, "v2", False))
 
 
+def _tf_own_market(e, bot_name: str) -> bool:
+    """TradFi-заявка судится по своему рынку (режим инструмента, часы базовой биржи, без плана крипты): на арене —
+    всегда; на основном — всем, кроме запасной сетки шока (её допуск задаёт режим крипты, shock_pool)."""
+    if not _is_main(e):
+        return True
+    b = next((x for x in getattr(e, "bots", []) if x.name == bot_name), None)
+    return b is None or family(b) not in MEANREV
+
+
 def shock_pool(e, b) -> list[str]:
     """Монеты, из которых мозг выбирает спокойные для сетки в шоке: свои + (основной счёт, семья «сетка») запасные."""
     own = list(getattr(b, "coins", []) or [])
@@ -733,17 +746,41 @@ def plan_of(e) -> dict:
     return pl
 
 
+def _tf_crypto(coin: str) -> bool:
+    from . import tradfi
+    return tradfi.market_of(coin) == "crypto"
+
+
+def shock_half(e, bobj) -> bool:
+    """05.12 Р-26: сетка в шоке у BTC на неспокойной монете — не запрет, а размер ×0,5 (мозг, brain._check_open).
+    Арена — копия grid_shock50. Основной счёт — с 05.12 09:45 NY (Станислав: «шок — тоже рынок, всё ради прибыли»;
+    правило №8 «пауз нет»): GRID_SHOCK_HALF_MAIN=on. Предохранитель режима (−0,3% счёта) и стоп сетки ≤15% — в силе."""
+    if not getattr(bobj, "shock_half", False):
+        return False
+    if _is_main(e):
+        return os.getenv("GRID_SHOCK_HALF_MAIN", "on").lower() not in ("off", "no", "0")
+    return True
+
+
 def refuse(e, bot_name: str, coin: str | None = None, q: float = 0.0) -> str:
     """Причина отказа в новом входе/доборе или пустая строка. Выходы сюда не попадают."""
     if not on():
         return ""
     key = regime_for(e, coin)
+    from . import tradfi
+    tf_own = bool(coin) and tradfi.is_tradfi(coin) and _tf_own_market(e, bot_name)
+    if tf_own and _is_main(e):
+        # 05.12 (PR 542: TradFi в CTA ядра основного) — на основном TradFi вне запасных сеток шока судится по СВОЕМУ
+        # рынку, как на арене: режим инструмента, а не режим крипты (корень — проверки «not _is_main» писались, когда
+        # TradFi на основном был только запасной сеткой шока). Сторож — tests/test_tradfi_regime.py.
+        h = (getattr(e, "hist", None) or {}).get(coin) or []
+        key = tradfi.own_key(coin, h) or key
     if not key:
         return ""
-    from . import tradfi
-    if coin and q and not _is_main(e) and tradfi.is_tradfi(coin):
-        # 04.12: арена — вход в TradFi только пока базовый рынок открыт на всю жизнь лота (гэп на открытии стоп не
+    if coin and q and tf_own:
+        # 04.12: вход в TradFi только пока базовый рынок открыт на всю жизнь лота (гэп на открытии стоп не
         # закроет; раньше это проверялось лишь у сетки основного в шоке). Строже по риску, выходы не трогает.
+        # 05.12: и на основном (CTA ядра) — в субботу 15:13 UTC CTA открыл USDJPY при закрытом межбанке.
         w = tradfi.lot_window(coin, getattr(e, "now", 0) or 0, float(os.getenv("TRADFI_LOT_MIN", "60")) * 60)
         if w:
             return w
@@ -760,6 +797,10 @@ def refuse(e, bot_name: str, coin: str | None = None, q: float = 0.0) -> str:
         if fuse:
             return fuse
         w = calm_why(e, coin) if coin else ""
+        if w and shock_half(e, bobj) and coin and not w.startswith("мало свечей") and _tf_crypto(coin):
+            # только крипта и только «неспокойна/связана с BTC»: закрытый базовый рынок TradFi (гэп на открытии) и
+            # нехватка данных остаются отказом — это реальный риск, а не размер
+            return ""            # 05.12 Р-26: сетка в шоке торгует и неспокойную монету — размером ×0,5 (мозг)
         if w:
             return (f"шок у BTC: {coin} — {w}; сетка в шоке работает только на монетах в своём боковике "
                     f"и без связи с BTC")
@@ -773,8 +814,8 @@ def refuse(e, bot_name: str, coin: str | None = None, q: float = 0.0) -> str:
             return f"книга режимов: в режиме «{REGIME_NAMES[mk]}» доля бота 0, капитал у подходящих стратегий"
     if coin is None or not q or os.getenv("BRAIN_PLAN", "on").lower() in ("off", "no", "0"):
         return ""
-    if tradfi.is_tradfi(coin) and not _is_main(e):
-        return ""                # 04.12: план мозга «в падении только шорт» — про крипту; у TradFi арены своя сторона
+    if tf_own:
+        return ""                # 04.12: план мозга «в падении только шорт» — про крипту; у TradFi своя сторона (и на основном)
     bp = plan_of(e).get("bots", {}).get(bot_name)
     if bp is None:
         return ""
@@ -964,7 +1005,10 @@ def shock_keeper(e, coin: str, bar, seconds: int) -> list[str]:
             rng = [x[2] - x[3] for x in done[:-2]] or [0.0]
             avg = sum(rng) / len(rng)
             a, c = done[-2], done[-1]
-            against = all(((x[4] < x[1]) if q > 0 else (x[4] > x[1])) for x in (a, c))
+            # сигнал — событие, а не состояние: лот судим только свечой, закрывшейся после его рождения.
+            # 05.12: шорт BTC открывался и закрывался 4 раза за 4 мин по одной и той же паре свечей (чекап 06:30 NY)
+            fresh = c[0] + 300 > t0
+            against = fresh and all(((x[4] < x[1]) if q > 0 else (x[4] > x[1])) for x in (a, c))
             if avg > 0 and against and all((x[2] - x[3]) >= kf * avg for x in (a, c)):
                 why, kind = "сетка в шоке: две 5-мин свечи против с размахом ×2 — выходим за минуты", "fast"
         if why:

@@ -24,7 +24,7 @@ import os
 import time
 from dataclasses import replace
 
-from . import pauses
+from . import ddbasis, pauses
 from .config import CryptoConfig
 from .engine import NAMES, Engine
 from . import regime_book
@@ -213,6 +213,28 @@ class PyramidBot(RiskBot):
         s["atr"] = atr4(hist)
         s["reg"] = market_regime(hist)
 
+    @staticmethod
+    def add_k(n: int, d: int, new_stop: float, avg: float) -> tuple[float, float, str]:
+        """Размер доливки (05.12 Станислав 08:17–08:20 UTC: «зафиксировать прибыль и тогда увеличивать доливки»).
+        PYR_ADD_MODE: equal — каждая часть с равным риском (классика «черепах»); down — убывающие (1, ½, ⅓…, Livermore);
+        up — растущие ×(1 + PYR_ADD_STEP·(n−1)) начиная со 2-й доливки, ТОЛЬКО на защищённой прибыли: общий стоп
+        сразу не хуже средней цены всей позиции (безубыток), а риск самой доливки — не больше закона сделки (law_usd)."""
+        mode = os.getenv("PYR_ADD_MODE", "up").strip().lower()
+        if mode == "down":
+            return 1.0 / (n + 1), new_stop, ", доливка убывающая"
+        if mode == "up" and n >= 2:
+            be = max(new_stop, avg) if d > 0 else min(new_stop, avg)
+            k = 1.0 + float(os.getenv("PYR_ADD_STEP", "0.5") or 0.5) * (n - 1)
+            return k, be, f", доливка ×{k:g} на защищённой прибыли (стоп ≥ безубытка всей позиции)"
+        return 1.0, new_stop, ""
+
+    def law_usd(self, ctx, px: float, stop_px: float) -> float:
+        """Закон сделки: риск одной части ≤ 1% капитала рукава (в режиме обучения на демо — ×learning.trade_k)."""
+        from . import learning
+        eq = max(ctx.account.sleeves[self.name].equity(ctx.prices), 0.0)
+        dist = abs(px - stop_px) / px
+        return 0.01 * learning.trade_k() * eq / dist if dist > 0 else 0.0
+
     def on_bar(self, coin, bar, ctx):
         s = self.st[coin]
         if "atr" not in s or not s["atr"]:
@@ -225,11 +247,13 @@ class PyramidBot(RiskBot):
             if s["n"] < self.units and ctx.can_open and ((bar.high >= nxt) if d > 0 else (bar.low <= nxt)):
                 px = max(nxt, bar.open) if d > 0 else min(nxt, bar.open)
                 new_stop = px - d * self.stop_atr * s["atr"]
-                usd = min(self.size_usd(ctx, px, new_stop), self.alloc(ctx) * ctx.mult - abs(q) * px)
+                k, new_stop, how = self.add_k(s["n"], d, new_stop, acc.sleeves[self.name].pos(coin).avg)
+                usd = min(self.size_usd(ctx, px, new_stop) * k, self.alloc(ctx) * ctx.mult - abs(q) * px,
+                          self.law_usd(ctx, px, new_stop))
                 if usd > 5:
                     acc.fill(self.name, coin, d * usd / px, px, False,
                              f"пирамида: докупка {s['n'] + 1} из {self.units}, позиция в плюсе на "
-                             f"{self.add_atr:g} ATR, общий стоп подтянут до {new_stop:.6g}", edge=self.stop_atr * s["atr"] / px)
+                             f"{self.add_atr:g} ATR, общий стоп подтянут до {new_stop:.6g}{how}", edge=self.stop_atr * s["atr"] / px)
                     if acc.last_filled:
                         s["n"] += 1
                 s["last"] = px
@@ -370,7 +394,12 @@ class FlushBot(RiskBot):
             d, ext = -1, hi
         else:
             return
-        stop = ext * (1 - d * 0.01)
+        # 05.12 аудитор (чекап ТР1 06:00 NY: sch_flush BTC выбило стопом через минуту, ZEC — тоже в обвале): стоп стоял
+        # на фиксированном 1% за экстремумом окна — в шоке часовой диапазон 4–5%, и 1% — это шум, а не отмена идеи.
+        # Как у фондов: запас стопа от волатильности — не меньше FLUSH_STOP_RANGE (0,25) диапазона окна. Риск в деньгах
+        # тот же: размер = риск ÷ расстояние до стопа (RiskBot.size_usd), шире стоп — меньше позиция.
+        buf = max(0.01, float(os.getenv("FLUSH_STOP_RANGE", "0.25")) * (hi - lo) / ext) if ext > 0 else 0.01
+        stop = ext * (1 - d * buf)
         take = px + d * self.retrace * abs((hi if d > 0 else lo) - px)
         if self.enter(coin, d, px, stop, take, ctx,
                       f"пролив: цена за час {'упала' if d > 0 else 'взлетела'} на {abs(px / (hi if d > 0 else lo) - 1):.1%}, "
@@ -636,7 +665,8 @@ class PairsBot(RiskBot):
         # 04.12 (сервер 03:00 UTC): 6 ног по $1,4–2,6 тыс. не влезали в риск бота до золотых стопов (2% капитала, стоп
         # не ближе 3 часовых диапазонов) — книга сама ужата в 85% бюджета риска, ноги идут попеременно лонг/шорт.
         risk = sum(legs[c] * max(self.dist(c), RANGE_STOPS * self.rng.get(c, 0.0)) for c in want)
-        room = BOOK_RISK_SHARE * 0.02 * eq
+        from . import learning                 # 05.12 обучение на демо: книга риска ×2, как pilot.book_risk
+        room = BOOK_RISK_SHARE * 0.02 * learning.nonbase_k() * eq
         if risk > room > 0:
             legs = {c: v * room / risk for c, v in legs.items()}
         return legs
@@ -650,9 +680,12 @@ class PairsBot(RiskBot):
         if len(fresh) < need:
             return                                 # монеты часа ещё подходят; пересмотр на следующей
         order = sorted(fresh, key=lambda c: fresh[c], reverse=self.mode > 0)
-        from .bear import free_side           # 04.12: в учебном кошельке не брать монету, занятую ядром во встречную
-        lg = [c for c in order if free_side(ctx, self.name, c, 1)][:self.k]
-        sh = [c for c in reversed(order) if c not in lg and free_side(ctx, self.name, c, -1)][:self.k]
+        from .bear import crowded, free_side  # 04.12: в учебном кошельке не брать монету, занятую ядром во встречную
+        # 05.12: и сначала монеты, где ядро не стоит в ту же сторону (иначе нога упирается в гэп-стресс монеты, $0)
+        lg0 = [c for c in order if free_side(ctx, self.name, c, 1)]
+        lg = ([c for c in lg0 if not crowded(ctx, self.name, c, 1)] + [c for c in lg0 if crowded(ctx, self.name, c, 1)])[:self.k]
+        sh0 = [c for c in reversed(order) if c not in lg and free_side(ctx, self.name, c, -1)]
+        sh = ([c for c in sh0 if not crowded(ctx, self.name, c, -1)] + [c for c in sh0 if crowded(ctx, self.name, c, -1)])[:self.k]
         want = {c: 1 for c in lg}
         want.update({c: -1 for c in sh})
         acc = ctx.account
@@ -1551,6 +1584,9 @@ SHADOWS: dict[str, tuple[str, str, dict]] = {
     # 04.12 вечерний разбор, гипотеза ученика: trend_brain убыточен при ATR часа >1,2% (живые сделки 01–04.12: выше
     # порога 47 сделок −140$, ниже — 44 сделки +681$, минус выше порога в обеих половинах). Контроль — trend_brain.
     # 05.12 Р-24 (вечернее совещание 04.12): шорт монеты сильнее BTC на 20%+ за сутки — размером ×0,5
+    # 05.12 Р-26 (брифинг 5.12): сетка в шоке у BTC не стоит на неспокойной монете, а торгует размером ×0,5
+    "grid_shock50": ("grid", "сетка: в шоке у BTC торгует и неспокойные монеты размером ×0,5 (шаг от хода монеты)",
+                     {"shock_half": True}),
     "grid_r24": ("grid", "сетка: шорт монеты сильнее BTC на 20%+ за сутки — размер ×0,5", {"r24_gap": 0.20}),
     "trend_r24": ("trend", "тренд: шорт монеты сильнее BTC на 20%+ за сутки — размер ×0,5", {"r24_gap": 0.20}),
     "trend_brain_calm": ("trend", "тренд, мозг с двумя отчётами, без входов при ATR часа выше 1,2%",
@@ -2265,7 +2301,9 @@ class ArenaEngine(Engine):
         p = self.prices
         for b, s in self.account.sleeves.items():
             eq = s.equity(p)
-            self.bot_peak[b] = max(self.bot_peak.get(b, self.capital_each), eq)
+            # 05.12 ddbasis: у трендовых пик — закрытый капитал, откат открытой прибыли не тормоз
+            self.bot_peak[b] = max(self.bot_peak.get(b, self.capital_each),
+                                   ddbasis.peak_value(b, s, p, next((x for x in self.bots if x.name == b), None)))
             if b in self.bot_paused and not self._brake_lift(b, eq):
                 continue
             if b in self.comeback and eq >= self.comeback[b]:

@@ -14,6 +14,13 @@ from . import pauses
 from .market import Bar
 
 
+def _f_brk(key: str, d: float) -> float:
+    try:
+        return max(float(os.getenv(key, str(d)) or 0), 0.0)
+    except ValueError:
+        return d
+
+
 @dataclass
 class Ctx:
     account: object          # PaperAccount
@@ -108,10 +115,17 @@ class Bot:
             from . import toolkit
             w = toolkit.base(self.name, ctx.account, ctx.prices)
             if w:
-                return w / toolkit.slots()
+                return w / toolkit.slots() * self._mind_k()
         eq = ctx.account.sleeves[self.name].equity(ctx.prices)
         # 04.12 таргет загрузки (loadtarget.py): рукав, который торгует, считает размер от капитала × load_k
-        return max(eq, 0.0) * self.load_k / len(self.coins)
+        # 05.12 mind.py: в сильном тренде мозг разгоняет трендовые рукава (mind_k), законы проверяет brain как всегда
+        return max(eq, 0.0) * self.load_k * self._mind_k() / len(self.coins)
+
+    def _mind_k(self) -> float:
+        if "mind_k" not in self.__dict__:
+            return 1.0
+        from . import mind
+        return mind.k_of(self)
 
     def on_bar(self, coin: str, bar: Bar, ctx: Ctx) -> None: ...
 
@@ -188,7 +202,8 @@ class Bot:
             return usd, ""
         eq = max(ctx.account.sleeves[self.name].equity(ctx.prices), 0.0)
         dist = abs(px - stop) / px
-        r = min(self.risk_stop * eq / dist * ctx.mult, 2 * usd)
+        from . import learning                   # 05.12 обучение (демо): риск сделки 1% → 1,5%
+        r = min(self.risk_stop * learning.trade_k() * eq / dist * ctx.mult * self._mind_k(), 2 * usd)
         return r, (f"; размер по стопу: риск {self.risk_stop:.1%} рукава при стопе {dist:.1%} от цены "
                    f"(×{r / usd:.2f} к обычному, как у «черепах»)") if usd > 0 else ""
 
@@ -489,6 +504,13 @@ class BreakoutBot(Bot):
             s["ll"] = min(b.low for b in hist[-self.n_out:])
             s["ll5"] = min(b.low for b in hist[-self.n_in:])
             s["hh2"] = max(b.high for b in hist[-self.n_out:])
+            if self._chand_k() and len(hist) >= 15:
+                # 05.12 сервер (SOL шорт 62,24 → 55,07, стоп 69,24): 3 ДНЕВНЫХ ATR (часовой × √24) в обвале не тянули
+                # люстру ближе канала никогда. Пробой торгует часовыми свечами — люстра в часовых ATR (BRK_CHAND_SCALE=
+                # hour, по умолчанию); «day» — прежняя дневная шкала.
+                sc = 24 ** 0.5 if os.getenv("BRK_CHAND_SCALE", "hour").lower() == "day" else 1.0
+                s["atr"] = sum(max(b.high, p.close) - min(b.low, p.close)
+                               for p, b in zip(hist[-15:-1], hist[-14:])) / 14 * sc
             s["reg"] = self._slow_regime(hist) if self.two_sided else 1
             if self.reg_fast:
                 s["reg"] = self._fast_regime(hist, coin)
@@ -502,9 +524,49 @@ class BreakoutBot(Bot):
                                       f"пробой: режим рынка — {'рост' if self.desk > 0 else 'падение'}, "
                                       f"закрываю позицию против режима")
 
-    def guard_stop(self, coin, qty):
+    # 05.12 фирменная модель Mercury (разбор упущенной прибыли 04–05.12): стоп пробоя — канал 2 дней, как у «черепах».
+    # После обвала канал остаётся далеко (SOL: стоп 70,87 при цене 57, ~$120 риска на одной монете) — бюджет риска
+    # занят прибыльной позицией, новых входов нет. Как у CTA (люстра): стоп = экстремум с входа ± BRK_CHAND_ATR ATR,
+    # но не дальше канала; назад не отпускается. Освобождает риск и забирает ход. 0 — выкл (как было).
+    @staticmethod
+    def _chand_k() -> float:
+        try:
+            return max(float(os.getenv("BRK_CHAND_ATR", "0") or 0), 0.0)
+        except ValueError:
+            return 0.0
+
+    def _stop_of(self, coin, qty):
         s = self.st.get(coin, {})
         v = s.get("ll") if qty > 0 else s.get("hh2")
+        c = s.get("cstop")
+        if c and v:
+            v = max(v, c) if qty > 0 else min(v, c)
+        return v
+
+    def _chand_bar(self, coin, q, bar):
+        k = self._chand_k()
+        s = self.st[coin]
+        if not k or not q or not s.get("atr"):
+            s.pop("cpk", None), s.pop("cstop", None)
+            return
+        pk = s.get("cpk")
+        pk = (max(pk, bar.high) if q > 0 else min(pk, bar.low)) if pk else (bar.high if q > 0 else bar.low)
+        s["cpk"] = pk
+        c = pk - k * s["atr"] if q > 0 else pk + k * s["atr"]
+        prev = s.get("cstop")
+        if prev:
+            c = max(c, prev) if q > 0 else min(c, prev)
+        # 05.12 пол люстры — безубыток: ход в нашу сторону ≥ BRK_BE_ATR (2) часовых ATR от средней — стоп не хуже
+        # входа ± 0,2% (как у CTA: после 2–3 ATR хода позиция не может уйти в минус). 0 — выкл.
+        avg = getattr(getattr(self, "_avg", {}), "get", lambda *_: None)(coin)
+        be_k = _f_brk("BRK_BE_ATR", 2.0)
+        if avg and be_k > 0 and (pk - avg) * (1 if q > 0 else -1) >= be_k * s["atr"]:
+            be = avg * (1.002 if q > 0 else 0.998)
+            c = max(c, be) if q > 0 else min(c, be)
+        s["cstop"] = c
+
+    def guard_stop(self, coin, qty):
+        v = self._stop_of(coin, qty)
         return float(v) if v else None
 
     def on_bar(self, coin, bar, ctx):
@@ -522,10 +584,17 @@ class BreakoutBot(Bot):
             reg = 1 if q > 0 else (-1 if q < 0 else 0)
             if not q:
                 return
-        if q > 0 and bar.low < s["ll"]:
-            acc.close(self.name, coin, min(s["ll"], bar.open), "breakout exit: 2-day low")
-        elif q < 0 and bar.high > s.get("hh2", float("inf")):
-            acc.close(self.name, coin, max(s["hh2"], bar.open), "breakout exit: 2-day high")
+        if q:
+            self.__dict__.setdefault("_avg", {})[coin] = acc.sleeves[self.name].pos(coin).avg
+        self._chand_bar(coin, q, bar)
+        if q > 0 and bar.low < self._stop_of(coin, q):
+            lv = self._stop_of(coin, q)
+            acc.close(self.name, coin, min(lv, bar.open), "breakout exit: 2-day low" if lv == s["ll"] else
+                      "breakout exit: люстра (стоп за пиком)")
+        elif q < 0 and bar.high > (self._stop_of(coin, q) or float("inf")):
+            lv = self._stop_of(coin, q)
+            acc.close(self.name, coin, max(lv, bar.open), "breakout exit: 2-day high" if lv == s.get("hh2") else
+                      "breakout exit: люстра (стоп за дном)")
         elif q == 0 and ctx.can_open and reg >= 0 and bar.high > s["hh"]:
             px = max(s["hh"], bar.open)
             k, vp = self._vp(coin)

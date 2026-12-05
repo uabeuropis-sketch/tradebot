@@ -21,12 +21,32 @@ def _eng(tmp_path, monkeypatch):
     return e
 
 
-def test_school_sleeve_does_not_copy_core_side(tmp_path, monkeypatch):
+def test_school_sleeve_same_idea_half_size(tmp_path, monkeypatch):
+    """05.12 09:45 NY (Станислав: «всё ради прибыли»; правило №8): та же идея на монете ядра — не отказ, а ×0,5
+    с тенью (rulebook.HALF «кошелёк: та же идея»); концентрацию держат потолок монеты, бета-потолок, гэп-стресс."""
+    from tradebot.crypto import rulebook
     e = _eng(tmp_path, monkeypatch)
-    e.account.sleeves["grid"].pos("SOL").qty = -1.0                      # ядро уже в шорте SOL
-    for bot in ("sch_grid_short", "sch_cta_trend"):
-        q, verdict, why = e.brain._check_open(bot, "SOL", -1.0, 100.0, False, maker=True)
-        assert q == 0 and "не дублирует ядро" in why, (bot, why)
+    e.account.sleeves["grid"].pos("SOL").qty = -1.0                      # ядро уже в шорте SOL сеткой
+    q, verdict, why = e.brain._check_open("sch_grid_short", "SOL", -1.0, 100.0, False, maker=True)
+    assert "той же идеей" in why and q < 0 and abs(q) <= 0.5 + 1e-9, (q, why)
+    e.account.sleeves["grid"].pos("SOL").qty = 0.0
+    e.account.sleeves["trend"].pos("SOL").qty = -1.0                     # ядро в шорте трендом
+    q, verdict, why = e.brain._check_open("sch_cta_trend", "SOL", -1.0, 100.0, False, maker=True)
+    assert "той же идеей" in why and abs(q) <= 0.5 + 1e-9, (q, why)
+    assert rulebook.mode(e, "кошелёк: та же идея — ядро уже держит шорт") == "half"
+
+
+def test_other_idea_is_not_a_duplicate_half_size(tmp_path, monkeypatch):
+    """05.12 аудитор (1729 отказов «не дублирует», загрузка 32% в падении): сетка кошелька продаёт отскоки, а ядро держит
+    шорт тренда — это другая идея: вход ×0,5 (правило 8, rulebook.HALF), не отказ."""
+    from tradebot.crypto import rulebook
+    e = _eng(tmp_path, monkeypatch)
+    e.account.sleeves["trend"].pos("SOL").qty = -1.0
+    q, verdict, why = e.brain._check_open("sch_grid_short", "SOL", -1.0, 100.0, False, maker=True)
+    assert "не дублирует ядро" not in why, why
+    assert q < 0 and abs(q) <= 0.5 + 1e-9, (q, verdict, why)              # вход идёт, размер не больше ×0,5
+    assert "кошелёк: другая идея" in rulebook.HALF
+    assert rulebook.mode(e, "кошелёк: другая идея — ядро держит шорт") == "half"
 
 
 def test_neutral_leg_and_free_coin_not_blocked_by_dup_rule(tmp_path, monkeypatch):

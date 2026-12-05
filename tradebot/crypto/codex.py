@@ -128,6 +128,17 @@ def family(bot: str) -> str:
     return p[1] if p[0] in ("orig", "v1") and len(p) > 1 else p[0]
 
 
+def idea(bot: str) -> str:
+    """05.12 Идея стратегии для правила «кошелёк не дублирует ядро»: тренд (trend, breakout, pyramid, cta, ahl, hunt),
+    возврат к среднему (grid, ladder, dca, flush), остальные — своя семья. Дубль — одна идея дважды на одной монете."""
+    f = family(bot)
+    if f in TREND_FAMILY or f.startswith(("cta", "breakout", "ahl", "hunt", "fastbo")):
+        return "тренд"
+    if f in MEAN_REV:
+        return "возврат к среднему"
+    return f
+
+
 def is_neutral(bot: str) -> bool:
     """Рыночно-нейтральная книга (лонг сильных + шорт слабых, пары, страховка, кэрри): арена, учебный кошелёк
     (sch_*), копии с суффиксами и метками «·v1»."""

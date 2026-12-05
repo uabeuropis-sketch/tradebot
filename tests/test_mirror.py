@@ -252,6 +252,26 @@ def test_bybit_position_stop_set_kept_and_flagged(tmp_path):
     assert m.stat["stops"] == 2 and m.stat["positions"] == 3 and m.stat["unprotected"] == ["ETHUSDT LONG"]
 
 
+def test_bybit_stop_already_past_mark_closes_at_market(tmp_path):
+    """05.12 10:31 (дежурство): «10001 StopLoss 789.79 set for Buy position should lower than base_price 784.91» —
+    марка уже прошла стоп бота, биржа такой стоп не принимает, позиция оставалась без нового стопа. Стоп по смыслу
+    сработал — как у фондов, закрываем по рынку (reduceOnly), стоп дальше не переставляем."""
+    h = _BybHttp([{"symbol": "SOLUSDT", "side": "Buy", "size": "1", "stopLoss": "", "markPrice": "70.00"},
+                  {"symbol": "SOLUSDT", "side": "Sell", "size": "2", "stopLoss": "", "markPrice": "70.00"}])
+    m = _byb(h, tmp_path)
+    m.sync_stops({("SOL", "LONG"): 71.5, ("SOL", "SHORT"): 69.0})
+    posts = [c[2] for c in h.calls if c[0] == "POST"]
+    assert not [x for x in posts if "stopLoss" in x]                     # стоп за маркой не ставим
+    closes = {(x["side"], x["positionIdx"]): x for x in posts if x.get("reduceOnly")}
+    assert closes[("Sell", 1)]["orderType"] == "Market" and closes[("Sell", 1)]["qty"] == "1.0"
+    assert closes[("Buy", 2)]["orderType"] == "Market" and closes[("Buy", 2)]["qty"] == "2.0"
+    assert m.stat["stops_hit_market"] == 2 and m.stat["unprotected"] == [] and "SOLUSDT" in m.last_fill
+    h2 = _BybHttp([{"symbol": "SOLUSDT", "side": "Buy", "size": "1", "stopLoss": "", "markPrice": "70.00"}])
+    m2 = _byb(h2, tmp_path)
+    m2.sync_stops({("SOL", "LONG"): 65.0})                           # обычный случай — стоп бота как есть
+    assert [c[2]["stopLoss"] for c in h2.calls if c[0] == "POST"] == ["65.00"]
+
+
 class _BybScaleHttp(_BybHttp):
     def __init__(self, positions=(), equity="50000"):
         super().__init__(positions)
@@ -516,6 +536,31 @@ def test_bybit_maker_falls_back_to_market(tmp_path):
     assert m3.check_pending() == 0 and not m3.pending
 
 
+def test_bybit_reduce_limit_remainder_never_exceeds_live_position(tmp_path):
+    """05.12 (дежурство, ошибка зеркала 110017 «current position is zero»): лимитка закрытия не исполнилась, а позицию
+    тем временем закрыл стоп биржи — остаток по рынку не больше живой позиции; нет позиции — ничего не шлём."""
+    h = _BybBookHttp([{"symbol": "SOLUSDT", "side": "Buy", "size": "1.0"}], status="New", done="0")
+    m = _byb(h, tmp_path)
+    m.handle({"coin": "SOL", "bot": "grid", "price": 71, "qty": -1.0, "before_qty": 1.0, "after_qty": 0.0,
+              "side_total_before": 1.0, "maker": True}, "2")
+    (cid, o), = m.pending.items()
+    assert o["reduce"] is True
+    h.positions = []                                                          # стоп биржи закрыл позицию
+    n_post = len([c for c in h.calls if c[0] == "POST"])
+    assert m.check_pending(now=o["t"] + 61) == 0 and not m.pending
+    posts = [c[2] for c in h.calls if c[0] == "POST"][n_post:]
+    assert posts == [{"category": "linear", "symbol": "SOLUSDT", "orderLinkId": cid}]   # только снятие лимитки
+    h2 = _BybBookHttp([{"symbol": "SOLUSDT", "side": "Buy", "size": "1.0"}], status="New", done="0")
+    m2 = _byb(h2, tmp_path)
+    m2.handle({"coin": "SOL", "bot": "grid", "price": 71, "qty": -1.0, "before_qty": 1.0, "after_qty": 0.0,
+               "side_total_before": 1.0, "maker": True}, "2")
+    (cid2, o2), = m2.pending.items()
+    h2.positions = [{"symbol": "SOLUSDT", "side": "Buy", "size": "0.3"}]      # часть закрыта стопом
+    assert m2.check_pending(now=o2["t"] + 61) == 1
+    last = [c[2] for c in h2.calls if c[0] == "POST"][-1]
+    assert last["orderType"] == "Market" and last["qty"] == "0.3" and last["reduceOnly"] is True
+
+
 class _BybSeqHttp(_BybBookHttp):
     """Статусы лимиток по очереди: первые отклонены PostOnly, потом встала."""
     def __init__(self, statuses, execs=(), positions=()):
@@ -686,3 +731,32 @@ def test_main_loss_cap_from_env(monkeypatch):
     e = Engine(CryptoConfig())
     caps = {b.name: getattr(b, "loss_cap", 0) for b in e.bots}
     assert caps["ladder"] == 0.005 and caps["grid"] == 0.005 and not caps.get("trend")
+
+
+def test_bybit_contract_needing_agreement_is_dropped_and_others_still_sync(tmp_path):
+    """05.12: TradFi-контракты Bybit (USDJPY, XAU…) без подписанного соглашения отвечают 110126. Корень: ошибка
+    прерывала сверку на этом символе — остальные монеты не догонялись, заявка повторялась каждую минуту. Символ
+    снимается с зеркала (причина в stat["agreement"]), сверка идёт дальше."""
+    class H(_BybHttp):
+        def request(self, method, url, data=None, timeout=None, headers=None):
+            import json as _j
+            if method == "POST" and "/order/create" in url and _j.loads(data)["symbol"] == "USDJPYUSDT":
+                self.calls.append((method, url, _j.loads(data), headers))
+                return _Resp(200, {"retCode": 110126, "retMsg": "You must sign the required agreement"})
+            return super().request(method, url, data, timeout, headers)
+    h = H([])
+    m = _byb(h, tmp_path)
+    m.rules["USDJPYUSDT"] = {"step": 1, "min_qty": 1, "min_usd": 5, "tick": 0.001}
+    m.ref_eq = 10_000.0
+    m.entry_scale = lambda: 1.0
+    m.targets = {("USDJPY", "LONG"): (100.0, 160.0), ("SOL", "LONG"): (1.0, 70.0)}
+    for _ in range(2):                                   # отклонение должно держаться две сверки
+        m.reconcile([])
+    syms = [c[2]["symbol"] for c in h.calls if c[0] == "POST"]
+    assert "SOLUSDT" in syms                             # SOL догнан, хотя USDJPY упал раньше или позже
+    assert "USDJPYUSDT" not in m.rules and m.stat["agreement"] == ["USDJPYUSDT"]
+    n = len(h.calls)
+    m.reconcile([])
+    m.reconcile([])
+    assert not any(c[2] and c[2].get("symbol") == "USDJPYUSDT" for c in h.calls[n:])   # больше не долбим биржу
+    assert m.resolve("USDJPY") is None

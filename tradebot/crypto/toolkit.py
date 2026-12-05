@@ -234,7 +234,8 @@ def book_risk() -> float:
         v = float(os.getenv("SCHOOL_BOOK_RISK", "0.02"))
     except ValueError:
         v = 0.02
-    return max(0.0, min(v, 0.05))
+    from . import learning                 # 05.12 обучение на демо: не-базовые лимиты ×2, потолок 5% кошелька
+    return max(0.0, min(v * learning.nonbase_k(), 0.05))
 
 
 def base(name: str, account, prices) -> float | None:
@@ -433,6 +434,33 @@ def busy(e, name: str) -> float:
 
 
 def weights(e, key: str | None = None) -> dict:
+    """Доли рукавов: выбранные под рынок (_weights) + «дежурная» доля невыбранным (05.12 09:45 NY, Станислав: «всё ради
+    прибыли»; закон перелива и правило №8 «пауз нет»). Аудитор 09:30 NY: «sch_flush: учебный рукав без доли» ×405 —
+    рукав с сигналом стоял с капиталом 0. Невыбранный рукав получает SCHOOL_UNPICKED_K (0,25) равного слота — размер
+    меньше, а не запрет; сумма кошелька ≤ SCHOOL_SHARE (выбранные ужимаются пропорционально)."""
+    w = _weights(e, key)
+    if not on():
+        return w
+    k = float(os.getenv("SCHOOL_UNPICKED_K", "0.25") or 0)
+    if k <= 0:
+        return w
+    have = {b.name for b in getattr(e, "bots", []) if is_school(b.name)}
+    off = dropped()
+    rest = [PREFIX + i for i in enabled_ids() if PREFIX + i in have and PREFIX + i not in off and PREFIX + i not in w]
+    if not rest:
+        return w
+    S = share()
+    slot = S / max(len(rest) + len(w), 1)
+    out = dict(w)
+    for n in rest:
+        out[n] = k * slot * (0.25 + 0.75 * busy(e, n))
+    tot = sum(out.values())
+    if tot > S > 0:
+        out = {n: v * S / tot for n, v in out.items()}
+    return out
+
+
+def _weights(e, key: str | None = None) -> dict:
     """Доли рукавов кошелька В ДОЛЯХ ВСЕГО СЧЁТА (сумма ≤ SCHOOL_SHARE) или {} — кошелёк ничего не торгует.
     Депозит не должен стоять: стратегия, которая сутки без позиций, держит только четверть своей доли, остальное —
     ядру; занятая стратегия получает долю целиком (прогон на истории 03.12: при полной доле редкие медвежьи сигналы
@@ -469,7 +497,9 @@ def weights(e, key: str | None = None) -> dict:
         # 04.12 аудитор (neutral_share 0, бета 91% от валовой): при флаге «одна ставка» нейтральные книги кошелька
         # (пары, relval) получают долю как выбранные полками, даже если полки их не советуют. Без этого отборщик
         # давал им 5% веса — $1,5 капитала, can_open закрыт, книга оставалась одним шортом. Сумма кошелька ≤ S.
-        raw = {n: S * (v / k if (_sel(e, n) is not None or (one and (spec(n) or {}).get("neutral"))) else 0.05 * v)
+        # 05.12 аудитор (сервер после 519: бета 0,87 < порога «одной ставки» → пары снова $1,5, нейтраль 0): как у фондов,
+        # нейтральная книга — постоянная доля, не зависит от «одной ставки»; one_bet только добавляет boost (выше).
+        raw = {n: S * (v / k if (_sel(e, n) is not None or (spec(n) or {}).get("neutral")) else 0.05 * v)
                for n, v in w.items()}
         cut = min(1.0, S / (sum(raw.values()) or 1.0))
         return {n: v * cut * (0.25 + 0.75 * busy(e, n)) for n, v in raw.items()}
@@ -605,7 +635,14 @@ def tick(e) -> str:
         st["until"], st["peak_pnl"] = 0, pl
     if st.get("until", 0) and st["until"] <= now:
         st["until"], st["peak_pnl"] = 0, pl                 # пауза кончилась — новый отсчёт пика
-    st["peak_pnl"] = max(st.get("peak_pnl", pl), pl)
+    # 05.12 ddbasis: пик кошелька не поднимает незакрытая прибыль трендовых рукавов (CTA, охотники) — её защищает трейлинг
+    try:
+        from . import ddbasis
+        _p = getattr(e, "prices", {}) or {}
+        pl_pk = sum(ddbasis.peak_value(b, s, _p) - s.capital for b, s in e.account.sleeves.items() if is_school(b))
+    except Exception:  # noqa: BLE001
+        pl_pk = pl
+    st["peak_pnl"] = max(st.get("peak_pnl", pl_pk), pl_pk)
     st["peak"] = base
     bz = st.setdefault("busy", {})
     for b, sl in e.account.sleeves.items():

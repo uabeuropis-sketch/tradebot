@@ -181,6 +181,29 @@ class BybitDemoMirror(AutoScale):
                         return v
         return 0.0
 
+    def _foreign_parts(self, since: float) -> tuple[float, float]:
+        """05.12: отдел опционов (tradebot/options/bybit_exec.py) торгует на этом же демо-счёте теми же ключами,
+        USDT-опционами. Их вклад в капитал USDT с момента since = денежный поток опционов по журналу счёта
+        (премии, комиссии, расчёт) и текущая стоимость опционных позиций по mark. Ход с отправной точки — AutoScale."""
+        val = 0.0
+        res = self._req("GET", "/v5/position/list", {"category": "option"})
+        for p in res.get("list", []) or []:
+            size, mark = float(p.get("size") or 0), float(p.get("markPrice") or 0)
+            val += (size if p.get("side") == "Buy" else -size) * mark
+        cash, cursor = 0.0, ""
+        for _ in range(20):
+            q = {"accountType": "UNIFIED", "category": "option", "currency": "USDT",
+                 "startTime": int(since * 1000), "limit": 50}
+            if cursor:
+                q["cursor"] = cursor
+            res = self._req("GET", "/v5/account/transaction-log", q)
+            for x in res.get("list", []) or []:
+                cash += float(x.get("change") or 0)
+            cursor = res.get("nextPageCursor") or ""
+            if not cursor:
+                break
+        return cash, val
+
     def _pos_size(self, sym: str, pos_side: str) -> float:
         res = self._req("GET", "/v5/position/list", {"category": "linear", "symbol": sym})
         for p in res.get("list", []):
@@ -467,6 +490,7 @@ class BybitDemoMirror(AutoScale):
             sz = float(p.get("size") or 0)
             if sz > 0:
                 have[(p["symbol"], "LONG" if p.get("side") == "Buy" else "SHORT")] = (sz, float(p.get("markPrice") or 0))
+        self._coins_breakdown(want, pos_list)
         sent, now = 0, time.time()
         for key in set(want) | set(have):
             sym, ps = key
@@ -493,6 +517,36 @@ class BybitDemoMirror(AutoScale):
             self._log(cid, sym, "SYNC", ps, abs(t - sz), note)
             sent += 1
         return sent
+
+    def _coins_breakdown(self, want: dict, pos_list: list[dict]) -> None:
+        """05.12 (разрыв бумага → Bybit −$264 на обвале BTC −7% за полчаса): сверка капиталом видела только итог.
+        Раскладка по монетам раз в минуту — в mirror_bybit.json: объём бумаги × масштаб против биржи, цена бумаги против
+        mark биржи (оценка), вход и нереализованное биржи. Разрыв делится на три части: состав (объём не тот),
+        оценка (mark ≠ цена бумаги: на обвале mark отстаёт от последней сделки) и вход (недостача исполнения, TCA)."""
+        rows: dict[str, dict] = {}
+        val_gap = size_gap = 0.0
+        ex = {}
+        for p in pos_list:
+            sz = float(p.get("size") or 0)
+            if sz > 0:
+                ex[(p["symbol"], "LONG" if p.get("side") == "Buy" else "SHORT")] = p
+        for key in set(want) | set(ex):
+            sym, ps = key
+            sg = 1.0 if ps == "LONG" else -1.0
+            t, px = want.get(key, (0.0, 0.0))
+            p = ex.get(key) or {}
+            sz = float(p.get("size") or 0)
+            mark = float(p.get("markPrice") or 0)
+            if px > 0 and mark > 0 and sz > 0:
+                val_gap += sg * sz * (mark - px)          # биржа оценивает по mark, бумага — по своей цене
+            if px > 0 or mark > 0:
+                size_gap += sg * (sz - t) * (px or mark)  # экспозиция биржи минус бумаги ×масштаб, $ со знаком
+            rows[f"{sym} {ps[0]}"] = {"paper_qty": round(t, 8), "ex_qty": sz, "paper_px": px, "mark": mark,
+                                     "ex_avg": float(p.get("avgPrice") or 0),
+                                     "ex_upnl": round(float(p.get("unrealisedPnl") or 0), 2)}
+        self.stat["coins"] = rows
+        self.stat["gap_parts"] = {"valuation_usd": round(val_gap, 2), "size_usd": round(size_gap, 2),
+                                  "t": int(time.time())}
 
     def close_all(self, why: str = "kill") -> int:
         """Аварийно закрыть ВСЕ позиции на демо-счёте (выключатель /kill, учение). Рыночные reduceOnly, без сверки и

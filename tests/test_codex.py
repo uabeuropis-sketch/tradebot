@@ -66,7 +66,11 @@ def test_p1_revenge_and_p2_day_stop_from_real_fills(tmp_path, monkeypatch):
     e.account.fill("grid", "SOL", 1.0, 100.0, True, "вход")
     e.account.fill("grid", "SOL", -1.0, 99.0, True, "стоп")      # убыток — час без повторного лонга
     q, _, why = e.brain._check_open("grid", "SOL", 1.0, 100.0, False, maker=True)
-    assert q == 0 and "закон П-1" in why
+    assert 0 < q <= 0.5 + 1e-9 and "закон П-1" in why              # 05.12 правило 8: не отказ, а ×0,5 + тень
+    monkeypatch.setenv("BRAIN_MODE", "careful")
+    q, _, why = e.brain._check_open("grid", "SOL", 1.0, 100.0, False, maker=True)
+    assert q == 0 and "закон П-1" in why                          # осторожный режим и живые деньги — отказ, как было
+    monkeypatch.delenv("BRAIN_MODE", raising=False)
     q, _, why = e.brain._check_open("grid", "SOL", -1.0, 100.0, False, maker=True)
     assert "закон П-1" not in why                                # другая сторона — не месть
     e.now += 3700
@@ -408,10 +412,10 @@ def test_c5_is_probe_on_demo_and_refusal_otherwise(tmp_path, monkeypatch):
         calls.append(skip)
         return real(brain, bot, c, q, px, skip=skip)
     monkeypatch.setattr(codex, "check", spy)
-    monkeypatch.setattr(fastmode, "applies", lambda e, b: False)
+    monkeypatch.setenv("BRAIN_MODE", "careful")             # осторожный режим / живые деньги — отказ, как было
     q, verdict, why = eng.brain._check_open("grid", coin, 1.0, 100.0, False, maker=True)
     assert q == 0 and "закон С-5" in why
-    monkeypatch.setattr(fastmode, "applies", lambda e, b: True)
+    monkeypatch.setenv("BRAIN_MODE", "fast")                # 05.12 правило 8: демо, ядро тоже — ×0,5 + тень
     calls.clear()
     q, verdict, why = eng.brain._check_open("grid", coin, 1.0, 100.0, False, maker=True)
     assert "закон С-5" not in why or "учебная ставка" in why

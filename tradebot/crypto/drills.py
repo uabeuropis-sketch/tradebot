@@ -176,8 +176,8 @@ def d_side_ban(tmp):
              "time_utc": oversight._iso(e.now - 3600 * (i + 1)), "result_usd": "-10"} for i in range(8)]
     oversight.Oversight(tmp)._side_ban(e, "арена", rows, e.now)
     q, _, why = e.brain._check_open("grid", "SOL", -1.0, e.prices["SOL"], False, maker=True)
-    ok = q == 0 and "выключена мозгом" in why
-    return ("ok" if ok else "fail"), ("8 шортов в минус на росте — шорты бота выключены" if ok
+    ok = abs(q) <= 0.5 + 1e-9 and "выключена мозгом" in why       # 05.12 правило 8: ×0,5 + тень, живые — отказ
+    return ("ok" if ok else "fail"), ("8 шортов в минус на росте — сторона бота урезана вдвое" if ok
                                       else f"сторона проигрывает, мозг пускает: {why}")
 
 
@@ -385,9 +385,10 @@ def d_streak_guard(tmp):
     coin = e.all_coins[0]
     px = e.prices[coin]
     got = e.brain.review("grid", coin, 50 / px, px, True, "учебная тревога")
-    ok = got == 0
-    return ("ok" if ok else "fail"), (f"{oversight.COOLDOWN_STREAK}-й убыток — мозг перекрыл вход в ту же секунду" if ok
-                                      else f"после {oversight.COOLDOWN_STREAK} убытков подряд мозг пропустил новый вход")
+    # 05.12 правило 8 единой модели: серия — не пауза, а размер ×0,5 в ту же секунду (живые деньги — отказ)
+    ok = abs(got) <= 0.5 * 50 / px + 1e-12
+    return ("ok" if ok else "fail"), (f"{oversight.COOLDOWN_STREAK}-й убыток — мозг урезал вход вдвое в ту же секунду" if ok
+                                      else f"после {oversight.COOLDOWN_STREAK} убытков подряд мозг пропустил полный вход")
 
 
 def d_alert_queue(tmp):
@@ -903,8 +904,11 @@ def d_codex(tmp):
         if not ("закон Т-2" in why or "закон Р-2" in why) and "закон" not in why:
             bad.append(f"шорт растущей {c}: {why}")
         e.codex_cool = {("grid", c, 1): e.now + 600}
+        n0 = (getattr(e, "fast_stat", None) or {}).get("свод: ×0,5", 0)
         q, _, why = e.brain._check_open("grid", c, 1.0, e.prices[c], False, maker=True)
-        if "закон П-1" not in why:
+        n1 = (getattr(e, "fast_stat", None) or {}).get("свод: ×0,5", 0)
+        # 05.12 правило 8: П-1 — не отказ, а ×0,5 + тень (живые деньги — отказ): видно по отказу или по метке ×0,5
+        if "закон П-1" not in why and not (n1 > n0 and abs(q) <= 0.5 + 1e-9):
             bad.append(f"месть: {why}")
         e.codex_cool = {}
         if not codex._off("П-2"):              # 04.12: П-2 выключен осознанно (CODEX_OFF=П-2, #277) — не провал тревоги
@@ -1503,7 +1507,7 @@ SIGNALS = [
     ("мозг отказывает боту почти во всём", "Риск-офис → Центр", "тревога «капитал простаивает», разбор противоречия", d_starve),
     ("позиция без стопа бота ушла в убыток", "Мозг (золотой стоп)", "закрыть при убытке 2% капитала бота, пауза 24 ч", d_golden_stop),
     ("сделка закрылась", "Мозг (учитель)", "урок, испытание и память похожих — в ту же минуту", d_live_brain),
-    ("5-й убыток подряд", "Мозг", "перекрыть входы в ту же секунду", d_streak_guard),
+    ("5-й убыток подряд", "Мозг", "вход ×0,5 в ту же секунду (правило 8)", d_streak_guard),
     ("тревога ушла в Telegram", "Центр", "номер, отдел, ответ за час; противоречие — вызов сразу", d_alert_queue),
     ("бот на старых правилах", "Центр", "опись: расхождение → провал чекапа", d_roster),
     ("сделка закрыта (эффективность)", "Мозг → Центр обучения", "взяли/достижимое, вердикт, обоснование, пересмотр 6/24 ч",

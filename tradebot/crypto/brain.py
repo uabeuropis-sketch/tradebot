@@ -41,7 +41,7 @@ def _gate(e, bot: str, why: str, soft: list, coin: str = "", q: float = 0.0, pri
     if m == "soft":
         return fastmode.soften(e, bot, "свод: ворота", why + " (тени ворот в плюсе — учебная ставка)", soft)
     if m == "half":
-        r_ = fastmode.soften(e, bot, "свод: ×0,5", why + " (вместо паузы — размер ×0,5, тень полного размера)", soft)
+        r_ = fastmode.half(e, bot, why, soft)
         if r_ is None and coin and q and price and getattr(e, "persist", False):
             vb = getattr(e, "virtual", None)
             if vb is not None:
@@ -693,14 +693,15 @@ class Brain:
             # 04.12 единая модель (правило №5 «советник не отказывает»; аудитор: П-69 держал sch_pairs_rev 12 ч по
             # таймеру): bot_off — совет ИИ-мозга. На демо (арена, кошелёк) — учебная ставка ×0,25: бот даёт свежие
             # закрытия, по ним право снимается условием (rights.tick). Ядро основного и живые деньги — отказ, как было.
-            r_ = fastmode.soften(e, bot, "мозг выключил бота", f"мозг выключил бота ({off['id']}): {off['why']}", soft)
+            # 05.12 правило 8: ворота HALF — ×0,5 и тень полного размера на любом демо-счёте (ядро тоже), живые — отказ.
+            r_ = _gate(e, bot, f"мозг выключил бота ({off['id']}): {off['why']}", soft, coin=coin, q=q, price=price)
             if r_ is not None:
                 return r_
         _relax_pauses(e, bot, coin)
         if cd.get(bot, 0) > (e.now or 0):
             # право мозга (oversight.py, 01.12): пауза новых входов после серии убытков; не аномалия, бот исправен.
             # 04.12 боевой режим демо (fastmode.py): на арене и в учебном кошельке — учебная ставка ×0,25, не отказ
-            r_ = fastmode.soften(e, bot, "пауза после серии", "пауза после серии убытков", soft)
+            r_ = _gate(e, bot, "пауза после серии убытков", soft, coin=coin, q=q, price=price)   # правило 8: ×0,5
             if r_:
                 return r_
         # 01.12: серия убытков видна сразу при закрытии сделки (engine.loss_run), а не раз в 5 минут надзора —
@@ -716,8 +717,8 @@ class Brain:
             st = self.__dict__.setdefault("streak_block", {})
             t0 = st.setdefault(bot, e.now or 0)
             if (e.now or 0) - t0 < COOLDOWN_H * 3600:
-                r_ = fastmode.soften(e, bot, "серия убытков",
-                                       f"{lr} убытков подряд — мозг перекрыл входы сразу, ставлю паузу", soft)
+                r_ = _gate(e, bot, f"серия убытков: {lr} убытков подряд — вместо паузы размер ×0,5", soft,
+                           coin=coin, q=q, price=price)                             # правило 8
                 if r_:
                     return r_
             else:
@@ -877,14 +878,16 @@ class Brain:
                                           f"{abs(run):.1f} часовых диапазона против позиции (порог {ADD_AGAINST_ATR:g})")
         from . import codex                     # 01.12 свод законов: азбука трейдинга — жёстко, без теней
         law = codex.check(self, bot, coin, q, price)
-        if law and law[0] == "С-5":
-            # 04.12 (правила №10/11): С-5 — закон стратегии (ожидание), а не риска счёта. На демо (арена, учебный
-            # кошелёк) — учебная ставка ×0,25 вместо отказа: только так бот даёт свежие закрытия и выходит из запрета по
-            # условию (codex.c5_lift). Основной счёт — BRAIN_FAST_MAIN по карточке, живые деньги — всегда отказ.
-            r_ = fastmode.soften(e, bot, "С-5 проба", f"закон {law[0]}: {law[1]}", soft)
+        skipped: tuple = ()
+        while law and law[0] in ("С-5", "П-1") and law[0] not in skipped:
+            # 04.12 (правила №10/11): С-5 — закон стратегии (ожидание), П-1 — «без мести», а не законы риска счёта.
+            # 05.12 правило 8: ворота HALF — размер ×0,5 и тень полного размера (бот даёт свежие закрытия и выходит из
+            # С-5 по условию codex.c5_lift); тени в минусе ≥30 — свод сам вернёт жёсткий отказ. Живые деньги — отказ.
+            r_ = _gate(e, bot, f"закон {law[0]}: {law[1]}", soft, coin=coin, q=q, price=price)
             if r_:
                 return r_
-            law = codex.check(self, bot, coin, q, price, skip=("С-5",))   # остальные законы азбуки — как всегда
+            skipped += (law[0],)
+            law = codex.check(self, bot, coin, q, price, skip=skipped)   # остальные законы азбуки — как всегда
         if law:
             return 0.0, "отклонено", f"закон {law[0]}: {law[1]}"
         bobj0 = next((b for b in getattr(e, "bots", []) if b.name == bot), None)
@@ -925,9 +928,8 @@ class Brain:
             # пока рынок идёт против неё, новых входов и доборов в неё нет. Выходы и стопы бота не трогаем.
             side, why = self._breadth()
             if side and side * q < 0:
-                r_ = fastmode.soften(e, bot, "сторона выключена",
-                                       f"сторона «{'лонг' if q > 0 else 'шорт'}» выключена мозгом: {ban[2]}; "
-                                       f"рынок против неё ({why})", soft)
+                r_ = _gate(e, bot, f"сторона выключена: «{'лонг' if q > 0 else 'шорт'}» выключена мозгом: {ban[2]}; "
+                                   f"рынок против неё ({why})", soft, coin=coin, q=q, price=price)   # правило 8
                 if r_:
                     return r_
         if e.cfg.no_conflict and not toolkit.is_school(bot):

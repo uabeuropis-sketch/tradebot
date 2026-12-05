@@ -84,13 +84,30 @@ def soften(eng, bot: str, kind: str, why: str, soft: list):
     return None
 
 
+def half(eng, bot: str, why: str, soft: list):
+    """Правило 8 единой модели (Станислав 04.12: «пауз нет — пауза значит незнание»): ворота HALF вместо отказа —
+    вход идёт размером ×0,5 (rulebook.HALF_SIZE), тень полного размера пишет brain._gate. Действует на любом демо-счёте,
+    ядро основного тоже (это утверждённое правило модели, а не учебная ставка, BRAIN_FAST_MAIN не нужен), и не упирается
+    в FAST_HARD_STREAK: сама серия — повод для ×0,5, а не для паузы. Глубокая серия (≥ 2× порога) — ×0,25 в caps.
+    Живые деньги — отказ, как было (законы там строже, правило 8 на живые — отдельным «да»)."""
+    if mode() != "fast":                   # живые деньги (всегда careful) или BRAIN_MODE=careful — отказ, как было
+        return 0.0, "отклонено", why
+    soft.append(("свод: ×0,5", why + " (вместо паузы — размер ×0,5, тень полного размера)"))
+    return None
+
+
 def caps(eng, bot: str, coin: str, usd: float, price: float, soft: list) -> dict:
     """Края лимитов для учебной ставки: ×FAST_SIZE от заявки и не больше FAST_MAX_USD_SHARE счёта бота × плечо."""
     if not soft:
         return {}
     from . import rulebook                  # правило 8: ворота свода HALF — ×0,5, остальные — учебная ставка ×FAST_SIZE
     k = min(rulebook.size_of(w) if kd.startswith("свод") else size() for kd, w in soft)
+    lr = (getattr(eng, "loss_run", None) or {}).get(bot, 0)
+    if any(kd == "свод: ×0,5" for kd, _ in soft) and lr >= 2 * hard_streak():
+        k = min(k, size())                 # глубокая серия (≥10 подряд): не пауза, а размер учебной ставки ×0,25
     out = {f"учебная ставка ×{k:g} вместо отказа (боевой режим демо): {soft[0][1]}": usd * k}
+    if all(kd == "свод: ×0,5" for kd, _ in soft):
+        return out                         # правило 8: ×0,5 от заявки, без потолка учебной ставки 2% счёта бота
     try:
         sl = eng.account.sleeves.get(bot)
         lev = max(1.0, float(getattr(eng.cfg, "leverage", 1) or 1))

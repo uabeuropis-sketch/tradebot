@@ -32,3 +32,29 @@ def test_relval_core_bot_uses_neutral_coins(tmp_path, monkeypatch):
     rb = next(b for b in e.bots if b.name == "relval")
     assert {"XRP", "ADA", "BTC"} <= set(rb.coins) and "SOL" not in rb.coins
     assert "XRP" in e.all_coins                                   # история и цены для нейтрали грузятся
+
+
+def test_core_relval_small_leg_lifted_to_min_leg(tmp_path, monkeypatch):
+    """05.12 10:45 NY: relval ядра с капиталом ~$760 и риском 0,5% давал ногу ~$60 < $200 и молча не слал её.
+    Нога поднимается до порога, если её риск до стопа ≤ закона сделки от счёта и в пределах места рукава."""
+    from tradebot.crypto import drills
+    from tradebot.crypto.config import CryptoConfig
+    from tradebot.crypto.engine import Engine
+    monkeypatch.setenv("MAIN_STRATEGY", "v2")
+    monkeypatch.setenv("CORE_NEUTRAL_SHARE", "0.10")
+    e = Engine(CryptoConfig(state_dir=tmp_path), persist=False)
+    for c in e.all_coins:
+        e.seed_history(c, drills._bars(300))
+    e.prices = {c: e.hist[c][-1].close for c in e.all_coins}
+    e.now = e.hist["BTC"][-1].t + 3600
+    rb = next(b for b in e.bots if b.name == "relval")
+    ctx = e._ctx("relval", "SOL")
+    ctx.can_open = True
+    px = e.prices["SOL"]
+    assert rb.size_usd(ctx, px, px * 0.94) < 200                 # сама по риску нога мельче порога
+    monkeypatch.setattr(e.brain, "review", lambda *a, **k: (a[2], "одобрено", ""), raising=False)
+    sent = []
+    monkeypatch.setattr(e.account, "fill", lambda bot, coin, q, p, *a, **k: sent.append(abs(q) * p) or p)
+    e.account.last_filled = True
+    rb.enter("SOL", 1, px, px * 0.94, px * 1.2, ctx, "тест")
+    assert sent and abs(sent[0] - 200) < 1e-6

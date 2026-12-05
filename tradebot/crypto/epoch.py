@@ -43,6 +43,31 @@ def global_since() -> float:
         return datetime.fromisoformat(GLOBAL_DEFAULT).timestamp()
 
 
+def prev_since() -> float:
+    """Прежняя общая граница (EPOCH_PREV_AT, 04.12 01:00 NY = 06:00 UTC; 0 — нет). Граница сдвинута на сброс 07:45 NY
+    по решению Станислава («судить по сделкам после последнего сброса»), но штраф не должен стать мягче у бота, который
+    и после сброса торгует в минус: тогда его судят по окну с прежней границы (codex.expectancy). Только живые книги."""
+    v = os.getenv("EPOCH_PREV_AT", "").strip()
+    try:
+        return datetime.fromisoformat(v).timestamp() if v else 0.0
+    except ValueError:
+        return 0.0
+
+
+def experiment_since(bot: str) -> float | None:
+    """Своё окно ботов-контролей эксперимента (EPOCH_EXPERIMENTS=«бот=ГГГГ-ММ-ДДTЧЧ:ММ+00:00,…»): контроль судится
+    так же, как в начале эксперимента, иначе сравнение «двойник против контроля» ломается посередине (C5-TWIN до
+    11.12: контроли grid_l10 и orig_ladder с границей 06:00 UTC). None — у бота своего окна нет."""
+    for part in os.getenv("EPOCH_EXPERIMENTS", "").split(","):
+        k, _, v = part.strip().partition("=")
+        if k.strip() == bot and v.strip():
+            try:
+                return datetime.fromisoformat(v.strip()).timestamp()
+            except ValueError:
+                return None
+    return None
+
+
 def main_since_iso() -> str:
     return os.getenv("MAIN_EPOCH_UTC", DEFAULT)
 

@@ -1,0 +1,93 @@
+"""05.12 контролёр модели: три уровня и предохранитель «служба режет стратегию» (docs/CONTROLLER_RU.md)."""
+from types import SimpleNamespace
+
+import pytest
+
+from tradebot.crypto import controller as ctl
+from tradebot.crypto import oversight
+from tradebot.crypto.market import Bar
+
+
+@pytest.fixture(autouse=True)
+def _clean():
+    ctl.CUTS.clear()
+    ctl._SEEN.clear()
+    yield
+    ctl.CUTS.clear()
+    ctl._SEEN.clear()
+
+
+def _eng(now, prices):
+    acc = SimpleNamespace(equity=lambda p: 10000.0, sleeves={})
+    return SimpleNamespace(now=now, prices=prices, account=acc, hist={}, bot_paused={}, brain=None, arena_names=None)
+
+
+def test_guard_service_cut_that_went_to_profit_is_red_call(tmp_path):
+    """Сторож класса: служба урезала шорт, цена ушла вниз — через час красный вызов «контролёр», владелец — аудитор."""
+    t0 = 1_800_000_000.0
+    e = _eng(t0, {"DOGE": 0.10})
+    ctl.note_decision(e, "breakout", "DOGE", -15000, 0.10, -2800, "урезано",
+                      "гэп-стресс DOGE: обвал −40% ≤ 2% счёта → позиция ≤ 4.2% счёта [уровень B]")
+    ctl.note_decision(e, "breakout", "DOGE", -15000, 0.10, -2800, "урезано", "гэп-стресс DOGE: обвал −40%")  # дубль 30 мин
+    assert len(ctl.CUTS) == 1
+    c = ctl.Controller(tmp_path)
+    e.prices = {"DOGE": 0.09}                          # −10%: срезанный шорт $1220 упустил ~$122
+    calls = c.step(e, t0 + 3700)
+    assert calls and calls[0][2].startswith("контролёр: служба режет стратегию") and "гэп-стресс" in calls[0][2]
+    k1 = oversight._key(calls[0][2])
+    ctl.note_decision(e, "trend", "BTC", -0.1, 50000.0, 0.0, "отклонено", "зависимость от BTC: чистая бета книги")
+    assert oversight._key(calls[0][2].replace("breakout", "trend, breakout")) == k1   # подробности не меняют ключ
+    assert oversight.severity(calls[0][2]) == "red"
+    assert (tmp_path / ctl.FILE).exists()
+    import json
+    rep = json.loads((tmp_path / ctl.FILE).read_text())
+    assert any(x["id"] == "H5" and x["ok"] is False for x in rep["hybrid"])
+    assert rep["line"].startswith("минимум") and "гибрид ✗" in rep["line"]
+
+
+def test_cut_that_saved_money_and_laws_are_not_red(tmp_path):
+    t0 = 1_800_000_000.0
+    e = _eng(t0, {"BTC": 50000.0, "SOL": 100.0})
+    ctl.note_decision(e, "trend", "BTC", 0.1, 50000.0, 0.0, "отклонено", "конфликт: другие боты держат шорт по BTC")
+    ctl.note_decision(e, "trend", "SOL", 50, 100.0, 0, "отклонено", "закон: дневной стоп −3% счёта")
+    e.prices = {"BTC": 45000.0, "SOL": 130.0}          # отказ лонгу BTC спас деньги; SOL — закон, справочно
+    calls = ctl.Controller(tmp_path).step(e, t0 + 3700)
+    assert not [c for c in calls if "служба режет" in c[2]]
+    tab = ctl.cut_table(t0 + 3700)
+    assert any(a["law"] and a["missed"] > 0 for a in tab)
+
+
+def test_exit_by_service_counts_position_side():
+    """Закрытие лонга не стратегией (qty < 0 — продажа): упущено, если цена потом выросла."""
+    acc = SimpleNamespace(clock=lambda: __import__("datetime").datetime.fromtimestamp(1_800_000_000))
+    ctl.note_exit(acc, "sch_cta15", "ETH", -0.5, 1500.0, "right", "Центр: 🧭 Центр вмешался")
+    ctl.note_exit(acc, "trend", "ETH", -0.5, 1500.0, "strategy", "trail")          # своё закрытие — не срез
+    assert len(ctl.CUTS) == 1 and ctl.CUTS[0][4] == 1
+    ctl.evaluate({"ETH": 1650.0}, 1_800_000_000 + 7 * 3600)
+    assert ctl.CUTS[0][9] == pytest.approx(75.0) and ctl.CUTS[0][10] == pytest.approx(75.0)
+
+
+def test_three_levels_and_ideal_capture(tmp_path):
+    t0 = 1_800_000_000.0
+    e = _eng(t0, {"BTC": 45000.0, "ETH": 1500.0})
+    e.hist = {"BTC": [Bar(int(t0 - 25 * 3600), 50000, 50000, 50000, 50000)],
+              "ETH": [Bar(int(t0 - 25 * 3600), 1500, 1500, 1500, 1500)]}
+    c = ctl.Controller(tmp_path)
+    c.eq_hist = [(t0 - 24.5 * 3600, 9900.0)]
+    c.step(e, t0)
+    import json
+    rep = json.loads((tmp_path / ctl.FILE).read_text())
+    assert {x["id"] for x in rep["minimum"]} >= {"M1", "M4", "M5", "M7", "M8"}
+    assert rep["ideal"]["took_usd"] == pytest.approx(100.0)
+    assert rep["ideal"]["top"][0][0] == "BTC" and rep["ideal"]["capture"] > 0
+    assert "идеал" in rep["line"]
+
+
+def test_controller_is_wired_into_brain_exits_and_bot_loop():
+    """Сторож проводки: срезы мозга и закрытия законом/правом доходят до контролёра, цикл ботов его зовёт."""
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    assert "controller as _ctl" in (root / "tradebot/crypto/brain.py").read_text()
+    assert "_ctl.note_exit" in (root / "tradebot/crypto/exits.py").read_text()
+    assert "ctl_mod.Controller" in (root / "scripts/run_crypto.py").read_text()
+    assert "controller.json" in (root / "tradebot/crypto/export.py").read_text()

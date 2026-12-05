@@ -332,6 +332,8 @@ class EventsDesk:
                 self._err(f"Kalshi {series}: {e}")
                 continue
             self.st["seen"] += len(mk)
+            dg["markets"] = max(dg.get("markets", 0), len(mk))
+            dg["in_window"] = max(dg.get("in_window", 0), sum(1 for m in mk if T_MIN_H <= (ts(m.get("close_time")) - now) / 3600 <= T_MAX_H))
             coin_used = sum(x["qty"] * (x["px"] + FEE) for x in self.st["pos"].values() if x["coin"] == coin)
             tm = self.type_mult(series)
             cands = pick(mk, ss[0], ss[1], now)

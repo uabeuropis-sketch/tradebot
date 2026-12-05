@@ -214,3 +214,37 @@ def test_pyramid_rising_adds_only_on_protected_profit(monkeypatch):
     assert k == 2.0 and stop == 99.0                                         # шорт: стоп не выше средней
     monkeypatch.setenv("PYR_ADD_MODE", "down")
     assert PyramidBot.add_k(3, 1, 95.0, 100.0)[0] == 0.25
+def test_breakout_chandelier_hourly_atr_and_breakeven_floor(monkeypatch):
+    """05.12 сервер: SOL шорт 62,24 → 55,07, стоп 69,24. Люстра считалась в дневных ATR (часовой × √24 ≈ 7) — 55 + 21 > канала,
+    стоп не двигался. Теперь люстра в часовых ATR, а после хода ≥ BRK_BE_ATR часовых ATR стоп не хуже безубытка."""
+    monkeypatch.setenv("BRK_CHAND_ATR", "3")
+    monkeypatch.delenv("BRK_CHAND_SCALE", raising=False)
+    b = BreakoutBot(["SOL"])
+    s = b.st["SOL"]
+    s.update({"hh2": 69.24, "ll": 50.0, "hh": 70, "atr": 0.8})     # часовой ATR SOL
+    b._avg = {"SOL": 62.24}
+    for px in (60, 58, 56, 55.07):
+        b._chand_bar("SOL", -1, Bar(0, px + 0.3, px + 0.5, px, px + 0.1))
+    st = b.guard_stop("SOL", -1)
+    assert st < 62.24 and abs(st - (55.07 + 2.4)) < 1e-9             # 3 часовых ATR от дна, ниже входа
+    # пол безубытка: широкая люстра (k большой) — стоп всё равно не хуже входа после хода ≥2 ATR
+    monkeypatch.setenv("BRK_CHAND_ATR", "20")
+    b2 = BreakoutBot(["SOL"])
+    b2.st["SOL"].update({"hh2": 69.24, "ll": 50.0, "hh": 70, "atr": 0.8})
+    b2._avg = {"SOL": 62.24}
+    b2._chand_bar("SOL", -1, Bar(0, 56, 56.5, 55.07, 55.5))
+    assert abs(b2.guard_stop("SOL", -1) - 62.24 * 0.998) < 1e-9
+
+
+
+
+def test_pyramid_and_neutral_get_share_in_shock(monkeypatch):
+    """05.12 07:40 NY сервер после 2b: в режиме «шок» доля relval и пирамиды была 0 (ключей _SHOCK не было) — нейтраль 0,
+    разгона нет ровно в обвале. Сторож: при CORE_PYRAMID_SHARE и CORE_NEUTRAL_SHARE_SHOCK обе доли в шоке > 0."""
+    from tradebot.crypto import regime_book
+    monkeypatch.setenv("CORE_PYRAMID_SHARE", "0.10")
+    monkeypatch.setenv("CORE_NEUTRAL_SHARE_SHOCK", "0.10")
+    monkeypatch.setenv("CORE_CTA_SHARE", "0.20")
+    w = regime_book.main_weights("shock")
+    assert w.get("pyramid", 0) > 0 and w.get("relval", 0) > 0, w
+    assert abs(sum(w.values()) - 1.0) < 1e-6 or sum(w.values()) <= 1.0 + 1e-6

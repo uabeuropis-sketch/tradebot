@@ -71,15 +71,19 @@ def book_risk(eng, bot: str) -> float:
         own = float(os.getenv(f"GOLDEN_BOOK_RISK_{fam}", "0") or 0) if fam else 0.0
     except ValueError:
         own = 0.0
+    # 05.12 режим обучения (демо, «да» Станислава 08:29 UTC: не-базовые лимиты ×2): книга риска бота ×2, не выше
+    # BOOK_RISK_MAX (4%). Сервер 07:00 NY: бюджет дня $1 045, а книги ботов 2% держали $392 — деньги стояли.
+    from . import learning
+    k = learning.nonbase_k()
     if own > 0:
         # 04.12 (PR 335 закрыл обход лимита в всплесках): бот может получить свой потолок открыто, по истории,
         # не выше BOOK_RISK_MAX (4% капитала бота). Сделка всё равно ≤1% счёта (Р-9), день счёта −3% (Р-7).
-        return min(own, BOOK_RISK_MAX)
+        return min(own * k, BOOK_RISK_MAX)
     try:
         v = float(os.getenv("GOLDEN_BOOK_RISK", "0") or 0)
     except ValueError:
         v = 0.0
-    return min(v, 0.02) if v > 0 else 0.02
+    return min((min(v, 0.02) if v > 0 else 0.02) * k, BOOK_RISK_MAX)
 
 
 BOOK_RISK_MAX = 0.04
@@ -675,6 +679,12 @@ class Pilot:
             return False                                  # свой живой опыт против — урок применён сразу
         if sc["prior"] is not None and sc["prior"] < 0 and sc["n"] < PROMO_N:
             return False
+        from .ddbasis import is_trend as _is_tr
+        if rule == "стоп в безубыток" and _is_tr(base) and os.getenv("PILOT_BE_LIVE", "on").lower() not in ("off", "no", "0"):
+            # 05.12 сервер (SOL/INJ шорт +$65/+$48 при стопе за входом, правило в тени): после хода +BE_ATR безубыток
+            # — защита, а не ставка; живёт у трендовых (тренд, пробой, CTA, пирамида, охотники), кроме случая, когда свой
+            # живой опыт или история бота против (выше). Сетка и лесенка — лоты усреднения, им безубыток вредит.
+            return True
         return bool(p["act"])
 
     def _lock_acts(self, eng, p: dict) -> bool:

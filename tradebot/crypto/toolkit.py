@@ -234,7 +234,8 @@ def book_risk() -> float:
         v = float(os.getenv("SCHOOL_BOOK_RISK", "0.02"))
     except ValueError:
         v = 0.02
-    return max(0.0, min(v, 0.05))
+    from . import learning                 # 05.12 обучение на демо: не-базовые лимиты ×2, потолок 5% кошелька
+    return max(0.0, min(v * learning.nonbase_k(), 0.05))
 
 
 def base(name: str, account, prices) -> float | None:

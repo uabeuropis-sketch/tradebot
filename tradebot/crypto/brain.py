@@ -884,9 +884,15 @@ class Brain:
             # упущено ~$142; «против рынка» остаётся жёстким отдельно). Монеты плана, доля 0 у основного и
             # паспорт/предохранитель учебного кошелька — жёсткие.
             plan_side = rb.startswith("план мозга:") and " сейчас только " in rb
-            if not (rb.startswith("книга режимов: рынок —") or plan_side):
+            # 05.12 контролёр №654 (правило 8): мандат стороны учебного рукава — гипотеза режима, а не закон:
+            # ×0,5 и тень полного размера (rulebook.HALF «кошелёк: сторона»), минус теней ≥30 — жёстко само
+            wallet_side = rb.startswith("учебный кошелёк:") and " открывает только " in rb
+            if not (rb.startswith("книга режимов: рынок —") or plan_side or wallet_side):
                 return 0.0, "отклонено", rb
-            if plan_side and getattr(e, "arena_names", None) is None:
+            if wallet_side:
+                r_ = _gate(e, bot, "кошелёк: сторона — " + rb[len("учебный кошелёк:"):].strip(), soft,
+                           coin=coin, q=q, price=price)
+            elif plan_side and getattr(e, "arena_names", None) is None:
                 # 05.12 один владелец — свод (rulebook.HALF): на основном план мозга по стороне режет прибыль
                 # (аудитор: n=47, +0,72%, верен в 40%; опись: 51 тень, +0,47%) — ×0,5 + тень полного размера,
                 # ≥30 теней после эпохи в минусе — жёстко само. На арене (896 теней, −2,65%) — учебная ставка, как было.
@@ -1382,6 +1388,11 @@ class Brain:
         row = [t, bot, coin, "buy" if q > 0 else "sell", f"{abs(q) * price:.2f}", f"{abs(approved) * price:.2f}",
                verdict, why, basis]
         self.recent.append(row)
+        try:                                   # 05.12 контролёр: срез входа — цена, через час/6 ч упущено ли (controller.py)
+            from . import controller as _ctl
+            _ctl.note_decision(e, bot, coin, q, price, approved, verdict, why)
+        except Exception:  # noqa: BLE001 — контролёр не мешает мозгу
+            pass
         if verdict == "отклонено" and why.startswith("нет места для риска") and bot.startswith("sch_"):
             # П-039 (04.12): у учебного рукава кончился общий бюджет риска кошелька — это «бюджет занят», а не спор
             # мозга с ботом. Рукав повторяет заявку каждую минуту (03.12: sch_dca_nochase 220 отказов в час, 0 входов),

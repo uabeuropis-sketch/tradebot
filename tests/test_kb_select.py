@@ -179,5 +179,7 @@ def test_selected_sleeve_side_belongs_to_strategy_where_proven_live(monkeypatch)
     monkeypatch.setattr(toolkit, "spec", lambda n: sp.get(n.removeprefix("sch_")))
     monkeypatch.setattr(toolkit, "is_school", lambda n: n.startswith("sch_"))
     assert toolkit.sides("sch_flush", "down") == [-1, 1] and toolkit.against("sch_flush")
-    assert toolkit.sides("sch_flush", "up") == [-1]          # в росте не доказан — сторона по умолчанию кошелька
+    # 05.12 контролёр №654: пролив — возврат к среднему, обе стороны в любом режиме (природа стратегии, codex.MEAN_REV);
+    # недоказанность режима решает размер (ворота ×0,5 с тенью), а не запрет стороны
+    assert toolkit.sides("sch_flush", "up") == [-1, 1]
     assert toolkit.sides("sch_hedge_a1", "down") == [-1, 1]  # страховщик — нейтральная книга (codex.is_neutral)

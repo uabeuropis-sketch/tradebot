@@ -255,8 +255,9 @@ def test_candidate_has_structure_swing(tmp_path):
     assert c["d"] == 1 and c["swing"] < c["close"]                   # лонг: стоп под минимумом 6 свечей
 
 
-def test_main_takes_half_at_1r_old_exit_twin_gives_back(tmp_path):
+def test_main_takes_half_at_1r_old_exit_twin_gives_back(tmp_path, monkeypatch):
     """05.12: основная книга берёт половину на +1R, двойник *_be — старый выход (только безубыток). Книги *_tp новых не берут."""
+    monkeypatch.setattr(hunt, "CHAND_ATR", 0)        # механизм +1R; люстра сильного пробоя — test_strong_breakout_rides_chandelier
     api = FakeApi(_flat_then_run(1), {})
     h = hunt.Hunt(tmp_path, api)
     h.tick(NOW)
@@ -299,3 +300,42 @@ def test_long_in_down_shadow_only_in_falling_market_strong_and_small(tmp_path):
     h.books["hunt_long_down"].orders.clear()
     h.place(NOW)
     assert not h.books["hunt_long_down"].orders
+
+
+def test_strong_breakout_rides_chandelier_not_1r(tmp_path):
+    """05.12 разбор 04–05.12: топ-тренды выходили через +1R/1,5R с +$3…10. Сильный пробой ведёт люстра 3 ATR."""
+    api = FakeApi(_flat_then_run(1), {})
+    h = hunt.Hunt(tmp_path, api)
+    h.tick(NOW)
+    o = h.books["hunt_long"].orders["RUNUSDT"]
+    if not o.get("chand"):
+        import pytest
+        pytest.skip("кандидат фикстуры не сильный пробой")
+    px = o["px"]
+    api.m1 = {"RUNUSDT": [{"t": int(NOW) + 60, "o": px, "h": px * 1.001, "l": px * 0.999, "c": px, "v": 1}]}
+    h.tick(NOW + 180)
+    p = h.books["hunt_long"].pos["RUNUSDT"]
+    r = p["entry"] - p["stop0"]
+    up = p["entry"] + 3 * r
+    api.m1 = {"RUNUSDT": [{"t": int(NOW) + 240, "o": px, "h": up, "l": px, "c": up, "v": 1}]}
+    h.tick(NOW + 360)
+    p = h.books["hunt_long"].pos["RUNUSDT"]
+    assert "part" not in p and p["stop"] == max(p["stop0"], up - hunt.CHAND_ATR * p["atr"])
+    assert p["hold"] == hunt.CHAND_HOLD_S
+
+
+def test_reversal_long_in_falling_market_is_quarter(tmp_path, monkeypatch):
+    """05.12: лонг «разворот после −N%» в падении основного — риск ×0,25 (ловили ножи), а не запрет."""
+    (tmp_path / "regime_log.csv").write_text("t,state,score,btc\n1,-1,-4,40000\n")
+    api = FakeApi(_flat_then_run(1), {})
+    h = hunt.Hunt(tmp_path / "a", api)
+    h.tick(NOW)
+    c = next(x for x in h.cands if x["d"] > 0)
+    o = h.books["hunt_long"].orders.pop("RUNUSDT")
+    r_full = o["qty"] * (o["px"] - o["stop"])
+    c["kind"] = "разворот после -22% за сутки"
+    h.books["hunt_long"].orders.clear()
+    h.place(NOW)
+    o2 = h.books["hunt_long"].orders["RUNUSDT"]
+    r_q = o2["qty"] * (o2["px"] - o2["stop"])
+    assert r_q <= 0.25 * hunt.CAPITAL * hunt.RISK * 1.0001 and r_q < r_full     # ×0,25 (полную режет потолок объёма)

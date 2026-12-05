@@ -37,12 +37,13 @@ def snapshot(eng, title: str, period: str = "day") -> dict:
         if prev:
             base_bots = prev[-1][1]
         base_eq = getattr(eng, "day_start_equity", None)
+    from . import pauses as _pz
     bots = []
     for b, s in eng.account.sleeves.items():
         now_b = s.equity(p)
         ref = base_bots.get(b, s.capital)
         bots.append({"name": eng.names.get(b, b), "change": now_b - ref, "equity": now_b,
-                     "wins": s.wins, "n": s.wins + s.losses, "paused": b in eng.bot_paused})
+                     "wins": s.wins, "n": s.wins + s.losses, "paused": b in eng.bot_paused and _pz.blocks(eng, b)})
     since = (eng.now or 0) - (7 if period == "week" else 3) * 86400
     curve = [(t, v) for t, v in eng.equity_log if t >= since]
     return {"title": title, "period": period, "now": eng.now or 0, "equity": eq, "capital": cap,

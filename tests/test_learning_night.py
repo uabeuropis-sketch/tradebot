@@ -109,3 +109,24 @@ def test_learning_heal_retries_after_crash(tmp_path, monkeypatch):
     assert rc.learning_night_tick(eng, None, None, now=now) is True and calls == [1]
     assert json.loads((tmp_path / "learning_heal.json").read_text())["done"] is True
     assert rc.learning_night_tick(eng, None, None, now=now + 2 * 3600) is False and calls == [1]
+
+
+def test_learning_heals_when_pack_files_stale_but_growth_fresh(tmp_path, monkeypatch):
+    """05.12, вызов №670: часовой чекап держит growth.csv свежим, а пачка не шла 31 ч (execution.json, ученик,
+    brain.db старые) — самолечение должно смотреть на файлы самой пачки, а не на табель роста."""
+    import os
+    rc = _rc()
+    calls = []
+    monkeypatch.setattr(rc, "learning", lambda eng, panel, arena=None: calls.append(1))
+    eng = SimpleNamespace(cfg=SimpleNamespace(state_dir=tmp_path))
+    now = calendar.timegm((2026, 12, 5, 14, 40, 0))
+    g, ex = tmp_path / "growth.csv", tmp_path / "execution.json"
+    g.write_text("x\n")
+    ex.write_text("{}")
+    os.utime(g, (now - 600, now - 600))                       # табель обновил часовой чекап
+    os.utime(ex, (now - 31 * 3600, now - 31 * 3600))          # а пачка не доходила 31 ч
+    assert rc.learning_night_tick(eng, None, None, now=now) is True and calls == [1]
+    (tmp_path / "learning_heal.json").unlink()
+    (tmp_path / rc.LEARN_DONE).write_text("{}")
+    os.utime(tmp_path / rc.LEARN_DONE, (now - 3600, now - 3600))   # пачка дошла час назад — не трогаем
+    assert rc.learning_night_tick(eng, None, None, now=now) is False and calls == [1]

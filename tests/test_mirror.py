@@ -731,3 +731,32 @@ def test_main_loss_cap_from_env(monkeypatch):
     e = Engine(CryptoConfig())
     caps = {b.name: getattr(b, "loss_cap", 0) for b in e.bots}
     assert caps["ladder"] == 0.005 and caps["grid"] == 0.005 and not caps.get("trend")
+
+
+def test_bybit_contract_needing_agreement_is_dropped_and_others_still_sync(tmp_path):
+    """05.12: TradFi-контракты Bybit (USDJPY, XAU…) без подписанного соглашения отвечают 110126. Корень: ошибка
+    прерывала сверку на этом символе — остальные монеты не догонялись, заявка повторялась каждую минуту. Символ
+    снимается с зеркала (причина в stat["agreement"]), сверка идёт дальше."""
+    class H(_BybHttp):
+        def request(self, method, url, data=None, timeout=None, headers=None):
+            import json as _j
+            if method == "POST" and "/order/create" in url and _j.loads(data)["symbol"] == "USDJPYUSDT":
+                self.calls.append((method, url, _j.loads(data), headers))
+                return _Resp(200, {"retCode": 110126, "retMsg": "You must sign the required agreement"})
+            return super().request(method, url, data, timeout, headers)
+    h = H([])
+    m = _byb(h, tmp_path)
+    m.rules["USDJPYUSDT"] = {"step": 1, "min_qty": 1, "min_usd": 5, "tick": 0.001}
+    m.ref_eq = 10_000.0
+    m.entry_scale = lambda: 1.0
+    m.targets = {("USDJPY", "LONG"): (100.0, 160.0), ("SOL", "LONG"): (1.0, 70.0)}
+    for _ in range(2):                                   # отклонение должно держаться две сверки
+        m.reconcile([])
+    syms = [c[2]["symbol"] for c in h.calls if c[0] == "POST"]
+    assert "SOLUSDT" in syms                             # SOL догнан, хотя USDJPY упал раньше или позже
+    assert "USDJPYUSDT" not in m.rules and m.stat["agreement"] == ["USDJPYUSDT"]
+    n = len(h.calls)
+    m.reconcile([])
+    m.reconcile([])
+    assert not any(c[2] and c[2].get("symbol") == "USDJPYUSDT" for c in h.calls[n:])   # больше не долбим биржу
+    assert m.resolve("USDJPY") is None

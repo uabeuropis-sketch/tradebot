@@ -68,6 +68,7 @@ def frame(eng, b, book: str) -> dict:
 
 
 def build(eng, arena=None, stocks: list[dict] | None = None, now: float | None = None) -> dict:
+    from . import pauses as _pz
     now = now or time.time()
     rows = []
     for e, book in ((eng, "основной"), (arena, "арена")):
@@ -79,7 +80,7 @@ def build(eng, arena=None, stocks: list[dict] | None = None, now: float | None =
             base = _base(e, b.name)
             rows.append({"book": book, "bot": b.name, "name": names.get(b.name, b.name), "base": base, "role": r,
                          "owner": OWNER.get(base.split("·")[0], "Отдел развития"),
-                         "paused": b.name in getattr(e, "bot_paused", {}),
+                         "paused": b.name in getattr(e, "bot_paused", {}) and _pz.blocks(e, b.name),
                          "influence": "нет (метка ·v1, в справку основному не идёт)" if r == "тень v1" else
                                       ("торгует счётом" if book == "основной" else "база знаний и совет"),
                          **frame(e, b, book)})

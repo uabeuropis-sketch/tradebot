@@ -594,7 +594,7 @@ class Engine:
             # 05.12 корень «пирамида не торгует» (чекап «пирамида −50%»): рукав был в книге режимов (main_weights), но
             # не в целевых весах счёта — бот «pyramid» не создавался вовсе, доля уходила в никуда. Как CTA: доля сюда.
             from .regime_book import core_pyramid
-            P = max(core_pyramid(k) for k in ("", "up", "down")) if not hasattr(self, "arena_names") else 0.0
+            P = max(core_pyramid(k) for k in ("", "up", "down", "shock")) if not hasattr(self, "arena_names") else 0.0
             if P > 0:
                 out = {b: v * (1 - P) for b, v in out.items()}
                 out["pyramid"] = P

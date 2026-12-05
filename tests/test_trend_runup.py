@@ -234,3 +234,17 @@ def test_breakout_chandelier_hourly_atr_and_breakeven_floor(monkeypatch):
     b2._avg = {"SOL": 62.24}
     b2._chand_bar("SOL", -1, Bar(0, 56, 56.5, 55.07, 55.5))
     assert abs(b2.guard_stop("SOL", -1) - 62.24 * 0.998) < 1e-9
+
+
+
+
+def test_pyramid_and_neutral_get_share_in_shock(monkeypatch):
+    """05.12 07:40 NY сервер после 2b: в режиме «шок» доля relval и пирамиды была 0 (ключей _SHOCK не было) — нейтраль 0,
+    разгона нет ровно в обвале. Сторож: при CORE_PYRAMID_SHARE и CORE_NEUTRAL_SHARE_SHOCK обе доли в шоке > 0."""
+    from tradebot.crypto import regime_book
+    monkeypatch.setenv("CORE_PYRAMID_SHARE", "0.10")
+    monkeypatch.setenv("CORE_NEUTRAL_SHARE_SHOCK", "0.10")
+    monkeypatch.setenv("CORE_CTA_SHARE", "0.20")
+    w = regime_book.main_weights("shock")
+    assert w.get("pyramid", 0) > 0 and w.get("relval", 0) > 0, w
+    assert abs(sum(w.values()) - 1.0) < 1e-6 or sum(w.values()) <= 1.0 + 1e-6

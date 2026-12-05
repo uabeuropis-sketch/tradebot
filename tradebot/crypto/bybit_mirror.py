@@ -104,6 +104,7 @@ class BybitDemoMirror(AutoScale):
         self.maker_first = os.getenv("BYBIT_MAKER_FIRST", "on").strip().lower() not in ("off", "no", "0")
         self.taker_only = {x.strip() for x in os.getenv("BYBIT_TAKER_ONLY", "brk,fbo").split(",") if x.strip()}
         self.pending: dict[str, dict] = {}   # orderLinkId -> лимитка, ждущая исполнения
+        self.blocked: set[str] = set()
         self.stat = {"sent": 0, "errors": 0, "skipped": 0, "no_coin": 0, "last_error": "", "last_order": "",
                      "base": "", "stops": 0, "positions": 0, "stops_placed": 0, "stops_error": "",
                      "unprotected": [], "stops_t": 0, "maker_sent": 0, "maker_market": 0,
@@ -229,9 +230,14 @@ class BybitDemoMirror(AutoScale):
         self.stat["last_order"] = f"{time.strftime('%m-%d %H:%M', time.gmtime())} {side} {pos_side} {n:g} {sym} ({cid})"
         self._log(cid, sym, side, pos_side, n, f"отправлен{kind} (закрытие {frac:.0%} позиции биржи)")
 
+    # 05.12 (USDJPY, 110126 «You must sign the required agreement»): контракт, который счёт не может торговать
+    # (соглашение TradFi не подписано), сверка пыталась догнать каждую минуту — ошибка висела в В5 часами.
+    # Такие коды блокируют символ для зеркала до перезапуска; позиция бумаги остаётся на бумаге (как «нет монеты»).
+    BLOCK_CODES = ("110126",)
+
     def resolve(self, coin: str) -> tuple[str, float] | None:
         for sym, mult in candidates(coin):
-            if sym in self.rules:
+            if sym in self.rules and sym not in self.blocked:
                 return sym, mult
         return None
 
@@ -262,6 +268,16 @@ class BybitDemoMirror(AutoScale):
         return float(row[0][0]) if row else 0.0
 
     def _send(self, sym: str, side: str, pos_side: str, n: float, reduce: bool, cid: str, maker: bool) -> str:
+        """Одна заявка на биржу; код «счёт не может торговать контракт» блокирует символ (BLOCK_CODES)."""
+        try:
+            return self._send1(sym, side, pos_side, n, reduce, cid, maker)
+        except RuntimeError as e:
+            if any(f" {c} " in f" {e} " for c in self.BLOCK_CODES):
+                self.blocked.add(sym)
+                self.stat["blocked"] = sorted(self.blocked)
+            raise
+
+    def _send1(self, sym: str, side: str, pos_side: str, n: float, reduce: bool, cid: str, maker: bool) -> str:
         """Одна заявка на биржу. maker — лимитка PostOnly по лучшей цене (запоминается в pending), иначе рынок."""
         step = self.rules[sym]["step"]
         body = {"category": "linear", "symbol": sym, "side": "Buy" if side == "BUY" else "Sell",

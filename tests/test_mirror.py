@@ -750,3 +750,37 @@ def test_bybit_reconcile_trims_size_drift_above_band(tmp_path):
     assert m.reconcile(pos) == 1
     b = {c[2]["symbol"]: c[2] for c in h.calls if c[0] == "POST"}
     assert set(b) == {"SOLUSDT"} and b["SOLUSDT"]["side"] == "Buy" and b["SOLUSDT"]["reduceOnly"] is True
+
+
+class _BybAgreementHttp(_BybScaleHttp):
+    """Биржа отвечает 110126 на заявки по USDJPYUSDT (соглашение TradFi не подписано)."""
+    def request(self, method, url, data=None, timeout=None, headers=None):
+        if method == "POST" and "order/create" in url and data and "USDJPY" in data:
+            import json as _j
+            self.calls.append((method, url, _j.loads(data), headers))
+            return _Resp(200, {"retCode": 110126, "retMsg": "You must sign the required agreement before trading this contract."})
+        return super().request(method, url, data, timeout, headers)
+
+
+def test_bybit_blocks_symbol_after_agreement_error(tmp_path):
+    """05.12: сверка каждую минуту пыталась догнать USDJPY и получала 110126 — ошибка висела часами (В5).
+    После первого 110126 символ закрыт для зеркала: сверка его не трогает, остальные монеты — как обычно."""
+    from tradebot.crypto.bybit_mirror import BybitDemoMirror
+    pos = [{"symbol": "SOLUSDT", "side": "Sell", "size": "20", "markPrice": "55"}]
+    h = _BybAgreementHttp(pos, equity="10000")
+    m = BybitDemoMirror(tmp_path, "k", "s", session=h, auto=True)
+    m.base = "x"
+    for sym, step in (("SOLUSDT", 0.1), ("USDJPYUSDT", 0.01)):
+        m.rules[sym] = {"step": step, "min_qty": step, "min_usd": 5, "tick": 0.001}
+    m.set_ref_equity(10000)
+    m.set_targets({("USDJPY", "LONG"): (1.0, 160.0), ("SOL", "SHORT"): (10.0, 55.0)})
+    m.reconcile(pos)
+    try:
+        m.reconcile(pos)
+    except RuntimeError:
+        pass
+    assert "USDJPYUSDT" in m.blocked and m.resolve("USDJPY") is None
+    n = len([c for c in h.calls if c[0] == "POST" and "USDJPY" in str(c[2])])
+    m.reconcile(pos)
+    m.reconcile(pos)
+    assert len([c for c in h.calls if c[0] == "POST" and "USDJPY" in str(c[2])]) == n     # больше не шлём

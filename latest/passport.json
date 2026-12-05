@@ -164,10 +164,10 @@
   {
    "bot": "sch_flush",
    "status": "учебная",
-   "trades": 9,
-   "avg": -1.68,
+   "trades": 10,
+   "avg": -0.97,
    "verdict": "держать",
-   "why": "набирает выборку: 9 из 30 сделок"
+   "why": "набирает выборку: 10 из 30 сделок"
   },
   {
    "bot": "sch_hedge_a1",
@@ -180,10 +180,10 @@
   {
    "bot": "sch_early_turn",
    "status": "учебная",
-   "trades": 6,
-   "avg": -0.53,
+   "trades": 9,
+   "avg": -0.43,
    "verdict": "держать",
-   "why": "набирает выборку: 6 из 30 сделок"
+   "why": "набирает выборку: 9 из 30 сделок"
   },
   {
    "bot": "sch_pairs",
@@ -220,10 +220,10 @@
   {
    "bot": "sch_trend_cap",
    "status": "учебная",
-   "trades": 1,
-   "avg": -5.2,
-   "verdict": "держать",
-   "why": "набирает выборку: 1 из 30 сделок"
+   "trades": 3,
+   "avg": -8.34,
+   "verdict": "снять на арену",
+   "why": "стоп-кран: капсула −7,5% от пика"
   },
   {
    "bot": "sch_ladder_brake",
@@ -237,7 +237,8 @@
  "retire": [
   "grid",
   "sch_grid_short",
-  "sch_retest_short"
+  "sch_retest_short",
+  "sch_trend_cap"
  ],
  "no_passport": []
 }

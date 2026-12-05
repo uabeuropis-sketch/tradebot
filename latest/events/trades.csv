@@ -15,3 +15,4 @@ time,ticker,side,action,qty,px,p_model,edge,pnl,why
 1796425210,KXETHD-26DEC0517-T1219.99,yes,buy,22,0.89,0.997,0.087,,"Ethereum price at Dec 5, 2026 at 5pm EST?"
 1796429451,KXBTC-26DEC0517-T40250,no,buy,22,0.89,0.98,0.07,,"Bitcoin price range on Dec 5, 2026?"
 1796467330,KXXRPD-26DEC0517-T0.7999,no,buy,22,0.85,0.96,0.08,,"Ripple price at Dec 5, 2026 at 5pm EST?"
+1796506226,KXBTCD-26DEC0617-T45499.99,yes,buy,37,0.16,0.253,0.073,,"Bitcoin price on Dec 6, 2026?"

@@ -522,6 +522,7 @@ def test_pair_legs_are_judged_together_by_var_ceilings(tmp_path, monkeypatch):
     которой VaR вместе не выше остатка, проходит; одиночная направленная заявка режется как раньше."""
     from tradebot.crypto import riskdial
     monkeypatch.setenv("RISK_CORE_MODE", "var")
+    monkeypatch.setenv("RISK_PAIR_JOINT", "on")
     e = _main(tmp_path, monkeypatch)
     px = e.prices
     a = [c for c in e.cfg.coins if riskdial.tier(e, c) == "A"]
@@ -555,3 +556,12 @@ def test_pair_legs_are_judged_together_by_var_ceilings(tmp_path, monkeypatch):
         assert ok_rv == 6.0, why3
     finally:
         rv.want = old
+
+
+def test_pair_joint_is_off_by_default_each_leg_alone(monkeypatch):
+    """05.12 ИИ-критик PR 496: суд ног пары вместе оставляет голую первую ногу сверх потолка VaR, если вторую отклонят.
+    Пока нет защиты сироты-ноги, по умолчанию каждая нога судится одна (RISK_PAIR_JOINT=off), как на main."""
+    from tradebot.crypto import riskdial
+    monkeypatch.delenv("RISK_PAIR_JOINT", raising=False)
+    order = ("BTC", -1, 6.0, 300.0)
+    assert riskdial.pair_extras(object(), "sch_pairs_rev", order) == [order]

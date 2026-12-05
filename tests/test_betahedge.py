@@ -89,3 +89,14 @@ def test_after_stop_rearm_is_condition_not_timer():
     b2 = betahedge.BetaHedgeBot()
     b2.load(d)
     assert b2.rearm is False and pauses.after_stop_s() <= 60
+
+
+def test_hedge_off_by_default_and_in_settings(monkeypatch):
+    """05.12 ИИ-критик PR 496: хедж входил мимо мозга, риск сделки в шоке >1% счёта, лонг BTC против шорта рукавов.
+    До починки (размер от риска ≤1%, вход через мозг, без встречной позиции) он выключен: по умолчанию и в settings.env."""
+    from pathlib import Path
+    from tradebot.crypto import betahedge
+    monkeypatch.delenv("BETA_HEDGE", raising=False)
+    assert not betahedge.on() and betahedge.share() == 0.0
+    env = (Path(__file__).resolve().parents[1] / "config" / "settings.env").read_text(encoding="utf-8")
+    assert "\nBETA_HEDGE=off\n" in env

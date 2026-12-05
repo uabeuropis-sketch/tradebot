@@ -21,7 +21,9 @@ def _eng(tmp_path):
                            _reflow_prev={"grid"})
 
 
-def test_report_goes_to_group_only_when_center_silent(tmp_path):
+def test_report_goes_to_group_only_when_center_silent(tmp_path, monkeypatch):
+    from tradebot.crypto import utilization
+    monkeypatch.setattr(utilization, "load", lambda eng: 0.37)     # 05.12 одна норма — доля риск-бюджета
     now = 1_796_331_000.0
     (tmp_path / "speed.json").write_text(json.dumps({"t": now - 30, "price_max_1h": 0.2, "loop_max_1h": 3.1}))
     (tmp_path / "mirror_bybit.json").write_text(json.dumps({"positions": 20, "stops": 19, "unprotected": ["DOGE"],
@@ -31,7 +33,8 @@ def test_report_goes_to_group_only_when_center_silent(tmp_path):
     (tmp_path / "journal_seen.txt").write_text("outbox/2026-12-03-1900-report.md\n")
     txt = autocheck.step(tmp_path, _eng(tmp_path), now)
     assert txt and "вместо Центра" in txt
-    assert "в рынке 51%" in txt                      # загрузка из книги позиций, не из устаревшего снимка
+    assert "в рынке 37% риск-бюджета" in txt         # норма — риск-бюджет (карточка Станислава 05.12)
+    assert "деньги в сделках $5,100" in txt          # деньги — справочно рядом, из книги позиций
     assert "БЕЗ СТОПА: DOGE" in txt and txt.index("🔴") < txt.index("✅")   # красные первыми
     assert "Т12" in txt and "Т15–Т17" in txt
     saved = json.loads((tmp_path / "autocheck.json").read_text())

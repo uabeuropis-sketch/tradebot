@@ -990,11 +990,12 @@ def p_deposit(c):
     u = _json(c["sd"] / "utilization.json")
     if not u:
         return "red", "utilization.json нет — загрузку капитала никто не считает"
-    g = u.get("use", u.get("gross1", u.get("gross")))
+    from .utilization import use_of             # 05.12 одна норма: доля риск-бюджета (карточка Станислава)
+    g = use_of(u) if any(k in u for k in ("risk_use", "use", "gross1", "gross")) else None
     if g is None:
         return "red", "в utilization.json нет доли капитала в работе"
     if g >= UTIL_MIN:
-        return "ok", f"в работе {g:.0%} капитала основного (норма ≥ {UTIL_MIN:.0%})"
+        return "ok", f"в работе {g:.0%} риск-бюджета основного (норма ≥ {UTIL_MIN:.0%})"
     since = u.get("low_since")
     h = (c["now"] - float(since)) / 3600 if since else None
     why = u.get("why")
@@ -1189,7 +1190,8 @@ def p_idle10(c):
     u = _json(c["sd"] / "utilization.json")
     if not u:
         return "red", "utilization.json нет — простой никто не считает"
-    g = u.get("use", u.get("gross1", u.get("gross")))
+    from .utilization import use_of             # 05.12 одна норма: доля риск-бюджета (карточка Станислава)
+    g = use_of(u) if any(k in u for k in ("risk_use", "use", "gross1", "gross")) else None
     if g is None:
         return "red", "в utilization.json нет доли капитала в работе"
     since = u.get("low_since")

@@ -61,7 +61,7 @@ def test_low_since_kept_across_measure_change(tmp_path, monkeypatch):
 
 def test_combine_never_pushes_to_leverage_and_survives_zero_budget():
     assert utilization._combine(10, 0, 0.3) == 0.3              # бюджет не посчитался — доллары, не 0%
-    assert utilization._combine(10, 100, 0.95) == 0.95          # узкие стопы: 95% долларами — уже в работе
+    assert utilization._combine(10, 100, 0.95) == 0.1           # 05.12 карточка: норма — риск-бюджет, доллары справочно
     assert utilization._combine(90, 100, 0.2) == 0.9            # широкие стопы: 90% риск-бюджета
 
 

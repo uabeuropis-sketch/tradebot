@@ -71,7 +71,7 @@ def test_brain_plan_case_sees_idle_capital(tmp_path, monkeypatch):
     e = _eng(tmp_path, monkeypatch)
     e.brain._log("grid", "SOL", 1.0, 100.0, 0.0, "отклонено", "против рынка: BTC падает", "x")
     case = think.plan_case(e)
-    assert "загрузка капитала" in case and "НИЖЕ НОРМЫ" in case and "против рынка" in case
+    assert "загрузка:" in case and "НИЖЕ НОРМЫ" in case and "против рынка" in case
 
 
 def test_lookout_idle_fires_in_30_min_and_brain_lifts_own_directives(tmp_path, monkeypatch):

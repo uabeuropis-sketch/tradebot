@@ -157,3 +157,12 @@ def test_reentry_needs_double_fee_and_half_size(tmp_path, monkeypatch):
     d2 = D.EventsDesk(tmp_path / "b", K([mk("x", 90_000, 0.60, 0.42)]), A(), lambda c: closes)
     d2.step(NOW)
     assert q_re <= d2.a.orders[0][3] // 2 + 1                 # перевес большой — вход есть, но вдвое меньше
+
+
+def test_diag_explains_bets_per_type(tmp_path, monkeypatch):
+    monkeypatch.setenv("EVENTS_SERIES", "KXBTCD:BTC")
+    closes = [100_000 * (1 + 0.003 * ((-1) ** i)) for i in range(200)]
+    d = D.EventsDesk(tmp_path, K([mk("x", 90_000, 0.60, 0.42)]), A(), lambda c: closes)
+    d.step(NOW)
+    g = d.summary()["diag"]["KXBTCD"]
+    assert g["edge"] >= 1 and g["bets"] == 1 and g["no_price"] == 0

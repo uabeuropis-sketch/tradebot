@@ -566,8 +566,17 @@ class RelValBot(RiskBot):
         if len(hist) > self.lb:
             self.rel[coin] = hist[-1].close / hist[-self.lb - 1].close - 1
         day = int(ctx.now // 86400)
-        if day != self.day and len(self.rel) >= 2 * self.k + 2 and "BTC" in self.rel:
+        # 05.12 H6 (паритет риска): пустая книга (ноги не открылись, стопы выбили, мозг отказал) не ждёт новых суток —
+        # рейтинг пересчитывается через час, как у PairsBot (правило №11). Живые ноги ведём до суточной перестановки.
+        empty = not any(p.qty for p in ctx.account.sleeves[self.name].positions.values()) \
+            if self.name in ctx.account.sleeves else False
+        retry = empty and self.day != -1 and ctx.now - getattr(self, "t_rank", 0) >= 3600
+        if (day != self.day or retry) and len(self.rel) >= 2 * self.k + 2 and "BTC" in self.rel:
             self.day = day
+            self.t_rank = ctx.now
+            if retry:
+                for st in self.st.values():
+                    st.pop("done_day", None)
             b = self.rel["BTC"]
             ranked = sorted((c for c in self.rel if c != "BTC"), key=lambda c: self.rel[c] - b)
             from .bear import free_side       # 04.12: не брать монету, которую другой рукав держит во встречную сторону

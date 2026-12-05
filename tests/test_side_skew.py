@@ -39,7 +39,11 @@ def test_balanced_book_is_not_cut(monkeypatch):
 def test_settings_keep_diversification_on():
     from pathlib import Path
     s = Path(__file__).resolve().parents[1].joinpath("config/settings.env").read_text(encoding="utf-8")
-    assert "SIDE_SKEW_MAX=0.6" in s and "CORE_NEUTRAL_SHARE_DOWN=0.10" in s and "CORE_NEUTRAL_SHARE_UP=0.10" in s
+    import re
+    val = {k: float(v) for k, v in re.findall(r"^(CORE_NEUTRAL_SHARE_\w+)=([\d.]+)", s, re.M)}
+    # диверсификация включена: нейтраль ≥10% в росте и падении (05.12 H6 — 20%); ноль или удаление строки — красный
+    assert "SIDE_SKEW_MAX=0.6" in s and val.get("CORE_NEUTRAL_SHARE_DOWN", 0) >= 0.10 \
+        and val.get("CORE_NEUTRAL_SHARE_UP", 0) >= 0.10
 
 
 def test_strong_market_allows_more_skew(monkeypatch):

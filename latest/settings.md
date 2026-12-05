@@ -1,6 +1,6 @@
 # Сервер: версия и настройки
 
-- Стоит версия: fd359696d9ed; отклонённых версий: 23
+- Стоит версия: 93b3f26042f5; отклонённых версий: 23
 - Службы и таймеры из репозитория ставятся сами: да
 - Команда замены ключей tradebot-key: есть
 
@@ -124,7 +124,7 @@
   STOCK_OPTIONS = on
   TELEGRAM_GROUP_CHAT_ID = -5316192564
   TELEGRAM_PARTNER_CHAT_IDS = 293180331
-  THINK_BUDGET_USD = 25
+  THINK_BUDGET_USD = 10
   THINK_LEARN_SHARE = 0.3
   TREND_DECOUPLE = on
   TREND_EARLY = 0

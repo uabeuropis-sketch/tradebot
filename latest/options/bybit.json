@@ -16,16 +16,20 @@
     0.03
    ]
   ],
-  "ОП13": [
+  "ОП14": [
    [
     "ETH-25DEC26-1400-C-USDT",
-    0.5
+    0.4
+   ],
+   [
+    "ETH-11DEC26-1400-C-USDT",
+    -0.4
    ]
   ]
  },
  "stat": {
-  "sent": 31,
-  "filled": 26,
+  "sent": 34,
+  "filled": 29,
   "skipped": 4,
   "errors": 0,
   "last_error": "",

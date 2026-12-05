@@ -13,3 +13,4 @@ time,ticker,side,action,qty,px,p_model,edge,pnl,why
 1796421833,KXBTC-26DEC0417-T49500,yes,settle,23,1.0,,,3.68,исход: угадали
 1796421833,KXETH-26DEC0417-B1520,yes,settle,32,1.0,,,12.48,исход: угадали
 1796425210,KXETHD-26DEC0517-T1219.99,yes,buy,22,0.89,0.997,0.087,,"Ethereum price at Dec 5, 2026 at 5pm EST?"
+1796429451,KXBTC-26DEC0517-T40250,no,buy,22,0.89,0.98,0.07,,"Bitcoin price range on Dec 5, 2026?"

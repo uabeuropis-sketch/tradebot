@@ -1,11 +1,11 @@
 {
- "time_utc": "2026-12-04T23:33:41+00:00",
+ "time_utc": "2026-12-05T00:23:26+00:00",
  "hours": 24,
  "books": {
   "основной": {
-   "trades": 234,
-   "losers": 58,
-   "net": 94.21,
+   "trades": 235,
+   "losers": 59,
+   "net": 89.91,
    "mismatch": 3,
    "examples": [
     {
@@ -51,6 +51,11 @@
      "usd": -4.31
     },
     {
+     "kind": "grid: мозг: золотой стоп М##-grid-ALGO — убыток дошёл до # капитал",
+     "n": 1,
+     "usd": -4.3
+    },
+    {
      "kind": "sch_flush: ядро (grid) входит в NEAR: учебный кошелёк уступает монету",
      "n": 1,
      "usd": -2.34
@@ -64,20 +69,15 @@
      "kind": "sch_relval: Учебный: Относительная стоимость (D. E. Shaw): монета вышла ",
      "n": 2,
      "usd": -1.72
-    },
-    {
-     "kind": "sch_dca_nochase: переход на стратегию v#: чистый старт",
-     "n": 6,
-     "usd": -1.55
     }
    ],
-   "process_bad": 11,
+   "process_bad": 12,
    "was_green_lost": 0
   },
   "арена": {
-   "trades": 14703,
-   "losers": 754,
-   "net": 14222.08,
+   "trades": 15022,
+   "losers": 783,
+   "net": 14841.51,
    "mismatch": 1,
    "examples": [
     {
@@ -134,7 +134,7 @@
      "usd": -63.29
     }
    ],
-   "process_bad": 404,
+   "process_bad": 415,
    "was_green_lost": 11
   }
  },

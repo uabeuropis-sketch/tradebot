@@ -1,13 +1,13 @@
 {
- "time_utc": "2026-12-04T23:35:22Z",
+ "time_utc": "2026-12-05T00:35:04Z",
  "capital": 100000.0,
- "equity": 96650.97,
- "pnl": -3349.03,
- "pnl_pct": -0.0335,
+ "equity": 96612.31,
+ "pnl": -3387.69,
+ "pnl_pct": -0.0339,
  "peak": 112964.66,
- "day_pnl": -3349.03,
- "open_risk": 2946.25,
- "net_delta": -2805.17,
+ "day_pnl": -57.92,
+ "open_risk": 2956.25,
+ "net_delta": -3844.16,
  "paused": "",
  "open": [
   {
@@ -17,9 +17,9 @@
    "venue": "deribit",
    "kind": "credit",
    "entry_cf": 100.97,
-   "pnl": 3.65,
+   "pnl": 28.37,
    "risk": 917.67,
-   "days_left": 6.4,
+   "days_left": 6.3,
    "why": "колл-спред 1700/1800, 7 дн., дельта 0.22, премия $10.10 из ширины $100.00",
    "decision": "ОП-Р-256"
   },
@@ -43,27 +43,27 @@
    "venue": "deribit",
    "kind": "credit",
    "entry_cf": 100.86,
-   "pnl": -2.68,
+   "pnl": 25.29,
    "risk": 816.43,
-   "days_left": 13.4,
+   "days_left": 13.3,
    "why": "колл-спред 56000/59000, 13 дн., дельта 0.20, премия $336.21 из ширины $3,000.00",
    "decision": "ОП-Р-617"
   },
   {
-   "id": "ОП13",
+   "id": "ОП14",
    "bot": "opt_cal",
    "under": "ETH",
    "venue": "deribit",
    "kind": "debit",
-   "entry_cf": -217.52,
-   "pnl": 21.43,
-   "risk": 225.96,
-   "days_left": 6.4,
-   "why": "календарь 1400: продаём 6 дн. (IV 126%), покупаем 20 дн. (IV 102%), дебет $43.50",
-   "decision": "ОП-Р-629"
+   "entry_cf": -229.23,
+   "pnl": -45.95,
+   "risk": 235.96,
+   "days_left": 6.3,
+   "why": "календарь 1400: продаём 6 дн. (IV 144%), покупаем 20 дн. (IV 119%), дебет $57.31",
+   "decision": "ОП-Р-649"
   }
  ],
- "closed": 9,
+ "closed": 10,
  "by_strategy": {
   "opt_ccs": {
    "n": 3,
@@ -71,8 +71,8 @@
    "wins": 2
   },
   "opt_cal": {
-   "n": 6,
-   "pnl": -3066.41,
+   "n": 7,
+   "pnl": -3090.38,
    "wins": 0
   }
  },
@@ -85,8 +85,8 @@
   "IWM": "alpaca"
  },
  "bybit_demo": {
-  "sent": 31,
-  "filled": 26,
+  "sent": 34,
+  "filled": 29,
   "skipped": 4,
   "errors": 0,
   "last_error": "",

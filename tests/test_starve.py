@@ -174,3 +174,16 @@ def test_dated_refusal_does_not_escalate(tmp_path):
         ov.tick([(e, "основной")], now + 300 * k)
     items = json.loads((tmp_path / "oversight.json").read_text())["items"]
     assert not any("застрял законный отказ" in i["text"] for i in items)
+
+
+def test_every_refusal_alarm_uses_the_one_quiet_list():
+    """Методичка тревог: все места, которые поднимают тревогу по отказам мозга, судят законность одной мерой
+    oversight.starve_level (один список quiet_reasons): надзор, пульс Т5 (autocheck), сторож запуска, риск-офис
+    «капитал простаивает» (engine). Новое место со своим списком — упадёт здесь (вызовы №625, №643, Т-993, Т-1002)."""
+    import inspect
+    from tradebot.crypto import autocheck, engine, launchwatch
+    assert "starve_level" in inspect.getsource(autocheck.items)
+    assert "starve_level" in inspect.getsource(launchwatch)
+    src = inspect.getsource(engine)
+    i = src.find("капитал простаивает: мозг отказал")
+    assert i > 0 and "starve_level(why)" in src[i - 900:i]

@@ -1613,7 +1613,12 @@ class Engine:
                         print(f"budget snapshot error: {type(e).__name__}: {e}", flush=True)
                     try:                          # 01.12 чекап: мозг отказывает боту почти во всём — капитал простаивает
                         last = self.__dict__.setdefault("_starve_alert", {})
+                        from .oversight import starve_level
                         for b, sh, n, why in ([] if hasattr(self, "arena_names") else self.brain.starved()):
+                            # 05.12 методичка тревог (Т-993, Т-1002): законный отказ (закон/мандат по реестру) — не
+                            # «части модели противоречат»; застрявший закон ловит надзор «застрял законный отказ».
+                            if starve_level(why) == "watch":
+                                continue
                             if self.now - last.get(b, -1e18) >= 6 * 3600:
                                 last[b] = self.now
                                 self.events.append(f"🛡 Риск-офис · капитал простаивает: мозг отказал «{b}» в {sh:.0%} "

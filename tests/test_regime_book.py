@@ -303,7 +303,7 @@ def test_core_neutral_sleeve_takes_not_from_trend(monkeypatch):
     assert abs(w["trend"] - base["trend"]) < 1e-9
     assert abs(sum(w.values()) - sum(base.values())) < 1e-9
     monkeypatch.setenv("CORE_NEUTRAL_SHARE", "0.9")
-    assert regime_book.core_neutral("up") == 0.2
+    assert regime_book.core_neutral("up") == 0.5                 # 05.12: потолок — закон «≤50% на стратегию»
     monkeypatch.setenv("CORE_NEUTRAL_SHARE", "0")
     monkeypatch.setenv("CORE_NEUTRAL_SHARE_RANGE", "0.10")
     assert regime_book.main_weights("up")["relval"] == 0.0

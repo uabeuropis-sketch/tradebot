@@ -473,6 +473,15 @@ class GridBot(Bot):
                     s["nb"] = min(s["nb"], ref * (1 + st))
 
 
+def _coin_cap_usd(ctx) -> float:
+    """Место одной монеты при доведении до цели: ≤ TREND_COIN_CAP (30%) капитала счёта, как у CTA ядра (arena.size_usd)."""
+    try:
+        eq = max(float(ctx.account.equity(ctx.prices) or 0.0), 0.0)
+    except Exception:  # noqa: BLE001
+        return float("inf")
+    return eq * float(os.getenv("TREND_COIN_CAP", "0.3") or 0.3)
+
+
 class BreakoutBot(Bot):
     """Медленный пробой: лонг при пробое 5-дневного максимума, выход при пробое 2-дневного минимума.
     С v1.9 в падении зеркально: шорт при пробое 5-дневного минимума, выход при пробое 2-дневного максимума."""
@@ -555,7 +564,12 @@ class BreakoutBot(Bot):
         stop = self._stop_of(coin, q)
         if not stop or (stop - px) * d >= 0:
             return
-        target, rs = self._cap_by_stop(ctx, px, stop, float("inf"))
+        # 05.12 сервер 23:00 UTC: стоп пробоя в прибыли (люстра) стоит в 1% от цены — цель по нему выходила $19–23 тыс.
+        # на монету (2× счёта). Цель — размер по ВОЛАТИЛЬНОСТИ, а не по защитному стопу: дистанция не меньше
+        # TOPUP_MIN_ATR часовых ATR пробоя и не меньше 1%; позиция ≤ TREND_COIN_CAP (30%) счёта, как у CTA ядра.
+        dist = max(abs(px - stop), float(os.getenv("TOPUP_MIN_ATR", "3") or 3) * float(s.get("atr") or 0), px * 0.01)
+        target, rs = self._cap_by_stop(ctx, px, px + d * dist, float("inf"))
+        target = min(target, _coin_cap_usd(ctx))
         have = abs(q) * px
         if not target or target == float("inf") or have >= float(os.getenv("TOPUP_MIN", "0.5") or 0.5) * target:
             return
@@ -985,6 +999,7 @@ class TrendBot(Bot):
         if ctx.now - s.get("topup_t", 0) < float(os.getenv("TOPUP_H", "4") or 4) * 3600:
             return False
         target, _ = self._cap_by_stop(ctx, px, px - sig * self.stop_atr * atr, float("inf"))
+        target = min(target, _coin_cap_usd(ctx))
         have = abs(q) * px
         if not target or have >= float(os.getenv("TOPUP_MIN", "0.5") or 0.5) * target:
             return False

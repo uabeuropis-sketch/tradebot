@@ -102,6 +102,11 @@ def note(acc, bot: str, coin: str, qty: float, price: float, reason: str) -> str
     except Exception:  # noqa: BLE001
         return ""
     STATS[cls] += 1
+    try:                                       # 05.12 контролёр: закрытие не стратегией — упустило ли прибыль (controller.py)
+        from . import controller as _ctl
+        _ctl.note_exit(acc, bot, coin, qty, price, cls, reason)
+    except Exception:  # noqa: BLE001
+        pass
     if cls == UNOWNED:
         STATS["unowned:" + owner] += 1
     j = getattr(acc, "journal", None)

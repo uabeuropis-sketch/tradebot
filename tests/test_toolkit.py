@@ -374,7 +374,9 @@ def test_one_bet_gives_neutral_wallet_books_a_real_share_under_selector(tmp_path
     w0 = toolkit.weights(e, "down")
     monkeypatch.setattr(factor, "one_bet", lambda e_, x=None: True)
     w1 = toolkit.weights(e, "down")
-    assert w1["sch_relval"] > 4 * w0["sch_relval"] and w1["sch_pairs_rev"] > 4 * w0["sch_pairs_rev"]
+    # 05.12: нейтральная книга при отборщике получает S×v/k при ЛЮБОМ one_bet (постоянная доля, как у фондов)
+    assert w0["sch_relval"] > 0 and abs(w1["sch_relval"] - w0["sch_relval"]) < 1e-9
+    assert abs(w1["sch_pairs_rev"] - w0["sch_pairs_rev"]) < 1e-9
     assert w1["sch_grid_short"] == w0["sch_grid_short"] or w1["sch_grid_short"] < w0["sch_grid_short"]
     assert sum(w1.values()) <= toolkit.share() + 1e-9
 

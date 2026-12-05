@@ -121,6 +121,43 @@ MARKET_SIDE_MIN_BETA = float(os.getenv("MARKET_SIDE_MIN_BETA", "0.3"))
 ADD_AGAINST_ATR = float(os.getenv("ADD_AGAINST_ATR", "2"))   # добор против хода ≥2 ATR за сутки не пускаем (арена 29.11–01.12: такие доборы −$17 на позицию, до 2 ATR +$5)
 
 
+def side_skew_why(e, bot: str, q: float) -> str:
+    """05.12 диверсификация (Станислав: «один тренд провалился — весь день провалился; где независимые корзины?»).
+    Как у мультистратов (Millennium, Citadel, Balyasny: лимит перекоса книги, чистая экспозиция у нуля): если одна
+    сторона книги основного уже держит больше SIDE_SKEW_MAX (60%) риска до стопов, новый вход В ТУ ЖЕ сторону — размером
+    ×SIDE_SKEW_SIZE (0,5). Вход в противоположную сторону, нейтральные книги и хедж не режутся — свободный риск уходит
+    туда. Это фильтр размера, не запрет (правило 8). Только основной; 0 — выключить."""
+    if not q or hasattr(e, "arena_names") or _neutral(bot) or bot == "hedge":
+        return ""
+    mx = _f_env("SIDE_SKEW_MAX", 0.6)
+    if mx <= 0 or mx >= 1:
+        return ""
+    try:
+        # 05.12 Станислав: «лимиты динамические — на обвале BTC максимально забираем прибыль с падения». Сильный рынок
+        # (factor.strong) в сторону заявки — перекос допускается до SIDE_SKEW_MAX_STRONG (80%); дальше — всё равно ×0,5,
+        # чтобы книга не стала одной ставкой.
+        from . import factor
+        if factor.strong(e) == (1 if q > 0 else -1):
+            mx = max(mx, min(0.95, _f_env("SIDE_SKEW_MAX_STRONG", 0.8)))
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from .pilot import open_risk
+        sl = e.account.sleeves
+        lo = sum(open_risk(e, b, 1) for b in sl)
+        sh = sum(open_risk(e, b, -1) for b in sl)
+    except Exception:  # noqa: BLE001 — проверка не должна мешать торговле
+        return ""
+    tot = lo + sh
+    if tot <= 0 or tot < _f_env("SIDE_SKEW_MIN_RISK", 0.005) * (e.account.equity(e.prices or {}) or 0):
+        return ""
+    same = lo if q > 0 else sh
+    if same / tot <= mx:
+        return ""
+    return (f"перекос книги: {'лонги' if q > 0 else 'шорты'} держат {same / tot:.0%} риска до стопов (> {mx:.0%}) — "
+            f"вход в ту же сторону ×{_f_env('SIDE_SKEW_SIZE', 0.5):g}, противоположная сторона и пары без урезания")
+
+
 def _leg_lift() -> bool:
     """05.12 загрузка: поднимать ногу нейтральной пары до NEUTRAL_MIN_LEG, если места хватает (NEUTRAL_LEG_LIFT)."""
     return os.getenv("NEUTRAL_LEG_LIFT", "on").lower() not in ("off", "no", "0")
@@ -889,6 +926,9 @@ class Brain:
         # проходила мимо законов ниже (против рынка, С-5, Т-2, конфликт, дневной стоп Р-7, лимиты и риск Р-9).
         # Теперь это ещё один лимит размера в общем списке: работает самый строгий, проверки идут до конца.
         soft_caps: dict = {}
+        skw = side_skew_why(e, bot, q)
+        if skw:
+            soft_caps[skw] = _f_env("SIDE_SKEW_SIZE", 0.5)
         vs = self.vol_spike() if not hasattr(e, "arena_names") else 0.0
         if vs >= float(os.getenv("VOL_SPIKE_X", "3")):
             soft_caps[(f"всплеск волатильности: час BTC в {vs:.1f} раза шире среднего за сутки — "

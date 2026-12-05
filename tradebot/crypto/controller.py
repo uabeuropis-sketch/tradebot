@@ -293,6 +293,84 @@ def ideal(eng, moves: list[tuple[str, float]], eq_hist: list[tuple[float, float]
             "hours": round(hours, 1)}
 
 
+TREND_CORE = ("trend", "breakout", "cta", "pyramid")
+
+
+def _trend_target_usd(eng, coin: str, eq: float) -> float | None:
+    """Размер позиции «как у фондов» для трендовой семьи: риск сделки (1% счёта × learning.trade_k) ÷ дистанция
+    стопа тренда (2 ATR 4ч). None — нет истории монеты."""
+    from . import learning
+    from .arena import atr4
+    hist = list((getattr(eng, "hist", None) or {}).get(coin) or [])
+    px = (eng.prices or {}).get(coin) or (hist[-1].close if hist else 0)
+    a = atr4(hist) if hist else 0.0
+    if not px or a <= 0 or eq <= 0:
+        return None
+    dist = 2.0 * a / px
+    return eq * 0.01 * learning.trade_k() / dist if dist > 0 else None
+
+
+def trend_checks(eng, pos: list[dict], moves: list[tuple[str, float]]) -> list[dict]:
+    """05.12 (Станислав 18:36 UTC: «тренд торговал копейками, повторно не входит, доливок не было»): то, чего
+    контролёр не мерил весь день. H7 — размер трендовых позиций ядра к цели фондов (риск 1,5% ÷ стоп), H8 — доливка
+    в сильном тренде (позиция дошла до цели, пирамида в деле), H9 — книга стоит в сильнейших трендах своей вселенной
+    (повторный вход после стопа/ухода цены). Мерило — рынок, не процедура."""
+    out = []
+    try:
+        eq = float(eng.account.equity(eng.prices or {}) or 0)
+    except Exception:  # noqa: BLE001
+        eq = 0.0
+    by: dict = {}
+    for p in pos:
+        if p.get("bot") in TREND_CORE:
+            d = 1 if p.get("side") == "лонг" else -1
+            by[(p["coin"], d)] = by.get((p["coin"], d), 0.0) + float(p.get("usd") or 0)
+    ratio = {}
+    for (c, d), usd in by.items():
+        t = _trend_target_usd(eng, c, eq)
+        if t:
+            ratio[(c, d)] = usd / t
+    vals = sorted(ratio.values())
+    med = vals[len(vals) // 2] if vals else None
+    need = _f("CONTROLLER_TREND_SIZE_MIN", 0.5)
+    worst = sorted(ratio.items(), key=lambda kv: kv[1])[:4]
+    out.append(_chk("H7", f"размер тренда у цели фондов (риск {learning_k():g}% ÷ стоп 2 ATR), медиана ≥{need:.0%}",
+                    None if med is None else med >= need,
+                    "трендовых позиций ядра нет" if med is None else f"медиана {med:.0%} цели; " + ", ".join(
+                        f"{c} {r:.0%}" for (c, _d), r in worst), "Торговая модель (размер = риск ÷ стоп)"))
+    uni = set()
+    for b in getattr(eng, "bots", []) or []:
+        if getattr(b, "name", "") in TREND_CORE:
+            uni |= set(getattr(b, "coins", []) or [])
+    strong = [(c, m) for c, m in moves if c in uni and abs(m) >= _f("CONTROLLER_TREND_MIN", 0.03)][:5]
+    held = [(c, m) for c, m in strong if (c, 1 if m > 0 else -1) in by]
+    share = _f("CONTROLLER_REENTRY_SHARE", 0.6)
+    miss = [f"{c} {m:+.0%}" for c, m in strong if (c, 1 if m > 0 else -1) not in by]
+    out.append(_chk("H9", f"тренд стоит в сильнейших трендах своей вселенной (≥{share:.0%}, повторный вход)",
+                    None if not strong else len(held) >= share * len(strong),
+                    "сильных трендов нет" if not strong else f"в {len(held)} из {len(strong)}"
+                    + (f"; нет позиции: {', '.join(miss)}" if miss else ""), "Торговая модель (повторный вход)"))
+    pyr = 0
+    try:
+        pyr = sum(1 for q in eng.account.sleeves["pyramid"].positions.values() if q.qty)
+    except Exception:  # noqa: BLE001
+        pass
+    lag = [f"{c} {ratio.get((c, 1 if m > 0 else -1), 0):.0%}" for c, m in held
+           if ratio.get((c, 1 if m > 0 else -1), 0) < 1.0]
+    bad = bool(lag) or (bool(strong) and not pyr)
+    out.append(_chk("H8", "доливка в сильном тренде: позиция дошла до цели, пирамида в деле",
+                    None if not strong else not bad,
+                    "сильных трендов нет" if not strong else
+                    (f"без доливки: {', '.join(lag[:4])}" if lag else "позиции у цели")
+                    + f"; пирамида: {pyr} поз.", "Торговая модель (доливка + подтягивающий стоп)"))
+    return out
+
+
+def learning_k() -> float:
+    from . import learning
+    return round(learning.trade_k(), 2)
+
+
 def line(rep: dict) -> str:
     """Строка для получасового чекапа: «минимум ✓/✗ · гибрид ✓/✗ · идеал X% хода»."""
     def lv(xs):
@@ -309,6 +387,7 @@ class Controller:
         self.last = 0.0
         self.calls: list[tuple] = []
         self.eq_hist: list[tuple[float, float]] = []
+        self.bad_since: dict[str, float] = {}
         self._load()
 
     def _load(self) -> None:
@@ -319,6 +398,7 @@ class Controller:
             if not CUTS:
                 CUTS.extend(d.get("cuts", [])[-CUTS.maxlen:])
             self.eq_hist = [tuple(x) for x in d.get("eq_hist", [])]
+            self.bad_since = {k: float(v) for k, v in (d.get("bad_since") or {}).items()}
         except (OSError, ValueError, TypeError):
             pass
 
@@ -350,7 +430,7 @@ class Controller:
             pos = []
         moves = _moves(eng, now)
         rep = {"time_utc": datetime.fromtimestamp(now, timezone.utc).isoformat(timespec="seconds"),
-               "minimum": minimum(eng, u, pos), "hybrid": hybrid(eng, u, pos, reds, moves, now),
+               "minimum": minimum(eng, u, pos), "hybrid": hybrid(eng, u, pos, reds, moves, now) + trend_checks(eng, pos, moves),
                "ideal": ideal(eng, moves, self.eq_hist, now), "cuts": table[:15]}
         rep["line"] = line(rep)
         calls = []
@@ -363,11 +443,24 @@ class Controller:
                               for a in reds[:4])))
         calls += [("call", "основной", f"{PREFIX}: минимум фондов ✗ {c['id']} {c['name']}: {c['value']} — {c['owner']}")
                   for c in rep["minimum"] if c["ok"] is False and c["id"] in ("M1", "M2", "M3")]
+        # 05.12 (Станислав: «аудитор и контролёр весь день позволяли тренду торговать копейками»): гибрид ✗ раньше
+        # жил только строкой чекапа и никого не звал. Теперь ✗ дольше CONTROLLER_HYB_CALL_MIN (30 мин) — вызов
+        # владельцам в этот час; ключ устойчив, подробности — после «. Главные причины отказов».
+        hold = _f("CONTROLLER_HYB_CALL_MIN", 30) * 60
+        bad_now = {c["id"]: c for c in rep["hybrid"] if c["ok"] is False}
+        self.bad_since = {k: v for k, v in self.bad_since.items() if k in bad_now}
+        for k in bad_now:
+            self.bad_since.setdefault(k, now)
+        long_bad = [bad_now[k] for k in sorted(bad_now) if now - self.bad_since[k] >= hold]
+        if long_bad:
+            calls.append(("call", "основной", f"{PREFIX}: гибрид ✗ дольше 30 мин — чинить владельцам в этот час, "
+                          f"аудитор проверяет. Главные причины отказов: " + "; ".join(
+                              f"{c['id']} {c['name']}: {c['value']} — {c['owner']}" for c in long_bad[:5])))
         self.calls = calls
         if self.dir is not None:
             try:
                 (self.dir / FILE).write_text(json.dumps(
-                    dict(rep, cuts_raw_n=len(CUTS), cuts=[list(r) for r in CUTS][-2000:], eq_hist=self.eq_hist[-400:],
+                    dict(rep, cuts_raw_n=len(CUTS), cuts=[list(r) for r in CUTS][-2000:], eq_hist=self.eq_hist[-400:], bad_since=self.bad_since,
                          table=table[:15]), ensure_ascii=False, default=str))
             except OSError:
                 pass

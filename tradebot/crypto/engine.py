@@ -129,6 +129,15 @@ class Engine:
             for b in self.bots:
                 if ch and b.name == "trend" and hasattr(b, "chand_atr") and not b.chand_atr:
                     b.chand_atr = ch
+            # 05.12 разбор обвала BTC: размер тренда от риска счёта, повторный вход на пробое канала, доливки
+            ra = float(os.getenv("MAIN_TREND_RISK_ACCT", "0") or 0)
+            ad = int(float(os.getenv("MAIN_TREND_ADDS", "0") or 0))
+            rn = int(float(os.getenv("MAIN_TREND_REENTRY", "0") or 0))
+            for b in self.bots:
+                if b.name in ("trend", "breakout"):          # трендовая семья ядра: база риска — счёт
+                    b.risk_acct = ra
+                if b.name == "trend" and hasattr(b, "reentry_n"):
+                    b.adds, b.reentry_n = ad, rn
             g = float(os.getenv("MAIN_GUARD_BE_TREND", "0") or 0)
             for b in self.bots:
                 if b.name == "trend" and g and not getattr(b, "guard_be", 0):
@@ -2022,7 +2031,7 @@ class Engine:
             lines += ["", "Бот: баланс (реализовано / открыто / комиссии / фандинг) · закрытых в плюсе"]
             for b, s in self.account.sleeves.items():
                 n = s.wins + s.losses
-                pz = f" ⏸ {self.bot_paused[b]}" if b in self.bot_paused else ""
+                pz = f" {pauses.label(self.bot_paused[b])}" if b in self.bot_paused else ""
                 # фандинг отдельно: шорты его получают (+), и раньше он прятал комиссии (2.99 − 1.86 показывалось как «−1»)
                 lines.append(f"{self.names.get(b, b)}: ${s.equity(p):,.0f} ({s.realized:+,.0f} / {s.unrealized(p):+,.0f} / "
                              f"−{s.fees:,.2f} / {-s.funding:+,.2f}) · {s.wins}/{n}{pz}")

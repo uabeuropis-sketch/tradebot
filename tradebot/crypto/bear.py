@@ -70,6 +70,19 @@ def free_side(ctx, me: str, coin: str, side: int, shared: bool = False) -> bool:
     return others * side >= 0
 
 
+def crowded(ctx, me: str, coin: str, side: int) -> bool:
+    """05.12 (вызовы №665/№666: нога пары $0 — «гэп-стресс SEI/NEAR [уровень C]», место монеты съело ядро в ту же
+    сторону): монета уже стоит в сторону side у других рукавов общего счёта. Нейтральная книга кошелька ставит ногу
+    туда, где её нет у ядра, — иначе нога добавляет в ту же толпу и упирается в потолок монеты. Только sch_*."""
+    if not str(me).startswith("sch_"):
+        return False
+    sl = getattr(getattr(ctx, "account", None), "sleeves", None) or {}
+    try:
+        return sum(s.pos(coin).qty for b, s in sl.items() if b != me) * side > 0
+    except Exception:  # noqa: BLE001
+        return False
+
+
 class BearBot(RiskBot):
     """Общая часть: держим позицию по стопу/тейку и стопу по времени, сигнал считаем раз в час."""
     hold_h = 48.0

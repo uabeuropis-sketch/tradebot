@@ -108,3 +108,12 @@ def test_h4_counts_brain_trail_and_ideal_falls_back_to_day_start(tmp_path):
     h4 = next(x for x in rep["hybrid"] if x["id"] == "H4")
     assert h4["ok"] is True and "заявок за 30 мин 20" in h4["value"] and "прошли за час 1" in h4["value"]
     assert rep["ideal"]["took_usd"] == 400.0 and rep["ideal"]["hours"] > 0
+
+
+def test_red_cuts_ignores_coin_flip_noise():
+    """Сторож (05.12 вызов №660): 9 из 17 в плюс на $0,3 — монетка, не красный; явный перекос с деньгами — красный."""
+    from tradebot.crypto import controller as c
+    noise = {"cls": "кошелёк не дублирует ядро", "law": False, "n": 17, "plus": 9, "missed": 0.3}
+    real = {"cls": "x", "law": False, "n": 8, "plus": 7, "missed": 6.0}
+    big = {"cls": "y", "law": False, "n": 30, "plus": 10, "missed": 25.0}
+    assert c.red_cuts([noise, real, big]) == [real, big]

@@ -146,8 +146,13 @@ def cut_table(now: float, window_h: float = 24) -> list[dict]:
 
 
 def red_cuts(table: list[dict]) -> list[dict]:
+    """Красный класс: упущено ≥ CONTROLLER_CUT_USD, или ≥ CONTROLLER_CUT_N срезов в плюс, когда это не монетка
+    (доля в плюс ≥ CONTROLLER_CUT_SHARE, 60%) и деньги заметны (≥ четверти порога в $).
+    05.12 вызов №660: «кошелёк не дублирует ядро» — 9 из 17 в плюс на $0,3: шум звал как беду."""
     usd, n = _f("CONTROLLER_CUT_USD", 20), int(_f("CONTROLLER_CUT_N", 5))
-    return [a for a in table if not a["law"] and a["missed"] > 0 and (a["missed"] >= usd or a["plus"] >= n)]
+    share = _f("CONTROLLER_CUT_SHARE", 0.6)
+    return [a for a in table if not a["law"] and a["missed"] > 0 and (
+        a["missed"] >= usd or (a["plus"] >= n and a["plus"] >= share * a["n"] and a["missed"] >= usd / 4))]
 
 
 # ---------- три уровня ----------

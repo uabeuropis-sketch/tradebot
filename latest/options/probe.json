@@ -1,5 +1,5 @@
 {
- "time_utc": "2026-12-05T21:24:04Z",
+ "time_utc": "2026-12-05T22:32:46Z",
  "deribit": {
   "ok": true,
   "instruments": {
@@ -13,7 +13,7 @@
   "instruments": {
    "BTC": {
     "http": 200,
-    "n": 912
+    "n": 916
    },
    "ETH": {
     "http": 200,
@@ -21,13 +21,13 @@
    },
    "SOL": {
     "http": 200,
-    "n": 414
+    "n": 416
    }
   }
  },
  "bybit_demo": {
   "ok": true,
-  "demo_instruments_btc": 912,
+  "demo_instruments_btc": 916,
   "order_symbol": "BTC-6DEC26-36000-P-USDT",
   "order_price": "5",
   "order_qty": "0.01",

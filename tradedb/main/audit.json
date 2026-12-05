@@ -1,11 +1,11 @@
 {
- "time_utc": "2026-12-05T21:23:33+00:00",
+ "time_utc": "2026-12-05T22:32:36+00:00",
  "hours": 24,
  "books": {
   "основной": {
-   "trades": 126,
-   "losers": 46,
-   "net": 82.95,
+   "trades": 113,
+   "losers": 48,
+   "net": 66.18,
    "mismatch": 0,
    "examples": [],
    "legacy": 0,
@@ -52,13 +52,13 @@
      "usd": -4.3
     }
    ],
-   "process_bad": 23,
+   "process_bad": 24,
    "was_green_lost": 8
   },
   "арена": {
-   "trades": 9799,
-   "losers": 480,
-   "net": 18504.36,
+   "trades": 7683,
+   "losers": 433,
+   "net": 16981.47,
    "mismatch": 0,
    "examples": [],
    "legacy": 0,
@@ -86,8 +86,13 @@
     },
     {
      "kind": "rally_short50: Медведь: шорт отскока к EMA#при падающем BTC: СТОП",
-     "n": 2,
-     "usd": -104.72
+     "n": 3,
+     "usd": -110.13
+    },
+    {
+     "kind": "orig_ladder: лесенка: СТОП # от последнего добора",
+     "n": 21,
+     "usd": -104.13
     },
     {
      "kind": "retest_short: Медведь: шорт ретеста поддержки: СТОП",
@@ -98,15 +103,10 @@
      "kind": "trend_w3: мозг: золотой стоп АМ##-trend_w#-ALGO — убыток дошёл до # ка",
      "n": 1,
      "usd": -87.39
-    },
-    {
-     "kind": "scalp: Скальпинг #мин: СТОП",
-     "n": 27,
-     "usd": -79.65
     }
    ],
-   "process_bad": 282,
-   "was_green_lost": 29
+   "process_bad": 260,
+   "was_green_lost": 30
   }
  },
  "book": "основной"

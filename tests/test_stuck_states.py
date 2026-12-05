@@ -71,3 +71,12 @@ def test_scoreboard_counts_from_epoch_and_refreshes_hourly():
     src = (Path(__file__).resolve().parents[1] / "scripts/run_crypto.py").read_text(encoding="utf-8")
     hour = src[src.index("passport hour error"):]
     assert "scoreboard.build(" in hour[:600], "табло должно обновляться в часовом блоке, а не только вечером"
+
+
+def test_center_action_keeps_its_reason_not_journal_header():
+    """05.12: у паузы и закрытий sch_cta15 причиной стоял заголовок журнала «🧭 Центр вмешался», а не закон стоп-крана."""
+    text = ("🧭 Центр вмешался\n# Центр · 17:20 NY · закон стоп-крана капсулы\nКапсула sch_cta15 −7,7% от пика.\n"
+            "!pause основной sch_cta15\n!close основной sch_cta15 BTC\n")
+    why = oversight.action_why(text)
+    assert "стоп-крана" in why and "Центр вмешался" not in why
+    assert oversight.action_why("🧭 Центр вмешался\n!pause основной grid\n") == "без причины в записке Центра"

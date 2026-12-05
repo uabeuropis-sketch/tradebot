@@ -190,6 +190,15 @@ def orphans(eng) -> list[str]:
     from .codex import family, is_neutral
     now = float(getattr(eng, "now", 0) or 0)
     grace = _f("NEUTRAL_ORPHAN_MIN", 60.0) * 60
+    try:
+        # 05.12 аудитор, опись лимитов 2b (В5): голую ногу у фондов не закрывают сразу, а хеджируют индексом, пока
+        # пересмотр не найдёт пару. Бета-хедж книги (betahedge) считает и эти ноги → при включённом хедже льгота
+        # NEUTRAL_ORPHAN_HEDGED_MIN (240 мин); у каждой ноги свой стоп, как всегда.
+        from . import betahedge
+        if betahedge.on():
+            grace = max(grace, _f("NEUTRAL_ORPHAN_HEDGED_MIN", 240.0) * 60)
+    except Exception:  # noqa: BLE001
+        pass
     st = eng.__dict__.setdefault("_orphan_since", {})
     prices = getattr(eng, "prices", None) or {}
     out = []

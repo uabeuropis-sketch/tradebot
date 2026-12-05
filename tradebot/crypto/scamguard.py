@@ -212,6 +212,15 @@ def gap_cap(eng, coin: str, sign: int) -> tuple[float, str] | None:
     lv, why = level(coin) if not tg else (0, [])
     # 04.12 аудитор: золото, валюта, нефть — сценарий гэпа на открытии после выходных, а не обвала монеты
     dp = tg or depth(tr, lv)
+    if sign < 0 and not tg:
+        # 05.12 прогон 04.12 (аудитор): сценарий «обвал −90% / скам» резал ШОРТЫ (breakout DOGE 1533→286, NEAR 1665→197,
+        # INJ →368 в обвале BTC) — для шорта обвал монеты — прибыль, его риск — сквиз вверх. Как в риск-офисах фондов:
+        # стресс по стороне позиции. Глубина сквиза шорта — GAP_SQUEEZE (60%) для флага/C, B — та же −40%→+40%.
+        try:
+            sq = min(max(float(os.getenv("GAP_SQUEEZE", "0.6") or 0.6), 0.3), 0.9)
+        except ValueError:
+            sq = 0.6
+        dp = min(dp, max(DEPTH[0], sq))
     p = eng.prices or {}
     acc = eng.account.equity(p)
     px = p.get(coin) or 0.0
@@ -229,7 +238,7 @@ def gap_cap(eng, coin: str, sign: int) -> tuple[float, str] | None:
         ent = 0.85
     lim = budget() * acc / dp * ent
     tag = ("гэп выходных TradFi" if tg else f"уровень {tr}") + (f", флаг скама {lv}" if lv else "") + (f" ({'; '.join(why[:2])})" if why else "")
-    return max(0.0, lim - have), (f"гэп-стресс {coin}: обвал −{dp:.0%} ≤ {budget():.0%} счёта → позиция ≤ "
+    return max(0.0, lim - have), (f"гэп-стресс {coin}: {'обвал −' if sign > 0 or tg else 'сквиз +'}{dp:.0%} ≤ {budget():.0%} счёта → позиция ≤ "
                                   f"{lim / max(acc, 1):.1%} счёта [{tag}]")
 
 

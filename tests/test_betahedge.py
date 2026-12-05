@@ -147,5 +147,23 @@ def test_bounce_test_caps_corridor_even_in_strong_trend(monkeypatch):
     monkeypatch.setenv("BETA_HEDGE_BAND", "0.15")
     monkeypatch.setattr(betahedge, "book_beta", lambda eng: (-3_000.0, 10_000.0))       # бета −30% счёта
     monkeypatch.setattr(factor, "_btc", lambda eng: ("strong", -1))                    # сильное падение в сторону книги
+    monkeypatch.setattr(factor, "strong", lambda eng: 0)                                # тренд не подтверждён mind/factor
     h, why = betahedge.target(SimpleNamespace())
     assert h == pytest.approx(1_000.0) and "±20%" in why                               # коридор 30% → 20% (2% / 10%)
+    # 05.12 «сильный тренд → разгон»: подтверждённый сильный тренд в сторону книги — тест отскока = дневной закон 3%
+    monkeypatch.setattr(factor, "strong", lambda eng: -1)
+    monkeypatch.setattr(betahedge, "book_beta", lambda eng: (-4_000.0, 10_000.0))
+    h, why = betahedge.target(SimpleNamespace())
+    assert h == pytest.approx(1_000.0) and "±30%" in why
+
+
+def test_hedge_finds_free_high_beta_coin_on_reversal_up():
+    """Разворот вверх, а BTC/ETH/SOL/BNB заняты шортами рукавов — хедж (лонг) встаёт на запасную монету, не встречно."""
+    from types import SimpleNamespace
+    from tradebot.crypto import betahedge
+    short = SimpleNamespace(qty=-1.0)
+    sl = SimpleNamespace(positions={c: short for c in ("BTC", "ETH", "SOL", "BNB")})
+    eng = SimpleNamespace(prices={c: 1.0 for c in ("BTC", "ETH", "SOL", "BNB", "DOGE", "NEAR")},
+                          account=SimpleNamespace(sleeves={"trend": sl}))
+    assert betahedge.hedge_coin(eng, +1) == "DOGE"
+    assert betahedge.hedge_coin(eng, -1) == "BTC"

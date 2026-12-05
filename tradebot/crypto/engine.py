@@ -21,7 +21,7 @@ from .regime_desk import RegimeDesk
 from .strategies import BreakoutBot, Ctx, GridBot, LadderBot, TrendBot
 
 HIST_HOURS = 1400
-NAMES = {"ladder": "Лесенка", "grid": "Грид 2%", "breakout": "Пробой", "trend": "Тренд 4ч", "cta": "Тренд CTA (гипотеза)", "relval": "Относительная стоимость", "hedge": "Бета-хедж книги"}
+NAMES = {"ladder": "Лесенка", "grid": "Грид 2%", "breakout": "Пробой", "trend": "Тренд 4ч", "cta": "Тренд CTA (гипотеза)", "relval": "Относительная стоимость", "hedge": "Бета-хедж книги", "pyramid": "Пирамида (ядро)"}
 UTIL_SNAP_S = int(os.getenv("UTIL_SNAP_S", "300"))      # 03.12: снимок доли капитала в работе — раз в 5 мин
 
 
@@ -37,6 +37,9 @@ class Engine:
         self.v2 = self.strategy == "v2" and not hasattr(self, "arena_names")
         self.desk = RegimeDesk()
         self.day_stop = float(os.getenv("DAY_STOP", "0.03")) if self.v2 else 0.0
+        if self.day_stop:                        # 05.12 режим обучения (демо): дневной стоп −3% → −5%
+            from . import learning
+            self.day_stop = learning.day_law(self.day_stop)
         self.dstop_day = None                    # UTC-сутки, с начала которых считаем дневной стоп
         self.dstop_eq = None
         self.v2_migrated = False
@@ -120,6 +123,12 @@ class Engine:
                 if tr and not getattr(b, "trail_atr", 0):
                     b.trail_atr = tr
             self.half_dd_on = os.getenv("MAIN_HALF_DD", "off").lower() not in ("off", "no", "0")
+            # 05.12 фирменная модель Mercury: тренд ядра выходит люстрой, как у CTA (У6, арена trend_chand), а не на +1–2%.
+            # MAIN_TREND_CHAND=k ATR (0 — как было).
+            ch = float(os.getenv("MAIN_TREND_CHAND", "0") or 0)
+            for b in self.bots:
+                if ch and b.name == "trend" and hasattr(b, "chand_atr") and not b.chand_atr:
+                    b.chand_atr = ch
             g = float(os.getenv("MAIN_GUARD_BE_TREND", "0") or 0)
             for b in self.bots:
                 if b.name == "trend" and g and not getattr(b, "guard_be", 0):
@@ -582,6 +591,13 @@ class Engine:
             if C > 0:                                       # 03.12 рукав тренда CTA в ядре (карточка Станислава)
                 out = {b: v * (1 - C) for b, v in out.items()}
                 out["cta"] = C
+            # 05.12 корень «пирамида не торгует» (чекап «пирамида −50%»): рукав был в книге режимов (main_weights), но
+            # не в целевых весах счёта — бот «pyramid» не создавался вовсе, доля уходила в никуда. Как CTA: доля сюда.
+            from .regime_book import core_pyramid
+            P = max(core_pyramid(k) for k in ("", "up", "down")) if not hasattr(self, "arena_names") else 0.0
+            if P > 0:
+                out = {b: v * (1 - P) for b, v in out.items()}
+                out["pyramid"] = P
             from .regime_book import core_neutral_any
             N = core_neutral_any() if not hasattr(self, "arena_names") else 0.0
             if N > 0:                                       # 04.12 рыночно-нейтральный рукав ядра (relval)
@@ -739,7 +755,9 @@ class Engine:
               and (bot is None or bot.startswith("sch_") or not self._core_book_off(bot, coin))
               and (bot is None or not self._book_full_now(bot))
               and (coin is None or not self._crash_blocked(coin)))
-        return Ctx(self.account, self.prices, self.mult, ok, self.now)
+        # 05.12 режим обучения, дневной лимит −10% («да» Станислава 10:00 UTC): лесенка дня — фактический убыток
+        # за сутки −5% → новые входы ×0,5, −7,5% → ×0,25 (learning.day_size_k); выходы и стопы не трогает
+        return Ctx(self.account, self.prices, self.mult * getattr(self, "day_k", 1.0), ok, self.now)
 
     def _crash_blocked(self, coin: str) -> bool:
         """Блок монеты после аварии −20% за час (04.12 Станислав: «да» на замену паузы условием). Снимается раньше
@@ -1293,6 +1311,14 @@ class Engine:
                 kb.note_main(self)
             except Exception as e:  # noqa: BLE001 — база знаний не должна мешать торговле
                 print(f"kb error: {type(e).__name__}: {e}", flush=True)
+        if not hasattr(self, "arena_names"):
+            try:
+                from . import mind               # 05.12: мозг думает о рынке целиком — сильный тренд → разгон
+                ev = mind.think(self)
+                if ev:
+                    self.events.append(ev)
+            except Exception as e:  # noqa: BLE001 — мысль не должна мешать торговле
+                print(f"mind error: {type(e).__name__}: {e}", flush=True)
         self._book_alloc()
         if self.shadows is not None:
             rec = self.shadows.recommend_h() if self.fast_guard_base else None
@@ -1495,6 +1521,7 @@ class Engine:
         day = self.now // 86400
         if self.dstop_day != day:
             self.dstop_day, self.dstop_eq = day, eq
+            self.day_k = 1.0
             if self.paused.startswith("дневной стоп"):
                 self.paused = ""
                 self.events.append("▶️ Новые сутки: дневной стоп снят, боты снова открывают сделки.")
@@ -1502,6 +1529,9 @@ class Engine:
         # 01.12 аудит «сюрпризов»: при ручной паузе (/pause) дневной стоп молчал — `if self.paused: return`, и открытые
         # позиции могли терять сколько угодно: пауза закрывает только входы. Теперь стоп срабатывает при любой паузе,
         # кроме уже сработавших стопов (дневной, тормоз, kill), один раз за сутки; ручную паузу не снимает.
+        if self.dstop_eq:
+            from . import learning
+            self.day_k = learning.day_size_k(eq / self.dstop_eq - 1)
         if (self.paused.startswith(("дневной стоп", "тормоз", "kill")) or getattr(self, "dstop_hit", None) == day
                 or not self.dstop_eq or eq / self.dstop_eq - 1 > -self.day_stop):
             return
@@ -1625,6 +1655,14 @@ class Engine:
                 self._day_stop(eq)
                 eq = self.account.equity(p)
             self.peak = max(self.peak, eq)
+            # 05.12 ddbasis: пик по закрытому капиталу — для мерок размера трендовых рукавов (RISK_DD); закон −20% от пика
+            # счёта (self.peak) не меняется
+            try:
+                from . import ddbasis
+                ce = sum(ddbasis.closed_equity(s) for s in self.account.sleeves.values())
+                self.peak_closed = max(getattr(self, "peak_closed", 0.0) or min(eq, ce), min(eq, ce))
+            except Exception:  # noqa: BLE001
+                pass
             dd = eq / self.peak - 1
             self._brake(dd)
             if getattr(self, "crane", None) is not None:
@@ -1802,7 +1840,7 @@ class Engine:
                     if bot.name == b:
                         bot.close_all(self._ctx(), f"бот {b}: −{self.cfg.bot_month_stop:.0%} за 30 дней")
                 self.bot_paused[b] = f"{ch:.0%} за 30 дней"
-                self.events.append(f"⏸ {self.names[b]} потерял {ch:.0%} за 30 дней: позиции закрыты, бот на паузе. "
+                self.events.append(f"⏸ {self.names.get(b, b)} потерял {ch:.0%} за 30 дней: позиции закрыты, бот на паузе. "
                                    f"Разберём вместе; включить: /resume_bot {b}")
 
     def rebalance(self) -> str:
@@ -1823,7 +1861,7 @@ class Engine:
                 delta = total * w.get(b, 0.0) - s.equity(p)
                 s.capital += delta
                 if abs(delta) >= 1:
-                    moves.append(f"{self.names[b]} {delta:+,.0f}")
+                    moves.append(f"{self.names.get(b, b)} {delta:+,.0f}")
             msg = "🔄 Ребаланс долей: " + (", ".join(moves) if moves else "без изменений")
             return msg
 
@@ -1952,7 +1990,7 @@ class Engine:
                 n = s.wins + s.losses
                 pz = f" ⏸ {self.bot_paused[b]}" if b in self.bot_paused else ""
                 # фандинг отдельно: шорты его получают (+), и раньше он прятал комиссии (2.99 − 1.86 показывалось как «−1»)
-                lines.append(f"{self.names[b]}: ${s.equity(p):,.0f} ({s.realized:+,.0f} / {s.unrealized(p):+,.0f} / "
+                lines.append(f"{self.names.get(b, b)}: ${s.equity(p):,.0f} ({s.realized:+,.0f} / {s.unrealized(p):+,.0f} / "
                              f"−{s.fees:,.2f} / {-s.funding:+,.2f}) · {s.wins}/{n}{pz}")
             lines.append("Смотри на «Счёт»: убытки открытых позиций уже внутри баланса.")
             pi = getattr(self, "pause_info", None) or {}
@@ -1974,7 +2012,7 @@ class Engine:
                 w0, l0 = wl0.get(b, (0, 0))
                 dw, dl = s.wins - w0, s.losses - l0
                 r = s.equity(p) / bots0[b] - 1 if bots0.get(b) else 0
-                lines.append(f"{self.names[b]}: {r:+.2%} за неделю · закрыто {dw + dl}, в плюсе {dw}")
+                lines.append(f"{self.names.get(b, b)}: {r:+.2%} за неделю · закрыто {dw + dl}, в плюсе {dw}")
             lines += ["", "Ориентир из тестов при 4x: обычная неделя от −8% до +10%, в среднем около +2%.",
                       "Правило: стратегию меняем только после проверки на свежих данных, не после одной плохой недели."]
             return "\n".join(lines)
@@ -2011,7 +2049,7 @@ class Engine:
                 for c, pos in s.positions.items():
                     if pos.qty:
                         pnl = pos.qty * (self.prices[c] - pos.avg)
-                        out.append(f"{self.names[b]} {c}: {'лонг' if pos.qty > 0 else 'шорт'} ${abs(pos.qty) * self.prices[c]:,.0f} "
+                        out.append(f"{self.names.get(b, b)} {c}: {'лонг' if pos.qty > 0 else 'шорт'} ${abs(pos.qty) * self.prices[c]:,.0f} "
                                    f"по {pos.avg:.6g}, сейчас {self.prices[c]:.6g} ({pnl:+,.0f})")
             return "\n".join(out) or "Открытых позиций нет."
 

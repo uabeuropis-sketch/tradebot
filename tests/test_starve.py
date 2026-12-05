@@ -158,3 +158,19 @@ def test_main_reason_is_judged_by_reason_class_not_full_text(tmp_path):
     from tradebot.crypto import brain
     src = inspect.getsource(brain.Brain.blocked) + inspect.getsource(brain.Brain.starved)
     assert "most_common(1)[0][0]" not in src
+
+
+def test_dated_refusal_does_not_escalate(tmp_path):
+    """Вызов №647: «мозг выключил бота (П-69)» — право со своим сроком (rights.until, автооткат); предохранитель
+    «застрял законный отказ» по нему не зовёт, иначе вызов висит открытым до конца срока (Е1 красный)."""
+    import json
+    from tests.test_tradedb import _eng
+    e, _ = _eng(tmp_path)
+    now = 40_000
+    why = "мозг выключил бота (П-69): 9 из 9 входов «не надо было входить»"
+    _write(tmp_path / "decisions.csv", [(now - 1800 * i, "sch_pairs_rev", "отклонено", why) for i in range(13)])
+    ov = oversight.Oversight(tmp_path)
+    for k in range(oversight.ORANGE_RUN):
+        ov.tick([(e, "основной")], now + 300 * k)
+    items = json.loads((tmp_path / "oversight.json").read_text())["items"]
+    assert not any("застрял законный отказ" in i["text"] for i in items)

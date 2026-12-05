@@ -652,3 +652,16 @@ def test_selector_added_pairs_book_gets_share_in_shock_and_down(tmp_path, monkey
         assert w.get("sch_pairs", 0) > 0, key
         assert abs(w["sch_pairs"] - w["sch_relval"]) < 1e-9, key     # наравне с нейтральными книгами каталога
         assert sum(w.values()) <= toolkit.share() + 1e-9
+
+
+def test_risk_office_halving_does_not_push_neutral_leg_below_min_ticket(tmp_path, monkeypatch):
+    """05.12 сервер 07:00 NY: «нога $120–194 < $200 (край «риск-офис (Р-17) … новые входы вдвое»)». Тормоз Р-17 — множитель
+    к направленному хвосту; нога нейтральной пары хвост книги не растит — поднимается до минимального тикета."""
+    from tradebot.crypto import budget
+    e = _main(tmp_path, monkeypatch)
+    c = e.cfg.coins[0]
+    px = e.prices[c]
+    monkeypatch.setenv("NEUTRAL_LEG_LIFT", "on")
+    monkeypatch.setattr(budget, "caps", lambda *a, **k: {"риск-офис (Р-17): новые входы вдвое (тест)": 150.0})
+    q, verdict, why = e.brain._check_open("sch_relval", c, 300 / px, px, False)
+    assert verdict == "одобрено" and abs(abs(q) * px - 200) < 1e-6, why

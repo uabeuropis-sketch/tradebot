@@ -196,18 +196,24 @@ class LaunchWatch:
                 s["no_stop"] = ", ".join(bad[:3])
         except Exception:  # noqa: BLE001
             pass
-        asked = rej = 0
+        asked = rej = lawful = 0
+        from .oversight import starve_level      # 05.12 методичка тревог: один список законных отказов на весь надзор
         for d in list(getattr(getattr(eng, "brain", None), "recent", []) or [])[-400:]:
             try:
                 t = _ts(d[0]) if isinstance(d, (list, tuple)) else _ts(d.get("time_utc", ""))
                 v = d[6] if isinstance(d, (list, tuple)) else d.get("verdict")
+                why = str(d[7] if isinstance(d, (list, tuple)) else d.get("why", ""))
             except (IndexError, AttributeError):
                 continue
             if t is None or now - t > 1800 or v == "выход":
                 continue
             asked += 1
-            rej += v == "отклонено"
-        s.update(asked_30m=asked, rejected_30m=rej)
+            if v == "отклонено":
+                rej += 1
+                lawful += starve_level(why) == "watch"
+        # 05.12 (вызов №625 «отклонил 200 из 200» — все «шок у BTC»/«кошелёк не дублирует ядро»): законный отказ —
+        # справка, а не отклонение запуска; сторож судит только незаконные отказы, как Т5 пульса и надзор.
+        s.update(asked_30m=asked, rejected_30m=rej - lawful, lawful_30m=lawful)
         wd = getattr(eng, "watchdog", None)
         # 04.12 (вызов №575): «скачок больше 30% за час» у монет разведки (BLESS, EVAA…) — проверка свечи, не сбой службы
         s["errors"] = [str(x)[:120] for x in (getattr(wd, "open", {}) or {}).values() if "скачок" not in str(x)]

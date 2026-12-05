@@ -61,6 +61,9 @@ class K:
         m = next(m for m in self.ms if m["ticker"] == tk)
         return dict(m, result=self.result.get(tk, ""))
 
+    def series_list(self, category="Crypto"):
+        return getattr(self, "sl", [])
+
 
 class A:
     def __init__(self):
@@ -112,3 +115,45 @@ def test_service_unit_is_isolated():
     txt = open("deploy/tradebot-events.service").read()
     assert "MemoryMax=" in txt and "User=bot" in txt
     assert time.time() > 0
+
+
+def test_series_discovery_only_price_at_expiry():
+    assert D.coin_of_series("Solana price today at 5pm EDT?") == "SOL"
+    assert D.coin_of_series("XRP price range on Dec 5?") == "XRP"
+    assert D.coin_of_series("Bitcoin price above or below at 5pm?") == "BTC"     # «below» не путаем с «low»
+    for t in ("Bitcoin daily high price", "Will Ethereum reach price 5000", "Solana ETF approval price",
+              "Bitcoin dominance", "Dogecoin up or down price in 15 min", "Bitcoin price hits by end of month",
+              "Highest Bitcoin price this week"):
+        assert D.coin_of_series(t) == "", t
+    assert D.coin_of_series("Bitcoin price by date?", "KXBTCHITBY") == ""        # живой случай 05.12: касание
+
+
+def test_discovered_type_half_size_and_coin_cap(tmp_path, monkeypatch):
+    monkeypatch.setenv("EVENTS_SERIES", "KXBTCD:BTC")
+    closes = [100_000 * (1 + 0.003 * ((-1) ** i)) for i in range(200)]
+    k, a = K([]), A()
+    k.sl = [{"ticker": "KXSOLD", "title": "Solana price today?"}, {"ticker": "KXBTCMAX", "title": "Bitcoin max price"}]
+    d = D.EventsDesk(tmp_path, k, a, lambda c: closes)
+    d.discover(NOW)
+    assert d.st["found"] == {"KXSOLD": "SOL"}
+    assert ("KXSOLD", "SOL") in d.series and d.type_mult("KXSOLD") == 0.5 and d.type_mult("KXBTCD") == 1.0
+    # на монету не больше EVENTS_COIN_CAP капсулы деньгами, а не «3 события»
+    k.ms = [mk(f"m{i}", 90_000, 0.60, 0.42, ev=f"KXBTCD-E{i}") for i in range(40)]
+    d.step(NOW)
+    buys = [o for o in a.orders if o[2] == "buy"]
+    assert len(buys) > 3 and d.open_cost() <= d.capital * d.coin_cap + 1
+    assert d.st["bets_day"] == len(buys)
+
+
+def test_reentry_needs_double_fee_and_half_size(tmp_path, monkeypatch):
+    monkeypatch.setenv("EVENTS_SERIES", "KXBTCD:BTC")
+    closes = [100_000 * (1 + 0.003 * ((-1) ** i)) for i in range(200)]
+    k, a = K([mk("x", 90_000, 0.60, 0.42)]), A()
+    d = D.EventsDesk(tmp_path, k, a, lambda c: closes)
+    d.st["exited"] = {"KXBTCD-E1": NOW - 60}
+    d.st["day"] = time.strftime("%Y-%m-%d", time.gmtime(NOW))
+    d.step(NOW)
+    q_re = a.orders[0][3]
+    d2 = D.EventsDesk(tmp_path / "b", K([mk("x", 90_000, 0.60, 0.42)]), A(), lambda c: closes)
+    d2.step(NOW)
+    assert q_re <= d2.a.orders[0][3] // 2 + 1                 # перевес большой — вход есть, но вдвое меньше

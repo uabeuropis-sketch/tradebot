@@ -200,6 +200,9 @@ def _util_below_plan(text: str) -> bool:
 # ---------- проверки (чистые функции, тестируются по отдельности) ----------
 STARVE_H = float(os.getenv("OVERSIGHT_STARVE_H", "3"))
 STARVE_MIN = 3
+# 05.12 (вызов №647): причины со своим сроком не застревают — право мозга bot_off живёт до rights.until и само
+# снимается (автооткат); вызов по ним висел открытым до конца срока, хотя Центр уже проверил (Е1 красный).
+DATED = ("мозг выключил бота",)
 ESCALATE_H = float(os.getenv("OVERSIGHT_ESCALATE_H", "6"))   # законный отказ дольше — вызов (методичка тревог)
 
 
@@ -285,8 +288,25 @@ def starved(path: Path, now: float, hours: float) -> dict:
                     why.setdefault(bot, Counter())[(r.get("why") or "")[:80]] += 1
     except OSError:
         return {}
-    return {b: (n, why[b].most_common(1)[0][0]) for b, n in asked.items()
+    return {b: (n, top_reason(why[b])) for b, n in asked.items()
             if n >= STARVE_MIN and not ok[b] and b in why}
+
+
+def reason_class(why: str) -> str:
+    """Класс причины отказа — текст до первого двоеточия: «шок у BTC: SOL — ход 5.7…» и «шок у BTC: XRP …» — один класс."""
+    return (why or "").split(":", 1)[0].strip()
+
+
+def top_reason(c) -> str:
+    """05.12 (вызов №649): «чаще всего» — по КЛАССУ причины, а не по полному тексту. Отказ «шок у BTC: <монета> — ход N»
+    дробился по монетам (×1040 в сумме, ≤7 на текст), а постоянный текст «пауза после серии убытков» (×24) выходил
+    в главные — и надзор судил простой по меньшинству. Возвращает самый частый полный текст внутри главного класса."""
+    from collections import Counter
+    cls: Counter = Counter()
+    for w, n in c.items():
+        cls[reason_class(w)] += n
+    best = cls.most_common(1)[0][0]
+    return max((w for w in c if reason_class(w) == best), key=lambda w: c[w])
 
 
 def loss_streaks(rows: list[dict], since: dict | None = None) -> dict[str, tuple[int, float, str]]:
@@ -580,7 +600,7 @@ class Oversight:
             dpath = Path(eng.cfg.state_dir) / "decisions.csv"
             early = starved(dpath, now - (ESCALATE_H - STARVE_H) * 3600, STARVE_H)     # простой был и в начале окна
             for bot, (n_ask, why) in starved(dpath, now, ESCALATE_H).items():
-                if bot in early and starve_level(why) == "watch":
+                if bot in early and starve_level(why) == "watch" and not why.startswith(DATED):
                     add("call", f"застрял законный отказ: «{nm(bot)}» {ESCALATE_H:g} ч без входов — отклонено {n_ask} "
                                 f"заявок, чаще всего «{why}». Проверить, не застрял ли сам закон или мандат.")
         summ = {"equity": round(eq, 2), "day_pct": round(day * 100, 2), "n_long": n_long, "n_short": n_short,

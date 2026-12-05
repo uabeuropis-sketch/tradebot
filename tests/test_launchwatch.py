@@ -108,3 +108,23 @@ def test_no_util_call_right_after_restart(tmp_path, monkeypatch):
     monkeypatch.setattr(lw, "active", lambda now, score: True)
     monkeypatch.setattr(w, "snapshot", lambda eng, now, pulse=None: {"gross1": 0.0, "risk_use": 0.0})
     assert not any("загрузка" in c[2] for c in w.step(None, _t.time() + 10 ** 6))
+
+
+def test_lawful_rejects_are_not_a_launch_deviation():
+    """05.12 вызов №625: «мозг отклонил 200 из 200» — все отказы законные мандаты (шок у BTC, кошелёк не дублирует
+    ядро). Сторож запуска судит отказы тем же списком законных, что надзор: законные — не отклонение, сбой цены — да."""
+    from datetime import datetime, timezone
+    from tradebot.crypto.launchwatch import LaunchWatch
+    now = 1_796_445_000.0
+    iso = datetime.fromtimestamp(now - 60, timezone.utc).isoformat()
+
+    def snap(why):
+        rows = [[iso, "grid", "SOL", "sell", 10, 0, "отклонено", why] for _ in range(20)]
+        eng = SimpleNamespace(watchdog=None, brain=SimpleNamespace(recent=rows), account=None, prices={})
+        return LaunchWatch(None).snapshot(eng, now)
+
+    s = snap("шок у BTC: SOL — свой ход 5 диапазона")
+    assert s["asked_30m"] == 20 and s["rejected_30m"] == 0 and s["lawful_30m"] == 20
+    assert not any("отклонил" in d for d in lw.deviations(s, now))
+    s = snap("нет свежих цен")
+    assert s["rejected_30m"] == 20

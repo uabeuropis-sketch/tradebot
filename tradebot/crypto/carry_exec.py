@@ -13,6 +13,10 @@
 * Выход: откуп перпа reduceOnly, продажа спота (не больше, чем есть на балансе).
 * Сверка раз в шаг: перпа на бирже нет, а в книге есть (сработал стоп) — книга закрывает позицию и продаёт спот;
   USDC-перп на бирже без книги — закрываем (сирота).
+Календарный базис (05.12): та же схема, шорт — срочный USDC-фьючерс (contractType LinearFutures, settleCoin USDC);
+срочные USDT зеркало основного закроет (оно сверяет все USDT-позиции linear), поэтому только USDC.
+Позиции на бирже ведутся по символу, книга — по ключу позиции («cash:SOL», «basis:BTC»): у одной монеты может быть
+и кэрри, и базис.
 Ошибки не роняют службу: итог — carry/exec.json, каждая заявка — carry/exec_orders.csv.
 """
 from __future__ import annotations
@@ -56,6 +60,7 @@ class CarryExec:
         self.http = session or requests.Session()
         self.spot: dict[str, dict] = {}       # монета → {sym, step, min_amt}
         self.perp: dict[str, dict] = {}       # монета → {sym, step, min_qty, tick}
+        self.fut: dict[str, dict] = {}        # символ срочного USDC → {coin, step, min_qty, tick, exp}
         self.stat = {"connected": False, "sent": 0, "errors": 0, "last_error": "", "last_order": ""}
 
     # ---------- связь
@@ -90,17 +95,22 @@ class CarryExec:
                     p["cursor"] = cursor
                 res = self._req("GET", "/v5/market/instruments-info", p)
                 for s in res.get("list", []):
-                    if s.get("settleCoin") == "USDC" and s.get("contractType") == "LinearPerpetual" \
-                            and s.get("status", "Trading") == "Trading":
-                        lot, pf = s.get("lotSizeFilter") or {}, s.get("priceFilter") or {}
-                        self.perp[s.get("baseCoin", "")] = {"sym": s["symbol"], "step": _f(lot.get("qtyStep"), 0.001),
-                                                            "min_qty": _f(lot.get("minOrderQty")),
-                                                            "tick": _f(pf.get("tickSize"), 0.01)}
+                    if s.get("settleCoin") != "USDC" or s.get("status", "Trading") != "Trading":
+                        continue
+                    lot, pf = s.get("lotSizeFilter") or {}, s.get("priceFilter") or {}
+                    rule = {"sym": s["symbol"], "step": _f(lot.get("qtyStep"), 0.001),
+                            "min_qty": _f(lot.get("minOrderQty")), "tick": _f(pf.get("tickSize"), 0.01)}
+                    if s.get("contractType") == "LinearPerpetual":
+                        self.perp[s.get("baseCoin", "")] = rule
+                    elif s.get("contractType") == "LinearFutures":
+                        self.fut[s["symbol"]] = {**rule, "coin": s.get("baseCoin", ""),
+                                                 "exp": _f(s.get("deliveryTime")) / 1000}
                 cursor = res.get("nextPageCursor") or ""
                 if not cursor:
                     break
             self.stat["connected"] = True
             self.stat["pairs"] = len(self.supported())
+            self.stat["usdc_dated"] = sorted(self.fut)[:40]
             return True
         except Exception as e:  # noqa: BLE001
             self._err(f"нет связи: {e}")
@@ -111,6 +121,16 @@ class CarryExec:
 
     def supports(self, coin: str) -> bool:
         return coin in self.spot and coin in self.perp
+
+    def has(self, sym: str) -> bool:
+        """Срочный USDC-контракт на демо есть, и у его монеты есть спот."""
+        f = self.fut.get(sym)
+        return bool(f) and f["coin"] in self.spot
+
+    def _rule(self, coin: str, sym: str | None) -> dict:
+        if sym and sym in self.fut:
+            return self.fut[sym]
+        return self.perp[coin]
 
     # ---------- журнал
     def _err(self, text: str) -> None:
@@ -162,11 +182,13 @@ class CarryExec:
         self._log(coin, "spot_sell", q, why)
         return q
 
-    def open(self, coin: str, usd: float, mark: float) -> dict | None:
-        """Спот лонг + USDC-перп шорт на usd. Возвращает {spot_qty, perp_qty} или None (ничего не осталось открытым)."""
-        if not self.supports(coin) or usd < self.spot[coin]["min_amt"] or mark <= 0:
+    def open(self, coin: str, usd: float, mark: float, sym: str | None = None) -> dict | None:
+        """Спот лонг + шорт USDC-перпа (или срочного USDC sym) на usd. Возвращает {spot_qty, perp_qty, sym} или None
+        (ничего не осталось открытым)."""
+        ok = self.has(sym) if sym else self.supports(coin)
+        if not ok or usd < self.spot[coin]["min_amt"] or mark <= 0:
             return None
-        s, p = self.spot[coin], self.perp[coin]
+        s, p = self.spot[coin], self._rule(coin, sym)
         try:
             r = self._req("POST", "/v5/order/create", {"category": "spot", "symbol": s["sym"], "side": "Buy",
                                                        "orderType": "Market", "qty": f"{usd:.2f}",
@@ -203,12 +225,12 @@ class CarryExec:
             self._log(coin, "perp_stop", n, f"стоп +{STOP_UP:.0%} на {sl:g}")
         except Exception as e:  # noqa: BLE001
             self._err(f"{coin} стоп шорта не встал: {e}")      # сверка поставит снова
-        return {"spot_qty": got, "perp_qty": n, "stop": True}
+        return {"spot_qty": got, "perp_qty": n, "stop": True, "sym": p["sym"]}
 
     def close(self, coin: str, info: dict, why: str) -> None:
         """Откуп перпа и продажа спота. Ошибка — исключение: книга позицию не снимает и повторит через минуту."""
-        p = self.perp[coin]
-        size = self.positions().get(coin, 0.0)
+        p = self._rule(coin, info.get("sym"))
+        size = self.positions().get(p["sym"], 0.0)
         if size > 0:
             self._req("POST", "/v5/order/create", {"category": "linear", "symbol": p["sym"], "side": "Buy",
                                                    "orderType": "Market", "qty": f"{size:.{_dec(p['step'])}f}",
@@ -216,38 +238,45 @@ class CarryExec:
             self._log(coin, "perp_cover", size, why)
         self._spot_sell(coin, info.get("spot_qty", 0.0), why)
 
+    def _rules_by_sym(self) -> dict[str, dict]:
+        return {**{r["sym"]: {**r, "coin": c} for c, r in self.perp.items()}, **self.fut}
+
     def positions(self) -> dict[str, float]:
-        """Шорты USDC-перпов на бирже: монета → размер."""
+        """Шорты USDC (перпы и срочные) на бирже: символ → размер. Только наши символы."""
         res = self._req("GET", "/v5/position/list", {"category": "linear", "settleCoin": "USDC", "limit": 200})
+        known = self._rules_by_sym()
         out = {}
         for x in res.get("list", []):
             sz = _f(x.get("size"))
-            if sz > 0 and x.get("side") == "Sell":
-                coin = next((c for c, r in self.perp.items() if r["sym"] == x.get("symbol")), None)
-                if coin:
-                    out[coin] = sz
+            if sz > 0 and x.get("side") == "Sell" and x.get("symbol") in known:
+                out[x["symbol"]] = sz
         return out
 
     def reconcile(self, book: dict[str, dict]) -> list[str]:
-        """book: монета → info. Возвращает монеты, где шорта на бирже уже нет (стоп) — книге их закрыть.
-        Шорт USDC-перпа без книги — закрываем (сирота)."""
+        """book: ключ позиции → {coin, sym?, …}. Возвращает ключи, чьего шорта на бирже уже нет (стоп) — книге их
+        закрыть. Шорт USDC без книги — закрываем (сирота)."""
         try:
             have = self.positions()
         except Exception as e:  # noqa: BLE001
             self._err(f"сверка: {e}")
             return []
-        gone = [c for c in book if c not in have]
-        for c, sz in have.items():
-            if c in book:
+        rules = self._rules_by_sym()
+        want = {}
+        for k, info in book.items():
+            sym = info.get("sym") or (self.perp.get(info.get("coin", "")) or {}).get("sym")
+            want[k] = sym
+        gone = [k for k, sym in want.items() if sym not in have]
+        for sym, sz in have.items():
+            if sym in want.values():
                 continue
             try:
-                p = self.perp[c]
-                self._req("POST", "/v5/order/create", {"category": "linear", "symbol": p["sym"], "side": "Buy",
+                p = rules[sym]
+                self._req("POST", "/v5/order/create", {"category": "linear", "symbol": sym, "side": "Buy",
                                                        "orderType": "Market", "qty": f"{sz:.{_dec(p['step'])}f}",
                                                        "positionIdx": 0, "reduceOnly": True})
-                self._log(c, "perp_cover", sz, "сирота: шорт без книги")
+                self._log(p.get("coin", sym), "perp_cover", sz, f"сирота: шорт {sym} без книги")
             except Exception as e:  # noqa: BLE001
-                self._err(f"сирота {c}: {e}")
+                self._err(f"сирота {sym}: {e}")
         self.stat["open"] = len(have)
         self.save()
         return gone

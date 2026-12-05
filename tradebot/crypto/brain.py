@@ -70,6 +70,13 @@ MARKET_SIDE_MIN_BETA = float(os.getenv("MARKET_SIDE_MIN_BETA", "0.3"))
 ADD_AGAINST_ATR = float(os.getenv("ADD_AGAINST_ATR", "2"))   # добор против хода ≥2 ATR за сутки не пускаем (арена 29.11–01.12: такие доборы −$17 на позицию, до 2 ATR +$5)
 
 
+def _f_env(key: str, default: float) -> float:
+    try:
+        return float(os.getenv(key, str(default)))
+    except ValueError:
+        return default
+
+
 def _on_env(key: str, default: str = "on") -> bool:
     return os.getenv(key, default).lower() not in ("off", "no", "0", "false")
 
@@ -1118,6 +1125,16 @@ class Brain:
             # 03.12 учебный кошелёк: стратегия против рынка (лонг после капитуляции) — только малым размером и с пометкой
             caps["ПРОТИВ РЫНКА (учебный кошелёк): размер ×" + os.getenv("SCHOOL_AGAINST_SIZE", "0.5")] = \
                 usd * float(os.getenv("SCHOOL_AGAINST_SIZE", "0.5"))
+        r24 = self._r24(bot, coin, q)            # 05.12 Р-24: шорт монеты, которая за сутки сильнее BTC на 20%+ — ×0,5
+        if r24:
+            caps[r24] = usd * _f_env("R24_SIZE", 0.5)
+            vb = getattr(e, "virtual", None)
+            if vb is not None and getattr(e, "persist", False):
+                try:                             # тень полного размера: по ней свод решит, оставить ли фильтр
+                    vb.add(int(e.now or 0), bot, coin, q, price, r24,
+                           lambda: _atr_pct(list(e.hist.get(coin, []))[-30:], int(e.now or 0)))
+                except Exception as ex:  # noqa: BLE001
+                    print(f"virtual add (Р-24) failed: {ex}", flush=True)
         from . import regime_book as _rb         # 04.12 «нет плохих ботов»: сетка в общем шоке — лот ×0,5 (край, не множитель)
         lot_k = _rb.shock_lot(e, bot)
         if lot_k < 1:
@@ -1164,6 +1181,24 @@ class Brain:
         if room < mo:
             return 0.0, "отклонено", f"нет места: {name}"
         return sign * room / price, "урезано", f"{name}: ${usd:,.0f} → ${room:,.0f}"
+
+    def _r24(self, bot: str, coin: str, q: float) -> str:
+        """05.12 Р-24 (вечернее совещание 04.12: ALGO +25% за сутки при рынке −16%, шорт сетки и тренда — золотой стоп):
+        фильтр размера, не запрет. Шорт монеты основного, которая за 24 ч сильнее BTC на R24_GAP (20%) и больше, —
+        размер ×R24_SIZE (0,5). Нейтральные книги и арена (там свой Р-24) — без него."""
+        e = self.eng
+        if (q >= 0 or coin == "BTC" or getattr(e, "arena_names", None) is not None or _neutral(bot)
+                or os.getenv("R24", "on").lower() in ("off", "no", "0")):
+            return ""
+        h, hb = (e.hist or {}).get(coin) or [], (e.hist or {}).get("BTC") or []
+        if len(h) < 25 or len(hb) < 25 or not h[-25].close or not hb[-25].close:
+            return ""
+        rc, rb_ = h[-1].close / h[-25].close - 1, hb[-1].close / hb[-25].close - 1
+        gap = _f_env("R24_GAP", 0.20)
+        if rc - rb_ < gap:
+            return ""
+        return (f"Р-24: {coin} за сутки {rc:+.0%} при BTC {rb_:+.0%} (сильнее на {rc - rb_:.0%} ≥ {gap:.0%}) — "
+                f"шорт размером ×{_f_env('R24_SIZE', 0.5):g}")
 
     def _run_atr(self, coin: str) -> float | None:
         """Ход монеты за 24 ч в часовых диапазонах ATR(14): +3 — выросла на 3 диапазона."""

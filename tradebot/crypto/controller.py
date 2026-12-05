@@ -184,10 +184,23 @@ def minimum(eng, u: dict, pos: list[dict]) -> list[dict]:
     out.append(_chk("M4", "бета книги к BTC в потолке", None if bp is None else abs(bp) <= cap + 1e-9,
                     "нет данных" if bp is None else f"{bp:+.0%} из ±{cap:.0%}", "Торговая модель"))
     caps = core.get("capsules") or {}
-    top = max(caps.items(), key=lambda kv: kv[1].get("share_var", 0), default=None)
-    out.append(_chk("M5", "ни одна капсула >50% риска (risk-parity)",
-                    None if top is None else top[1].get("share_var", 0) <= 0.5,
-                    "нет данных" if top is None else f"{top[0]} {top[1].get('share_var', 0):.0%} риска", "пул ботов"))
+    # 05.12 п.19: закон «≤50% на стратегию» меряется к дневному риск-бюджету книги (как capsule_var_room), а не к сумме
+    # капсул: 93% у тренда при пустых соседях — недогруз остальных (H6), а не нарушение закона
+    law = {k: v for k, v in caps.items() if v.get("budget_share") is not None}
+    if law:
+        top = max(law.items(), key=lambda kv: kv[1]["budget_share"] - kv[1].get("cap", 0.5))
+        bad = [k for k, v in law.items() if v["budget_share"] > v.get("cap", 0.5) + 1e-9]
+        out.append(_chk("M5", "ни одна капсула сверх закона доли в риск-бюджете (≤50%; обучение — незащищённый, "
+                              "сильный тренд до 90%)", not bad,
+                        f"{top[0]} {top[1]['budget_share']:.0%} бюджета из ≤{top[1].get('cap', 0.5):.0%}"
+                        + (f"; {top[1].get('share_var', 0):.0%} риска книги" if top[1].get("share_var") else ""),
+                        "пул ботов"))
+    else:
+        top = max(caps.items(), key=lambda kv: kv[1].get("share_var", 0), default=None)
+        out.append(_chk("M5", "ни одна капсула >50% риска (risk-parity)",
+                        None if top is None else top[1].get("share_var", 0) <= 0.5,
+                        "нет данных" if top is None else f"{top[0]} {top[1].get('share_var', 0):.0%} риска",
+                        "пул ботов"))
     ns = bt.get("neutral_share")
     out.append(_chk("M6", "рыночно-нейтральная доля книги >0", None if ns is None else ns > 0,
                     "нет данных" if ns is None else f"{ns:.0%}", "Торговая модель"))
@@ -248,6 +261,15 @@ def hybrid(eng, u: dict, pos: list[dict], reds: list[dict], moves: list[tuple[st
     out.append(_chk("H5", "службы не режут прибыль (правила №1, №2)", not reds,
                     "; ".join(f"{a['cls']} ${a['missed']:.0f}/{a['plus']}" for a in reds[:3]) or "срезов в плюс нет",
                     "аудитор (владелец снятия)"))
+    # 05.12 п.19, паритет риска как у фондов (AQR/Bridgewater): диверсификацию дают не урезанием сильной капсулы, а
+    # загрузкой остальных — ≥ CONTROLLER_RP_N (3) капсул несут ≥ CONTROLLER_RP_MIN (10%) риска книги
+    caps = ((u.get("dial") or {}).get("core") or {}).get("capsules") or {}
+    n_rp, mn = int(_f("CONTROLLER_RP_N", 3)), _f("CONTROLLER_RP_MIN", 0.10)
+    live = sorted(((k, v.get("share_var", 0)) for k, v in caps.items() if k != "?"), key=lambda kv: -kv[1])
+    out.append(_chk("H6", f"паритет риска: ≥{n_rp} капсул несут ≥{mn:.0%} риска книги",
+                    None if not live else sum(1 for _k, sv in live if sv >= mn) >= n_rp,
+                    "нет данных" if not live else ", ".join(f"{k} {sv:.0%}" for k, sv in live[:5]),
+                    "загрузка капитала"))
     return out
 
 

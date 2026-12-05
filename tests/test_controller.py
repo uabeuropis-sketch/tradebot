@@ -148,3 +148,21 @@ def test_m7_center_pause_on_demo_is_half_not_pause(monkeypatch):
     eng.bot_paused = {"sch_cta15": "серия убытков: стоп"}
     m = {x["id"]: x["ok"] for x in c.minimum(eng, {}, [])}
     assert m["M7"] is False
+
+
+def test_m5_measures_law_against_budget_and_h6_parity():
+    """05.12 п.19: тренд 93% риска книги при 34% дневного бюджета — закон соблюдён (M5 зелёный), недогруз соседей
+    виден в H6; превышение доли бюджета — M5 красный."""
+    from types import SimpleNamespace as NS
+    eng = NS(account=NS(equity=lambda px: 10000.0), prices={}, bot_paused={}, brain=None)
+    caps = {"trend": {"var": 358.0, "share_var": 0.934, "budget_share": 0.34, "cap": 0.5},
+            "pairs": {"var": 25.0, "share_var": 0.066, "budget_share": 0.024, "cap": 0.5}}
+    u = {"dial": {"core": {"capsules": caps, "day_risk": 380.0}}, "beta": {}}
+    m5 = next(x for x in ctl.minimum(eng, u, []) if x["id"] == "M5")
+    assert m5["ok"] is True and "34% бюджета" in m5["value"] and "93% риска книги" in m5["value"]
+    h6 = next(x for x in ctl.hybrid(eng, u, [], [], [], 0.0) if x["id"] == "H6")
+    assert h6["ok"] is False and "trend 93%" in h6["value"]
+    caps["trend"]["budget_share"] = 0.7
+    assert next(x for x in ctl.minimum(eng, u, []) if x["id"] == "M5")["ok"] is False
+    caps["trend"]["cap"] = 0.9                       # обучение: сильный разложенный тренд до 90%
+    assert next(x for x in ctl.minimum(eng, u, []) if x["id"] == "M5")["ok"] is True

@@ -41,6 +41,10 @@ def test_capsule_ceiling_counts_family_not_bot(tmp_path, monkeypatch):
     assert ok_h == 1.0
     snap = riskdial.capsule_shares(e)
     assert snap["trend"]["share_gross"] == 1.0 and snap["trend"]["var"] == round(tv, 2)
+    # 05.12 п.19: доля по закону — к дневному бюджету (как capsule_var_room), предел капсулы рядом
+    bs = snap["trend"]["budget_share"]
+    assert bs == round(snap["trend"]["unprot_var"] / riskdial.core_cap_usd(e), 3) and 0 < bs <= 1
+    assert 0 < snap["trend"]["cap"] <= 0.9
 
 
 def test_capsule_var_is_net_of_book_hedge(tmp_path, monkeypatch):

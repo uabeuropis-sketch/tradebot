@@ -533,7 +533,13 @@ class BybitDemoMirror(AutoScale):
             sym, ps = key
             t, px = want.get(key, (0.0, 0.0))
             sz, mark = have.get(key, (0.0, 0.0))
-            off = sz > 0 if t <= 0 else not (0.5 * t <= sz <= 1.5 * t)
+            # 05.12 (вызов №671, разрыв −$90): полоса ±50% оставляла шорты биржи на 6–10% больше бумаги на всех монетах
+            # (масштаб счёта сместился после входа), на отскоке биржа теряла больше. Полоса — SYNC_BAND (10%) и
+            # не меньше SYNC_MIN_USD ($10) расхождения, чтобы не дёргать мелочь.
+            band = float(os.getenv("BYBIT_SYNC_BAND", "0.10"))
+            gap_usd = abs(sz - t) * (px or mark)
+            off = sz > 0 if t <= 0 else (not ((1 - band) * t <= sz <= (1 + band) * t)
+                                         and gap_usd >= float(os.getenv("BYBIT_SYNC_MIN_USD", "10")))
             if not off or now - self.last_fill.get(sym, 0) < 180 or sym not in self.rules:
                 self.drift.pop(key, None)
                 continue

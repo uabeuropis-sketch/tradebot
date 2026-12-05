@@ -19,11 +19,12 @@ def test_learning_mode_demo_limits(monkeypatch):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv("LEARNING_MODE", "on")
     assert learning.on()
-    assert learning.day_law(0.03) == 0.05 and learning.trade_k() == 1.5
+    assert learning.day_law(0.03) == 0.10 and learning.trade_k() == 1.5
     assert learning.capsule_share(0.5, True) == 0.9 and learning.capsule_share(0.5, False) == 0.5
     assert learning.capsule_share(0.5, True, spread=False) == 0.6     # не разложено или без хеджа — 60% («да» 08:29)
-    monkeypatch.setenv("LEARN_DAY_LAW", "0.5")                     # потолок кода: день не хуже −6%
-    assert learning.day_law(0.03) == 0.06
+    monkeypatch.setenv("LEARN_DAY_LAW", "0.5")                     # потолок кода: день не хуже −10%
+    assert learning.day_law(0.03) == 0.10
+    assert learning.day_size_k(-0.04) == 1.0 and learning.day_size_k(-0.05) == 0.5 and learning.day_size_k(-0.08) == 0.25
     monkeypatch.setenv("LEARN_TRADE_K", "9")
     assert learning.trade_k() == 2.0
     monkeypatch.setenv("LEARNING_MODE", "off")
@@ -119,3 +120,16 @@ def test_capsule_room_increment_counted_from_original_risk(monkeypatch):
     monkeypatch.setattr(riskdial, "core_cap_usd", lambda e: 200.0)
     got, why = riskdial.capsule_var_room(None, "trend", "BTC", -1, 10.0, 500.0)
     assert got == 10.0 and why == ""                  # занято 50 из 100, прирост 50 — входит целиком
+
+
+def test_day_limit_ten_percent_only_demo_with_ladder(monkeypatch):
+    """«Да» 10:00 UTC: дневной лимит −10% в обучении, лесенка −5% ×0,5 / −7,5% ×0,25; живые деньги — базовые 3%."""
+    from tradebot.crypto import learning
+    for k in ("ALPACA_PAPER", "CRYPTO_MODE", "LIVE_TRADING_CONFIRMED", "LEARN_DAY_LAW"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("LEARNING_MODE", "on")
+    assert learning.day_law(riskdial.DAY_LAW) == 0.10 and abs(riskdial.day_borrow() + 0.05) < 1e-12
+    assert riskdial.day_curve(-0.04) == 1.0 and riskdial.day_curve(-0.05) == 0.5
+    monkeypatch.setenv("LIVE_TRADING_CONFIRMED", "yes")
+    assert learning.day_law(riskdial.DAY_LAW) == 0.03 and learning.day_size_k(-0.09) == 1.0
+    assert abs(riskdial.day_borrow() + 0.015) < 1e-12

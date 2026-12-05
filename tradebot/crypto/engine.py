@@ -755,7 +755,9 @@ class Engine:
               and (bot is None or bot.startswith("sch_") or not self._core_book_off(bot, coin))
               and (bot is None or not self._book_full_now(bot))
               and (coin is None or not self._crash_blocked(coin)))
-        return Ctx(self.account, self.prices, self.mult, ok, self.now)
+        # 05.12 режим обучения, дневной лимит −10% («да» Станислава 10:00 UTC): лесенка дня — фактический убыток
+        # за сутки −5% → новые входы ×0,5, −7,5% → ×0,25 (learning.day_size_k); выходы и стопы не трогает
+        return Ctx(self.account, self.prices, self.mult * getattr(self, "day_k", 1.0), ok, self.now)
 
     def _crash_blocked(self, coin: str) -> bool:
         """Блок монеты после аварии −20% за час (04.12 Станислав: «да» на замену паузы условием). Снимается раньше
@@ -1519,6 +1521,7 @@ class Engine:
         day = self.now // 86400
         if self.dstop_day != day:
             self.dstop_day, self.dstop_eq = day, eq
+            self.day_k = 1.0
             if self.paused.startswith("дневной стоп"):
                 self.paused = ""
                 self.events.append("▶️ Новые сутки: дневной стоп снят, боты снова открывают сделки.")
@@ -1526,6 +1529,9 @@ class Engine:
         # 01.12 аудит «сюрпризов»: при ручной паузе (/pause) дневной стоп молчал — `if self.paused: return`, и открытые
         # позиции могли терять сколько угодно: пауза закрывает только входы. Теперь стоп срабатывает при любой паузе,
         # кроме уже сработавших стопов (дневной, тормоз, kill), один раз за сутки; ручную паузу не снимает.
+        if self.dstop_eq:
+            from . import learning
+            self.day_k = learning.day_size_k(eq / self.dstop_eq - 1)
         if (self.paused.startswith(("дневной стоп", "тормоз", "kill")) or getattr(self, "dstop_hit", None) == day
                 or not self.dstop_eq or eq / self.dstop_eq - 1 > -self.day_stop):
             return

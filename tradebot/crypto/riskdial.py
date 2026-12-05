@@ -142,9 +142,16 @@ def dd_curve(dd: float) -> float:
     return 0.25
 
 
+def day_borrow() -> float:
+    """Порог «половина дневного лимита»: −1,5% при законе −3%; в режиме обучения — половина его лимита (−10% → −5%,
+    совпадает с первой ступенью лесенки дня learning.day_size_k, без двойного урезания раньше неё)."""
+    from . import learning
+    return DAY_STOP_BORROW * learning.day_law(DAY_LAW) / DAY_LAW
+
+
 def day_curve(day: float) -> float:
-    """Множитель по сегодняшнему результату счёта: хуже −1,5% (половина дневного лимита) — ×0,5."""
-    return 0.5 if day <= DAY_STOP_BORROW else 1.0
+    """Множитель по сегодняшнему результату счёта: хуже половины дневного лимита — ×0,5."""
+    return 0.5 if day <= day_borrow() else 1.0
 
 
 def _day(eng) -> float:
@@ -409,8 +416,8 @@ def _blocked(eng) -> str:
         return "тормоз счёта"
     if getattr(eng, "paused", None):
         return "пауза счёта"
-    if _day(eng) <= DAY_STOP_BORROW:
-        return "день хуже −1,5%"
+    if _day(eng) <= day_borrow():
+        return f"день хуже {day_borrow():.1%}"
     return ""
 
 

@@ -1751,3 +1751,13 @@ time_utc,client_order_id,symbol,side,position_side,qty,note
 2026-12-05T03:00:05,mrc-13782-BTC-sch.in.half.na,BTCUSDT,SELL,SHORT,0.004,отправлен лимиткой maker 43970.1 (попытка 3)
 2026-12-05T03:06:06,mrc-13783-PEPE-grd.out.step.na,1000PEPEUSDT,BUY,SHORT,10700,отправлен лимиткой maker 0.002703 (закрытие 21% позиции биржи)
 2026-12-05T04:01:03,mrc-13805-BTC-sch.out.exit.na,BTCUSDT,BUY,SHORT,0.004,отправлен (закрытие 85% позиции биржи)
+2026-12-05T04:42:02,mrc-13806-ADA-grd.out.step.na,ADAUSDT,BUY,SHORT,235,отправлен лимиткой maker 0.1209 (закрытие 100% позиции биржи)
+2026-12-05T04:42:03,mrc-13807-AVAX-grd.out.step.na,AVAXUSDT,BUY,SHORT,5.1,отправлен лимиткой maker 5.433 (закрытие 100% позиции биржи)
+2026-12-05T04:42:05,mrc-13808-BNB-grd.out.step.na,BNBUSDT,BUY,SHORT,0.06,отправлен лимиткой maker 432.37 (попытка 2) (закрытие 14% позиции биржи)
+2026-12-05T04:42:06,mrc-13809-BTC-sch.out.step.na,BTCUSDT,BUY,SHORT,0.000601574,пропуск: доля меньше шага биржи
+2026-12-05T04:42:07,mrc-13810-DOGE-grd.out.step.na,DOGEUSDT,BUY,SHORT,1244,отправлен лимиткой maker 0.04598 (закрытие 14% позиции биржи)
+2026-12-05T04:42:09,mrc-13811-ETH-grd.out.step.na,ETHUSDT,BUY,SHORT,0.02,отправлен лимиткой maker 1404.89 (закрытие 4% позиции биржи)
+2026-12-05T04:42:13,mrc-13812-LINK-grd.out.step.na,LINKUSDT,BUY,SHORT,3.7,отправлен по рынку: лимитки maker отклонены биржей (цена шла через уровень) (закрытие 100% позиции биржи)
+2026-12-05T04:42:14,mrc-13813-SUI-grd.out.step.na,SUIUSDT,BUY,SHORT,60,отправлен лимиткой maker 0.5579 (закрытие 100% позиции биржи)
+2026-12-05T04:42:15,mrc-13814-ZEC-sch.in.half.na,ZECUSDT,SELL,SHORT,0.02,отправлен лимиткой maker 828.09
+2026-12-05T04:43:04,mrc-13815-BTC-sch.in.half.na,BTCUSDT,SELL,SHORT,0.000450116,пропуск: меньше минимума биржи, остаток копится

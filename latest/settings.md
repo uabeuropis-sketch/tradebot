@@ -1,6 +1,6 @@
 # Сервер: версия и настройки
 
-- Стоит версия: 83831dd258cf; отклонённых версий: 23
+- Стоит версия: 7a0a39f10ccf; отклонённых версий: 23
 - Службы и таймеры из репозитория ставятся сами: да
 - Команда замены ключей tradebot-key: есть
 
@@ -60,7 +60,8 @@
   EPOCH_PREV_AT = 2026-12-04T06:00:00+00:00
   EPOCH_UTC = 2026-12-04T12:45:00+00:00
   EVENTS = on
-  EVENTS_CAPITAL = 2000
+  EVENTS_CAPITAL = 4000
+  EVENTS_DAY_STOP = 200
   GOLDEN_BOOK_GATE = on
   GOLDEN_BOOK_RISK = 0.02
   GOLDEN_BOOK_RISK_BREAKOUT = 0.04

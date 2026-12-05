@@ -416,12 +416,12 @@ def choose(e, key: str | None = None) -> dict:
             continue                         # рукав отборщика без совета полок в этот час — без новых входов
         elif key in s["regimes"]:
             out[n] = f"{s['name']}: рынок — {RN[key]}, стратегия для него"
-        elif key in (s.get("own_trend") or ()) and own_trend_on() and own_trend_coins(e):
+        elif key in (s.get("own_trend") or ()) and own_trend_on() and own_trend_coins(e, s.get("side", 1)):
             # 05.12 (чекапы и Станислав: CKB +90%, STRK, ALGO росли на падающем BTC — их не взял никто; рукав охотника
             # стоял с капиталом 0 «не для режима»). Как у CTA: свой сильный тренд монеты — свой рынок. В падении и шоке
             # лонг-охотник работает только по монетам со своим сильным трендом вверх, размер ×0,5 с тенью (brain).
             out[n] = (f"{s['name']}: рынок — {RN[key]}, но у монет свой сильный тренд вверх "
-                      f"({', '.join(own_trend_coins(e)[:4])}) — только они, ×0,5")
+                      f"({', '.join(own_trend_coins(e, s.get('side', 1))[:4])}) — только они, ×0,5")
     return out
 
 
@@ -429,11 +429,15 @@ def own_trend_on() -> bool:
     return os.getenv("HUNT_OWN_TREND", "on").lower() not in ("off", "no", "0")
 
 
-def own_trend_coins(e) -> list[str]:
-    """Монеты со своим сильным трендом вверх (trendstrength: все окна вверх, ≥ TS_T σ за неделю)."""
+def own_trend_coins(e, side: int = 1) -> list[str]:
+    """Монеты со своим сильным трендом в сторону side (trendstrength: все окна туда, ≥ TS_T σ за неделю) И со свежим
+    сигналом разведки в ту же сторону. Без сигнала рукав доли не берёт: пустая доля в падении только отнимала бы
+    капитал у ядра и других рукавов (history-gate PR 567: доля без сделок −0,29%/мес OOS на перекладке капитала)."""
     try:
-        from . import trendstrength
-        return [r["coin"] for r in trendstrength.rank(e) if r["strong"] and r["dir"] > 0]
+        from . import hunt_wallet, trendstrength
+        now = float(getattr(e, "now", 0) or 0)
+        return [r["coin"] for r in trendstrength.rank(e)
+                if r["strong"] and r["dir"] == side and hunt_wallet.signal(r["coin"], side, now)]
     except Exception:  # noqa: BLE001 — справка не ломает выбор рукавов
         return []
 

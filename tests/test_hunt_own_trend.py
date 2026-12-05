@@ -1,7 +1,10 @@
 """05.12: лонг-охотник кошелька в падении и шоке — только монеты со своим сильным трендом вверх, ×0,5 с тенью.
 CKB +90%, STRK, ALGO росли на падающем BTC, а рукав sch_hunt_long стоял с капиталом 0 «не для режима» — их не взял
 никто. Сторож: рукав выбирается в падении, если есть такие монеты; монету без своего тренда не берёт; размер ×0,5."""
-from tradebot.crypto import toolkit
+import json
+
+from tradebot.crypto import hunt_wallet, toolkit
+from tradebot.crypto.arenaproc import arena_dir
 from tradebot.crypto.market import Bar
 from tradebot.crypto.paper import Sleeve
 
@@ -31,8 +34,22 @@ def _setup(tmp_path, monkeypatch):
     return e, strong, weak
 
 
+def _signal(e, coin, d=1):
+    ad = arena_dir(e.cfg.state_dir)
+    ad.mkdir(parents=True, exist_ok=True)
+    px = e.prices[coin]
+    (ad / "hunt.json").write_text(json.dumps({"t": e.now, "candidates": [
+        {"coin": coin, "d": d, "score": 4.0, "kind": "пробой", "atr": px * 0.01, "t": e.now}]}))
+    hunt_wallet._CACHE["mt"] = 0
+
+
 def test_hunt_long_chosen_in_down_only_with_own_trend_coins(tmp_path, monkeypatch):
-    e, strong, _ = _setup(tmp_path, monkeypatch)
+    e, strong, weak = _setup(tmp_path, monkeypatch)
+    hunt_wallet._CACHE.update(p=None, mt=0.0, v={})
+    assert "sch_hunt_long" not in toolkit.choose(e, "down")          # нет сигнала разведки — доли не берёт
+    _signal(e, weak)
+    assert "sch_hunt_long" not in toolkit.choose(e, "down")          # сигнал по монете без своего тренда — тоже
+    _signal(e, strong)
     ch = toolkit.choose(e, "down")
     assert "sch_hunt_long" in ch and strong in ch["sch_hunt_long"]
     assert toolkit.refuse(e, "sch_hunt_long", 1.0) == ""            # режим не запрещает — монету решает мозг

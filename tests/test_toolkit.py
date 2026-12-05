@@ -630,3 +630,25 @@ def test_wallet_borrows_free_account_risk(tmp_path, monkeypatch):
     assert abs(mid - 0.05 * full) < 1e-6
     monkeypatch.setenv("SCHOOL_VAR_BORROW", "0")
     assert riskdial._school_borrow(e, 0.0) == 0.0
+
+
+def test_selector_added_pairs_book_gets_share_in_shock_and_down(tmp_path, monkeypatch):
+    """05.12 вызов №657 (чекап): «отборщик: Пары (коинтеграция)» 6 ч без входов — «учебный рукав без доли». Рукав,
+    который добавил отборщик, — нейтральная книга (codex.is_neutral): в шоке и падении он получает долю, даже когда
+    полки в этот час его не советуют (как у market-neutral книг фондов — смысл именно в обвале)."""
+    from types import SimpleNamespace
+    from tradebot.kb import select as kbsel
+    e = _main(tmp_path, monkeypatch)
+    spec = {"id": "pairs", "neutral": True, "name": "отборщик: Пары (коинтеграция)", "status": "school",
+            "regimes": {"up", "down", "range", "shock"}, "fam": "", "selected": True}
+    from tradebot.crypto.codex import is_neutral
+    assert is_neutral("pairs") and is_neutral("sch_pairs") and kbsel.added_specs
+    monkeypatch.setattr(toolkit, "promoted", lambda: {"pairs": spec})
+    e.bots = list(e.bots) + [SimpleNamespace(name="sch_pairs")]
+    e._kb_select = {"picks": ["a", "b", "c"]}
+    monkeypatch.setattr(toolkit, "_sel", lambda e_, n: None)
+    for key in ("shock", "down", "up", "range"):
+        w = toolkit.weights(e, key)
+        assert w.get("sch_pairs", 0) > 0, key
+        assert abs(w["sch_pairs"] - w["sch_relval"]) < 1e-9, key     # наравне с нейтральными книгами каталога
+        assert sum(w.values()) <= toolkit.share() + 1e-9

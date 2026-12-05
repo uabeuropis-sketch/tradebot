@@ -91,3 +91,29 @@ def test_relval_shared_takes_legs_in_pairs_only():
     hist = [Bar(0, 1, 1, 1, 1)] * 200
     b.on_hour("BTC", hist, ctx)
     assert sum(1 for v in b.want.values() if v > 0) == sum(1 for v in b.want.values() if v < 0)
+
+
+def test_relval_empty_book_reranks_after_an_hour_not_next_day():
+    """05.12 H6 (паритет риска): пустая книга relval (ноги не открылись, стопы выбили) пересчитывает рейтинг через час,
+    а не ждёт новых суток; с живыми ногами — только суточная перестановка."""
+    from tradebot.crypto.paper import PaperAccount
+    coins = ["BTC", "A", "B", "C", "D", "E", "F"]
+    b = RelValBot(coins)
+    acc = PaperAccount({"relval": 5_000}, 0.0, 0.0, 0.0)
+    hist = [Bar(0, 1, 1, 1, 1)] * 200
+    t0 = 86400 * 30 + 600
+    ctx = SimpleNamespace(account=acc, prices={c: 100.0 for c in coins}, now=t0, can_open=True)
+    for c in coins:
+        b.on_hour(c, hist, ctx)
+    assert b.day == 30 and b.t_rank == t0
+    b.st["A"]["done_day"] = 30                     # нога открывалась сегодня и выбита стопом
+    ctx.now = t0 + 1800
+    b.on_hour("A", hist, ctx)
+    assert b.t_rank == t0                          # полчаса — рано
+    ctx.now = t0 + 3600
+    b.on_hour("A", hist, ctx)
+    assert b.t_rank == t0 + 3600 and "done_day" not in b.st["A"]   # час — пересчёт, монета снова доступна
+    acc.sleeves["relval"].pos("B").qty = 1.0       # живая нога — ждём суточной перестановки
+    ctx.now = t0 + 3 * 3600
+    b.on_hour("A", hist, ctx)
+    assert b.t_rank == t0 + 3600

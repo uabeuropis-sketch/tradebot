@@ -70,6 +70,10 @@ USE_MIN = {"основной": 0.30, "арена": 0.70}               # дол�
 SILENCE_H = {"основной": float(os.getenv("OVERSIGHT_SILENCE_H", "4")), "арена": 6.0}   # нет ни одного входа дольше
 REJECT_SHARE, REJECT_MIN = 0.9, int(os.getenv("OVERSIGHT_REJECT_MIN", "8"))   # отказов мозга за час — доля и минимум
 AUTOPAUSE_H = float(os.getenv("BRAIN_AUTOPAUSE_H", "12"))   # срок автопаузы мозга: потом снимается сама
+# 05.12 аудитор (правило №8, sch_cta15 7/0 стоял на паузе Центра с 04.12 22:18 UTC): пауза Центра снималась только
+# командой resume — Центр забывал, бот стоял. Теперь у неё условие, как у автопаузы мозга: срок AUTOPAUSE_H
+# (на сервере 1 мин) или новая версия стратегии. Удержать бота Центр может только законом риска или !cooldown.
+TIMED_PAUSES = ("автопауза мозга", "Центр:")
 
 
 def _deployed() -> str:
@@ -638,7 +642,7 @@ class Oversight:
             ver = f"{os.getenv('MAIN_STRATEGY', 'v1')}|{epoch.main_since_iso()}"
             sv = self.mem.setdefault("strategy_ver", {})
             if sv.get(book) and sv[book] != ver:
-                lifted = [b for b in list(eng.bot_paused) if eng.bot_paused[b].startswith("автопауза мозга")]
+                lifted = [b for b in list(eng.bot_paused) if eng.bot_paused[b].startswith(TIMED_PAUSES)]
                 for b in lifted:
                     del eng.bot_paused[b]
                 for k in [k for k in self.mem["cooldown"] if k.startswith(book + "|")]:
@@ -654,13 +658,13 @@ class Oversight:
         info = {}
         for b, w in list(eng.bot_paused.items()):
             k = f"{book}|{b}"
-            if w.startswith("автопауза мозга"):
+            if w.startswith(TIMED_PAUSES):
                 pu.setdefault(k, now + AUTOPAUSE_H * 3600)
                 if now >= pu[k]:
                     del eng.bot_paused[b]
                     pu.pop(k, None)
                     out.append(f"🧠▶️ Мозг ({book}): срок автопаузы «{nmf.get(b, b)}» ({AUTOPAUSE_H:g} ч) истёк — бот "
-                               f"снова входит. Причина паузы была: {w[len('автопауза мозга: '):][:80]}")
+                               f"снова входит. Причина паузы была: {w.split(': ', 1)[-1][:80]}")
                     continue
                 info[b] = f"{w} · до {_iso(pu[k])[11:16]} UTC {_iso(pu[k])[:10]}"
             elif w.startswith("сбой кода"):

@@ -191,7 +191,11 @@ def minimum(eng, u: dict, pos: list[dict]) -> list[dict]:
     ns = bt.get("neutral_share")
     out.append(_chk("M6", "рыночно-нейтральная доля книги >0", None if ns is None else ns > 0,
                     "нет данных" if ns is None else f"{ns:.0%}", "Торговая модель"))
-    paused = {b: w for b, w in (getattr(eng, "bot_paused", None) or {}).items() if w and not is_law(str(w))}
+    # 05.12 (11:30 NY): пауза Центра на демо — не блок, а ×0,5 с тенью (pauses.center_half); паузой считаем только то,
+    # что реально не пускает бота (pauses.blocks), иначе M7 краснел на уже переведённой в ×0,5 паузе
+    from . import pauses as _pz
+    paused = {b: w for b, w in (getattr(eng, "bot_paused", None) or {}).items()
+              if w and not is_law(str(w)) and _pz.blocks(eng, b)}
     out.append(_chk("M7", "пауз нет — только условия и ×0,5 (правило №8)", not paused,
                     "; ".join(f"{b}: {str(w)[:40]}" for b, w in list(paused.items())[:3]) or "пауз нет", "мозг/надзор"))
     try:

@@ -107,9 +107,8 @@ def reviewed(r: dict) -> bool:
         return False
     if r.get("sev", "С2") != "С1":
         return True
-    if r.get("review") is not None:
-        return bool(r["review"])                      # признак разбора по полному ответу (см. apply_acks)
-    return _has_review(r.get("answer") or "")
+    # признак разбора по полному ответу (см. apply_acks) ИЛИ по видимому ответу (его мог дописать позже кто-то другой)
+    return bool(r.get("review")) or _has_review(r.get("answer") or "")
 
 
 def _has_review(answer: str) -> bool:

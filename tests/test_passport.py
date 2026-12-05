@@ -67,3 +67,12 @@ def test_school_arm_has_wallet_passport(tmp_path):
     v = {r["bot"]: r for r in rep["rows"]}
     assert v["sch_liq_snap"]["verdict"] == "держать" and v["sch_liq_snap"]["status"] == "учебная"
     assert v["brand_new_core"]["verdict"] == "без паспорта"
+
+
+def test_every_core_sleeve_has_a_passport():
+    """05.12 (чекап после заливки 496): рукав hedge вошёл пачкой без паспорта — Ж4 красный. Сторож класса: каждый
+    рукав ядра основного, который заводит код (стратегии v2 и служебные рукава вроде хеджа беты), имеет паспорт."""
+    from tradebot.crypto import betahedge
+    pp = passport.load()
+    for b in ("grid", "trend", "breakout", "ladder", "cta", "relval", betahedge.NAME):
+        assert b in pp, b

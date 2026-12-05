@@ -30,6 +30,14 @@ ADAPTIVE = {
     "против рынка": "против рынка (фильтр по данным)",
     "добор против рынка": "добор против рынка (фильтр по данным)",
 }
+# Правило 8 (Станислав 04.12, утверждение единой модели): «пауз нет — вместо паузы размер ×0,5 и возврат, когда
+# тень полного размера в плюсе». Ворота HALF по умолчанию мягкие: вход идёт с размером ×HALF_SIZE, а за ним пишется
+# тень полного размера (virtual.csv, та же причина). ≥RULE_MIN_N теней после эпохи в среднем в минусе — ворота жёсткие
+# (отказ, тени отказов пишутся как обычно); тени снова в плюсе — сами назад в ×0,5. Один механизм, один хозяин.
+# Владелец ключей HALF — голова единой модели; добавить ворота — строка здесь и вызов brain._gate(..., coin=, q=, price=).
+HALF: dict = {}
+HALF_SIZE = 0.5
+
 # Законы, по теням которых свод только пишет отчёт — довод для карточки Станиславу, режим не меняет.
 REPORT = {
     "конфликт": "без встречных позиций (Д-66, закон)",
@@ -59,7 +67,20 @@ def key_of(why: str) -> str:
     """Имя ДЫШАЩИХ ворот по причине отказа ('' — закон или прочее: всегда жёстко)."""
     if _match(why, REPORT):        # закон, даже если начало похоже на ворота
         return ""
-    return _match(why, ADAPTIVE)
+    return _match(why, {**ADAPTIVE, **HALF})
+
+
+def judge_half(c: dict | None) -> str:
+    """Режим ворот HALF: мягко ×0,5, пока тени полного размера не доказали минус (≥RULE_MIN_N, среднее < 0)."""
+    if c and c.get("n", 0) >= int(_f("RULE_MIN_N", 30)) and c["avg"] < 0:
+        return "hard"
+    return "half"
+
+
+def size_of(why: str) -> float:
+    """Множитель размера для мягких ворот: HALF — ×HALF_SIZE (0,5), остальные — учебная ставка (fastmode.size)."""
+    from . import fastmode
+    return _f("HALF_SIZE", HALF_SIZE) if _match(why, HALF) and not _match(why, REPORT) else fastmode.size()
 
 
 def report_key(why: str) -> str:
@@ -123,6 +144,11 @@ def _book(e) -> dict:
             b["rules"][k] = {"name": name, "mode": judge(c), "n": (c or {}).get("n", 0),
                              "avg_pct": round((c or {}).get("avg", 0.0) * 100, 2),
                              "win": round((c or {}).get("win", 0.0), 2)}
+        for k, name in HALF.items():
+            c = st.get(k)
+            b["rules"][k] = {"name": name, "mode": judge_half(c), "n": (c or {}).get("n", 0),
+                             "avg_pct": round((c or {}).get("avg", 0.0) * 100, 2),
+                             "win": round((c or {}).get("win", 0.0), 2)}
         for k, name in REPORT.items():   # законы: режим всегда жёсткий, тени — довод для карточки
             c = st.get(k)
             b["rules"][k] = {"name": name, "mode": "law", "card": judge(c) == "soft", "n": (c or {}).get("n", 0),
@@ -137,17 +163,19 @@ def _book(e) -> dict:
 
 
 def mode(e, why: str) -> str:
-    """Режим ворот для этой причины отказа: 'soft' — учебная ставка вместо отказа; 'hard' — отказ; '' — не ворота."""
+    """Режим ворот для этой причины отказа: 'soft' — учебная ставка вместо отказа; 'half' — размер ×0,5 и тень полного
+    размера; 'hard' — отказ; '' — не ворота. Без живого состояния (прогон на истории) HALF — тоже 'half'."""
     if os.getenv("RULEBOOK", "on").lower() in ("off", "0", "no"):
         return ""
     k = key_of(why)
     if not k:
         return ""
+    dflt = "half" if k in HALF else "hard"
     try:
-        m = (_book(e)["rules"].get(k) or {}).get("mode", "hard")
-        return m if m in ("soft", "hard") else "hard"
+        m = (_book(e)["rules"].get(k) or {}).get("mode", dflt)
+        return m if m in ("soft", "hard", "half") else "hard"
     except Exception:  # noqa: BLE001 — свод не должен мешать торговле
-        return "hard"
+        return dflt
 
 
 def text(state_dir) -> str:
@@ -157,6 +185,9 @@ def text(state_dir) -> str:
         return ""
     parts = []
     for v in d.values():
+        if v.get("mode") == "half":
+            parts.append(f"{v['name']}: размер ×0,5 + тень (тени {v['n']}, {v['avg_pct']:+.2f}%)")
+            continue
         if v.get("mode") == "law":
             tail = " — тени в плюсе: довод для карточки Станиславу" if v.get("card") else ""
             parts.append(f"{v['name']}: закон, жёстко (тени {v['n']}, {v['avg_pct']:+.2f}%){tail}")

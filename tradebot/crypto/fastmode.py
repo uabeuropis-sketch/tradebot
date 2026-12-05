@@ -88,7 +88,8 @@ def caps(eng, bot: str, coin: str, usd: float, price: float, soft: list) -> dict
     """Края лимитов для учебной ставки: ×FAST_SIZE от заявки и не больше FAST_MAX_USD_SHARE счёта бота × плечо."""
     if not soft:
         return {}
-    k = size()
+    from . import rulebook                  # правило 8: ворота свода HALF — ×0,5, остальные — учебная ставка ×FAST_SIZE
+    k = min(rulebook.size_of(w) if kd.startswith("свод") else size() for kd, w in soft)
     out = {f"учебная ставка ×{k:g} вместо отказа (боевой режим демо): {soft[0][1]}": usd * k}
     try:
         sl = eng.account.sleeves.get(bot)

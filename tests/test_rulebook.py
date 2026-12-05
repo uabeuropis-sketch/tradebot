@@ -77,3 +77,37 @@ def test_against_market_is_data_not_law(tmp_path):
     _virt(p2, [("против рынка: BTC растёт", 0.02)] * 25 + [("против рынка: BTC растёт", -0.01)] * 10)
     e2 = SimpleNamespace(cfg=SimpleNamespace(state_dir=str(p2)), persist=True)
     assert rulebook.mode(e2, "против рынка: BTC растёт, а заявка — шорт") == "soft"
+
+
+def test_half_gate_rule8_size_shadow_and_return(tmp_path, monkeypatch):
+    """Правило 8 (Станислав 04.12): пауз нет — размер ×0,5 и тень полного размера; ≥30 теней в минусе — жёстко;
+    тени снова в плюсе — сами назад в ×0,5. Один механизм для всех пауз-стопоров."""
+    monkeypatch.setitem(rulebook.HALF, "пауза после серии", "пауза после серии (правило 8)")
+    e = SimpleNamespace(cfg=SimpleNamespace(state_dir=str(tmp_path)), persist=True)
+    assert rulebook.mode(e, "пауза после серии убытков: 3 подряд") == "half"          # теней нет — ×0,5, не отказ
+    assert rulebook.size_of("пауза после серии убытков (вместо паузы…)") == 0.5
+    assert rulebook.size_of("директива Центра Ц-1: x") == 0.25                         # прочие — учебная ставка
+    _virt(tmp_path, [("пауза после серии убытков", -0.01)] * 30)
+    e.__dict__.pop("_rulebook", None)
+    assert rulebook.mode(e, "пауза после серии убытков: 3 подряд") == "hard"          # тени в минусе — жёстко
+    p2 = tmp_path / "up"; p2.mkdir()
+    _virt(p2, [("пауза после серии убытков", -0.01)] * 10 + [("пауза после серии убытков", 0.02)] * 25)
+    e2 = SimpleNamespace(cfg=SimpleNamespace(state_dir=str(p2)), persist=True)
+    assert rulebook.mode(e2, "пауза после серии убытков: 3 подряд") == "half"         # снова в плюсе — назад ×0,5
+    assert rulebook.mode(SimpleNamespace(cfg=None, persist=False), "пауза после серии убытков") == "half"
+
+
+def test_half_gate_writes_full_size_shadow(tmp_path, monkeypatch):
+    from tradebot.crypto import brain, fastmode
+    monkeypatch.setitem(rulebook.HALF, "пауза после серии", "пауза после серии (правило 8)")
+    monkeypatch.setattr(fastmode, "applies", lambda eng, bot: True)
+    added = []
+    vb = SimpleNamespace(add=lambda *a, **k: added.append(a) or True)
+    e = SimpleNamespace(cfg=SimpleNamespace(state_dir=str(tmp_path)), persist=True, virtual=vb, now=1_800_000_000,
+                        hist={}, loss_run={})
+    soft: list = []
+    assert brain._gate(e, "grid", "пауза после серии убытков: 3", soft, coin="ETH", q=-1.0, price=2000.0) is None
+    assert soft and soft[0][0] == "свод: ×0,5" and len(added) == 1 and added[0][2] == "ETH"
+    caps = fastmode.caps(SimpleNamespace(account=SimpleNamespace(sleeves={}), cfg=None, prices={}), "grid", "ETH",
+                         1000.0, 2000.0, soft)
+    assert min(caps.values()) == 500.0                                               # ×0,5, а не ×0,25

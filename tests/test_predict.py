@@ -173,3 +173,15 @@ def test_units_mismatch_gives_no_bets():
     ms = [mk("s1", 9.0, 0.30, 0.72, ev="KXSHIBD-E1")]          # страйк 9 при цене 0,00001
     assert D.pick(ms, 0.00001, 0.8, NOW) == []
     assert D.units_ok([mk("b", 90_000, 0.6, 0.42)], 100_000)
+
+
+def test_edge_threshold_lowers_only_for_proven_type(tmp_path, monkeypatch):
+    monkeypatch.setenv("EVENTS_SERIES", "KXBTCD:BTC")
+    d = D.EventsDesk(tmp_path, K([]), A(), lambda c: [])
+    assert d.edge_min("KXBTCD") == D.EDGE_MIN
+    for i in range(D.TYPE_MIN_N):
+        d._csv("calib.csv", {"time": i, "ticker": f"KXBTCD-E{i}", "p": 0.9, "px": 0.7, "won": 1})
+    assert d.edge_min("KXBTCD") == D.EDGE_PROVEN
+    for i in range(D.TYPE_MIN_N):
+        d._csv("calib.csv", {"time": i, "ticker": f"KXETHD-E{i}", "p": 0.9, "px": 0.7, "won": 0})
+    assert d.edge_min("KXETHD") == D.EDGE_MIN

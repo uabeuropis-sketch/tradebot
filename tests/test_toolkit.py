@@ -50,7 +50,8 @@ def test_brain_picks_by_regime_and_capital_moves(tmp_path, monkeypatch):
     assert abs(sum(w.values()) - 1) < 1e-9
     c = e.cfg.coins[0]
     q, _, why = e.brain._check_open("sch_rally_short", c, -1.0, e.prices[c], False)
-    assert q == 0 and "учебный кошелёк" in why
+    # 05.12 09:55 NY: режим учебного рукава — ×0,5 с тенью (rulebook.HALF «кошелёк: режим»), а не отказ
+    assert abs(q) <= 0.5 + 1e-9 and ("кошелёк: режим" in why or q == 0), (q, why)
     e.desk.state = -1                                 # падение: кошелёк торгует
     w = regime_book.main_weights("down", e)
     sw = sum(v for n, v in w.items() if toolkit.is_school(n))

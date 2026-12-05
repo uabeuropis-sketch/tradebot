@@ -214,6 +214,9 @@ def test_golden_stop_not_closer_than_hourly_noise(tmp_path, monkeypatch):
 
 def test_book_risk_limits_number_of_positions(tmp_path, monkeypatch):
     """Шире стоп — меньше позиций: общий риск бота до золотых стопов не выше GOLDEN_BOOK_RISK его капитала."""
+    # 05.12 «да» Станислава 13:48 NY: на основном потолок книги рукава — доля бюджета счёта (BOOK_CEIL_BUDGET,
+    # сторож — tests/test_trend_full_size.py); здесь проверяем сам механизм книги рукава (арена, BOOK_CEIL_BUDGET=off)
+    monkeypatch.setenv("BOOK_CEIL_BUDGET", "off")
     e, bot, coin, px = _grid(tmp_path)
     coins = [c for c in bot.coins if c in e.prices]
     monkeypatch.setattr(pilot, "GOLD_SLOTS", len(coins) - 1)

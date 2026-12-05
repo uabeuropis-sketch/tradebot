@@ -214,7 +214,20 @@ class Bot:
     # рынке позиция сама мельче. Только уменьшает размер. 0 — выкл.
     stop_budget: float = 0.0
 
+    # 05.12 разбор обвала BTC (Станислав: «по мерке фондов около $2 200 на монету»): размер тренда был долей рукава на
+    # монету (капитал / число монет) и риском 0,5% рукава — позиции $7–116. Как у CTA и «черепах»: размер = риск СЧЁТА
+    # (1% × learning.trade_k, в обучении 1,5%) ÷ дистанция до стопа; доля монеты больше не потолок. Сверху — законы мозга
+    # (риск сделки, книга бота, VaR капсулы, плечо, гэп-стресс, золотой стоп). 0 — выкл (как было).
+    risk_acct: float = 0.0
+
     def _cap_by_stop(self, ctx, px: float, stop: float | None, usd: float) -> tuple[float, str]:
+        if self.risk_acct and stop and px > 0 and abs(px - stop) > 0:
+            from . import learning
+            eq = max(ctx.account.equity(ctx.prices) or 0.0, 0.0)
+            dist = abs(px - stop) / px
+            r = self.risk_acct * learning.trade_k() * eq / dist * ctx.mult
+            return r, (f"; размер по риску счёта: {self.risk_acct * learning.trade_k():.1%} счёта при стопе {dist:.1%} "
+                       f"(как у CTA: риск ÷ дистанция до стопа)")
         if not self.stop_budget or not stop or px <= 0 or abs(px - stop) <= 0:
             return usd, ""
         eq = max(ctx.account.sleeves[self.name].equity(ctx.prices), 0.0)
@@ -921,6 +934,68 @@ class TrendBot(Bot):
             if (not q and ctx.can_open and not s.get("stopped") and "lim" not in s and "entry" not in s
                     and abs(px - s.get("sig_px", px)) <= atr):
                 self._enter(coin, hist, ctx, sig, atr, px, bars4, retry=True)
+            elif not q and ctx.can_open and "lim" not in s and self._new_break(bars4, sig, px):
+                # 05.12 разбор обвала BTC: после стопа или ухода цены дальше 1 ATR тренд ждал разворота EMA — весь
+                # обвал без позиции. Как у «черепах»/AHL: сигнал жив и цена пробила N-свечной канал 4ч по ходу —
+                # новый вход со стопом от новой цены
+                for k_ in ("entry", "cstop", "peak", "be", "part", "adds", "add_px", "add_for"):
+                    s.pop(k_, None)                       # остатки закрытой позиции (стоп оставлял entry)
+                s.update(stopped=False, sig_px=px)
+                self._enter(coin, hist, ctx, sig, atr, px, bars4, retry=True)
+            elif q and (q > 0) == (sig > 0) and ctx.can_open and "entry" in s:
+                self._add(coin, ctx, sig, atr, px)
+
+    # 05.12 доливки (правило модели «доливка + подтягивающий стоп», Станислав 08:17–08:20 UTC и 18:36 UTC): каждые
+    # add_atr ATR хода по позиции — доливка, размер растёт с силой тренда (×1, ×1,5, ×2 — PYR_ADD_STEP), стоп всей
+    # позиции подтягивается к цене − stop_atr ATR, после второй доливки — не ниже безубытка всей позиции. Новый риск
+    # доливки ≤ закона сделки (1% × trade_k капитала рукава). 0 — выкл.
+    adds: int = 0
+    add_atr: float = 1.0
+    reentry_n: int = 0
+
+    def _new_break(self, bars4, sig, px) -> bool:
+        n = int(self.reentry_n or 0)
+        if n <= 0 or len(bars4) < n + 1:
+            return False
+        prev = bars4[-n - 1:-1]
+        return px > max(b[0] for b in prev) if sig > 0 else px < min(b[1] for b in prev)
+
+    def _add(self, coin, ctx, sig, atr, px):
+        s = self.st[coin]
+        if not self.adds or not atr:
+            return
+        if s.get("add_for") != s["entry"]:
+            s.update(add_for=s["entry"], adds=0, add_px=s["entry"])
+        n = s.get("adds", 0)
+        if n >= self.adds or (px - s.get("add_px", s["entry"])) * sig < self.add_atr * atr:
+            return
+        acc = ctx.account
+        pos = acc.sleeves[self.name].pos(coin)
+        new_stop = px - sig * self.stop_atr * atr
+        k = 1.0 + float(os.getenv("PYR_ADD_STEP", "0.5") or 0.5) * n
+        usd, rs = self._cap_by_stop(ctx, px, new_stop, self.alloc(ctx) * ctx.mult)
+        from . import learning
+        eq = max(acc.sleeves[self.name].equity(ctx.prices), 0.0)
+        law = 0.01 * learning.trade_k() * eq / (self.stop_atr * atr / px)
+        usd = min(usd * k, law)
+        s["add_px"] = px
+        if usd <= 5:
+            return
+        acc.fill(self.name, coin, sig * usd / px, px, False,
+                 f"тренд: доливка {n + 1} из {self.adds} ×{k:g} на +{self.add_atr:g} ATR хода, стоп всей позиции "
+                 f"подтянут{rs}", edge=self.stop_atr * atr / px)
+        if not acc.last_filled:
+            return
+        s["adds"] = n + 1
+        avg = acc.sleeves[self.name].pos(coin).avg or px
+        if n + 1 >= 2:                              # после второй доливки — вся позиция не хуже безубытка
+            be = avg * (1.002 if sig > 0 else 0.998)
+            new_stop = max(new_stop, be) if sig > 0 else min(new_stop, be)
+        prev = s.get("cstop")
+        if prev is not None:
+            new_stop = max(new_stop, prev) if sig > 0 else min(new_stop, prev)
+        if (px - new_stop) * sig > 0:              # стоп всегда по другую сторону цены
+            s["cstop"] = new_stop
 
     @staticmethod
     def _own_trend(hist, sig) -> bool:
@@ -1169,6 +1244,8 @@ class TrendBot(Bot):
             stop = s["entry"] * (1.002 if q > 0 else 0.998)
         if self.chand_atr:
             stop = self._chandelier(s, q, bar, stop)
+        elif s.get("cstop") is not None and self.adds:   # стоп, подтянутый доливкой
+            stop = max(stop, s["cstop"]) if q > 0 else min(stop, s["cstop"])
         if self.be_atr:
             # перенос стопа в безубыток (+ запас на комиссии), когда цена ушла в нашу сторону на be_atr ATR
             fav = (bar.high - s["entry"]) if q > 0 else (s["entry"] - bar.low)

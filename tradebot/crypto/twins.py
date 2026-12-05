@@ -117,14 +117,19 @@ def replay(folder, start_ts: int, variant: dict, warm_h: int = WARM_H, end_ts: i
         e = Engine(cfg, persist=False)
         if "adapt" in variant:
             e.adapt = bool(variant["adapt"])
-        data = {c: _load(folder, c) for c in e.all_coins}
-        ts = sorted(set.intersection(*[set(v) for v in data.values()]))
+        data = {c: (_load(folder, c) if (folder / f"{c}.csv").exists() else {}) for c in e.all_coins}
+        # 05.12 (#542: CTA ядра + TradFi без истории в market/1h): общая шкала — пересечение только монет с полной
+        # историей окна; монета без свечей до старта (нет файла, новый листинг, TradFi) не обнуляет прогон всей книги,
+        # а торгует с той свечи, где появилась (как живой новый листинг).
+        need = start_ts - warm_h * 3600 // 2
+        full = [v for v in data.values() if v and min(v) <= need]
+        ts = sorted(set.intersection(*[set(v) for v in full])) if full else []
         live = [t for t in ts if t >= start_ts and (end_ts is None or t < end_ts)]
         warm = [t for t in ts if t < start_ts][-warm_h:]
         if len(warm) < warm_h // 2 or not live:
             return {"error": "мало свечей"}
         for c in e.all_coins:
-            e.seed_history(c, [data[c][t] for t in warm])
+            e.seed_history(c, [data[c][t] for t in warm if t in data[c]])
         for b in e.bots:
             b.close_all(e._ctx(), "старт двойника")
             if "loss_cap" in variant and b.name in variant.get("only", [b.name]):
@@ -154,7 +159,8 @@ def replay(folder, start_ts: int, variant: dict, warm_h: int = WARM_H, end_ts: i
         day_k, day_v0 = None, eq0
         for t in live:
             for c in e.all_coins:
-                e.on_bar(c, data[c][t], 3600)
+                if t in data[c]:
+                    e.on_bar(c, data[c][t], 3600)
             e.end_of_slice(1.0)
             e.events.clear()
             v = e.account.equity(e.prices)

@@ -91,3 +91,20 @@ def test_controller_is_wired_into_brain_exits_and_bot_loop():
     assert "_ctl.note_exit" in (root / "tradebot/crypto/exits.py").read_text()
     assert "ctl_mod.Controller" in (root / "scripts/run_crypto.py").read_text()
     assert "controller.json" in (root / "tradebot/crypto/export.py").read_text()
+
+
+def test_h4_counts_brain_trail_and_ideal_falls_back_to_day_start(tmp_path):
+    """05.12 чекапы (В12): H4 видел 0 заявок при 15–24 у надзора; идеал «0 ч, 0%» после перезапуска."""
+    import json
+    t0 = 1_800_000_000.0
+    e = _eng(t0, {"BTC": 45000.0})
+    e.day_start_equity = 9600.0
+    e.hist = {"BTC": [Bar(int(t0 - 25 * 3600), 50000, 50000, 50000, 50000)]}
+    from collections import deque
+    e.brain = SimpleNamespace(trail={"grid": deque([(t0 - 600, True, "шок у BTC")] * 20),
+                                     "trend": deque([(t0 - 2400, False, "")])}, recent=[])
+    ctl.Controller(tmp_path).step(e, t0)
+    rep = json.loads((tmp_path / ctl.FILE).read_text())
+    h4 = next(x for x in rep["hybrid"] if x["id"] == "H4")
+    assert h4["ok"] is True and "заявок за 30 мин 20" in h4["value"] and "прошли за час 1" in h4["value"]
+    assert rep["ideal"]["took_usd"] == 400.0 and rep["ideal"]["hours"] > 0

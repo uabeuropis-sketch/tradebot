@@ -399,7 +399,12 @@ class Thinker:
         if not self.enabled():
             return out
         self.last_plan = max(self.last_plan, float(self.st.get("last_plan", 0.0)))   # перезапуск не повторяет план
-        if now - self.last_plan >= PLAN_EVERY:
+        # 05.12 Станислав 08:24 UTC («мозг — портфельный управляющий… думает кодом поминутно, ИИ раз в 5–15 мин и по
+        # событию»): событие мышления (mind.py: ступень разгона, тренд ослаб) — план ИИ сразу, не ждём часа,
+        # но не чаще THINK_EVENT_MIN (10) мин. Путь входа ИИ не ждёт никогда.
+        ev_t = float((getattr(eng, "mind_st", None) or {}).get("event_t") or 0)
+        event = ev_t > self.last_plan and now - self.last_plan >= float(os.getenv("THINK_EVENT_MIN", "10")) * 60
+        if now - self.last_plan >= PLAN_EVERY or event:
             try:
                 case = plan_case(eng)
             except Exception as e:  # noqa: BLE001
@@ -666,6 +671,18 @@ class Thinker:
             pass
         px = eng.prices.get(t["coin"], pos.avg)
         why = f"мозг подумал (Claude): {why_txt[:120]}"
+        try:
+            # 05.12 упущенная прибыль (прогон 04.12: 20+ ранних закрытий и «вдвое» трендовых рукавов по мнению ИИ на
+            # +$0,2…2,3 в обвале BTC — «шорт монеты сильнее BTC», «раздутая волатильность»). Как у CTA: позицию по ходу
+            # подтверждённого сильного рынка ведёт её стоп за пиком (люстра), а не мнение аналитика. Совет только в журнал.
+            from . import ddbasis, factor
+            bobj = next((b for b in eng.bots if b.name == t["bot"]), None)
+            d = factor.strong(eng)
+            if d and ddbasis.is_trend(t["bot"], bobj) and (pos.qty > 0) == (d > 0) and _on("THINK_TREND_HOLD"):
+                self.st["trend_held"] = self.st.get("trend_held", 0) + 1
+                return f"совет «{action}» не исполнен: {t['bot']} {t['coin']} идёт по ходу сильного рынка — ведёт люстра"
+        except Exception:  # noqa: BLE001
+            pass
         if not _on("THINK_EXIT", "off"):
             # 04.12 единый принцип выхода (exits.py, карта конфликтов аудитора №7): правила выхода принадлежат стратегии.
             # ИИ урезал шорт BNB у cta/breakout/sch_trend_cap сразу после входа и у вершины отскока (508,8) — мнение
@@ -721,6 +738,14 @@ def plan_case(eng) -> str:
         return ""
     parts = ["План главного трейдера (книга режимов) на ближайший час. Подходит ли расстановка рынку? Где риск?",
              regime_book.plan_text(eng)]
+    try:
+        from . import mind
+        mt = mind.text(eng)
+        if mt:
+            parts.append(mt + " (ты — портфельный управляющий: доли корзин, разгон и сторона — правами share/boost; "
+                              "решение > ×1 идёт с тенью)")
+    except Exception:  # noqa: BLE001
+        pass
     try:
         sp = regime_book.spread(eng)
         parts.append(f"разброс: ботов в позициях {sp['bots']}, не в своём режиме {sp['bots_off']} "

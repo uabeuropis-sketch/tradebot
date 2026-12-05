@@ -65,7 +65,7 @@ print("GATE " + json.dumps({"w": w, "month": r.get("month"), "dd": r.get("dd"), 
 def run(tree: Path, data: str, w: str) -> dict:
     env = dict(os.environ, REPO_SETTINGS="off", PYTHONPATH=str(tree))
     p = subprocess.run([sys.executable, "-c", SNIPPET, data, w], cwd=tree, env=env, capture_output=True, text=True,
-                       timeout=3600)
+                       timeout=int(os.getenv("GATE_RUN_TIMEOUT", "7200")))   # 05.12: 60 мин стало краем (2b), класс «gate у края таймаута»
     for ln in p.stdout.splitlines():
         if ln.startswith("GATE "):
             return json.loads(ln[5:])

@@ -219,3 +219,15 @@ def test_school_bear_bot_never_asks_against_core():
         b.st["SOL"] = {"sig": (1, 90.0, 120.0, "тест: лонг против шорта ядра")}
         b.on_bar("SOL", SimpleNamespace(close=100.0, high=100.0, low=100.0, open=100.0, t=10), ctx)
         assert not asked, f"{name}: просит вход против позиции ядра"
+
+
+def test_orphan_leg_hedged_longer_when_beta_hedge_on(monkeypatch):
+    """05.12 опись лимитов В5: при включённом бета-хедже голую ногу не закрываем через час — её бету держит хедж."""
+    monkeypatch.setenv("NEUTRAL_ORPHAN_MIN", "60")
+    monkeypatch.setenv("BETA_HEDGE", "on")
+    e, closed = _fake(now=0.0)
+    assert factor.orphans(e) == []
+    e.now = 61 * 60
+    assert factor.orphans(e) == []
+    e.now = 241 * 60
+    assert factor.orphans(e) == ["sch_strong_weak:ETH"]

@@ -166,7 +166,7 @@ class AlpacaCryptoMirror(AutoScale):
                 if new:
                     fh.write("time_utc,client_order_id,symbol,side,qty,note\n")
                 fh.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime())},{cid},{sym},{side},{n_qty:g},{note}\n")
-        except OSError:
+        except Exception:  # noqa: BLE001 — журнал заявок не валит заявку (05.12, side_report)
             pass
 
     # ---------- стопы ----------
@@ -281,7 +281,7 @@ class AlpacaCryptoMirror(AutoScale):
             (self.sd / f"mirror_{self.name}.json").write_text(json.dumps(
                 dict(self.stat, connected=self.base is not None, name=self.name, queue=self.q.qsize(),
                      t=int(time.time())), ensure_ascii=False))
-        except OSError:
+        except Exception:  # noqa: BLE001 — отчёт зеркала не валит заявки (05.12)
             pass
 
     def text(self) -> str:

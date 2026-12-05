@@ -249,7 +249,7 @@ class BybitDemoMirror(AutoScale):
             return
         self.rest[k] = want - n
         closing = (side == "SELL") == (pos_side == "LONG")
-        self._remember_px(cid, price)
+        self.side_report("paper_px", self._remember_px, cid, price)
         kind = self._send(sym, side, pos_side, n, closing, cid, maker)
         self.stat["sent"] += 1
         self.stat["last_order"] = f"{time.strftime('%m-%d %H:%M', time.gmtime())} {side} {pos_side} {n:g} {sym} ({cid})"
@@ -490,7 +490,7 @@ class BybitDemoMirror(AutoScale):
             sz = float(p.get("size") or 0)
             if sz > 0:
                 have[(p["symbol"], "LONG" if p.get("side") == "Buy" else "SHORT")] = (sz, float(p.get("markPrice") or 0))
-        self._coins_breakdown(want, pos_list)
+        self.side_report("coins", self._coins_breakdown, want, pos_list)
         sent, now = 0, time.time()
         for key in set(want) | set(have):
             sym, ps = key
@@ -771,7 +771,7 @@ class BybitDemoMirror(AutoScale):
                 if new:
                     fh.write("time_utc,client_order_id,symbol,side,position_side,qty,note\n")
                 fh.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime())},{cid},{sym},{side},{pos_side},{qty:g},{note}\n")
-        except OSError:
+        except Exception:  # noqa: BLE001 — журнал заявок не валит заявку (05.12, side_report)
             pass
 
     def _save(self) -> None:
@@ -779,7 +779,7 @@ class BybitDemoMirror(AutoScale):
             (self.sd / f"mirror_{self.name}.json").write_text(json.dumps(
                 dict(self.stat, connected=self.base is not None, name=self.name, queue=self.q.qsize(),
                      t=int(time.time())), ensure_ascii=False))
-        except OSError:
+        except Exception:  # noqa: BLE001 — отчёт зеркала не валит заявки (05.12)
             pass
 
     def text(self) -> str:

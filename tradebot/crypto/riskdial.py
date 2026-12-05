@@ -890,9 +890,15 @@ def spread_ok(eng, bots: set) -> bool:
     капсулы, бета-хедж включён (≥10% риска против отскока держит хедж/нейтраль)."""
     try:
         from . import betahedge
+        from .codex import is_neutral
         if not betahedge.on():
             return False
         px = eng.prices or {}
+        # аудитор 05.12: не флаг, а факт — хедж и нейтраль в деньгах ≥ LEARN_BOUNCE_MIN (10%) денег капсулы
+        guard = 0.0
+        for b, sl in eng.account.sleeves.items():
+            if b == betahedge.NAME or is_neutral(b):
+                guard += sum(abs(getattr(ps, "qty", 0) or 0) * px.get(c, 0.0) for c, ps in sl.positions.items())
         by: dict = {}
         for b in bots:
             sl = eng.account.sleeves.get(b)
@@ -902,7 +908,8 @@ def spread_ok(eng, bots: set) -> bool:
                     by[c] = by.get(c, 0.0) + abs(q) * px[c]
         tot = sum(by.values())
         return len(by) >= int(_f("LEARN_MIN_COINS", 4, 2, 10)) and tot > 0 \
-            and max(by.values()) / tot <= _f("LEARN_COIN_MAX", 0.30, 0.1, 0.5)
+            and max(by.values()) / tot <= _f("LEARN_COIN_MAX", 0.30, 0.1, 0.5) \
+            and guard >= _f("LEARN_BOUNCE_MIN", 0.10, 0.05, 0.5) * tot
     except Exception:  # noqa: BLE001
         return False
 
@@ -947,13 +954,14 @@ def capsule_var_room(eng, bot: str, coin: str, sign: int, add_risk: float, usd: 
         return add_risk, ""
     from . import learning                       # 05.12 обучение: трендовая капсула по ходу сильного рынка — до 90%
     sh = learning.capsule_share(capsule_var_share(), strong_signal(eng, bot, sign), spread_ok(eng, bots))
+    d_add = after - now                          # прирост заявки — от исходного риска капсулы (аудитор 05.12)
     if learning.on():
         # 05.12 Станислав 08:31 UTC («если сделка защищена… лимиты убрать»): позиции капсулы со стопом в безубытке
         # или в прибыли (люстра) в долю стратегии не идут — в потолке только незащищённый риск
         now = now * (1 - protected_share(eng, bots))
     lim = sh * core_cap_usd(eng)
     free = lim - now
-    k = 0.0 if free <= 0 else min(1.0, free / (after - now))
+    k = 0.0 if free <= 0 else min(1.0, free / d_add)
     if k >= 1:
         return add_risk, ""
     STATS["core"]["капсула: " + ("нет места" if k <= 0 else "урезано")] += 1

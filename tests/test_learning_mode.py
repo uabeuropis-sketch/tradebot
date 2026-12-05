@@ -62,9 +62,12 @@ def test_ninety_percent_only_when_idea_spread_and_hedged(monkeypatch):
     one = {"BTC": SimpleNamespace(qty=-1.0, avg=1.0)}
     five = {c: SimpleNamespace(qty=-1.0, avg=1.0) for c in ("BTC", "ETH", "SOL", "XRP", "DOGE")}
     px = {c: 100.0 for c in five}
-    for pos, want in ((one, False), (five, True)):
-        eng = SimpleNamespace(prices=px, account=SimpleNamespace(sleeves={"trend": SimpleNamespace(positions=pos)}))
-        assert riskdial.spread_ok(eng, {"trend"}) is want
+    px["XRP"] = 100.0
+    hedge = {"hedge": SimpleNamespace(positions={"XRP": SimpleNamespace(qty=1.0, avg=1.0)})}
+    for pos, extra, want in ((one, hedge, False), (five, {}, False), (five, hedge, True)):
+        eng = SimpleNamespace(prices=px, account=SimpleNamespace(sleeves={"trend": SimpleNamespace(positions=pos),
+                                                                          **extra}))
+        assert riskdial.spread_ok(eng, {"trend"}) is want             # флаг без хеджа в деньгах — 60%
     monkeypatch.setenv("BETA_HEDGE", "off")
     assert riskdial.spread_ok(eng, {"trend"}) is False
 
@@ -97,3 +100,22 @@ def test_wallet_var_share_doubles_only_in_learning(monkeypatch):
     assert riskdial.school_var_share() == 0.3
     monkeypatch.setenv("CRYPTO_MODE", "live")
     assert riskdial.school_var_share() == 0.15
+
+
+def test_capsule_room_increment_counted_from_original_risk(monkeypatch):
+    """Аудитор 05.12: защищённая доля уменьшает занятое, но прирост заявки — after − now исходного, не завышенный."""
+    monkeypatch.setenv("LEARNING_MODE", "on")
+    for k in ("ALPACA_PAPER", "CRYPTO_MODE", "LIVE_TRADING_CONFIRMED"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setattr(riskdial, "capsule_var_on", lambda e: True)
+    monkeypatch.setattr(riskdial, "capsule_of", lambda e, b: "trend")
+    monkeypatch.setattr(riskdial, "capsule_bots", lambda e, c: {"trend"})
+    monkeypatch.setattr(riskdial, "capsule_hedge", lambda e, b: [])
+    monkeypatch.setattr(riskdial, "pair_extras", lambda e, b, x: [x])
+    monkeypatch.setattr(riskdial, "var_risk", lambda e, x=None, b=None: (150.0, "") if x else (100.0, ""))
+    monkeypatch.setattr(riskdial, "strong_signal", lambda e, b, s: False)
+    monkeypatch.setattr(riskdial, "capsule_var_share", lambda: 0.5)
+    monkeypatch.setattr(riskdial, "protected_share", lambda e, b: 0.5)
+    monkeypatch.setattr(riskdial, "core_cap_usd", lambda e: 200.0)
+    got, why = riskdial.capsule_var_room(None, "trend", "BTC", -1, 10.0, 500.0)
+    assert got == 10.0 and why == ""                  # занято 50 из 100, прирост 50 — входит целиком

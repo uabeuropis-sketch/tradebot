@@ -6,6 +6,8 @@ from tradebot.crypto import arena, drills, pilot, riskdial
 
 def _grid_full(tmp_path, monkeypatch):
     """Сетка заняла свой лимит риска, остальные боты простаивают."""
+    # механизм займа проверяем на книге рукава (4% капитала); на основном с 05.12 потолок — доля бюджета счёта
+    monkeypatch.setenv("BOOK_CEIL_BUDGET", "off")
     e = drills._engine(tmp_path, persist=True)
     bot = next(b for b in e.bots if b.name == "grid")
     bot.stop = 0

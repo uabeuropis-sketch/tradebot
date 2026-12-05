@@ -31,7 +31,8 @@ def test_gate_softens_only_when_shadows_prove_it(tmp_path):
     st = rulebook.stats(tmp_path, 0)
     assert rulebook.judge(st["директива Центра"]) == "soft"           # 35 теней, в среднем в плюсе, 71% выигрышей
     assert rulebook.judge(st["против рынка"]) == "hard"               # в среднем плюс, но выигрышей < половины
-    assert rulebook.key_of("против рынка: BTC падает") == ""           # закон: не дышит вовсе
+    assert rulebook.key_of("против рынка: BTC падает") == "против рынка"   # 04.12: не закон, фильтр по данным
+    assert rulebook.key_of("добор против рынка не пускаю: x") == "добор против рынка"
     assert rulebook.judge({"n": 10, "avg": 0.05, "win": 0.9}) == "hard"   # мало теней — пессимист: жёстко
     e = SimpleNamespace(cfg=SimpleNamespace(state_dir=str(tmp_path)), persist=True)
     assert rulebook.mode(e, "директива Центра Ц-1: не входить в шорт — отсев") == "soft"
@@ -50,8 +51,7 @@ def test_law_gates_never_become_soft(tmp_path):
     даже если все его тени в плюсе. Решает только Станислав карточкой; свод пишет довод в вечерний разбор."""
     from tradebot.crypto import owners
     laws = [k.replace("{coin}", "ETH") for k, (lvl, _, _) in owners.HARD_GATES.items() if lvl == owners.LAW]
-    laws += ["против рынка: BTC падает", "добор против рынка не пускаю: x",
-             "конфликт: другие боты держат лонг по ETH", "против рынка: 20% монет выше средней"]
+    laws += ["конфликт: другие боты держат лонг по ETH"]
     _virt(tmp_path, [(w + " — тень", 0.03) for w in laws for _ in range(40)])
     e = SimpleNamespace(cfg=SimpleNamespace(state_dir=str(tmp_path)), persist=True)
     for w in laws:
@@ -61,3 +61,19 @@ def test_law_gates_never_become_soft(tmp_path):
     rulebook._book(e)                                              # свод пересчитан (как раз в 10 мин в мозге)
     t = rulebook.text(tmp_path)
     assert "закон, жёстко" in t and "довод для карточки" in t
+
+
+def test_against_market_is_data_not_law(tmp_path):
+    """04.12 19:45 NY Станислав: «против рынка не входим» — наблюдение, а не закон. Фильтр живёт по теням:
+    тени отказов в минусе (сервер 04.12: основной 35 теней −1,75%, 9% в плюс; арена 1767, −1,2%, 26%) — жёстко,
+    тени докажут плюс — мягко сам, без карточки."""
+    from tradebot.crypto import owners
+    assert owners.HARD_GATES["против рынка"][0] == owners.MANDATE
+    assert owners.HARD_GATES["добор против рынка"][0] == owners.MANDATE
+    _virt(tmp_path, [("против рынка: BTC растёт", -0.0175)] * 32 + [("против рынка: BTC растёт", 0.01)] * 3)
+    e = SimpleNamespace(cfg=SimpleNamespace(state_dir=str(tmp_path)), persist=True)
+    assert rulebook.mode(e, "против рынка: BTC растёт, а заявка — шорт") == "hard"
+    p2 = tmp_path / "b"; p2.mkdir()
+    _virt(p2, [("против рынка: BTC растёт", 0.02)] * 25 + [("против рынка: BTC растёт", -0.01)] * 10)
+    e2 = SimpleNamespace(cfg=SimpleNamespace(state_dir=str(p2)), persist=True)
+    assert rulebook.mode(e2, "против рынка: BTC растёт, а заявка — шорт") == "soft"

@@ -49,6 +49,7 @@ HALF_SIZE = 0.5
 # 05.12 опись правил из реплик (docs/RULES_FROM_PHRASES_RU.md, №10, «да» Станислава 01:38 UTC): пауза после серии на
 # ОСНОВНОМ спасает деньги (75 теней, −1,32%, 31% в плюс) — там данные главнее: жёстко, пока ≥30 теней после эпохи
 # не докажут плюс, тогда ×0,5. На арене (2587 теней, −0,17%, 47%) и в прогоне истории арены — правило 8 (×0,5).
+from . import learning  # noqa: E402
 DATA_FIRST_MAIN = ("пауза после серии", "серия убытков")
 
 # Законы, по теням которых свод только пишет отчёт — довод для карточки Станиславу, режим не меняет.
@@ -160,7 +161,8 @@ def _book(e) -> dict:
         main = not hasattr(e, "arena_names")
         for k, name in HALF.items():
             c = st.get(k)
-            m_ = ("half" if judge(c) == "soft" else "hard") if main and k in DATA_FIRST_MAIN else judge_half(c)
+            m_ = ("half" if judge(c) == "soft" or learning.on() else "hard") if main and k in DATA_FIRST_MAIN \
+                else judge_half(c)
             b["rules"][k] = {"name": name, "mode": m_, "n": (c or {}).get("n", 0),
                              "avg_pct": round((c or {}).get("avg", 0.0) * 100, 2),
                              "win": round((c or {}).get("win", 0.0), 2)}
@@ -188,6 +190,11 @@ def mode(e, why: str) -> str:
     dflt = "half" if k in HALF else "hard"
     if k in DATA_FIRST_MAIN and not hasattr(e, "arena_names"):
         dflt = "hard"                      # основной: серия — по данным (опись №10), без состояния — жёстко
+        # 05.12 аудитор + режим обучения («да» Станислава 08:29 UTC: «быстрее и больше сделок, в реальном бою»):
+        # на демо в учебном режиме серия на основном — ×0,5 с тенью (правило 8), вне режима — как было
+        from . import learning
+        if learning.on():
+            return "half"
     try:
         m = (_book(e)["rules"].get(k) or {}).get("mode", dflt)
         return m if m in ("soft", "hard", "half") else "hard"

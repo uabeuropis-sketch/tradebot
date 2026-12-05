@@ -400,6 +400,22 @@ def test_neutral_leg_below_min_is_not_traded(tmp_path, monkeypatch):
     assert "нейтральной пары" not in why
 
 
+def test_soft_multiplier_does_not_push_neutral_leg_below_min_ticket(tmp_path, monkeypatch):
+    """05.12 аудитор (сервер: нейтраль 0) + LIVE-прогон: ногу $245 мягкий множитель (уверенность ×0,65) опускал до
+    $159 < $200 → отказ. Множитель уменьшает до минимального тикета, если остальные лимиты пускают; кран — отказ."""
+    from tradebot.crypto import budget
+    e = _main(tmp_path, monkeypatch)
+    c = e.cfg.coins[0]
+    px = e.prices[c]
+    monkeypatch.setenv("NEUTRAL_LEG_LIFT", "on")
+    monkeypatch.setattr(budget, "caps", lambda *a, **k: {"уверенность ×0.5 (тест)": 150.0})
+    q, verdict, why = e.brain._check_open("sch_relval", c, 300 / px, px, False)
+    assert verdict == "одобрено" and abs(abs(q) * px - 200) < 1e-6
+    monkeypatch.setattr(budget, "caps", lambda *a, **k: {"стоп-кран риск-офиса: капсула ×0.5 (тест)": 150.0})
+    q, verdict, why = e.brain._check_open("sch_relval", c, 300 / px, px, False)
+    assert q == 0 and "нейтральной пары" in why
+
+
 def test_wallet_ceiling_is_share_of_account_var_one_owner(tmp_path, monkeypatch):
     """04.12 карта конфликтов аудитора: 50 отказов «нет места: риск учебного кошелька» при свободном VaR счёта ($220 из
     $301). У риска кошелька один владелец — общий потолок счёта (riskdial): кошелёк ≤ SCHOOL_VAR_SHARE VaR счёта,

@@ -38,6 +38,11 @@ MODES = ("on", "half", "watch", "off")
 EXEMPT_ROLES = ("контроль v2", "тень v1")
 
 
+def _no_pause() -> bool:
+    """05.12 правило 8: после −7,5% капсула не выключается (ни на 7 дней, ни до человека), а торгует четвертью."""
+    return os.getenv("CRANE_NO_PAUSE", "on").strip().lower() not in ("off", "no", "0")
+
+
 def mode(book: str) -> str:
     key, default = ("CRANE_ARENA", "on") if book == "арена" else ("CRANE_MAIN", "half")
     m = os.getenv(key, default).strip().lower()
@@ -196,7 +201,9 @@ class Crane:
             den = self._den(eng, b, self.peak[b])
             dd = (eq - self.peak[b]) / den
             if dd <= -CLOSE:
-                if m == "on" and self.book == "арена" and lvl != 3:
+                if m == "on" and (_no_pause() or (self.book == "арена" and lvl != 3)):
+                    # 05.12 правило 8 единой модели («пауз нет»): позиции закрыты (закон −7,5%), дальше четверть
+                    # размера до +2,5% — на основном тоже, и второй удар не выключает капсулу, а снова закрывает
                     # арена — лаборатория: позиции закрыты, но капсула торгует четвертью размера, чтобы данные шли
                     bot.close_all(eng._ctx(), f"стоп-кран риск-офиса: −{CLOSE:.1%} от пика капсулы")
                     self.peak[b], self.level[b], self.need[b] = eq, 3, eq * (1 + RECOVER)

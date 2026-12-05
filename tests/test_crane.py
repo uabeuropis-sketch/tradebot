@@ -68,6 +68,7 @@ def test_main_default_half_only_warns_about_close(tmp_path, monkeypatch):
 
 def test_main_on_closes_and_human_resumes(tmp_path, monkeypatch):
     monkeypatch.setenv("CRANE_MAIN", "on")
+    monkeypatch.setenv("CRANE_NO_PAUSE", "off")            # старое поведение (откат правила 8)
     e = main_engine(tmp_path)
     e.crane.tick(e)
     hit(e, "trend", 0.08)
@@ -95,6 +96,7 @@ def test_recover_to_full(tmp_path):
 
 def test_arena_quarter_then_second_strike_and_spares_controls(tmp_path, monkeypatch):
     monkeypatch.delenv("CRANE_ARENA", raising=False)
+    monkeypatch.setenv("CRANE_NO_PAUSE", "off")            # старое поведение (откат правила 8)
     e = prep(ArenaEngine(CryptoConfig(coins=["SOL", "ETH"], trend_coins=["SOL", "ETH"], state_dir=tmp_path),
                          persist=False, bots=["fastbo", "orig_grid"]))
     e.crane.tick(e)
@@ -210,3 +212,19 @@ def test_school_arm_drawdown_vs_wallet_share_not_bookkeeping_capital(tmp_path, m
     sl.realized -= 0.06 * base                            # настоящий убыток 6% доли кошелька — вдвое
     e.crane.tick(e)
     assert e.crane.mult(arm) == 0.5
+
+
+def test_rule8_main_closes_then_quarter_without_pause(tmp_path, monkeypatch):
+    """05.12 чекап дня: sch_cta15 −8,6% при законе −7,5% — кран основного только советовал. Теперь закон исполняется
+    (позиции закрыты), а по правилу 8 капсула не выключается: четверть размера до +2,5%, второй удар — снова закрыть."""
+    monkeypatch.setenv("CRANE_MAIN", "on")
+    monkeypatch.delenv("CRANE_NO_PAUSE", raising=False)
+    e = main_engine(tmp_path)
+    e.crane.tick(e)
+    hit(e, "trend", 0.08)
+    ev = e.crane.tick(e)
+    assert "trend" not in e.bot_paused and e.crane.mult("trend") == 0.25 and any("четверть" in x for x in ev)
+    e.crane.peak["trend"] = e.account.sleeves["trend"].equity(e.prices)
+    hit(e, "trend", 0.08)                                  # второй удар на четверти — снова закрыть, без выключения
+    e.crane.tick(e)
+    assert "trend" not in e.bot_paused and e.crane.mult("trend") == 0.25

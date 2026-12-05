@@ -31,12 +31,27 @@ NET_CAP = float(os.getenv("BRAIN_NET_CAP", "1.00"))     # перекос все�
 # 04.12 общая модель (docs/MODEL_RU.md): FEE_EDGE_MULT из настроек; у копии арены своё — атрибут бота fee_edge
 FEE_EDGE_MULT = float(os.getenv("FEE_EDGE_MULT", "3.0") or 3.0)
 # 01.12 решение Станислава: входы против направления BTC не пускаем никому (MARKET_SIDE_GUARD=off выключает)
-def _gate(e, bot: str, why: str, soft: list):
+def _gate(e, bot: str, why: str, soft: list, coin: str = "", q: float = 0.0, price: float = 0.0):
     """Ворота живого свода (rulebook.py): тени доказали, что правило режет здоровые сделки, — учебная ставка вместо
-    отказа (fastmode, только демо); иначе — отказ, как раньше. Законы риска сюда не приходят."""
+    отказа (fastmode, только демо); ворота HALF (правило 8) — размер ×0,5 и тень полного размера в virtual.csv
+    (с той же причиной: по ней свод сам вернёт ворота в жёсткие, если тени в минусе); иначе — отказ, как раньше.
+    Законы риска сюда не приходят."""
     from . import rulebook
-    if rulebook.mode(e, why) == "soft":
+    m = rulebook.mode(e, why)
+    if m == "soft":
         return fastmode.soften(e, bot, "свод: ворота", why + " (тени ворот в плюсе — учебная ставка)", soft)
+    if m == "half":
+        r_ = fastmode.soften(e, bot, "свод: ×0,5", why + " (вместо паузы — размер ×0,5, тень полного размера)", soft)
+        if r_ is None and coin and q and price and getattr(e, "persist", False):
+            vb = getattr(e, "virtual", None)
+            if vb is not None:
+                try:
+                    from .tradedb import _atr_pct
+                    vb.add(int(e.now or 0), bot, coin, q, price, why,
+                           lambda: _atr_pct(list(e.hist.get(coin, []))[-30:], int(e.now or 0)))
+                except Exception as ex:  # noqa: BLE001 — тень не мешает входу
+                    print(f"virtual add (half) failed: {ex}", flush=True)
+        return r_
     return 0.0, "отклонено", why
 
 

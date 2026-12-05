@@ -220,7 +220,24 @@ def gold_budget(eng, bot: str) -> float | None:
         # Делили на все ноги: у pairs 6 ног по $1650 получали стоп −$17…−20 (1,2% цены, ближе часового шума),
         # лонг-ноги выбивало, книга оставалась одними шортами (02.12 FET, HYPE). Теперь — на число пар.
         n = (n + 1) // 2
-    return gold_risk(eng, bot) * eq / max(n, GOLD_SLOTS, 1)
+    base = gold_risk(eng, bot) * eq / max(n, GOLD_SLOTS, 1)
+    return max(base, trade_law_budget(eng, bot))
+
+
+def trade_law_budget(eng, bot: str) -> float:
+    """05.12 «да» Станислава (карточка 13:40 NY «Поднять бюджет золотого стопа тренда до закона сделки 1,5% счёта на
+    позицию»): у трендовой семьи ядра (GOLDEN_TRADE_LAW, по умолчанию trend,breakout) в режиме обучения на демо бюджет
+    золотого стопа позиции — закон сделки: 1% × learning.trade_k СЧЁТА, а не 2% рукава, поделённые на все позиции
+    (тренд $4,8k → $24–48 на позицию, позиции $7–116). Только основной, только демо (learning.on). 0 — не применяется."""
+    from . import learning
+    names = {x.strip() for x in os.getenv("GOLDEN_TRADE_LAW", "trend,breakout").split(",") if x.strip()}
+    if bot not in names or not learning.on() or hasattr(eng, "arena_names"):
+        return 0.0
+    try:
+        eq = float(eng.account.equity(eng.prices) or 0.0)
+    except Exception:  # noqa: BLE001
+        return 0.0
+    return 0.01 * learning.trade_k() * max(eq, 0.0)
 
 
 def plan_budget(eng, bot: str, coin: str) -> float | None:
@@ -397,6 +414,16 @@ def risk_room(eng, bot: str, coin: str, q: float, price: float) -> tuple[float, 
     if not w:                                  # 04.12 таргет загрузки: книга рукава ядра — от капитала × load_k
         from . import loadtarget
         cap *= loadtarget.k_of(eng, bot)
+    if not w and not hasattr(eng, "arena_names") and os.getenv("BOOK_CEIL_BUDGET", "on").lower() not in ("off", "no", "0"):
+        # 05.12 «да» Станислава 13:48 NY (карточка «Мерить потолок риска рукава долей бюджета счёта, а не 4% его
+        # капитала»): книга рукава ядра (4% капитала = $193 на весь тренд, 2–3 позиции при свободном бюджете $860) — не
+        # потолок; предел — доля капсулы в дневном бюджете книги (закон ≤50%, capsule_var_room), он и VaR капсулы держат
+        # риск сверху. Сделка ≤1,5%, день −10%, стопы — без изменений. Откат: BOOK_CEIL_BUDGET=off.
+        try:
+            from . import riskdial
+            cap = max(cap, riskdial.capsule_var_share() * riskdial.core_cap_usd(eng))
+        except Exception:  # noqa: BLE001
+            pass
     pos = sl.pos(coin)
     q0 = getattr(pos, "qty", 0) or 0
     q0 = q0 if q0 * q > 0 else 0.0                  # встречная заявка закрывает, а не добирает

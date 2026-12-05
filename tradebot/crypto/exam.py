@@ -130,21 +130,19 @@ def run_episode(folder: Path, a: str, b: str, bots: list[str]) -> dict:
             else:
                 os.environ[k] = v
     data = {c: load_plain_csv(str(folder), c) for c in eng.all_coins}
-    from .replay import timeline
-    idx = {c: {x.t: x for x in v if start <= x.t < t_b} for c, v in data.items()}
-    times = timeline(idx)
+    times = sorted(set.intersection(*[{x.t for x in v if start <= x.t < t_b} for v in data.values()]))
+    idx = {c: {x.t: x for x in v} for c, v in data.items()}
     warm = [t for t in times if t < t_a]
     run_t = [t for t in times if t >= t_a]
     for c in eng.all_coins:
-        eng.seed_history(c, [idx[c][t] for t in warm if t in idx[c]])
+        eng.seed_history(c, [idx[c][t] for t in warm])
     names = eng.arena_names
     eq0 = {n: eng.account.sleeves[n].equity(eng.prices) for n in names}
     peak, dd = dict(eq0), {n: 0.0 for n in names}
     n0 = {n: eng.account.sleeves[n].wins + eng.account.sleeves[n].losses for n in names}
     for t in run_t:
         for c in eng.all_coins:
-            if t in idx[c]:
-                eng.on_bar(c, idx[c][t], 3600)
+            eng.on_bar(c, idx[c][t], 3600)
         eng.end_of_slice(1.0)
         eng.events.clear()
         eng.charts.clear()

@@ -283,7 +283,7 @@ class EventsDesk:
         now = now or time.time()
         day = time.strftime("%Y-%m-%d", time.gmtime(now))
         if self.st["day"] != day:
-            self.st.update(day=day, day_pnl=0.0, bets_day=0, exited={})
+            self.st.update(day=day, day_pnl=0.0, bets_day=0, exited={}, diag={})
         self.discover(now)
         self.settle(now)
         self.manage(now)
@@ -318,8 +318,11 @@ class EventsDesk:
         for series, coin in self.series:
             if (series, coin) not in base and coin in self.st.get("no_coin", []):
                 continue
+            dg = self.st.setdefault("diag", {}).setdefault(series, {"edge": 0, "not_listed": 0, "no_price": 0,
+                                                                     "bets": 0})
             ss = self._spot_sigma(coin)
             if not ss:
+                dg["no_price"] += 1
                 if (series, coin) not in base and coin not in self.st.setdefault("no_coin", []):
                     self.st["no_coin"].append(coin)     # нет часовых цен — тип не берём (до перезапуска поиска)
                 continue
@@ -331,7 +334,9 @@ class EventsDesk:
             self.st["seen"] += len(mk)
             coin_used = sum(x["qty"] * (x["px"] + FEE) for x in self.st["pos"].values() if x["coin"] == coin)
             tm = self.type_mult(series)
-            for c in pick(mk, ss[0], ss[1], now):
+            cands = pick(mk, ss[0], ss[1], now)
+            dg["edge"] = max(dg["edge"], len(cands))         # 05.12: почему ставок меньше цели — видно по типам
+            for c in cands:
                 coin_room = bank * self.coin_cap - coin_used
                 if coin_room <= 0 or room <= 0:
                     break
@@ -350,6 +355,7 @@ class EventsDesk:
                 try:
                     lst = self.a.listed(c["event"])
                     if lst and c["ticker"] not in lst:
+                        dg["not_listed"] += 1
                         continue                            # у Alpaca нет этого контракта
                     done, px = self.a.order(c["ticker"], c["side"], "buy", q, c["ask"])
                 except Exception as e:  # noqa: BLE001
@@ -365,6 +371,7 @@ class EventsDesk:
                 coin_used += done * (px + FEE)
                 room -= done * (px + FEE)
                 self.st["bets_day"] = self.st.get("bets_day", 0) + 1
+                dg["bets"] += 1
                 self._csv("trades.csv", {"time": int(now), "ticker": c["ticker"], "side": c["side"], "action": "buy",
                                          "qty": done, "px": round(px, 2), "p_model": round(c["p"], 3),
                                          "edge": round(c["edge"], 3), "pnl": "", "why": c["title"]})
@@ -444,7 +451,8 @@ class EventsDesk:
                 "day_pnl": round(self.st["day_pnl"], 2), "calibration": self.calibration(),
                 "errors": self.st["errors"], "last_error": self.st["last_error"], "scans": self.st["scans"],
                 "markets_seen": self.st["seen"], "bets_day": self.st.get("bets_day", 0), "target_day": self.target,
-                "series": [s for s, _ in self.series], "by_type": self.calib_by_type()}
+                "series": [s for s, _ in self.series], "by_type": self.calib_by_type(),
+                "diag": self.st.get("diag", {})}
 
 
 def evening_text(state_dir) -> str:

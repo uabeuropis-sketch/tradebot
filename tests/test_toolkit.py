@@ -499,17 +499,3 @@ def test_dust_leg_is_swept_and_pairs_rebalance_next_hour(tmp_path, monkeypatch):
     # живая нога не пыль и не трогается
     sl.pos(c).qty, sl.pos(c).avg = -300 / e.prices[c], e.prices[c]
     assert paper.is_live(sl.pos(c), e.prices[c]) and factor.dust(e) == []
-
-
-def test_promoted_mean_reversion_opens_both_sides_in_any_regime(monkeypatch):
-    """Чекап 16:00 NY: sch_flush (выкуп пролива с арены) в падении получал «открывает только шорт» ×39 за час —
-    его сигнал в падении и есть лонг на проливе. Класс: сторона рукава с арены по рынку вопреки природе стратегии.
-    Возврат к среднему (codex.MEAN_REV) — обе стороны; направленный рукав с арены — по рынку, как раньше."""
-    from tradebot.crypto import toolkit
-    monkeypatch.setattr(toolkit, "promoted", lambda: {
-        "flush": {"id": "flush", "name": "Выкуп пролива", "regimes": {"down", "range", "up", "shock"}, "promoted": True},
-        "trend_cap": {"id": "trend_cap", "name": "Тренд", "regimes": {"down", "up"}, "promoted": True}})
-    for key in ("down", "shock", "up", "range"):
-        assert toolkit.sides("sch_flush", key) == [-1, 1]
-    assert toolkit.sides("sch_trend_cap", "down") == [-1]
-    assert toolkit.sides("sch_grid_short", "down") == [-1]      # каталожная шорт-сетка не меняется

@@ -294,8 +294,6 @@ class PyramidBot(RiskBot):
             return
         if "entry" in s:
             self._flat(coin)
-        if not ctx.can_open:
-            return
         reg = s.get("reg", 0)
         if reg > 0 and bar.high > s["hh"]:
             d, px = 1, max(s["hh"], bar.open)
@@ -303,10 +301,18 @@ class PyramidBot(RiskBot):
             d, px = -1, min(s["ll"], bar.open)
         else:
             return
+        if not ctx.can_open:
+            # 05.12 аудитор: пирамида ядра — 0 позиций за весь обвал, ни одной заявки мозгу. Пробой, не ставший
+            # заявкой, теперь виден в состоянии (state.json → bots.pyramid.<монета>.miss): кто его съел до мозга
+            s["miss"] = [int(ctx.now), "пробой есть, входы закрыты движком (can_open: пауза, место, книга режимов)"]
+            return
         stop = px - d * self.stop_atr * s["atr"]
         why = f"пирамида: пробой 10-дневного {'максимума' if d > 0 else 'минимума'}, рынок {'растёт' if d > 0 else 'падает'}"
         if self.enter(coin, d, px, stop, 0.0, ctx, why, n=1, last=px):
             s["take"] = 0.0
+        elif not ctx.account.sleeves[self.name].pos(coin).qty:
+            s["miss"] = [int(ctx.now), f"пробой есть, заявка не ушла: размер ${self.size_usd(ctx, px, stop):,.0f} "
+                                       f"(≤ $5 или лимит позиций на сторону)"]
         s["hh"], s["ll"] = float("inf"), 0.0      # повторный вход только после пересчёта на закрытии часа
 
 

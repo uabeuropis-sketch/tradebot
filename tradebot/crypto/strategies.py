@@ -536,6 +536,33 @@ class BreakoutBot(Bot):
                     ctx.account.close(self.name, coin, hist[-1].close,
                                       f"пробой: режим рынка — {'рост' if self.desk > 0 else 'падение'}, "
                                       f"закрываю позицию против режима")
+        self._topup_brk(coin, hist, ctx)
+
+    def _topup_brk(self, coin, hist, ctx) -> None:
+        """05.12 аудитор и чекапы (H7): позиция пробоя, открытая до 565 старым размером, при живом режиме в её сторону
+        доводится до цели по риску счёта и текущему стопу (люстра/канал) — ребаланс к цели, как у CTA-фондов.
+        Позиция < TOPUP_MIN (50%) цели, не чаще раза в TOPUP_H (4) ч; законы режет мозг. TOPUP=off — откат."""
+        if not self.risk_acct or os.getenv("TOPUP", "on").lower() in ("off", "no", "0") or not hist or not ctx.can_open:
+            return
+        s = self.st[coin]
+        q = ctx.account.sleeves[self.name].pos(coin).qty
+        d = 1 if q > 0 else -1
+        if not q or (s.get("reg") or 0) * d <= 0:
+            return
+        if ctx.now - s.get("topup_t", 0) < float(os.getenv("TOPUP_H", "4") or 4) * 3600:
+            return
+        px = hist[-1].close
+        stop = self._stop_of(coin, q)
+        if not stop or (stop - px) * d >= 0:
+            return
+        target, rs = self._cap_by_stop(ctx, px, stop, float("inf"))
+        have = abs(q) * px
+        if not target or target == float("inf") or have >= float(os.getenv("TOPUP_MIN", "0.5") or 0.5) * target:
+            return
+        s["topup_t"] = ctx.now
+        ctx.account.fill(self.name, coin, d * (target - have) / px, px, False,
+                         f"пробой: довожу позицию до цели (${have:,.0f} → ${target:,.0f}), режим в её сторону, "
+                         f"стоп {stop:.6g} — ребаланс к цели{rs}", edge=abs(px - stop) / px)
 
     # 05.12 фирменная модель Mercury (разбор упущенной прибыли 04–05.12): стоп пробоя — канал 2 дней, как у «черепах».
     # После обвала канал остаётся далеко (SOL: стоп 70,87 при цене 57, ~$120 риска на одной монете) — бюджет риска
@@ -943,7 +970,27 @@ class TrendBot(Bot):
                 s.update(stopped=False, sig_px=px)
                 self._enter(coin, hist, ctx, sig, atr, px, bars4, retry=True)
             elif q and (q > 0) == (sig > 0) and ctx.can_open and "entry" in s:
-                self._add(coin, ctx, sig, atr, px)
+                if not self._topup(coin, hist, ctx, sig, atr, px, bars4, q):
+                    self._add(coin, ctx, sig, atr, px)
+
+    def _topup(self, coin, hist, ctx, sig, atr, px, bars4, q) -> bool:
+        """05.12 аудитор и чекапы (H7: медиана позиций тренда ядра — 4% цели): позиции, открытые до 565 старым
+        размером, стояли крошками при живом сигнале. Как у CTA-фондов (ребаланс к цели по волатильности): позиция
+        меньше TOPUP_MIN (50%) цели, сигнал жив — добор до цели по текущему стопу (_enter add=True: не сверх полного
+        размера). Не чаще раза в TOPUP_H (4) ч на монету; законы режет мозг. Только рукава с риском от счёта (ядро);
+        TOPUP=off — откат."""
+        if not self.risk_acct or os.getenv("TOPUP", "on").lower() in ("off", "no", "0") or not atr:
+            return False
+        s = self.st[coin]
+        if ctx.now - s.get("topup_t", 0) < float(os.getenv("TOPUP_H", "4") or 4) * 3600:
+            return False
+        target, _ = self._cap_by_stop(ctx, px, px - sig * self.stop_atr * atr, float("inf"))
+        have = abs(q) * px
+        if not target or have >= float(os.getenv("TOPUP_MIN", "0.5") or 0.5) * target:
+            return False
+        s["topup_t"] = ctx.now
+        self._enter(coin, hist, ctx, sig, atr, px, bars4, add=True)
+        return True
 
     # 05.12 доливки (правило модели «доливка + подтягивающий стоп», Станислав 08:17–08:20 UTC и 18:36 UTC): каждые
     # add_atr ATR хода по позиции — доливка, размер растёт с силой тренда (×1, ×1,5, ×2 — PYR_ADD_STEP), стоп всей

@@ -99,8 +99,6 @@ def main() -> int:
     lines = ["| окно | main | правка | разница |", "|---|---|---|---|"]
     for w in WINDOWS:
         b, h = res[("base", w)]["month"], res[("head", w)]["month"]
-        if b is None or h is None:     # 05.12: прогон без итога (мало свечей) — внятная причина, а не TypeError
-            raise SystemExit(f"{w}: прогон без итога (main={b}, правка={h}) — проверь данные истории в --data")
         bad = h < b - TOL
         ok &= not bad
         lines.append(f"| {w} | {b:+.2%}/мес | {h:+.2%}/мес | {h - b:+.2%} {'❌' if bad else '✅'} |")

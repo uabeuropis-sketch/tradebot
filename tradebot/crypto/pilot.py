@@ -486,9 +486,9 @@ def risk_room(eng, bot: str, coin: str, q: float, price: float) -> tuple[float, 
         from . import loadtarget
         if loadtarget.k_of(eng, bot) > 1:
             acc_eq = eng.account.equity(eng.prices or {coin: price})
-            k_tr = loadtarget.TRADE_RISK_MAX * acc_eq / (fl * abs(q))
+            k_tr = loadtarget.trade_risk_max() * acc_eq / (fl * abs(q))     # учебный режим — learning.trade_k()
             if k_tr < k:
-                return max(0.0, k_tr), (f"риск сделки до стопа ≤ {loadtarget.TRADE_RISK_MAX:.0%} счёта "
+                return max(0.0, k_tr), (f"риск сделки до стопа ≤ {loadtarget.trade_risk_max() * 100:g}% счёта "
                                         f"(множитель загрузки ×{loadtarget.k_of(eng, bot):g})")
     return k, ("" if k >= 1 else why)
 

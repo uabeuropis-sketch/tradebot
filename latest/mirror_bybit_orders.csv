@@ -1750,3 +1750,4 @@ time_utc,client_order_id,symbol,side,position_side,qty,note
 2026-12-05T02:31:02,mrc-13738-BTC-sch.out.exit.na,BTCUSDT,BUY,SHORT,0.000315198,пропуск: доля меньше шага биржи
 2026-12-05T03:00:05,mrc-13782-BTC-sch.in.half.na,BTCUSDT,SELL,SHORT,0.004,отправлен лимиткой maker 43970.1 (попытка 3)
 2026-12-05T03:06:06,mrc-13783-PEPE-grd.out.step.na,1000PEPEUSDT,BUY,SHORT,10700,отправлен лимиткой maker 0.002703 (закрытие 21% позиции биржи)
+2026-12-05T04:01:03,mrc-13805-BTC-sch.out.exit.na,BTCUSDT,BUY,SHORT,0.004,отправлен (закрытие 85% позиции биржи)

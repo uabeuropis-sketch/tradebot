@@ -964,7 +964,10 @@ def shock_keeper(e, coin: str, bar, seconds: int) -> list[str]:
             rng = [x[2] - x[3] for x in done[:-2]] or [0.0]
             avg = sum(rng) / len(rng)
             a, c = done[-2], done[-1]
-            against = all(((x[4] < x[1]) if q > 0 else (x[4] > x[1])) for x in (a, c))
+            # сигнал — событие, а не состояние: лот судим только свечой, закрывшейся после его рождения.
+            # 05.12: шорт BTC открывался и закрывался 4 раза за 4 мин по одной и той же паре свечей (чекап 06:30 NY)
+            fresh = c[0] + 300 > t0
+            against = fresh and all(((x[4] < x[1]) if q > 0 else (x[4] > x[1])) for x in (a, c))
             if avg > 0 and against and all((x[2] - x[3]) >= kf * avg for x in (a, c)):
                 why, kind = "сетка в шоке: две 5-мин свечи против с размахом ×2 — выходим за минуты", "fast"
         if why:

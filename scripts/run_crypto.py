@@ -814,6 +814,11 @@ def departments_hour(eng, arena, panel, cfg, today, heads_hour: int, depts: bool
                     passport.run(cfg.state_dir, list(eng.account.sleeves), now=eng.now or None)
                 except Exception as e:  # noqa: BLE001
                     print(f"passport hour error: {type(e).__name__}: {e}", flush=True)
+                try:                           # 05.12 аудитор: табло писалось только вечерним разбором и застряло
+                    from tradebot.crypto import scoreboard   # на 03.12 — теперь раз в час, как паспорта
+                    scoreboard.build(cfg.state_dir, eng, now=eng.now or None)
+                except Exception as e:  # noqa: BLE001
+                    print(f"scoreboard hour error: {type(e).__name__}: {e}", flush=True)
                 from tradebot.crypto import expectancy
                 culled = []
                 for e_, bk in ((eng, "основной"), (arena, "арена")):

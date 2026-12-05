@@ -47,6 +47,12 @@ PROTOCOLS = (
      "owner": "риск-офис: crane (CRANE_MAIN=on)",
      "insurance": "закрыть позиции капсулы, дальше четверть размера до +2,5% (правило 8: без выключения)",
      "exit": "капсула вернула +2,5% на четверти"},
+    {"key": "series_blame", "name": "серия убытков бота — вина не стратегии",
+     "sign": "в разборах inquest большинство обрывов серии — решение, исполнение, данные или связь (brain.series_owner)",
+     "owner": "виновный слой по разбору: мозг (решение), отдел исполнения, отдел данных",
+     "insurance": "размер бота не режется; повторы причины уходят Центру предложением (inquest.repeats); "
+                  "обрыв в стратегии — правило 8: ×0,5 + тень",
+     "exit": "следующие сделки бота без обрыва в этом слое"},
 )
 
 
@@ -71,6 +77,10 @@ def active(eng) -> list[dict]:
             out.append({**PROTOCOLS[1], "now": why + ("" if betahedge.on() else "; BETA_HEDGE выключен")})
     except Exception:  # noqa: BLE001 — протоколы не мешают торговле
         pass
+    so = getattr(eng, "__dict__", {}).get("series_owner") or {}
+    if so:
+        out.append({**PROTOCOLS[6], "now": "; ".join(f"{b}: обрыв «{c['break']}» ({c['dept'] or '—'}, "
+                                                     f"{c['share']:.0%} из {c['rows']})" for b, c in list(so.items())[:4])})
     return out
 
 

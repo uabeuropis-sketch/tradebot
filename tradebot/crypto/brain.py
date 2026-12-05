@@ -55,6 +55,33 @@ def _gate(e, bot: str, why: str, soft: list, coin: str = "", q: float = 0.0, pri
     return 0.0, "отклонено", why
 
 
+def _series_culprit(e, bot: str):
+    """Виновный слой серии убытков бота по разборам inquest (05.12, Станислав). Нет каталога/разборов — None."""
+    sd = getattr(getattr(e, "cfg", None), "state_dir", None)
+    if not sd or not getattr(e, "persist", False):
+        return None
+    try:
+        from . import inquest
+        n = int(os.getenv("OVERSIGHT_COOLDOWN_STREAK", "5"))
+        return inquest.series_culprit(sd / "tradedb", bot, max(n, (getattr(e, "loss_run", None) or {}).get(bot, 0)))
+    except Exception:  # noqa: BLE001 — разбор не мешает торговле
+        return None
+
+
+def _series_skip(e, bot: str, c, what: str) -> bool:
+    """True — серия не вина стратегии: размер бота не режем, вопрос к виновному слою (отмечается в series_owner
+    движка для размышлений мозга и надзора). Обрыв в стратегии или разборов мало — False (правило 8: ×0,5 + тень)."""
+    from . import inquest
+    if not inquest.series_not_bot(c):
+        return False
+    so = e.__dict__.setdefault("series_owner", {})
+    if (so.get(bot) or {}).get("break") != c["break"]:
+        print(f"серия {bot} ({what}): обрыв «{c['break']}» у {c['dept'] or '—'} в {c['share']:.0%} из {c['rows']} "
+              f"разборов — бота не режу, вопрос к слою", flush=True)
+    so[bot] = {**c, "t": int(e.now or 0), "what": what}
+    return True
+
+
 def _is_neutral_book(bot: str) -> bool:
     from .codex import is_neutral
     return is_neutral(bot)
@@ -705,7 +732,8 @@ class Brain:
             if r_ is not None:
                 return r_
         _relax_pauses(e, bot, coin)
-        if cd.get(bot, 0) > (e.now or 0):
+        culprit = _series_culprit(e, bot)   # 05.12: серия — сначала виновный слой, не наказание бота по умолчанию
+        if cd.get(bot, 0) > (e.now or 0) and not _series_skip(e, bot, culprit, "пауза после серии"):
             # право мозга (oversight.py, 01.12): пауза новых входов после серии убытков; не аномалия, бот исправен.
             # 04.12 боевой режим демо (fastmode.py): на арене и в учебном кошельке — учебная ставка ×0,25, не отказ
             r_ = _gate(e, bot, "пауза после серии убытков", soft, coin=coin, q=q, price=price)   # правило 8: ×0,5
@@ -723,7 +751,7 @@ class Brain:
             from .oversight import COOLDOWN_H
             st = self.__dict__.setdefault("streak_block", {})
             t0 = st.setdefault(bot, e.now or 0)
-            if (e.now or 0) - t0 < COOLDOWN_H * 3600:
+            if (e.now or 0) - t0 < COOLDOWN_H * 3600 and not _series_skip(e, bot, culprit, f"серия {lr}"):
                 r_ = _gate(e, bot, f"серия убытков: {lr} убытков подряд — вместо паузы размер ×0,5", soft,
                            coin=coin, q=q, price=price)                             # правило 8
                 if r_:

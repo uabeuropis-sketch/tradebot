@@ -31,6 +31,81 @@ NET_CAP = float(os.getenv("BRAIN_NET_CAP", "1.00"))     # перекос все�
 # 04.12 общая модель (docs/MODEL_RU.md): FEE_EDGE_MULT из настроек; у копии арены своё — атрибут бота fee_edge
 FEE_EDGE_MULT = float(os.getenv("FEE_EDGE_MULT", "3.0") or 3.0)
 # 01.12 решение Станислава: входы против направления BTC не пускаем никому (MARKET_SIDE_GUARD=off выключает)
+def _gate(e, bot: str, why: str, soft: list, coin: str = "", q: float = 0.0, price: float = 0.0):
+    """Ворота живого свода (rulebook.py): тени доказали, что правило режет здоровые сделки, — учебная ставка вместо
+    отказа (fastmode, только демо); ворота HALF (правило 8) — размер ×0,5 и тень полного размера в virtual.csv
+    (с той же причиной: по ней свод сам вернёт ворота в жёсткие, если тени в минусе); иначе — отказ, как раньше.
+    Законы риска сюда не приходят."""
+    from . import rulebook
+    m = rulebook.mode(e, why)
+    if m == "soft":
+        return fastmode.soften(e, bot, "свод: ворота", why + " (тени ворот в плюсе — учебная ставка)", soft)
+    if m == "half":
+        r_ = fastmode.half(e, bot, why, soft)
+        if r_ is None and coin and q and price and getattr(e, "persist", False):
+            vb = getattr(e, "virtual", None)
+            if vb is not None:
+                try:
+                    from .tradedb import _atr_pct
+                    vb.add(int(e.now or 0), bot, coin, q, price, why,
+                           lambda: _atr_pct(list(e.hist.get(coin, []))[-30:], int(e.now or 0)))
+                except Exception as ex:  # noqa: BLE001 — тень не мешает входу
+                    print(f"virtual add (half) failed: {ex}", flush=True)
+        return r_
+    return 0.0, "отклонено", why
+
+
+def _series_culprit(e, bot: str):
+    """Виновный слой серии убытков бота по разборам inquest (05.12, Станислав). Нет каталога/разборов — None."""
+    sd = getattr(getattr(e, "cfg", None), "state_dir", None)
+    if not sd or not getattr(e, "persist", False):
+        return None
+    try:
+        from . import inquest
+        n = int(os.getenv("OVERSIGHT_COOLDOWN_STREAK", "5"))
+        return inquest.series_culprit(sd / "tradedb", bot, max(n, (getattr(e, "loss_run", None) or {}).get(bot, 0)))
+    except Exception:  # noqa: BLE001 — разбор не мешает торговле
+        return None
+
+
+def _series_skip(e, bot: str, c, what: str, coin: str = "", q: float = 0.0) -> bool:
+    """True — серия не вина стратегии: размер бота не режем, вопрос к виновному слою (отмечается в series_owner
+    движка для размышлений мозга и надзора). Обрыв в стратегии или разборов мало — False (правило 8: ×0,5 + тень).
+    05.12 цикл исправления (remedy.py): правка корня влита — серия обнулена, полный размер (шаг 6); спорный случай —
+    довод лучших кошельков и «вход не похож на проигравшие» — в _situation_pass (серию не обнуляют)."""
+    from . import inquest, remedy
+    if remedy.on() and getattr(e, "persist", False):
+        n = max(int(os.getenv("OVERSIGHT_COOLDOWN_STREAK", "5")), (getattr(e, "loss_run", None) or {}).get(bot, 0))
+        losses = remedy._losses(e, bot, n)
+        since = remedy._ts(losses[0].get("close_utc", "")) if losses else 0.0   # начало серии; не знаем — не сбрасываем
+        if since and remedy.fix_reset(e, bot, since):
+            return True
+    if not inquest.series_not_bot(c):
+        return False
+    so = e.__dict__.setdefault("series_owner", {})
+    if (so.get(bot) or {}).get("break") != c["break"]:
+        print(f"серия {bot} ({what}): обрыв «{c['break']}» у {c['dept'] or '—'} в {c['share']:.0%} из {c['rows']} "
+              f"разборов — бота не режу, вопрос к слою", flush=True)
+    so[bot] = {**c, "t": int(e.now or 0), "what": what}
+    return True
+
+
+def _situation_pass(e, bot: str, c, coin: str, q: float) -> bool:
+    """Цикл исправления, шаги 3 и 5 (remedy.py): True — этот вход полным размером, хотя серия бота идёт. Серию не
+    обнуляет: следующий вход, похожий на проигравшие, снова получит ×0,5 + тень."""
+    from . import inquest, remedy
+    if not (remedy.on() and getattr(e, "persist", False) and coin and q):
+        return False
+    n = max(int(os.getenv("OVERSIGHT_COOLDOWN_STREAK", "5")), (getattr(e, "loss_run", None) or {}).get(bot, 0))
+    losses = remedy._losses(e, bot, n)
+    sd = getattr(getattr(e, "cfg", None), "state_dir", None)
+    if c is None and len(losses) >= inquest.SERIES_MIN_ROWS and sd and remedy.wallets_vote(sd, coin, q) > 0:
+        return True                          # спорно, а лучшие кошельки на нашей стороне — не режем, решит тень
+    if c is not None and c.get("break") == "стратегия" and not remedy.situation_hit(losses, coin, q):
+        return True                          # вина стратегии, но вход не похож на проигравшие — полный размер
+    return False
+
+
 def _is_neutral_book(bot: str) -> bool:
     from .codex import is_neutral
     return is_neutral(bot)
@@ -44,6 +119,55 @@ def _neutral(bot: str) -> bool:
     return is_neutral(bot)
 MARKET_SIDE_MIN_BETA = float(os.getenv("MARKET_SIDE_MIN_BETA", "0.3"))
 ADD_AGAINST_ATR = float(os.getenv("ADD_AGAINST_ATR", "2"))   # добор против хода ≥2 ATR за сутки не пускаем (арена 29.11–01.12: такие доборы −$17 на позицию, до 2 ATR +$5)
+
+
+def side_skew_why(e, bot: str, q: float) -> str:
+    """05.12 диверсификация (Станислав: «один тренд провалился — весь день провалился; где независимые корзины?»).
+    Как у мультистратов (Millennium, Citadel, Balyasny: лимит перекоса книги, чистая экспозиция у нуля): если одна
+    сторона книги основного уже держит больше SIDE_SKEW_MAX (60%) риска до стопов, новый вход В ТУ ЖЕ сторону — размером
+    ×SIDE_SKEW_SIZE (0,5). Вход в противоположную сторону, нейтральные книги и хедж не режутся — свободный риск уходит
+    туда. Это фильтр размера, не запрет (правило 8). Только основной; 0 — выключить."""
+    if not q or hasattr(e, "arena_names") or _neutral(bot) or bot == "hedge":
+        return ""
+    mx = _f_env("SIDE_SKEW_MAX", 0.6)
+    if mx <= 0 or mx >= 1:
+        return ""
+    try:
+        # 05.12 Станислав: «лимиты динамические — на обвале BTC максимально забираем прибыль с падения». Сильный рынок
+        # (factor.strong) в сторону заявки — перекос допускается до SIDE_SKEW_MAX_STRONG (80%); дальше — всё равно ×0,5,
+        # чтобы книга не стала одной ставкой.
+        from . import factor
+        if factor.strong(e) == (1 if q > 0 else -1):
+            mx = max(mx, min(0.95, _f_env("SIDE_SKEW_MAX_STRONG", 0.8)))
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from .pilot import open_risk
+        sl = e.account.sleeves
+        lo = sum(open_risk(e, b, 1) for b in sl)
+        sh = sum(open_risk(e, b, -1) for b in sl)
+    except Exception:  # noqa: BLE001 — проверка не должна мешать торговле
+        return ""
+    tot = lo + sh
+    if tot <= 0 or tot < _f_env("SIDE_SKEW_MIN_RISK", 0.005) * (e.account.equity(e.prices or {}) or 0):
+        return ""
+    same = lo if q > 0 else sh
+    if same / tot <= mx:
+        return ""
+    return (f"перекос книги: {'лонги' if q > 0 else 'шорты'} держат {same / tot:.0%} риска до стопов (> {mx:.0%}) — "
+            f"вход в ту же сторону ×{_f_env('SIDE_SKEW_SIZE', 0.5):g}, противоположная сторона и пары без урезания")
+
+
+def _leg_lift() -> bool:
+    """05.12 загрузка: поднимать ногу нейтральной пары до NEUTRAL_MIN_LEG, если места хватает (NEUTRAL_LEG_LIFT)."""
+    return os.getenv("NEUTRAL_LEG_LIFT", "on").lower() not in ("off", "no", "0")
+
+
+def _f_env(key: str, default: float) -> float:
+    try:
+        return float(os.getenv(key, str(default)))
+    except ValueError:
+        return default
 
 
 def _on_env(key: str, default: str = "on") -> bool:
@@ -158,9 +282,8 @@ class Brain:
         if rights.enabled() and p.qty * open_part >= 0:
             # 04.12 право мозга «boost»: размер нового входа ×1…×1,5; дальше режут все лимиты как обычно
             open_part *= rights.boost_for(e, bot)
-        if p.qty * open_part >= 0:
-            from . import regime_book            # 04.12 закон «нет плохих ботов»: сетка в общем шоке — лот ×0,5
-            open_part *= regime_book.shock_lot(e, bot)
+        # 04.12 единая модель: лот сетки в шоке (regime_book.shock_lot) — теперь край в общем списке лимитов
+        # (_check_open), а не множитель до проверки: раньше он перемножался со стоп-краном и просадкой (×0,5 × ×0,5).
         self._conv = (1.0, "")
         try:                                     # 04.12 слой 2 динамичных лимитов (riskdial.py): размер от уверенности
             from . import riskdial
@@ -184,6 +307,13 @@ class Brain:
                 from . import pessimist
                 q2, pw = pessimist.check(e, self, bot, coin, approved, price, p)
                 if pw:
+                    # 04.12 единая модель: пессимист — советник, он меняет размер, но не ниже пола CUT_FLOOR от
+                    # разрешённого законами (урезания не перемножаются; советник не отказывает — owners.py)
+                    hq = getattr(self, "_hard_q", None)
+                    fl = float(os.getenv("CUT_FLOOR", "0.5"))
+                    if hq and fl > 0 and (hq > 0) == (approved > 0) and abs(q2) < fl * abs(hq):
+                        q2 = min(abs(approved), fl * abs(hq)) * (1 if approved > 0 else -1)
+                        pw += f"; урезания не перемножаются: итог ×{fl:g} от разрешённого лимитами"
                     approved, verdict = q2, ("урезано" if q2 else "отклонено")
                     why = (why + "; " if why else "") + pw
             except Exception as ex:  # noqa: BLE001
@@ -243,6 +373,10 @@ class Brain:
             return q, verdict, why
         self._dir_notes = notes
         if refuse:
+            from . import fastmode as _fm, rulebook
+            if rulebook.mode(self.eng, refuse) == "soft" and _fm.applies(self.eng, bot):
+                # живой свод: тени директив в плюсе (04.12: +1,7% в среднем, 69% в плюс) — учебная ставка, а не отказ
+                return q * _fm.size(), "урезано", f"{refuse} — тени директив в плюсе: учебная ставка ×{_fm.size():g}"
             return 0.0, "отклонено", refuse
         if q2 != q:
             return q2, "урезано", "директива Центра: размер вдвое" + (f"; {why}" if verdict == "урезано" else "")
@@ -648,20 +782,37 @@ class Brain:
             self._anomaly(bot, "заявка на открытие во время паузы")
             return 0.0, "отклонено", f"портфель на паузе ({e.paused})"
         if bot in e.bot_paused:
-            self._anomaly(bot, "заявка на открытие, хотя бот на паузе")
-            return 0.0, "отклонено", "бот на паузе"
+            from . import pauses
+            if not pauses.center_half(e, bot):
+                self._anomaly(bot, "заявка на открытие, хотя бот на паузе")
+                return 0.0, "отклонено", "бот на паузе"
+            center_pause = True                  # 05.12 правило 8: пауза Центра на демо — ×0,5 + тень, не стоп
+        else:
+            center_pause = False
         from . import rights
         rg = rights.get(e) if rights.enabled() else None
         off = rg.active(e.now or 0, "bot_off", bot) if rg else None
-        if off:
-            return 0.0, "отклонено", f"мозг выключил бота ({off['id']}): {off['why']}"
         cd = getattr(e, "cooldown", None) or {}
         soft: list = []                        # 04.12 мягкие отказы, ставшие учебной ставкой (fastmode.py)
+        if center_pause:
+            r_ = _gate(e, bot, f"пауза Центра: {e.bot_paused[bot][7:80]}", soft, coin=coin, q=q, price=price)
+            if r_:
+                return r_
+        if off:
+            # 04.12 единая модель (правило №5 «советник не отказывает»; аудитор: П-69 держал sch_pairs_rev 12 ч по
+            # таймеру): bot_off — совет ИИ-мозга. На демо (арена, кошелёк) — учебная ставка ×0,25: бот даёт свежие
+            # закрытия, по ним право снимается условием (rights.tick). Ядро основного и живые деньги — отказ, как было.
+            # 05.12 правило 8: ворота HALF — ×0,5 и тень полного размера на любом демо-счёте (ядро тоже), живые — отказ.
+            r_ = _gate(e, bot, f"мозг выключил бота ({off['id']}): {off['why']}", soft, coin=coin, q=q, price=price)
+            if r_ is not None:
+                return r_
         _relax_pauses(e, bot, coin)
-        if cd.get(bot, 0) > (e.now or 0):
+        culprit = _series_culprit(e, bot)   # 05.12: серия — сначала виновный слой, не наказание бота по умолчанию
+        if (cd.get(bot, 0) > (e.now or 0) and not _series_skip(e, bot, culprit, "пауза после серии", coin, q)
+                and not _situation_pass(e, bot, culprit, coin, q)):
             # право мозга (oversight.py, 01.12): пауза новых входов после серии убытков; не аномалия, бот исправен.
             # 04.12 боевой режим демо (fastmode.py): на арене и в учебном кошельке — учебная ставка ×0,25, не отказ
-            r_ = fastmode.soften(e, bot, "пауза после серии", "пауза после серии убытков", soft)
+            r_ = _gate(e, bot, "пауза после серии убытков", soft, coin=coin, q=q, price=price)   # правило 8: ×0,5
             if r_:
                 return r_
         # 01.12: серия убытков видна сразу при закрытии сделки (engine.loss_run), а не раз в 5 минут надзора —
@@ -676,9 +827,11 @@ class Brain:
             from .oversight import COOLDOWN_H
             st = self.__dict__.setdefault("streak_block", {})
             t0 = st.setdefault(bot, e.now or 0)
-            if (e.now or 0) - t0 < COOLDOWN_H * 3600:
-                r_ = fastmode.soften(e, bot, "серия убытков",
-                                       f"{lr} убытков подряд — мозг перекрыл входы сразу, ставлю паузу", soft)
+            if (e.now or 0) - t0 < COOLDOWN_H * 3600 and not _series_skip(e, bot, culprit, f"серия {lr}", coin, q):
+                # 05.12 шаг 3/5 (remedy.py): вход не похож на проигравшие — полный размер, серия жива
+                r_ = None if _situation_pass(e, bot, culprit, coin, q) else _gate(
+                    e, bot, f"серия убытков: {lr} убытков подряд — вместо паузы размер ×0,5", soft,
+                    coin=coin, q=q, price=price)                                    # правило 8
                 if r_:
                     return r_
             else:
@@ -733,7 +886,14 @@ class Brain:
             plan_side = rb.startswith("план мозга:") and " сейчас только " in rb
             if not (rb.startswith("книга режимов: рынок —") or plan_side):
                 return 0.0, "отклонено", rb
-            r_ = fastmode.soften(e, bot, "план: сторона" if plan_side else "книга режимов", rb, soft)
+            if plan_side and getattr(e, "arena_names", None) is None:
+                # 05.12 один владелец — свод (rulebook.HALF): на основном план мозга по стороне режет прибыль
+                # (аудитор: n=47, +0,72%, верен в 40%; опись: 51 тень, +0,47%) — ×0,5 + тень полного размера,
+                # ≥30 теней после эпохи в минусе — жёстко само. На арене (896 теней, −2,65%) — учебная ставка, как было.
+                r_ = _gate(e, bot, "план мозга: сторона — " + rb[len("план мозга:"):].strip(), soft,
+                           coin=coin, q=q, price=price)
+            else:
+                r_ = fastmode.soften(e, bot, "план: сторона" if plan_side else "книга режимов", rb, soft)
             if r_:
                 return r_
         from . import toolkit
@@ -745,8 +905,11 @@ class Brain:
         if mkt and (q > 0) != (mkt > 0) and not sch_free and not neutral and not own:
             # 03.12 А-3: нога рыночно-нейтральной книги (пары, relval) — не ставка против рынка: без неё книга
             # остаётся с одними шортами в падении и становится направленной (pairs 02.12: лонги отсечены, 3 шорта)
-            # 01.12 решение Станислава: рынок повернул — против рынка не входим
-            return 0.0, "отклонено", f"против рынка: {e.mkt_why}"
+            # 01.12 наблюдение Станислава «рынок повернул — против рынка не входим». 04.12 19:45 NY он уточнил: это
+            # наблюдение, а не закон. Фильтр по данным: дышит по теням (rulebook), владелец — owners.HARD_GATES (мандат)
+            r_ = _gate(e, bot, f"против рынка: {e.mkt_why}", soft)
+            if r_:
+                return r_
         cc = self.corr_cap(bot, coin, q, price)
         if cc:
             return 0.0, "отклонено", cc
@@ -763,6 +926,9 @@ class Brain:
         # проходила мимо законов ниже (против рынка, С-5, Т-2, конфликт, дневной стоп Р-7, лимиты и риск Р-9).
         # Теперь это ещё один лимит размера в общем списке: работает самый строгий, проверки идут до конца.
         soft_caps: dict = {}
+        skw = side_skew_why(e, bot, q)
+        if skw:
+            soft_caps[skw] = _f_env("SIDE_SKEW_SIZE", 0.5)
         vs = self.vol_spike() if not hasattr(e, "arena_names") else 0.0
         if vs >= float(os.getenv("VOL_SPIKE_X", "3")):
             soft_caps[(f"всплеск волатильности: час BTC в {vs:.1f} раза шире среднего за сутки — "
@@ -783,7 +949,8 @@ class Brain:
         if bside and (q > 0) != (bside > 0) and self._range_exempt(bot):
             bside = 0           # 02.12 копии *_range: возврат к среднему в боковике работает от обоих краёв (см. ниже)
         if bside and (q > 0) != (bside > 0) and not _neutral(bot) and not sch_free and not own:
-            # 01.12 решение Станислава («чтобы я больше не видел сделок против рынка»): после −$2 066 тренд-шортов
+            # 01.12 наблюдение Станислава («чтобы я больше не видел сделок против рынка»; 04.12: не закон, а
+            # фильтр по данным — дышит по теням через rulebook): после −$2 066 тренд-шортов
             # на растущем рынке вход и добор против направления BTC не пускаем никому, а не только при ширине 60%.
             # Исключения: рыночно-нейтральные книги (пары, страховка) и монеты, почти не зависящие от BTC.
             # 04.12 08:20 UTC Станислав: «BTC без приоритета — берём от него только то, что в плюс, как у топов».
@@ -793,7 +960,9 @@ class Brain:
             md = os.getenv("MARKET_SIDE_MODE", "hard").strip().lower()
             msg = f"против рынка: {bwhy}, а заявка — {'лонг' if q > 0 else 'шорт'}"
             if md not in ("soft", "mid"):
-                return 0.0, "отклонено", msg
+                r_ = _gate(e, bot, msg, soft)
+                if r_:
+                    return r_
             try:
                 from . import factor, scenarios
                 b_ = scenarios.beta(e, coin) if coin != "BTC" else 1.0
@@ -803,7 +972,9 @@ class Brain:
             hi = b_ is None or b_ >= float(os.getenv("MARKET_SIDE_HIGH_BETA", "0.7"))
             pen = float(os.getenv("MARKET_SIDE_PENALTY", "0.5"))
             if md == "mid" and hi and st_:
-                return 0.0, "отклонено", msg + " (высокая бета, сильный BTC)"
+                r_ = _gate(e, bot, msg + " (высокая бета, сильный BTC)", soft)
+                if r_:
+                    return r_
             if hi and (st_ or md == "mid"):
                 soft_caps[msg + f" — бета {b_ if b_ is not None else 1:.2f}, размер ×{pen:g}"] = pen
         desk = getattr(e, "desk", None)
@@ -816,8 +987,10 @@ class Brain:
             # новых шортов и доборов в шорт нет; ≤30% — нет лонгов. В росте и падении сторону и так задаёт отдел режима.
             br = getattr(desk, "breadth", 0.5)
             if (q < 0 and br >= gate) or (q > 0 and br <= 1 - gate):
-                return 0.0, "отклонено", (f"против рынка: {br:.0%} монет выше средней за 10 дней — "
-                                          f"{'шорт' if q < 0 else 'лонг'} не открываю")
+                r_ = _gate(e, bot, (f"против рынка: {br:.0%} монет выше средней за 10 дней — "
+                                    f"{'шорт' if q < 0 else 'лонг'} не открываю"), soft)
+                if r_:
+                    return r_
         if (_on_env("ADD_AGAINST_GUARD") and not _neutral(bot)
                 and acc.sleeves[bot].pos(coin).qty * q > 0):
             # 01.12 азбука (Станислав: «не детский садик»): не усредняемся против сильного хода. Монета за сутки ушла
@@ -828,14 +1001,16 @@ class Brain:
                                           f"{abs(run):.1f} часовых диапазона против позиции (порог {ADD_AGAINST_ATR:g})")
         from . import codex                     # 01.12 свод законов: азбука трейдинга — жёстко, без теней
         law = codex.check(self, bot, coin, q, price)
-        if law and law[0] == "С-5":
-            # 04.12 (правила №10/11): С-5 — закон стратегии (ожидание), а не риска счёта. На демо (арена, учебный
-            # кошелёк) — учебная ставка ×0,25 вместо отказа: только так бот даёт свежие закрытия и выходит из запрета по
-            # условию (codex.c5_lift). Основной счёт — BRAIN_FAST_MAIN по карточке, живые деньги — всегда отказ.
-            r_ = fastmode.soften(e, bot, "С-5 проба", f"закон {law[0]}: {law[1]}", soft)
+        skipped: tuple = ()
+        while law and law[0] in ("С-5", "П-1") and law[0] not in skipped:
+            # 04.12 (правила №10/11): С-5 — закон стратегии (ожидание), П-1 — «без мести», а не законы риска счёта.
+            # 05.12 правило 8: ворота HALF — размер ×0,5 и тень полного размера (бот даёт свежие закрытия и выходит из
+            # С-5 по условию codex.c5_lift); тени в минусе ≥30 — свод сам вернёт жёсткий отказ. Живые деньги — отказ.
+            r_ = _gate(e, bot, f"закон {law[0]}: {law[1]}", soft, coin=coin, q=q, price=price)
             if r_:
                 return r_
-            law = codex.check(self, bot, coin, q, price, skip=("С-5",))   # остальные законы азбуки — как всегда
+            skipped += (law[0],)
+            law = codex.check(self, bot, coin, q, price, skip=skipped)   # остальные законы азбуки — как всегда
         if law:
             return 0.0, "отклонено", f"закон {law[0]}: {law[1]}"
         bobj0 = next((b for b in getattr(e, "bots", []) if b.name == bot), None)
@@ -867,16 +1042,17 @@ class Brain:
             # и когда BTC и 60%+ монет идут против позиции, мозг добор не пускает. Стоп и выходы бота не трогаем.
             side, why = self._breadth()
             if side and side * q < 0:
-                return 0.0, "отклонено", f"добор против рынка не пускаю: {why}"
+                r_ = _gate(e, bot, f"добор против рынка не пускаю: {why}", soft)
+                if r_:
+                    return r_
         ban = (getattr(e, "side_ban", None) or {}).get(bot)
         if ban and ban[1] > (e.now or 0) and ban[0] * q > 0:
             # 01.12 право мозга (oversight._side_ban): эта сторона у бота доказанно проигрывает против текущего рынка —
             # пока рынок идёт против неё, новых входов и доборов в неё нет. Выходы и стопы бота не трогаем.
             side, why = self._breadth()
             if side and side * q < 0:
-                r_ = fastmode.soften(e, bot, "сторона выключена",
-                                       f"сторона «{'лонг' if q > 0 else 'шорт'}» выключена мозгом: {ban[2]}; "
-                                       f"рынок против неё ({why})", soft)
+                r_ = _gate(e, bot, f"сторона выключена: «{'лонг' if q > 0 else 'шорт'}» выключена мозгом: {ban[2]}; "
+                                   f"рынок против неё ({why})", soft, coin=coin, q=q, price=price)   # правило 8
                 if r_:
                     return r_
         if e.cfg.no_conflict and not toolkit.is_school(bot):
@@ -898,11 +1074,32 @@ class Brain:
             if core and (core > 0) == (q > 0):
                 return 0.0, "отклонено", (f"кошелёк не дублирует ядро: ядро уже держит {'лонг' if core > 0 else 'шорт'} "
                                           f"по {coin} — рукав берёт другие монеты")
+        from .betahedge import NAME as _HEDGE
+        hq = acc.sleeves[_HEDGE].pos(coin).qty if bot != _HEDGE and _HEDGE in acc.sleeves else 0.0
+        if hq and (hq > 0) != (q > 0) and coin in (e.prices or {}):
+            # 05.12 единая модель, правило «один владелец»: бета-хедж — страховка книги, а не ставка; он не держит
+            # монету против стратегии. Стратегия входит встречно — хедж уступает монету сразу (снова встанет на
+            # другой монете из HEDGE_COINS на следующем пересмотре), а не блокирует вход «конфликтом».
+            acc.close(_HEDGE, coin, e.prices[coin], f"{bot} входит в {coin}: бета-хедж уступает монету стратегии")
         if e.cfg.no_conflict and not mkt:          # разворот по рынку «конфликт» не блокирует (Р-8, 01.12)
-            others = sum(sl.pos(coin).qty for b, sl in acc.sleeves.items() if b != bot)
+            # 05.12 Д-66 по семьям (Станислав 20:38 NY, опись правил из реплик п. 5; тени основного: 21, +1,6%, 71% —
+            # правило резало прибыль): у мультистратов поды держат встречные позиции по одной бумаге, неттинг делает
+            # исполнение. Встречная позиция запрещена только внутри ОДНОЙ семьи стратегий (сетка против сетки — это
+            # «комиссия за ноль»); разные идеи (тренд и возврат к среднему, CTA и выкуп пролива) — можно.
+            from .codex import family as _cfam
+            from .regime_book import family as _rfam
+            objs = {b_.name: b_ for b_ in getattr(e, "bots", [])}
+
+            def _fam(name):          # семья книги режимов (CTA ядра = тренд, лесенка/DCA/выкуп = возврат к среднему)
+                o_ = objs.get(name)
+                return (_rfam(o_) if o_ is not None else "") or _cfam(name)
+            fam_ = _fam(bot)
+            others = sum(sl.pos(coin).qty for b, sl in acc.sleeves.items() if b != bot and _fam(b) == fam_)
             if others * (1 if q > 0 else -1) < 0:
-                return 0.0, "отклонено", (f"конфликт: другие боты держат {'лонг' if others > 0 else 'шорт'} по {coin}, "
-                                          f"встречную позицию не открываю")
+                r_ = _gate(e, bot, (f"конфликт: другие боты держат {'лонг' if others > 0 else 'шорт'} по {coin} "
+                                    f"(та же семья «{fam_}»), встречную позицию не открываю"), soft)
+                if r_:
+                    return r_
         if self._too_frequent(bot):
             self._anomaly(bot, "слишком частые заявки")
             return 0.0, "отклонено", f"больше {self._open_limit(bot)} открытий за час"
@@ -1046,6 +1243,20 @@ class Brain:
             # 03.12 учебный кошелёк: стратегия против рынка (лонг после капитуляции) — только малым размером и с пометкой
             caps["ПРОТИВ РЫНКА (учебный кошелёк): размер ×" + os.getenv("SCHOOL_AGAINST_SIZE", "0.5")] = \
                 usd * float(os.getenv("SCHOOL_AGAINST_SIZE", "0.5"))
+        r24 = self._r24(bot, coin, q)            # 05.12 Р-24: шорт монеты, которая за сутки сильнее BTC на 20%+ — ×0,5
+        if r24:
+            caps[r24] = usd * _f_env("R24_SIZE", 0.5)
+            vb = getattr(e, "virtual", None)
+            if vb is not None and getattr(e, "persist", False):
+                try:                             # тень полного размера: по ней свод решит, оставить ли фильтр
+                    vb.add(int(e.now or 0), bot, coin, q, price, r24,
+                           lambda: _atr_pct(list(e.hist.get(coin, []))[-30:], int(e.now or 0)))
+                except Exception as ex:  # noqa: BLE001
+                    print(f"virtual add (Р-24) failed: {ex}", flush=True)
+        from . import regime_book as _rb         # 04.12 «нет плохих ботов»: сетка в общем шоке — лот ×0,5 (край, не множитель)
+        lot_k = _rb.shock_lot(e, bot)
+        if lot_k < 1:
+            caps[f"шок: лот сетки ×{lot_k:g} (книга режимов)"] = usd * lot_k
         from . import continuity                 # 01.12 Mercury 2.0: Центр молчит при открытом С1 — входы вдвое
         if continuity.mult(e) < 1:
             caps["автопилот: Центр молчит при инциденте С1"] = usd * continuity.mult(e)
@@ -1077,7 +1288,13 @@ class Brain:
             nm = neutral_min_leg(bot)
             if nm > mo:
                 mo = nm
-                if min(room, usd) < nm:    # 04.12: нога нейтральной пары меньше минимума — комиссии съедают
+                if usd < nm <= room and _leg_lift():
+                    # 05.12 загрузка (диагноз на истории OOS: ~2 тыс. отказов «нога пары < $200», нейтральная книга
+                    # 0): стратегия посчитала ногу меньше минимума, а места по ВСЕМ лимитам хватает — нога поднимается
+                    # до минимума, как минимальный тикет у фондов. Законы не ослабляются: room — минимум всех
+                    # лимитов (риск сделки, VaR, бета, 50%, золотая книга). Откат: NEUTRAL_LEG_LIFT=off.
+                    usd, q = nm, sign * nm / price
+                elif min(room, usd) < nm:  # 04.12: нога нейтральной пары меньше минимума — комиссии съедают
                     return 0.0, "отклонено", (f"нога нейтральной пары ${min(room, usd):,.0f} < ${nm:,.0f}: "
                                               f"комиссии съедят доход, рукав не торгует (край «{name}»)")
         if soft and room >= mo:
@@ -1088,6 +1305,24 @@ class Brain:
         if room < mo:
             return 0.0, "отклонено", f"нет места: {name}"
         return sign * room / price, "урезано", f"{name}: ${usd:,.0f} → ${room:,.0f}"
+
+    def _r24(self, bot: str, coin: str, q: float) -> str:
+        """05.12 Р-24 (вечернее совещание 04.12: ALGO +25% за сутки при рынке −16%, шорт сетки и тренда — золотой стоп):
+        фильтр размера, не запрет. Шорт монеты основного, которая за 24 ч сильнее BTC на R24_GAP (20%) и больше, —
+        размер ×R24_SIZE (0,5). Нейтральные книги и арена (там свой Р-24) — без него."""
+        e = self.eng
+        if (q >= 0 or coin == "BTC" or getattr(e, "arena_names", None) is not None or _neutral(bot)
+                or os.getenv("R24", "on").lower() in ("off", "no", "0")):
+            return ""
+        h, hb = (e.hist or {}).get(coin) or [], (e.hist or {}).get("BTC") or []
+        if len(h) < 25 or len(hb) < 25 or not h[-25].close or not hb[-25].close:
+            return ""
+        rc, rb_ = h[-1].close / h[-25].close - 1, hb[-1].close / hb[-25].close - 1
+        gap = _f_env("R24_GAP", 0.20)
+        if rc - rb_ < gap:
+            return ""
+        return (f"Р-24: {coin} за сутки {rc:+.0%} при BTC {rb_:+.0%} (сильнее на {rc - rb_:.0%} ≥ {gap:.0%}) — "
+                f"шорт размером ×{_f_env('R24_SIZE', 0.5):g}")
 
     def _run_atr(self, coin: str) -> float | None:
         """Ход монеты за 24 ч в часовых диапазонах ATR(14): +3 — выросла на 3 диапазона."""

@@ -81,9 +81,15 @@ def test_brain_blocks_opposite_positions_between_bots(tmp_path, monkeypatch):
     monkeypatch.setenv("CODEX_HARD", "off")     # проверяем другой механизм на искусственном рынке; свод — tests/test_codex.py
     e = _eng(tmp_path)
     p = e.prices["SOL"]
+    """05.12 Д-66 по семьям: встречная позиция запрещена внутри одной семьи (тренд против CTA ядра), а разные идеи
+    (тренд и сетка) могут держать встречные позиции — как поды фондов, неттинг на исполнении."""
     e.account.fill("trend", "SOL", -100 / p, p, False, "тест")         # тренд в шорте
-    e.account.fill("grid", "SOL", 50 / p, p, True, "тест")             # сетка хочет лонг
-    assert e.account.last_filled == 0 and "конфликт" in e.brain.recent[-1][7]
+    e.account.fill("grid", "SOL", 50 / p, p, True, "тест")             # сетка — другая идея: встречно можно
+    assert e.account.last_filled > 0, e.brain.recent[-1][7]
+    from tradebot.crypto import regime_book
+    monkeypatch.setattr(regime_book, "family", lambda b: "одна")       # та же семья: встречно нельзя
+    e.account.fill("breakout", "SOL", 50 / p, p, True, "тест")
+    assert e.account.last_filled == 0 and "конфликт" in e.brain.recent[-1][7] and "семья" in e.brain.recent[-1][7]
     e.account.fill("ladder", "SOL", -50 / p, p, True, "тест")          # в ту же сторону можно
     assert e.account.last_filled < 0
     e.account.fill("trend", "SOL", 100 / p, p, False, "тест")          # выход тренда не блокируется

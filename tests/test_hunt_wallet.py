@@ -101,7 +101,8 @@ def test_no_reentry_right_after_stop(tmp_path, monkeypatch):
     hunt_wallet._CACHE["mt"] = 0
     b.on_bar(c, bar, e._ctx())
     stop = b.st[c]["stop"]
-    assert e.account.sleeves["sch_hunt_short"].pos(c).qty < 0
+    q1 = e.account.sleeves["sch_hunt_short"].pos(c).qty
+    assert q1 < 0
     up = Bar(bar.t + 60, bar.close, stop * 1.01, bar.close, stop * 1.005)
     b.on_bar(c, up, e._ctx())                                    # стоп выбило
     assert not e.account.sleeves["sch_hunt_short"].pos(c).qty
@@ -109,7 +110,8 @@ def test_no_reentry_right_after_stop(tmp_path, monkeypatch):
     _feed(e, c, -1, e.now)                                       # новый проход сканера с тем же сигналом
     hunt_wallet._CACHE["mt"] = 0
     b.on_bar(c, bar, e._ctx())
-    assert not e.account.sleeves["sch_hunt_short"].pos(c).qty
+    # 05.12 правило 8: месть (П-1) — не отказ, а повторный вход не больше половины первого (+ тень полного размера)
+    assert abs(e.account.sleeves["sch_hunt_short"].pos(c).qty) <= 0.5 * abs(q1) + 1e-9
     assert b.st[c]["cool_until"] >= e.now + hunt_wallet.COOL_S - 120
 
 

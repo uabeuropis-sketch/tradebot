@@ -78,7 +78,9 @@ def test_against_market_small_and_marked(tmp_path, monkeypatch):
     assert 0 < q < q0 and "ПРОТИВ РЫНКА" in why, why
 
 
-def test_wallet_guard_pauses_only_wallet(tmp_path, monkeypatch):
+def test_wallet_drawdown_halves_share_not_pause(tmp_path, monkeypatch):
+    """05.12 правило 8 (опись правил из реплик, п. 8): просадка кошелька −10% — доля ×0,5 до условия «отыграл половину»,
+    а не пауза; ядро не трогаем. Сторож класса «таймер-пауза вместо условия»."""
     e = _main(tmp_path, monkeypatch)
     e.desk.state = -1
     toolkit.tick(e)
@@ -88,11 +90,12 @@ def test_wallet_guard_pauses_only_wallet(tmp_path, monkeypatch):
         s.capital *= 0.5                                  # книга режимов забрала капитал — это не убыток
     assert toolkit.tick(e) == "" and not toolkit.guard(e)
     sch[0].realized -= 0.11 * w                           # настоящий убыток 11% кошелька
-    assert "−10%" in toolkit.tick(e)
-    c = e.cfg.coins[0]
-    q, _, why = e.brain._check_open("sch_grid_short", c, -0.01, e.prices[c], False)
-    assert q == 0 and "на паузе" in why
-    assert all(v == 0 for n, v in regime_book.main_weights("down", e).items() if toolkit.is_school(n))
+    full = {n: v for n, v in regime_book.main_weights("down", e).items() if toolkit.is_school(n)}
+    assert "−10%" in toolkit.tick(e) and toolkit.dd_mult(e) == 0.5 and not toolkit.guard(e)
+    half = {n: v for n, v in regime_book.main_weights("down", e).items() if toolkit.is_school(n)}
+    assert sum(full.values()) > 0 and abs(sum(half.values()) - 0.5 * sum(full.values())) < 1e-9
+    sch[0].realized += 0.07 * w                           # отыграл больше половины просадки — доля снова полная
+    assert "снова полная" in toolkit.tick(e) and toolkit.dd_mult(e) == 1.0
 
 
 def test_load_old_state_gives_wallet_no_phantom_money(tmp_path, monkeypatch):
@@ -382,8 +385,13 @@ def test_neutral_leg_below_min_is_not_traded(tmp_path, monkeypatch):
     assert neutral_min_leg("sch_grid_short") == 0
     c = e.cfg.coins[0]
     px = e.prices[c]
+    monkeypatch.setenv("NEUTRAL_LEG_LIFT", "off")
     q, verdict, why = e.brain._check_open("sch_relval", c, 40 / px, px, False)
     assert q == 0 and verdict == "отклонено" and "нейтральной пары" in why
+    # 05.12 загрузка: места по всем лимитам хватает — нога поднимается до минимума, а не отклоняется
+    monkeypatch.setenv("NEUTRAL_LEG_LIFT", "on")
+    q, verdict, why = e.brain._check_open("sch_relval", c, 40 / px, px, False)
+    assert verdict == "одобрено" and abs(abs(q) * px - 200) < 1e-6
     monkeypatch.setenv("NEUTRAL_MIN_LEG", "0")
     q, verdict, why = e.brain._check_open("sch_relval", c, 40 / px, px, False)
     assert "нейтральной пары" not in why
@@ -395,6 +403,7 @@ def test_wallet_ceiling_is_share_of_account_var_one_owner(tmp_path, monkeypatch)
     рукав ≤ SCHOOL_SLEEVE_SHARE доли кошелька. Свой потолок суммы стопов (SCHOOL_BOOK_RISK) в режиме var не решает."""
     from tradebot.crypto import pilot, riskdial
     e = _main(tmp_path, monkeypatch)
+    monkeypatch.setenv("SCHOOL_VAR_BORROW", "0")                 # здесь проверяется сама доля, без долга (05.12)
     c, c2 = e.cfg.coins[0], e.cfg.coins[1]
     px = e.prices
     e.account.fill("sch_rally_short", c, -300 / px[c], px[c], True, "тест")
@@ -499,3 +508,104 @@ def test_dust_leg_is_swept_and_pairs_rebalance_next_hour(tmp_path, monkeypatch):
     # живая нога не пыль и не трогается
     sl.pos(c).qty, sl.pos(c).avg = -300 / e.prices[c], e.prices[c]
     assert paper.is_live(sl.pos(c), e.prices[c]) and factor.dust(e) == []
+
+
+def test_promoted_mean_reversion_opens_both_sides_in_any_regime(monkeypatch):
+    """Чекап 16:00 NY: sch_flush (выкуп пролива с арены) в падении получал «открывает только шорт» ×39 за час —
+    его сигнал в падении и есть лонг на проливе. Класс: сторона рукава с арены по рынку вопреки природе стратегии.
+    Возврат к среднему (codex.MEAN_REV) — обе стороны; направленный рукав с арены — по рынку, как раньше."""
+    from tradebot.crypto import toolkit
+    monkeypatch.setattr(toolkit, "promoted", lambda: {
+        "flush": {"id": "flush", "name": "Выкуп пролива", "regimes": {"down", "range", "up", "shock"}, "promoted": True},
+        "trend_cap": {"id": "trend_cap", "name": "Тренд", "regimes": {"down", "up"}, "promoted": True}})
+    for key in ("down", "shock", "up", "range"):
+        assert toolkit.sides("sch_flush", key) == [-1, 1]
+    assert toolkit.sides("sch_trend_cap", "down") == [-1]
+    assert toolkit.sides("sch_grid_short", "down") == [-1]      # каталожная шорт-сетка не меняется
+
+
+def test_pair_legs_are_judged_together_by_var_ceilings(tmp_path, monkeypatch):
+    """04.12 аудитор 16:55 NY: в 21:00 UTC sch_pairs попросил ноги $222–334, но первая нога (шорт BTC) несла всю бету
+    и упёрлась в «дневной риск учебного кошелька $54 из $45», а гасящая её лонг-нога до проверки не дошла. Класс: проверка
+    риска по одной ноге у нейтральной книги. Ноги одного пересмотра судятся вместе (riskdial.pair_extras): пара, у
+    которой VaR вместе не выше остатка, проходит; одиночная направленная заявка режется как раньше."""
+    from tradebot.crypto import riskdial
+    monkeypatch.setenv("RISK_CORE_MODE", "var")
+    monkeypatch.setenv("RISK_PAIR_JOINT", "on")
+    e = _main(tmp_path, monkeypatch)
+    monkeypatch.setenv("SCHOOL_VAR_BORROW", "0")                 # здесь проверяется сама доля, без долга (05.12)
+    px = e.prices
+    a = [c for c in e.cfg.coins if riskdial.tier(e, c) == "A"]
+    gate, e.account.gate = e.account.gate, None
+    e.account.fill("sch_rally_short", a[0], -500 / px[a[0]], px[a[0]], True, "тест")   # кошелёк уже в шорт
+    e.account.gate = gate
+    bot = next(b for b in e.bots if b.name == "sch_pairs_rev")
+    school = {b for b in e.account.sleeves if riskdial._school(b)}
+    now, _ = riskdial.var_risk(e, None, school)
+    monkeypatch.setenv("SCHOOL_VAR_SHARE", str((now + 1.0) / riskdial.core_cap_usd(e)))   # почти полон
+    c1, c2 = a[1], a[0]
+    one = (c1, -1, 6.0, 300.0)
+    ok_alone, why = riskdial.wallet_var_room(e, "sch_pairs_rev", *one)
+    assert ok_alone < 6.0 and "учебного кошелька" in why      # одна нога-шорт — режется
+    bot.plan_legs = {c1: (-300.0, 0.02), c2: (300.0, 0.02)}   # пересмотр: шорт c1 + лонг c2 гасит бету кошелька
+    try:
+        ok_pair, why2 = riskdial.wallet_var_room(e, "sch_pairs_rev", *one)
+        assert ok_pair == 6.0, why2                           # пара вместе VaR не повышает — проходит целиком
+        okc, _ = riskdial.core_room(e, "sch_pairs_rev", *one)
+        assert okc == 6.0
+    finally:
+        bot.plan_legs = {}
+    # направленный рукав не получает «пару» из чужого плана
+    ok_dir, _ = riskdial.wallet_var_room(e, "sch_retest_short", *one)
+    assert ok_dir < 6.0
+    # книга, что открывает ноги по одной в разные часы (relval: want), судится по одной ноге: её первая нога могла бы
+    # остаться голой сверх потолка (критик 05.12), пары не откатываются
+    rv = next(b for b in e.bots if b.name == "sch_relval")
+    old, rv.want = getattr(rv, "want", {}), {c1: -1, c2: 1}
+    try:
+        ok_rv, _ = riskdial.wallet_var_room(e, "sch_relval", *one)
+        assert ok_rv < 6.0
+    finally:
+        rv.want = old
+
+
+def test_pair_joint_is_off_by_default_each_leg_alone(monkeypatch):
+    """05.12 ИИ-критик PR 496: суд ног пары вместе оставляет голую первую ногу сверх потолка VaR, если вторую отклонят.
+    Пока нет защиты сироты-ноги, по умолчанию каждая нога судится одна (RISK_PAIR_JOINT=off), как на main."""
+    from tradebot.crypto import riskdial
+    monkeypatch.delenv("RISK_PAIR_JOINT", raising=False)
+    order = ("BTC", -1, 6.0, 300.0)
+    assert riskdial.pair_extras(object(), "sch_pairs_rev", order) == [order]
+
+
+def test_pair_enters_whole_or_not_at_all(tmp_path, monkeypatch):
+    """Критик 05.12: потолки VaR судят ногу вместе с парой — значит, если вторую сторону отклонили, первая нога не
+    должна остаться голой (сирота держалась бы час сверх потолка). Пара входит целиком или откатывается сразу."""
+    e = _main(tmp_path, monkeypatch)
+    bot = next(b for b in e.bots if b.name == "sch_pairs_rev")
+    sl = e.account.sleeves[bot.name]
+    hour = int(e.now // 3600)
+    coins = [c for c in bot.st if c in e.prices]
+    bot.score = {c: (hour, 0.01 * i) for i, c in enumerate(coins)}
+    bot.last_rebal, bot.k = None, 2
+    # открытие шорт-ноги отклоняется (закрытие лонга — нет: выходы мозг не блокирует)
+    e.account.gate = lambda b, c, q, px, mk, why: (0.0 if b == bot.name and q < 0 and sl.pos(c).qty <= 0 else q)
+    bot._rebalance(e._ctx(), hour)
+    assert not any(p.qty for p in sl.positions.values()), "лонг-нога осталась без второй стороны"
+    assert not bot.plan_legs
+
+
+def test_wallet_borrows_free_account_risk(tmp_path, monkeypatch):
+    """05.12 загрузка: риск-бюджет счёта занят на 29%, а кошелёк упирался в свои 15%. Кошелёк берёт в долг половину
+    СВОБОДНОГО дневного риска счёта, но не больше 40% потолка; при занятом счёте долга нет; выключатель — 0."""
+    from tradebot.crypto import riskdial
+    e = _main(tmp_path, monkeypatch)
+    full = riskdial.core_cap_usd(e)
+    base = riskdial.school_var_share() * full
+    b = riskdial._school_borrow(e, 0.0)                               # счёт пуст — долг упирается в 40% потолка
+    assert abs(b - (0.40 * full - base)) < 1e-6
+    assert riskdial._school_borrow(e, full) == 0.0                    # счёт занят целиком — долга нет
+    mid = riskdial._school_borrow(e, full - 0.1 * full)               # свободно 10% — долг половина свободного
+    assert abs(mid - 0.05 * full) < 1e-6
+    monkeypatch.setenv("SCHOOL_VAR_BORROW", "0")
+    assert riskdial._school_borrow(e, 0.0) == 0.0

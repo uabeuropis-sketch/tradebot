@@ -895,7 +895,12 @@ class TrendBot(Bot):
             bot.early_frac = float(os.getenv("TREND_EARLY", "0") or 0)
         except ValueError:
             bot.early_frac = 0.0
-        bot.retry_1h = os.getenv("TREND_RETRY_1H", "off").strip().lower() in ("on", "1", "yes")
+        rv = os.getenv("TREND_RETRY_1H", "off").strip().lower()
+        bot.retry_1h = rv in ("on", "1", "yes", "half")
+        # 05.12 (аудитор, двойник ветки скорости trend_retry1h +$103 против +$164 у контроля; Станислав: «доказанные
+        # двойники — включай»): «half» — повторный часовой вход половинным размером рядом с трендом ядра (правило 8:
+        # при сомнении — меньший размер, а не запрет). Вход на 4ч закрытии — полный, как был.
+        bot.retry_k = 0.5 if rv == "half" else 1.0
         return bot
 
     @staticmethod
@@ -926,6 +931,9 @@ class TrendBot(Bot):
             return
         b4 = self._bars4(hist)
         if len(b4) >= 2:
+            rk = float(getattr(self, "retry_k", 1.0) or 1.0)
+            if rk < 1:
+                ctx = Ctx(ctx.account, ctx.prices, ctx.mult * rk, ctx.can_open, ctx.now)
             self._enter(coin, hist, ctx, sig, atr, px, b4, retry=True)
 
     def _early_hour(self, coin, hist, ctx):

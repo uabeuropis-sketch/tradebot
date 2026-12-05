@@ -34,7 +34,7 @@ def test_bot_off_refuses_entries_and_gap(tmp_path, monkeypatch):
     c = e.cfg.coins[0]
     e.prices = {c: 100.0}
     q, _, why = e.brain._check_open("trend", c, 1.0, 100.0, False)
-    assert q == 0 and "мозг выключил бота" in why
+    assert abs(q) <= 0.5 + 1e-9 and "мозг выключил бота" in why   # 05.12 правило 8: ×0,5 + тень (ядро демо тоже)
     assert rights.get(e).grant(e, _r(kind="boost", bot="trend", val=1.5), e.now + 60).startswith("⛔")   # одна за 2 ч
 
 
@@ -99,3 +99,40 @@ def test_pulse_code_boosts_unblocked_book_bots_on_low_load(tmp_path, monkeypatch
     assert names[0] in txt and names[1] not in txt
     assert rights.boost_for(e, names[0]) > 1 or any(x in names[0] for x in ("grid", "ladder", "dca"))
     assert pulse.code_act(e, "Т7", e.now) == ""
+
+
+def test_bot_off_lifted_by_condition_not_clock(tmp_path, monkeypatch):
+    """04.12 единая модель (аудитор, П-69): выключение снимается сменой режима или учебными сделками в плюсе."""
+    e = _eng(tmp_path, monkeypatch)
+    rg = rights.get(e)
+    assert rg.grant(e, _r(kind="bot_off", bot="trend", hours=12), e.now).startswith("✅")
+    assert rg.active(e.now, "bot_off", "trend")
+    sl = e.account.sleeves["trend"]
+    sl.wins += 3
+    sl.realized += 5.0
+    rg.tick(e, e.now + 60)
+    assert not rg.active(e.now + 60, "bot_off", "trend")
+
+
+def test_bot_off_lifted_when_regime_changes(tmp_path, monkeypatch):
+    e = _eng(tmp_path, monkeypatch)
+    rg = rights.get(e)
+    rg.grant(e, _r(kind="bot_off", bot="grid", hours=12), e.now)
+    it = rg.active(e.now, "bot_off", "grid")
+    it["desk0"] = 1
+    monkeypatch.setattr(rights, "_desk_state", lambda eng: -1)
+    rg.tick(e, e.now + 60)
+    assert not rg.active(e.now + 60, "bot_off", "grid")
+
+
+def test_bot_off_is_training_bet_for_school_arm(tmp_path, monkeypatch):
+    """Совет не отказывает: на демо рукав кошелька, выключенный мозгом, торгует учебной ставкой."""
+    monkeypatch.setenv("SCHOOL", "on")
+    monkeypatch.setenv("MAIN_STRATEGY", "v2")
+    e = _eng(tmp_path, monkeypatch)
+    arm = next(b.name for b in e.bots if b.name.startswith("sch_"))
+    rights.get(e).grant(e, _r(kind="bot_off", bot=arm), e.now)
+    c = e.cfg.coins[0]
+    e.prices = {c: 100.0}
+    q, _, why = e.brain._check_open(arm, c, 1.0, 100.0, False)
+    assert "мозг выключил бота" not in why or q != 0 or "учебн" in why

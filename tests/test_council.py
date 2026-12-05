@@ -122,12 +122,14 @@ def test_arena_starts_council_copies(tmp_path, monkeypatch):
     assert b.trail_r == 1.5 and a.learn_rules == {"fastbo": {("режим", "падение")}}
 
 
-def test_conflict_rejections_logged_once_per_hour(tmp_path):
+def test_conflict_rejections_logged_once_per_hour(tmp_path, monkeypatch):
     e = Engine(CryptoConfig(coins=["SOL"], trend_coins=["SOL"], state_dir=tmp_path), persist=True)
     t0 = 1_764_000_000 - 1_764_000_000 % 3600
     e.hist["SOL"] = [Bar(t0 + i * 3600, 100, 101, 99, 100) for i in range(30)]
     e.now = t0 + 29 * 3600
     e.prices = {"SOL": 100.0}
+    from tradebot.crypto import regime_book
+    monkeypatch.setattr(regime_book, "family", lambda b: "одна")   # 05.12 Д-66: встречно нельзя только в своей семье
     e.account.fill("trend", "SOL", -1, 100.0, True, "шорт")
     for i in range(5):
         e.now += 60

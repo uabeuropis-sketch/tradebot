@@ -158,6 +158,15 @@ class Rights:
             it["eq0"] = float(sl.equity(eng.prices or {})) if sl is not None else 0.0
         except Exception:  # noqa: BLE001
             it["eq0"] = 0.0
+        if kind == "bot_off":
+            # 04.12 единая модель: снятие условием, а не часами — режим рынка при выключении и итог учебных сделок
+            it["desk0"] = _desk_state(eng)
+            try:
+                sl = eng.account.sleeves.get(bot)
+                it["n0"] = int(sl.wins + sl.losses) if sl is not None else 0
+                it["c0"] = float(sl.realized - sl.fees - sl.funding) if sl is not None else 0.0
+            except Exception:  # noqa: BLE001
+                it["n0"], it["c0"] = 0, 0.0
         self.n += 1
         it["id"] = f"П-{self.n}"
         self.items.append(it)
@@ -192,6 +201,8 @@ class Rights:
             reason = ""
             if it["until"] <= now:
                 reason = "срок вышел"
+            elif it["kind"] == "bot_off" and _off_lift(eng, it):
+                reason = _off_lift(eng, it)
             else:
                 try:
                     sl = eng.account.sleeves.get(it["bot"])
@@ -207,7 +218,7 @@ class Rights:
                         setattr(bobj, it["param"], it["old"])
                 msg = f"↩️ {it['id']} {it['kind']} {it['bot']} снято: {reason}"
                 self._log(now, it["id"], "снято", msg)
-                if "откат" in reason:
+                if "откат" in reason or it["kind"] == "bot_off" and reason != "срок вышел":
                     out.append(msg)
             else:
                 keep.append(it)
@@ -311,3 +322,36 @@ PROMPT = """
 стратегия режет деньги — bot_off или share 0.5; хорошо идёт — share/boost; шаг или тейк не под ширину рынка — param;
 отдел молчит или ошибается — task с конкретным сроком. Одна правка на бота за 2 ч; минус 2% рукава после правки —
 откат сам. Законы, стопы, риск сделки, дневной стоп и «против рынка» правами не отменяются."""
+
+
+OFF_LIFT_N = 3
+
+
+def _desk_state(eng):
+    d = getattr(eng, "desk", None)
+    if d is None or getattr(d, "t", None) is None:
+        main = getattr(eng, "main", None)
+        d = getattr(main, "desk", None) if main is not None else None
+    return getattr(d, "state", None) if d is not None else None
+
+
+def _off_lift(eng, it: dict) -> str:
+    """04.12 единая модель (правило №7 «паузы — условием»; аудитор, П-69): выключение бота мозгом снимается, когда
+    (1) рынок перешёл в другой режим, чем при выключении (у бота новое назначение), или (2) после выключения бот закрыл
+    ≥ OFF_LIFT_N учебных сделок (ставка ×0,25 на демо) и они вместе в плюсе. Срок права — только верхняя граница."""
+    d0 = it.get("desk0")
+    d1 = _desk_state(eng)
+    if d0 is not None and d1 is not None and d1 != d0:
+        return "режим рынка сменился — у бота новое назначение"
+    try:
+        sl = eng.account.sleeves.get(it["bot"])
+        if sl is None or "n0" not in it:
+            return ""
+        n = int(sl.wins + sl.losses) - int(it["n0"])
+        pnl = float(sl.realized - sl.fees - sl.funding) - float(it.get("c0", 0.0))
+        if n >= OFF_LIFT_N and pnl > 0:
+            return f"после выключения {n} учебных сделок в плюсе (${pnl:+.2f})"
+    except Exception:  # noqa: BLE001
+        pass
+    return ""
+

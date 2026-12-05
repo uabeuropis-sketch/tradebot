@@ -32,11 +32,13 @@ def test_clean_entry_passes(tmp_path, monkeypatch):
     assert q == -1.0 and why == ""
 
 
-def test_late_and_against_market_halves(tmp_path, monkeypatch):
+def test_late_cuts_and_owned_factors_not_doubled(tmp_path, monkeypatch):
+    """Единая модель: «против рынка», «событие», «серия» — у своих владельцев (мозг, календарь, надзор), пессимист их
+    второй раз не режет; свой довод «поздно» — ×0,75."""
     monkeypatch.setenv("PESSIMIST", "on")
-    e = _eng(tmp_path, _rise(), 24 * 3600)
-    q, why = P.check(e, _Brain(side=-1), "trend", "SOL", 1.0, 124.0, None)   # лонг у вершины, рынок вниз
-    assert q == 0.5 and "поздно" in why and "против рынка" in why
+    e = _eng(tmp_path, _rise(), 24 * 3600, loss=4)
+    q, why = P.check(e, _Brain(side=-1), "trend", "SOL", 1.0, 124.0, None)   # лонг у вершины, рынок вниз, серия 4
+    assert q == 0.75 and "поздно" in why and "против рынка" not in why and "серия" not in why
     assert (tmp_path / P.LOG).exists()
 
 
@@ -44,7 +46,7 @@ def test_three_objections_skip_and_avg_in_loss(tmp_path, monkeypatch):
     monkeypatch.setenv("PESSIMIST", "on")
     e = _eng(tmp_path, _rise(), 24 * 3600, loss=3)
     pos = NS(qty=1.0, avg=130.0)
-    q, why = P.check(e, _Brain(), "trend", "SOL", 1.0, 124.0, pos)    # поздно + доливка в минус (вес 2) + серия
+    q, why = P.check(e, _Brain(), "trend", "SOL", 1.0, 124.0, pos)    # поздно + доливка в минус (вес 2)
     assert q == 0 and "пропуск входа" in why and "доливка в минус" in why
     q2, _ = P.check(e, _Brain(), "grid_sol", "SOL", 1.0, 110.0, pos)  # сетке доливка в минус разрешена
     assert q2 != 0
@@ -61,7 +63,7 @@ def test_score_saved_and_cost(tmp_path, monkeypatch):
     monkeypatch.setenv("PESSIMIST", "on")
     bars = _rise(48)
     e = _eng(tmp_path, bars[:24], 24 * 3600)
-    P.check(e, _Brain(side=1), "trend", "SOL", -1.0, 112.0, None)      # шорт против рынка — урезан; цена потом росла
+    P.check(e, _Brain(), "trend", "SOL", -1.0, 100.0, None)            # шорт у дна суточного хода — поздно; цена потом росла
     e.now, e.hist = 40 * 3600, {"SOL": bars}
     s = P.score(e)
     assert s["n"] == 1 and s["saved_usd"] > 0 and s["net_usd"] > 0
@@ -87,7 +89,7 @@ def test_auto_is_shadow_until_proven(tmp_path, monkeypatch):
     assert P.check(e, _Brain(side=-1), "trend", "SOL", 1.0, 124.0, None) == (1.0, "")   # тень: пишет, не режет
     e._pess_score = {"n": 25, "net_usd": 30.0, "by": {}}
     q, why = P.check(e, _Brain(side=-1), "trend", "SOL", 1.0, 124.0, None)
-    assert q == 0.5 and "пессимист" in why
+    assert q == 0.75 and "пессимист" in why
 
 
 def test_one_bet_objection(tmp_path, monkeypatch):

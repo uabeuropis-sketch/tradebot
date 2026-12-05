@@ -15,7 +15,8 @@ from tradebot.crypto.strategies import GridBot, LadderBot
 from tradebot.options import brain as opt_brain
 
 ROOT = Path(__file__).resolve().parents[1]
-PAT = re.compile(r"(cool|pause|block|ban|until)[^=\n]*=[^\n]*now[^\n]*\+[^\n]*\*\s*(3600|86400)")
+# 04.12 единая модель: время бывает не только «now», но и «bar.t»/«ts» (так 4-часовая пауза хеджа прошла мимо сторожа)
+PAT = re.compile(r"(cool|pause|block|ban|until)[^=\n]*=[^\n]*(now|\bbar\.t\b|\bts\b|\bt\b)[^\n]*\+[^\n]*\*\s*(3600|86400)")
 # файл → фрагмент строки → почему это не пауза торговли
 ALLOW = {
     ("tradebot/crypto/oversight.py", "COOLDOWN_H * 3600"): "настройка, на сервере 1 мин (OVERSIGHT_COOLDOWN_H)",
@@ -30,6 +31,8 @@ ALLOW = {
     ("tradebot/crypto/pilot.py", "GOLD_PAUSE_H * 3600"): "настройка, на сервере 1 мин (GOLDEN_PAUSE_H)",
     ("tradebot/crypto/toolkit.py", "SCHOOL_DD_PAUSE_H"): "настройка, на сервере 1 мин (SCHOOL_DD_PAUSE_H)",
     ("tradebot/crypto/carrydesk.py", "now + 7 * 86400"): "стоп-кран капсулы кэрри −7,5% (закон риска, только по «да»)",
+    ("tradebot/crypto/arena.py", "until=bar.t + int(self.hold * 3600)"): "срок удержания позиции страховщика (стоп по времени, не пауза)",
+    ("tradebot/crypto/regime_desk.py", "self.t + 24 * 3600"): "верхняя граница режима «шок»; кончается раньше по условию (рынок успокоился)",
 }
 
 

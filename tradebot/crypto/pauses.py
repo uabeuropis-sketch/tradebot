@@ -34,10 +34,27 @@ def until(now: float) -> float:
 BOT_PAUSE_LIFT = {
     "автопауза мозга": "oversight: BRAIN_AUTOPAUSE_H (на сервере 1 мин) или новая версия стратегии",
     "сбой кода": "oversight: вышла новая версия кода (ошибку могли исправить); без исправления встанет снова сам",
-    "Центр:": "oversight: потолок CENTER_PAUSE_MAX_H 24 ч или resume (05.12, правило №8); с PR 496 на демо торгует ×0,5",
+    "Центр:": "oversight: потолок CENTER_PAUSE_MAX_H 24 ч или resume (05.12, правило №8); на демо до снятия торгует ×0,5 + тень (pauses.center_half, PR 496)",
     "стоп-кран риск-офиса": "crane: арена — потолок COOL_D; платформа капсул (pods) — двойник снова в плюсе",
     "тормоз:": "arena._brake_lift: режим рынка сменился → вернуть, риск вдвое до +2,5% (PR 471)",
     "совет:": "council: копия снята насовсем (удаление, а не пауза)",
     "за 30 дней": "engine: закон бота «−X% за 30 дней» (Р-1, карточка), снимает /resume_bot",
     "retire:": "brainproc.retire: рамка совета !retire — копия снята насовсем",
 }
+
+
+def center_half(eng, bot: str) -> bool:
+    """05.12 (аудитор, п. 9: sch_cta15 стоял на паузе Центра без условия; Станислав: «пауз нет», правило 8).
+    Пауза Центра на демо не останавливает бота, а режет размер ×0,5 с тенью полного размера (brain._gate, ключ
+    «пауза Центра» в rulebook.HALF): тени в минусе — свод сам вернёт запрет. Живые деньги и careful — пауза как была.
+    CENTER_PAUSE_HALF=off — выключить."""
+    w = (getattr(eng, "bot_paused", None) or {}).get(bot, "")
+    if not w.startswith("Центр:") or os.getenv("CENTER_PAUSE_HALF", "on").lower() in ("off", "no", "0"):
+        return False
+    from . import fastmode
+    return fastmode.mode() == "fast"
+
+
+def blocks(eng, bot: str) -> bool:
+    """Бот на паузе и не входит совсем (пауза Центра на демо — не блок, а размер ×0,5)."""
+    return bot in (getattr(eng, "bot_paused", None) or {}) and not center_half(eng, bot)

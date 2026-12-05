@@ -118,8 +118,12 @@ def summary(state_dir: Path, now: float | None = None) -> str:
             warn = "  (служба перезапускается: состояние свежее, проверю в следующем отчёте)"
         lines.append(f"- Запущено копий ботов: {len(procs)}" + warn)
     lines.append(f"- Плечо: множитель {d.get('mult')}, цель {d.get('lev_target')}, тормоз уровень {d.get('brake_level')}")
-    paused = [k for k, v in (d.get("bot_paused") or {}).items() if v]
-    lines.append(f"- Пауза всего: {'да' if d.get('paused') else 'нет'}; боты на паузе: {', '.join(paused) or 'нет'}")
+    from .pauses import half_why
+    bp = {k: v for k, v in (d.get("bot_paused") or {}).items() if v}
+    paused = [k for k, v in bp.items() if not half_why(v)]
+    halved = [k for k, v in bp.items() if half_why(v)]
+    lines.append(f"- Пауза всего: {'да' if d.get('paused') else 'нет'}; боты на паузе: {', '.join(paused) or 'нет'}"
+                 + (f"; ×0,5 (Центр, правило 8): {', '.join(halved)}" if halved else ""))
     if d.get("book_key"):
         # 02.12 (Р-8): доли основного задаёт книга режимов; стратегия с долей 0 отдаёт свободный капитал подходящим
         try:

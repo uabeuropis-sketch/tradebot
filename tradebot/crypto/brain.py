@@ -1201,7 +1201,7 @@ class Brain:
                 w.writerow(["time_utc", "bot", "coin", "side", "asked_usd", "approved_usd", "verdict", "why", "bot_basis"])
             w.writerow(row)
 
-    def blocked(self) -> dict[str, str]:
+    def blocked(self) -> dict[str, str]:  # главная причина — по классу (oversight.top_reason, вызов №649)
         """03.12 Станислав: «если не работает полный депозит — вопросы к мозгу, почему не распределил». Боты, которых
         мозг не пускает: за REFLOW_WIN_MIN минут ≥ REFLOW_MIN заявок и почти все (≥ REFLOW_SHARE) отклонены.
         {бот: главная причина}. Их доля переливается работающим стратегиям (regime_book.reflow)."""
@@ -1214,7 +1214,7 @@ class Brain:
             rows = [r for r in tr if r[0] > now - win]
             if len(rows) >= need and sum(r[1] for r in rows) >= share * len(rows):
                 why = Counter(r[2] for r in rows if r[1])
-                out[bot] = why.most_common(1)[0][0] if why else ""
+                out[bot] = _top_reason(why) if why else ""
         return out
 
     def starved(self) -> list[tuple[str, float, int, str]]:
@@ -1231,7 +1231,7 @@ class Brain:
                     n, rej = n + a, rej + r
                     why.update(c)
             if n >= STARVE_MIN and rej / n >= STARVE_SHARE:
-                out.append((bot, rej / n, n, why.most_common(1)[0][0] if why else ""))
+                out.append((bot, rej / n, n, _top_reason(why) if why else ""))
         return out
 
     def day_summary(self, reset=True) -> str:
@@ -1277,3 +1277,9 @@ def _relax_pauses(e, bot: str, coin: str) -> None:
             cd[bot] = now + COOLDOWN_H * 3600
     except Exception as ex:  # noqa: BLE001 — укорачивание пауз не должно мешать решению
         print(f"relax pauses error: {type(ex).__name__}: {ex}", flush=True)
+
+
+def _top_reason(c) -> str:
+    """Главная причина отказов — по классу причины, а не по полному тексту (oversight.top_reason, вызов №649)."""
+    from .oversight import top_reason
+    return top_reason(c)

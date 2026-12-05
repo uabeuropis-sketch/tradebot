@@ -738,17 +738,20 @@ class Brain:
         fams = [f.strip() for f in os.getenv("ARENA_CROWD_FAMILIES", "trend,breakout,momentum,bear").split(",")]
         return fam in fams and not regime_book.is_control(bot, fam)
 
-    def corr_cap(self, bot: str, coin: str, q: float, price: float) -> str:
-        """Лимит связанных монет: монеты с связью с BTC ≥ 0.8 (карта разведки) на одной стороне вместе не больше
-        CORR_CAP (60%) капитала основного — пробой коридора не должен бить по всему депозиту сразу."""
+    def corr_room(self, bot: str, coin: str, q: float, price: float) -> tuple[float | None, str]:
+        """Лимит связанных монет: монеты со связью с BTC ≥ 0.8 (карта разведки) на одной стороне вместе не больше
+        CORR_CAP (60%) капитала основного — пробой коридора не должен бить по всему депозиту сразу.
+        Возвращает (сколько долларов ещё можно добавить, причина) или (None, "") — лимит не касается заявки.
+        05.12 (вызов №679): раньше заявка больше остатка отклонялась целиком — пробой 3 ч без входов при занятых
+        $1,825 из $6,2 тыс. Как у фондов, лимит концентрации урезает размер до остатка, а не запрещает вход."""
         e = self.eng
         pool = {d["coin"]: d.get("corr", 0) for d in (getattr(e, "scout_pool", None) or [])}
         if hasattr(e, "arena_names") or pool.get(coin, 0) < 0.8:
-            return ""
+            return None, ""
         p = e.prices or {}
         eq = e.account.equity(p) or 0.0
         if eq <= 0:
-            return ""
+            return None, ""
         side = 1 if q > 0 else -1
         same = 0.0
         for sl in e.account.sleeves.values():
@@ -756,10 +759,15 @@ class Brain:
                 if pos.qty and (pos.qty > 0) == (side > 0) and pool.get(c, 0) >= 0.8 and p.get(c):
                     same += abs(pos.qty) * p[c]
         cap = float(os.getenv("CORR_CAP", "0.6"))
-        if same + abs(q) * price > cap * eq:
-            return (f"лимит связанных монет: {'лонги' if side > 0 else 'шорты'} монет, идущих за BTC (связь ≥ 0.8), "
-                    f"уже ${same:,.0f} из {cap:.0%} капитала — капитал в монеты со слабой связью (карта разведки)")
-        return ""
+        if same + abs(q) * price <= cap * eq:
+            return None, ""
+        return max(0.0, cap * eq - same), (
+            f"лимит связанных монет: {'лонги' if side > 0 else 'шорты'} монет, идущих за BTC (связь ≥ 0.8), "
+            f"уже ${same:,.0f} из {cap:.0%} капитала — остаток в эту монету, остальное в монеты со слабой связью")
+
+    def corr_cap(self, bot: str, coin: str, q: float, price: float) -> str:
+        """Совместимость: причина, если заявка целиком не помещается в лимит связанных монет."""
+        return self.corr_room(bot, coin, q, price)[1]
 
     def _breadth(self) -> tuple[int, str]:
         """Ширина рынка (Engine.market_turn), не чаще раза в час на движок."""
@@ -966,9 +974,13 @@ class Brain:
             r_ = _gate(e, bot, f"против рынка: {e.mkt_why}", soft)
             if r_:
                 return r_
+        self._corr = None
         cc = self.corr_cap(bot, coin, q, price)
         if cc:
-            return 0.0, "отклонено", cc
+            c_room = self.corr_room(bot, coin, q, price)[0] or 0.0
+            if c_room < MIN_ORDER_USD:
+                return 0.0, "отклонено", cc
+            self._corr = (cc, c_room)     # урезание до остатка — в общем списке лимитов размера ниже
         cw = self.crowd_cap(bot, coin, q)
         if cw:
             return 0.0, "отклонено", cw
@@ -1370,6 +1382,8 @@ class Brain:
         from . import budget                     # 01.12 бюджет волатильности капсулы и лимит ликвидности (Д-56)
         caps.update(budget.caps(e, bot, coin, sign, price))
         caps.update(fastmode.caps(e, bot, coin, usd, price, soft))
+        if getattr(self, "_corr", None):
+            caps[self._corr[0]] = self._corr[1]
         if risk_k < 1:
             caps["риск бота до золотых стопов (стоп не ближе 1,5 часового диапазона)"] = usd * risk_k
         hard_room = min(min(caps.values()), usd)

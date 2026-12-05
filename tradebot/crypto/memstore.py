@@ -90,7 +90,7 @@ BRAIN_PERSIST = (
 )
 BRAIN_EPHEMERAL = (
     "recent", "room_seen", "conflict_logged", "_debate_logged", "last_decision", "_btc_side_memo",
-    "_breadth_cache", "_conv", "_hard_q", "_cuts", "_last_votes",
+    "_breadth_cache", "_conv", "_hard_q", "_corr", "_cuts", "_last_votes",
     "_cut_notes", "_decision", "_last_laws",   # одно решение — заново на каждой заявке
     "advisor",           # справка мозгу — объект, сам читает свои файлы при запуске
 )

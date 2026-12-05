@@ -1194,6 +1194,15 @@ class Brain:
             a_h = _atr_pct(list(e.hist.get(coin, []))[-30:], int(e.now or 0))
             if a_h and a_h > bobj.calm_atr:
                 caps[f"спокойный рынок: ATR часа {a_h:.2%} выше {bobj.calm_atr:.1%}"] = 0.0
+        if bobj is not None and getattr(bobj, "shock_half", False) and hasattr(e, "arena_names"):
+            # 05.12 Р-26 (брифинг 5.12: сетка основного 186 монето-часов стояла с отказом «шок у BTC»): копия сетки
+            # в шоке не стоит на неспокойной монете, а входит размером ×0,5 (шаг сетки уже свой у монеты, #502).
+            # Предохранитель режима (минус сетки в шоке −0,3% счёта) по-прежнему выключает её до конца шока.
+            from . import regime_book
+            if regime_book.regime_for(e, coin) == "shock":
+                w = regime_book.calm_why(e, coin)
+                if w:
+                    caps[f"Р-26: шок у BTC, {coin} — {w}; сетка ×0,5"] = 0.5 * usd
         if bobj is not None and getattr(bobj, "r24_gap", 0) and sign < 0 and coin != "BTC" \
                 and acc.sleeves[bot].pos(coin).qty <= 0:
             # 05.12 Р-24 (вечернее совещание 04.12: ALGO +25% при рынке −16%, trend_w3 −$87 на золотом стопе): шорт

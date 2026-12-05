@@ -1103,6 +1103,25 @@ def d_r23_pairs_atr(tmp):
         ("fail", f"стоп ноги не зависит от хода монеты: ETH {d_eth:.1%}, BTC {d_btc:.1%}")
 
 
+def d_r26_shock_half(tmp):
+    """05.12 Р-26: копия grid_shock50 в шоке у BTC не стоит на неспокойной монете — книга режимов её пускает."""
+    from . import regime_book
+    from .arena import ArenaEngine
+    e = ArenaEngine(CryptoConfig(coins=["BTC", "ETH"], trend_coins=["BTC", "ETH"], grid_coins=["BTC", "ETH"],
+                                 state_dir=tmp), persist=False, bots=["grid_shock50", "grid_same"])
+    keep = (regime_book.regime_for, regime_book.calm_why, regime_book.shock_fuse)
+    try:
+        regime_book.regime_for = lambda e_, c=None, hist=None: "shock"
+        regime_book.calm_why = lambda e_, c, v=None: "учебная тревога: свой ход"
+        regime_book.shock_fuse = lambda e_: ""
+        a = regime_book.refuse(e, "grid_shock50", "ETH", -0.1)
+        b = regime_book.refuse(e, "grid_same", "ETH", -0.1)
+    finally:
+        regime_book.regime_for, regime_book.calm_why, regime_book.shock_fuse = keep
+    return ("ok", "шок у BTC: копия grid_shock50 входит (×0,5 в мозге), контроль стоит") if not a and b else \
+        ("fail", f"копия: «{a or 'пускает'}», контроль: «{b or 'пускает'}»")
+
+
 def d_fan(tmp):
     """01.12 Станислав «уклон в живой рынок»: каждый реальный вход разворачивает веер теневых вариантов."""
     from .fan import _on
@@ -1492,6 +1511,8 @@ SIGNALS = [
      "новых входов нет, выходы как обычно", d_calm_atr),
     ("шорт монеты, ушедшей от BTC на +20% за сутки", "Арена (копии grid_r24, trend_r24)",
      "размер ×0,5, не запрет", d_r24_short_half),
+    ("шок у BTC: сетка стоит на неспокойных монетах", "Арена (копия grid_shock50)",
+     "торговать размером ×0,5, предохранитель режима в силе", d_r26_shock_half),
     ("игла бешеной монеты выбивает фиксированный стоп ноги пары", "Арена (копии pairs_atr, pairs_bn_atr)",
      "стоп ноги от хода монеты, нога ужата под тот же риск", d_r23_pairs_atr),
     ("копии арены ловят один и тот же стоп дежурства по кругу", "Арена (дежурство)",

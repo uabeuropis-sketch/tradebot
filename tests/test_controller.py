@@ -166,3 +166,45 @@ def test_m5_measures_law_against_budget_and_h6_parity():
     assert next(x for x in ctl.minimum(eng, u, []) if x["id"] == "M5")["ok"] is False
     caps["trend"]["cap"] = 0.9                       # обучение: сильный разложенный тренд до 90%
     assert next(x for x in ctl.minimum(eng, u, []) if x["id"] == "M5")["ok"] is True
+
+
+def test_trend_checks_flag_tiny_trend_and_missing_reentry(monkeypatch):
+    """Сторож (05.12 Станислав: «тренд торговал копейками, повторно не входит, доливок нет»): H7 краснеет, когда
+    трендовая позиция ядра ≪ цели (риск 1,5% ÷ стоп 2 ATR), H9 — когда сильный тренд своей вселенной без позиции,
+    H8 — когда позиция в сильном тренде ниже цели и пирамида пуста."""
+    from types import SimpleNamespace
+    from tradebot.crypto import controller as c
+    from tradebot.crypto.market import Bar
+    for k in ("ALPACA_PAPER", "CRYPTO_MODE", "LIVE_TRADING_CONFIRMED"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("LEARNING_MODE", "on")
+    hist = [Bar(i * 3600, 100.0, 101.25, 98.75, 100.0) for i in range(80)]   # ATR4 ≈ 2,5 → стоп 5%
+    eng = SimpleNamespace(account=SimpleNamespace(equity=lambda p: 10_000.0, sleeves={}), prices={"ETH": 100.0, "SOL": 100.0},
+                          hist={"ETH": hist, "SOL": hist}, bots=[SimpleNamespace(name="trend", coins=["ETH", "SOL"])])
+    pos = [{"bot": "trend", "coin": "ETH", "side": "шорт", "usd": 116.0}]
+    moves = [("SOL", -0.20), ("ETH", -0.15)]
+    m = {x["id"]: x for x in c.trend_checks(eng, pos, moves)}
+    assert m["H7"]["ok"] is False                       # $116 против цели ≈ $3 000
+    assert m["H9"]["ok"] is False and "SOL" in m["H9"]["value"]
+    assert m["H8"]["ok"] is False
+    pos = [{"bot": "trend", "coin": "ETH", "side": "шорт", "usd": 3000.0},
+           {"bot": "trend", "coin": "SOL", "side": "шорт", "usd": 3000.0}]
+    m = {x["id"]: x for x in c.trend_checks(eng, pos, moves)}
+    assert m["H7"]["ok"] is True and m["H9"]["ok"] is True
+
+
+def test_long_hybrid_red_calls_owner(monkeypatch):
+    """Сторож: гибрид ✗ дольше 30 мин — вызов владельцам (раньше только строка чекапа и никого не звал)."""
+    from types import SimpleNamespace
+    from tradebot.crypto import controller as c
+    monkeypatch.setattr(c, "on", lambda: True)
+    monkeypatch.setattr(c, "minimum", lambda *a: [])
+    monkeypatch.setattr(c, "hybrid", lambda *a: [])
+    monkeypatch.setattr(c, "ideal", lambda *a: {})
+    monkeypatch.setattr(c, "trend_checks", lambda *a: [
+        {"id": "H7", "name": "размер тренда", "ok": False, "value": "медиана 4%", "owner": "Торговая модель"}])
+    eng = SimpleNamespace(account=SimpleNamespace(equity=lambda p: 10_000.0, sleeves={}), prices={}, hist={}, bots=[])
+    ctl = c.Controller(None)
+    assert not any("гибрид ✗" in x[2] for x in ctl.step(eng, now=1_000_000.0))
+    calls = ctl.step(eng, now=1_000_000.0 + 31 * 60)
+    assert any(x[2].startswith("контролёр: гибрид ✗") and "H7" in x[2] for x in calls)

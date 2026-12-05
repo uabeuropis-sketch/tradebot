@@ -66,6 +66,13 @@ def half_state(was_half: bool, dd: float, half_dd: float) -> bool:
         return dd <= -half_dd * HALF_EXIT
     return dd <= -half_dd
 
+def trend_risk_account(bot) -> bool:
+    """Рукав ЯДРА трендовой семьи (cta, pyramid) меряет риск сделки от капитала счёта (05.12, TREND_RISK_ACCOUNT)."""
+    if getattr(bot, "school", False) or os.getenv("TREND_RISK_ACCOUNT", "on").lower() in ("off", "no", "0"):
+        return False
+    return getattr(bot, "family", "") == "trend" and getattr(bot, "name", "") in ("cta", "pyramid")
+
+
 class RiskBot(Bot):
     """Общая часть ботов арены: размер по риску, учёт стопа/тейка, безубыток, пауза после серии стопов."""
     risk = 0.01           # доля счёта бота, которую теряем, если сработал стоп
@@ -88,6 +95,16 @@ class RiskBot(Bot):
         dist = abs(px - stop_px) / px
         if dist <= 0:
             return 0.0
+        if trend_risk_account(self):
+            # 05.12 (Станислав 18:36 UTC: «тренд торговал копейками… по мерке фондов около $2 200 на монету»): у CTA
+            # фондов (AHL, AQR) риск позиции — доля NAV всего счёта, а не рукава; рукав ядра CTA ($1 134) с риском
+            # 1% рукава давал заявки по $20. Теперь риск = risk × learning.trade_k × капитал СЧЁТА ÷ стоп; место на
+            # монету ≤ TREND_COIN_CAP (30%) счёта. Законы (≤1,5% на сделку, доля капсулы в риск-бюджете, гэп-стресс,
+            # плечо, золотой стоп) режет мозг, как всегда. TREND_RISK_ACCOUNT=off — как было (риск от рукава).
+            from . import learning
+            acc_eq = max(float(ctx.account.equity(ctx.prices) or 0.0), 0.0)
+            r = min(self.risk * getattr(self, "risk_mult", 1.0) * learning.trade_k(), 0.01 * learning.trade_k())
+            return min(r * acc_eq / dist, acc_eq * float(os.getenv("TREND_COIN_CAP", "0.3") or 0.3))
         cap = self.alloc(ctx) * ctx.mult
         if getattr(self, "school", False):
             # 04.12 аудитор (правило №11): место на монету кошелька (кошелёк / слоты ≈ $167) ниже порога ноги

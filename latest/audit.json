@@ -1,11 +1,11 @@
 {
- "time_utc": "2026-12-05T05:32:40+00:00",
+ "time_utc": "2026-12-05T06:13:33+00:00",
  "hours": 24,
  "books": {
   "основной": {
-   "trades": 231,
-   "losers": 68,
-   "net": 80.31,
+   "trades": 221,
+   "losers": 61,
+   "net": 81.84,
    "mismatch": 0,
    "examples": [],
    "legacy": 0,
@@ -18,8 +18,8 @@
     },
     {
      "kind": "sch_hunt_short: Учебный: Охотник разведки: шорт сильных падений: СТОП",
-     "n": 9,
-     "usd": -19.46
+     "n": 8,
+     "usd": -17.41
     },
     {
      "kind": "grid: сетка в шоке: лот живёт не дольше #мин (как у мейкера)",
@@ -52,19 +52,17 @@
      "usd": -2.04
     }
    ],
-   "process_bad": 19,
+   "process_bad": 15,
    "was_green_lost": 7
   },
   "арена": {
-   "trades": 15031,
+   "trades": 14778,
    "losers": 839,
-   "net": 19708.57,
+   "net": 19402.27,
    "mismatch": 0,
    "examples": [],
-   "legacy": 1,
-   "legacy_examples": [
-    "А-321446"
-   ],
+   "legacy": 0,
+   "legacy_examples": [],
    "loss_kinds": [
     {
      "kind": "pairs_rev: пары: СТОП ноги ALGO (# от входа)",
@@ -107,7 +105,7 @@
      "usd": -82.79
     }
    ],
-   "process_bad": 467,
+   "process_bad": 469,
    "was_green_lost": 13
   }
  }

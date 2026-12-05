@@ -1,5 +1,5 @@
 {
- "time_utc": "2026-12-05 05:34",
+ "time_utc": "2026-12-05 06:34",
  "equity": 9995.33,
  "capital": 10000.0,
  "pnl_pct": -0.047,
@@ -9,58 +9,119 @@
  "positions": 0,
  "by_sleeve": {
   "cash": 0,
-  "disp": 0
+  "disp": 0,
+  "basis": 0
  },
+ "book_only": 0,
  "gross_pct": 0.0,
  "net_beta_pct": 0.0,
  "funding_usd": 0.0,
  "fees_usd": 2.93,
  "trades": 1,
- "universe": 73,
+ "universe": 71,
  "top_funding": [
   [
    "SOXL",
-   301.7
-  ],
-  [
-   "KORU",
-   180.2
-  ],
-  [
-   "CRCL",
-   161.4
+   174.6
   ],
   [
    "SNXX",
-   156.3
+   146.7
   ],
   [
-   "MSTR",
-   148.1
+   "KORU",
+   146.1
+  ],
+  [
+   "FIGHT",
+   98.3
+  ],
+  [
+   "SNDK",
+   93.0
   ]
  ],
  "bottom_funding": [
   [
-   "WLFI",
-   -102.7
+   "WLD",
+   -71.7
   ],
   [
    "SOXS",
-   -177.4
+   -108.8
   ],
   [
-   "STABLE",
-   -567.2
+   "WLFI",
+   -108.8
   ],
   [
    "EVAA",
-   -577.0
+   -464.8
   ],
   [
    "BIGTIME",
-   -1783.0
+   -1680.3
   ]
  ],
+ "basis_board": [
+  [
+   "BTC",
+   "BTCUSDT-24SEP27",
+   293.1,
+   3.3,
+   false
+  ],
+  [
+   "ETH",
+   "ETHUSDT-24SEP27",
+   293.1,
+   3.2,
+   false
+  ],
+  [
+   "BTC",
+   "BTCUSDT-25JUN27",
+   202.1,
+   2.9,
+   false
+  ],
+  [
+   "ETH",
+   "ETHUSDT-25JUN27",
+   202.1,
+   2.6,
+   false
+  ],
+  [
+   "XAUT",
+   "XAUTUSDT-29JAN27",
+   55.1,
+   2.2,
+   false
+  ],
+  [
+   "DOGE",
+   "DOGEUSDT-29JAN27",
+   55.1,
+   2.0,
+   false
+  ],
+  [
+   "ETH",
+   "ETHUSDT-26MAR27",
+   111.1,
+   1.2,
+   false
+  ],
+  [
+   "HYPE",
+   "HYPEUSDT-29JAN27",
+   55.1,
+   1.2,
+   false
+  ]
+ ],
+ "basis_enter_pct": 6.0,
  "exec": "demo",
  "error": ""
 }

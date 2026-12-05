@@ -1761,3 +1761,6 @@ time_utc,client_order_id,symbol,side,position_side,qty,note
 2026-12-05T04:42:14,mrc-13813-SUI-grd.out.step.na,SUIUSDT,BUY,SHORT,60,отправлен лимиткой maker 0.5579 (закрытие 100% позиции биржи)
 2026-12-05T04:42:15,mrc-13814-ZEC-sch.in.half.na,ZECUSDT,SELL,SHORT,0.02,отправлен лимиткой maker 828.09
 2026-12-05T04:43:04,mrc-13815-BTC-sch.in.half.na,BTCUSDT,SELL,SHORT,0.000450116,пропуск: меньше минимума биржи, остаток копится
+2026-12-05T05:42:06,mrc-13859-ZEC-sch.add.half.na,ZECUSDT,SELL,SHORT,0.02,отправлен лимиткой maker 839.55
+2026-12-05T05:43:32,sync-ZECUSDT-S-1796449412,ZECUSDT,SELL,SHORT,0.02,отправлен
+2026-12-05T05:43:32,sync-ZECUSDT-S-1796449412,ZECUSDT,SYNC,SHORT,0.0282509,догон: на бирже 0.02, нужно 0.0482509

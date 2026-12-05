@@ -469,6 +469,13 @@ def test_shock_keeper_life_fast_exit_and_step(tmp_path, monkeypatch):
     assert ev and "5-мин" in ev[0] and e.account.sleeves["grid"].pos(c).qty == 0, (e.grid_shock_keep, ev)
     st = e.grid_shock_keep["stats"]
     assert st["life"] == 1 and st["fast"] == 1
+    # новый лот в той же 5-мин свече не выбивает та же пара свечей (иначе вход-выход каждую минуту)
+    e.account.fill("grid", c, 100 / px, px, True, "лот в шоке снова")
+    e.now = t + 60
+    assert regime_book.shock_keeper(e, c, Bar(t + 60, px, px, px, px), 60) == []
+    assert e.account.sleeves["grid"].pos(c).qty > 0 and st["fast"] == 1
+    e.account.close("grid", c, px, "сброс")
+    regime_book.shock_keeper(e, c, Bar(t + 120, px, px, px, px), 60)
     e.desk.shock_until = 0                                    # шок кончился — шаг прежний
     regime_book.shock_keeper(e, c, Bar(t + 60, px, px, px, px), 60)
     assert g.step == base_step and g.step_of(c) == base_step

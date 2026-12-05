@@ -133,3 +133,18 @@ def test_day_limit_ten_percent_only_demo_with_ladder(monkeypatch):
     monkeypatch.setenv("LIVE_TRADING_CONFIRMED", "yes")
     assert learning.day_law(riskdial.DAY_LAW) == 0.03 and learning.day_size_k(-0.09) == 1.0
     assert abs(riskdial.day_borrow() + 0.015) < 1e-12
+
+
+def test_book_risk_doubles_in_learning_mode_not_above_max(monkeypatch):
+    """05.12 сервер 07:00 NY: бюджет дня $1 045, а книги ботов 2% держали $392. В обучении не-базовые ×2 («да» 08:29 UTC):
+    книга бота 2% → 4% (не выше BOOK_RISK_MAX), книга кошелька 2% → 4% (не выше 5%). Живые деньги — без изменений."""
+    from tradebot.crypto import pilot, toolkit
+    monkeypatch.delenv("GOLDEN_BOOK_RISK", raising=False)
+    monkeypatch.setenv("LEARNING_MODE", "off")
+    assert pilot.book_risk(None, "trend") == 0.02 and abs(toolkit.book_risk() - 0.02) < 1e-12
+    monkeypatch.setenv("LEARNING_MODE", "on")
+    assert pilot.book_risk(None, "trend") == 0.04 and abs(toolkit.book_risk() - 0.04) < 1e-12
+    monkeypatch.setenv("GOLDEN_BOOK_RISK_GRID", "0.03")
+    assert pilot.book_risk(None, "grid") == pilot.BOOK_RISK_MAX
+    monkeypatch.setenv("LIVE_TRADING_CONFIRMED", "yes")
+    assert pilot.book_risk(None, "trend") == 0.02 and abs(toolkit.book_risk() - 0.02) < 1e-12

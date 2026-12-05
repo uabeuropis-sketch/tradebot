@@ -651,6 +651,7 @@ class Engine:
             for b in bots:
                 if b.name == "grid":               # 02.12: стартовый запас сетки в боковике (GridBot.start_lots)
                     b.start_lots = int(os.getenv("GRID_START_LOTS", "3"))
+                    b.shock_half = True            # 05.12 Р-26 в ядре: шок у BTC — размер ×0,5, а не запрет (regime_book.shock_half)
             if "cta" in self.target_w:
                 # 03.12 карточка Станислава «Рукав 10% в ядро»: тренд CTA по всем монетам, лонг и шорт (ГИПОТЕЗА)
                 from . import arena                         # bear.py и arena.py импортируют друг друга: arena первой
@@ -662,7 +663,14 @@ class Engine:
                 # 04.12 загрузка 100→250→500% (капсулы как у фондов): CTA «всегда в рынке» — вход по большинству
                 # горизонтов (CORE_CTA_NEED=0.34 ≈ 2 из 3 → 1 из 3, как cta_always на арене), больше позиций на сторону
                 # (CORE_CTA_MAX_SIDE). Риск сделки ≤1% (закон) — CORE_CTA_RISK не выше 0.01. По умолчанию как было.
-                cb = CtaTrendBot(list(cfg.coins) + alp, side=0,
+                # 05.12 (Станислав: «почему так мало денег в сделках»; рычаг «CTA на все монеты + TradFi»): у фондов CTA —
+                # широкая вселенная (managed futures: металлы, нефть, валюта + крипта). CORE_CTA_COINS — монеты сверх ядра;
+                # TradFi — только из tradfi.coins() (свой режим инструмента в _safe/_own_market, гэп-стресс риск-офиса).
+                from . import tradfi as _tf
+                _tfa = set(_tf.coins())
+                _cx = [c.strip().upper() for c in os.getenv("CORE_CTA_COINS", "").split(",") if c.strip()]
+                _cx = [c for c in _cx if c not in cfg.coins and c not in alp and (_tf.market_of(c) == "crypto" or c in _tfa)]
+                cb = CtaTrendBot(list(cfg.coins) + alp + _cx, side=0,
                                  risk=min(float(os.getenv("CORE_CTA_RISK", "0.01") or 0.01), 0.01),
                                  need=float(os.getenv("CORE_CTA_NEED", str(2 / 3)) or 2 / 3))
                 cb.max_side_open = int(os.getenv("CORE_CTA_MAX_SIDE", "6") or 6)
@@ -845,14 +853,40 @@ class Engine:
                     if coin in bot.coins:
                         self._safe(bot, "on_hour", coin, self.hist[coin])
 
-    def _safe(self, bot, method: str, coin: str, data) -> None:
+    def warm_cold(self, coin: str) -> list[str]:
+        """05.12 (Центр, чекап 09:00 NY: пирамида из #534 час стояла без заявок). Корень: при продолжении счёта история
+        ставится без on_hour (seed_history — только для нового счёта), поэтому НОВЫЙ бот (или монета, у которой бот
+        ещё не считал индикаторы) ждал до часа закрытия ближайшей свечи — после каждой заливки нового рукава.
+        Класс: любой бот без состояния по монете. Прогрев — on_hour по уже закрытой истории с can_open=False
+        (входы на старом часе не открываются, только индикаторы). Боты с позицией по монете не трогаются."""
+        warmed: list[str] = []
+        with self.lock:
+            h = self.hist.get(coin) or []
+            if not h:
+                return warmed
+            for bot in self.bots:
+                st = getattr(bot, "st", None)
+                if coin not in bot.coins or not isinstance(st, dict) or st.get(coin):
+                    continue
+                sl = self.account.sleeves.get(bot.name)
+                p = sl.positions.get(coin) if sl else None
+                if p is not None and getattr(p, "qty", 0):
+                    continue
+                self._safe(bot, "on_hour", coin, h, can_open=False)
+                warmed.append(bot.name)
+        return warmed
+
+    def _safe(self, bot, method: str, coin: str, data, can_open: bool | None = None) -> None:
         """Сбой кода одного бота не останавливает остальных (принцип 29.11: боты не мешают друг другу).
         Ошибка — в журнал и дежурному; три ошибки подряд — этот бот на паузу с тревогой, остальные торгуют.
         04.12: по TradFi-монете бот видит СВОЙ режим инструмента (tradfi.own_regime), а не режим крипты: отдел режима
         (desk) и поворот рынка (mkt_override) на время вызова подменяются и сразу возвращаются (_own_market)."""
         own = self._own_market(bot, coin)
         try:
-            getattr(bot, method)(coin, data, self._ctx(bot.name, coin))
+            ctx = self._ctx(bot.name, coin)
+            if can_open is not None:
+                ctx.can_open = ctx.can_open and can_open
+            getattr(bot, method)(coin, data, ctx)
             if self.bot_errors.get(bot.name):
                 self.bot_errors[bot.name] = 0
         except Exception as e:  # noqa: BLE001
@@ -2084,6 +2118,21 @@ class Engine:
         from . import sentinel                    # позиции и стопы для стоп-дублёра (отдельный процесс-сторож)
         sentinel.write_snapshot(self)
 
+    def _fix_phantom_capital(self) -> None:
+        """05.12: сумма капиталов рукавов основного = стартовый капитал (ребаланс деньги только переносит). Лишнее —
+        деньги из воздуха (новый рукав до правки): снимаем пропорционально со всех рукавов, пик — на ту же сумму."""
+        sl = self.account.sleeves
+        tot, base = sum(s.capital for s in sl.values()), float(self.cfg.paper_capital or 0)
+        ex = tot - base
+        if base <= 0 or ex <= 1:
+            return
+        k = base / tot
+        for s in sl.values():
+            s.capital *= k
+        self.peak = max(self.peak - ex, base)
+        self.events.append(f"🧾 Капитал рукавов ${tot:,.0f} больше стартового ${base:,.0f}: ${ex:,.0f} из воздуха "
+                           f"(новый рукав получил деньги не из счёта) — убрано, пик −${ex:,.0f}")
+
     def load(self) -> bool:
         f = self.cfg.state_dir / "state.json"
         if not f.exists():
@@ -2094,10 +2143,16 @@ class Engine:
         self.paused, self.bot_paused, self.blocked = d["paused"], d.get("bot_paused", {}), d.get("blocked", {})
         self.brake_level = d["brake_level"]
         self.account.load(d["account"])
-        from . import toolkit
+        # 05.12 (вызов №666: бумага +$740 за 45 мин при бирже +$35): рукав «pyramid» (#534) появился после сохранения
+        # и получил капитал из конструктора — $864 из воздуха, капитал счёта стал $10 684 вместо $10 000. Список
+        # «новым рукавам — ноль» был перечнем (кошелёк, cta, relval, hedge), и новый рукав в него не попал. Класс:
+        # рукав, которого не было в сохранении, получает деньги не из счёта. Правило: ЛЮБОЙ новый рукав — с нулём,
+        # деньги придут ребалансом из общего капитала (сумма капиталов сохраняется).
         for b, sl_ in self.account.sleeves.items():
-            if (toolkit.is_school(b) or b in ("cta", "relval", "hedge")) and b not in d["account"]:
-                sl_.capital = 0.0        # кошелёк появился после сохранения: деньги придут книгой режимов из свободных
+            if b not in d["account"]:
+                sl_.capital = 0.0
+        if not hasattr(self, "arena_names"):
+            self._fix_phantom_capital()
         self.school_st = d.get("school_st") or {"peak": 0.0, "until": 0}
         # сделки, которые попали в журнал после этого сохранения, при прогоне тех же минут не пишем второй раз
         self.account.load_replay(datetime.fromtimestamp(max((self.now or 0) - 60, 0), timezone.utc)

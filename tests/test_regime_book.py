@@ -365,6 +365,7 @@ def test_reflow_message_not_repeated_after_restart(tmp_path, monkeypatch):
 
 def test_shock_grid_works_on_calm_coins_only(tmp_path, monkeypatch):
     """04.12 «нет плохих ботов»: шок у BTC — сетка работает на монетах в своём боковике, монету в ходе не трогает."""
+    monkeypatch.setenv("GRID_SHOCK_HALF_MAIN", "off")    # 05.12: здесь проверяется сам отказ (в ядре теперь ×0,5)
     from tradebot.crypto.market import Bar
     e = _main(tmp_path, monkeypatch)
     e.desk.state = -1
@@ -469,6 +470,13 @@ def test_shock_keeper_life_fast_exit_and_step(tmp_path, monkeypatch):
     assert ev and "5-мин" in ev[0] and e.account.sleeves["grid"].pos(c).qty == 0, (e.grid_shock_keep, ev)
     st = e.grid_shock_keep["stats"]
     assert st["life"] == 1 and st["fast"] == 1
+    # новый лот в той же 5-мин свече не выбивает та же пара свечей (иначе вход-выход каждую минуту)
+    e.account.fill("grid", c, 100 / px, px, True, "лот в шоке снова")
+    e.now = t + 60
+    assert regime_book.shock_keeper(e, c, Bar(t + 60, px, px, px, px), 60) == []
+    assert e.account.sleeves["grid"].pos(c).qty > 0 and st["fast"] == 1
+    e.account.close("grid", c, px, "сброс")
+    regime_book.shock_keeper(e, c, Bar(t + 120, px, px, px, px), 60)
     e.desk.shock_until = 0                                    # шок кончился — шаг прежний
     regime_book.shock_keeper(e, c, Bar(t + 60, px, px, px, px), 60)
     assert g.step == base_step and g.step_of(c) == base_step
@@ -490,6 +498,7 @@ def test_book_message_only_on_regime_change(tmp_path, monkeypatch):
 def test_main_grid_in_shock_takes_calm_extra_instruments(tmp_path, monkeypatch):
     """04.12 аудитор (закон №2): все 20 альтов сетки основного в шоке связаны с BTC — мозг даёт ей спокойные
     запасные инструменты (золото, валюта Bybit) со своим шагом; вне шока они уходят; отказ называет причину по монете."""
+    monkeypatch.setenv("GRID_SHOCK_HALF_MAIN", "off")    # 05.12: здесь проверяется сам отказ (в ядре теперь ×0,5)
     from tradebot.crypto import drills
     from tradebot.crypto.market import Bar
     monkeypatch.setenv("GRID_SHOCK_EXTRA", "XAU,EURUSD")

@@ -737,6 +737,22 @@ def plan_of(e) -> dict:
     return pl
 
 
+def _tf_crypto(coin: str) -> bool:
+    from . import tradfi
+    return tradfi.market_of(coin) == "crypto"
+
+
+def shock_half(e, bobj) -> bool:
+    """05.12 Р-26: сетка в шоке у BTC на неспокойной монете — не запрет, а размер ×0,5 (мозг, brain._check_open).
+    Арена — копия grid_shock50. Основной счёт — с 05.12 09:45 NY (Станислав: «шок — тоже рынок, всё ради прибыли»;
+    правило №8 «пауз нет»): GRID_SHOCK_HALF_MAIN=on. Предохранитель режима (−0,3% счёта) и стоп сетки ≤15% — в силе."""
+    if not getattr(bobj, "shock_half", False):
+        return False
+    if _is_main(e):
+        return os.getenv("GRID_SHOCK_HALF_MAIN", "on").lower() not in ("off", "no", "0")
+    return True
+
+
 def refuse(e, bot_name: str, coin: str | None = None, q: float = 0.0) -> str:
     """Причина отказа в новом входе/доборе или пустая строка. Выходы сюда не попадают."""
     if not on():
@@ -764,8 +780,10 @@ def refuse(e, bot_name: str, coin: str | None = None, q: float = 0.0) -> str:
         if fuse:
             return fuse
         w = calm_why(e, coin) if coin else ""
-        if w and getattr(bobj, "shock_half", False) and not _is_main(e):
-            return ""            # 05.12 Р-26: копия арены в шоке торгует и неспокойную монету — размером ×0,5 (мозг)
+        if w and shock_half(e, bobj) and coin and not w.startswith("мало свечей") and _tf_crypto(coin):
+            # только крипта и только «неспокойна/связана с BTC»: закрытый базовый рынок TradFi (гэп на открытии) и
+            # нехватка данных остаются отказом — это реальный риск, а не размер
+            return ""            # 05.12 Р-26: сетка в шоке торгует и неспокойную монету — размером ×0,5 (мозг)
         if w:
             return (f"шок у BTC: {coin} — {w}; сетка в шоке работает только на монетах в своём боковике "
                     f"и без связи с BTC")
@@ -970,7 +988,10 @@ def shock_keeper(e, coin: str, bar, seconds: int) -> list[str]:
             rng = [x[2] - x[3] for x in done[:-2]] or [0.0]
             avg = sum(rng) / len(rng)
             a, c = done[-2], done[-1]
-            against = all(((x[4] < x[1]) if q > 0 else (x[4] > x[1])) for x in (a, c))
+            # сигнал — событие, а не состояние: лот судим только свечой, закрывшейся после его рождения.
+            # 05.12: шорт BTC открывался и закрывался 4 раза за 4 мин по одной и той же паре свечей (чекап 06:30 NY)
+            fresh = c[0] + 300 > t0
+            against = fresh and all(((x[4] < x[1]) if q > 0 else (x[4] > x[1])) for x in (a, c))
             if avg > 0 and against and all((x[2] - x[3]) >= kf * avg for x in (a, c)):
                 why, kind = "сетка в шоке: две 5-мин свечи против с размахом ×2 — выходим за минуты", "fast"
         if why:

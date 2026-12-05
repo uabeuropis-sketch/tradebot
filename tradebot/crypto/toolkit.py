@@ -434,6 +434,33 @@ def busy(e, name: str) -> float:
 
 
 def weights(e, key: str | None = None) -> dict:
+    """Доли рукавов: выбранные под рынок (_weights) + «дежурная» доля невыбранным (05.12 09:45 NY, Станислав: «всё ради
+    прибыли»; закон перелива и правило №8 «пауз нет»). Аудитор 09:30 NY: «sch_flush: учебный рукав без доли» ×405 —
+    рукав с сигналом стоял с капиталом 0. Невыбранный рукав получает SCHOOL_UNPICKED_K (0,25) равного слота — размер
+    меньше, а не запрет; сумма кошелька ≤ SCHOOL_SHARE (выбранные ужимаются пропорционально)."""
+    w = _weights(e, key)
+    if not on():
+        return w
+    k = float(os.getenv("SCHOOL_UNPICKED_K", "0.25") or 0)
+    if k <= 0:
+        return w
+    have = {b.name for b in getattr(e, "bots", []) if is_school(b.name)}
+    off = dropped()
+    rest = [PREFIX + i for i in enabled_ids() if PREFIX + i in have and PREFIX + i not in off and PREFIX + i not in w]
+    if not rest:
+        return w
+    S = share()
+    slot = S / max(len(rest) + len(w), 1)
+    out = dict(w)
+    for n in rest:
+        out[n] = k * slot * (0.25 + 0.75 * busy(e, n))
+    tot = sum(out.values())
+    if tot > S > 0:
+        out = {n: v * S / tot for n, v in out.items()}
+    return out
+
+
+def _weights(e, key: str | None = None) -> dict:
     """Доли рукавов кошелька В ДОЛЯХ ВСЕГО СЧЁТА (сумма ≤ SCHOOL_SHARE) или {} — кошелёк ничего не торгует.
     Депозит не должен стоять: стратегия, которая сутки без позиций, держит только четверть своей доли, остальное —
     ядру; занятая стратегия получает долю целиком (прогон на истории 03.12: при полной доле редкие медвежьи сигналы

@@ -252,6 +252,26 @@ def test_bybit_position_stop_set_kept_and_flagged(tmp_path):
     assert m.stat["stops"] == 2 and m.stat["positions"] == 3 and m.stat["unprotected"] == ["ETHUSDT LONG"]
 
 
+def test_bybit_stop_already_past_mark_closes_at_market(tmp_path):
+    """05.12 10:31 (дежурство): «10001 StopLoss 789.79 set for Buy position should lower than base_price 784.91» —
+    марка уже прошла стоп бота, биржа такой стоп не принимает, позиция оставалась без нового стопа. Стоп по смыслу
+    сработал — как у фондов, закрываем по рынку (reduceOnly), стоп дальше не переставляем."""
+    h = _BybHttp([{"symbol": "SOLUSDT", "side": "Buy", "size": "1", "stopLoss": "", "markPrice": "70.00"},
+                  {"symbol": "SOLUSDT", "side": "Sell", "size": "2", "stopLoss": "", "markPrice": "70.00"}])
+    m = _byb(h, tmp_path)
+    m.sync_stops({("SOL", "LONG"): 71.5, ("SOL", "SHORT"): 69.0})
+    posts = [c[2] for c in h.calls if c[0] == "POST"]
+    assert not [x for x in posts if "stopLoss" in x]                     # стоп за маркой не ставим
+    closes = {(x["side"], x["positionIdx"]): x for x in posts if x.get("reduceOnly")}
+    assert closes[("Sell", 1)]["orderType"] == "Market" and closes[("Sell", 1)]["qty"] == "1.0"
+    assert closes[("Buy", 2)]["orderType"] == "Market" and closes[("Buy", 2)]["qty"] == "2.0"
+    assert m.stat["stops_hit_market"] == 2 and m.stat["unprotected"] == [] and "SOLUSDT" in m.last_fill
+    h2 = _BybHttp([{"symbol": "SOLUSDT", "side": "Buy", "size": "1", "stopLoss": "", "markPrice": "70.00"}])
+    m2 = _byb(h2, tmp_path)
+    m2.sync_stops({("SOL", "LONG"): 65.0})                           # обычный случай — стоп бота как есть
+    assert [c[2]["stopLoss"] for c in h2.calls if c[0] == "POST"] == ["65.00"]
+
+
 class _BybScaleHttp(_BybHttp):
     def __init__(self, positions=(), equity="50000"):
         super().__init__(positions)
@@ -711,3 +731,22 @@ def test_main_loss_cap_from_env(monkeypatch):
     e = Engine(CryptoConfig())
     caps = {b.name: getattr(b, "loss_cap", 0) for b in e.bots}
     assert caps["ladder"] == 0.005 and caps["grid"] == 0.005 and not caps.get("trend")
+
+
+def test_bybit_reconcile_trims_size_drift_above_band(tmp_path):
+    """05.12, вызов №671: шорты биржи на 8% больше бумаги на всех монетах (полоса ±50% их не трогала), на отскоке
+    разрыв −$90. Отклонение больше полосы (10%) и ≥ $10 — урезать; мелкое отклонение — не трогать."""
+    from tradebot.crypto.bybit_mirror import BybitDemoMirror
+    pos = [{"symbol": "SOLUSDT", "side": "Sell", "size": "12", "markPrice": "55"},     # нужно 10: +20%, $110
+           {"symbol": "NEARUSDT", "side": "Sell", "size": "105", "markPrice": "2.6"}]  # нужно 100: +5% — в полосе
+    h = _BybScaleHttp(pos, equity="10000")
+    m = BybitDemoMirror(tmp_path, "k", "s", session=h, auto=True)
+    m.base = "x"
+    for sym, step in (("SOLUSDT", 0.1), ("NEARUSDT", 0.1)):
+        m.rules[sym] = {"step": step, "min_qty": step, "min_usd": 5, "tick": 0.001}
+    m.set_ref_equity(10000)
+    m.set_targets({("SOL", "SHORT"): (10.0, 55.0), ("NEAR", "SHORT"): (100.0, 2.6)})
+    m.reconcile(pos)
+    assert m.reconcile(pos) == 1
+    b = {c[2]["symbol"]: c[2] for c in h.calls if c[0] == "POST"}
+    assert set(b) == {"SOLUSDT"} and b["SOLUSDT"]["side"] == "Buy" and b["SOLUSDT"]["reduceOnly"] is True

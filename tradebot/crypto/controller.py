@@ -146,8 +146,13 @@ def cut_table(now: float, window_h: float = 24) -> list[dict]:
 
 
 def red_cuts(table: list[dict]) -> list[dict]:
+    """Красный класс: упущено ≥ CONTROLLER_CUT_USD, или ≥ CONTROLLER_CUT_N срезов в плюс, когда это не монетка
+    (доля в плюс ≥ CONTROLLER_CUT_SHARE, 60%) и деньги заметны (≥ четверти порога в $).
+    05.12 вызов №660: «кошелёк не дублирует ядро» — 9 из 17 в плюс на $0,3: шум звал как беду."""
     usd, n = _f("CONTROLLER_CUT_USD", 20), int(_f("CONTROLLER_CUT_N", 5))
-    return [a for a in table if not a["law"] and a["missed"] > 0 and (a["missed"] >= usd or a["plus"] >= n)]
+    share = _f("CONTROLLER_CUT_SHARE", 0.6)
+    return [a for a in table if not a["law"] and a["missed"] > 0 and (
+        a["missed"] >= usd or (a["plus"] >= n and a["plus"] >= share * a["n"] and a["missed"] >= usd / 4))]
 
 
 # ---------- три уровня ----------
@@ -161,26 +166,49 @@ def minimum(eng, u: dict, pos: list[dict]) -> list[dict]:
     out = []
     no_stop = [f"{p['bot']} {p['coin']}" for p in pos if p.get("stop") is None]
     out.append(_chk("M1", "стоп у каждой позиции", not no_stop, ", ".join(no_stop[:3]) or "все со стопом", "законы"))
-    big = [f"{p['bot']} {p['coin']} {p['risk_pct']}%" for p in pos if (p.get("risk_pct") or 0) > 1.0]
-    out.append(_chk("M2", "риск позиции до стопа ≤1% счёта", not big, ", ".join(big[:3]) or "≤1%", "законы"))
+    # 05.12 вызов №664: мерило — действующий закон, а не буква «как у фондов». В режиме обучения (только демо,
+    # «да» Станислава 08:29/10:00 UTC) сделка ≤1%×learning.trade_k (1,5%), день ≤ learning.day_law (10%).
+    from . import learning
+    trade_cap = 1.0 * learning.trade_k()
+    day_cap = learning.day_law(0.03)
+    big = [f"{p['bot']} {p['coin']} {p['risk_pct']}%" for p in pos if (p.get("risk_pct") or 0) > trade_cap]
+    out.append(_chk("M2", f"риск позиции до стопа ≤{trade_cap:g}% счёта", not big, ", ".join(big[:3]) or f"≤{trade_cap:g}%",
+                    "законы"))
     core = ((u.get("dial") or {}).get("core") or {})
     eq = float(eng.account.equity(eng.prices or {}) or 0) or 1.0
     dr = core.get("day_risk")
-    out.append(_chk("M3", "дневной риск книги (VaR99) ≤3% счёта", None if dr is None else dr / eq <= 0.03,
+    out.append(_chk("M3", f"дневной риск книги (VaR99) ≤{day_cap:.0%} счёта", None if dr is None else dr / eq <= day_cap,
                     "нет данных" if dr is None else f"{dr / eq:.1%}", "лимиты/VaR"))
     bt = u.get("beta") or {}
     bp, cap = bt.get("beta_pct"), bt.get("cap") or 0.3
     out.append(_chk("M4", "бета книги к BTC в потолке", None if bp is None else abs(bp) <= cap + 1e-9,
                     "нет данных" if bp is None else f"{bp:+.0%} из ±{cap:.0%}", "Торговая модель"))
     caps = core.get("capsules") or {}
-    top = max(caps.items(), key=lambda kv: kv[1].get("share_var", 0), default=None)
-    out.append(_chk("M5", "ни одна капсула >50% риска (risk-parity)",
-                    None if top is None else top[1].get("share_var", 0) <= 0.5,
-                    "нет данных" if top is None else f"{top[0]} {top[1].get('share_var', 0):.0%} риска", "пул ботов"))
+    # 05.12 п.19: закон «≤50% на стратегию» меряется к дневному риск-бюджету книги (как capsule_var_room), а не к сумме
+    # капсул: 93% у тренда при пустых соседях — недогруз остальных (H6), а не нарушение закона
+    law = {k: v for k, v in caps.items() if v.get("budget_share") is not None}
+    if law:
+        top = max(law.items(), key=lambda kv: kv[1]["budget_share"] - kv[1].get("cap", 0.5))
+        bad = [k for k, v in law.items() if v["budget_share"] > v.get("cap", 0.5) + 1e-9]
+        out.append(_chk("M5", "ни одна капсула сверх закона доли в риск-бюджете (≤50%; обучение — незащищённый, "
+                              "сильный тренд до 90%)", not bad,
+                        f"{top[0]} {top[1]['budget_share']:.0%} бюджета из ≤{top[1].get('cap', 0.5):.0%}"
+                        + (f"; {top[1].get('share_var', 0):.0%} риска книги" if top[1].get("share_var") else ""),
+                        "пул ботов"))
+    else:
+        top = max(caps.items(), key=lambda kv: kv[1].get("share_var", 0), default=None)
+        out.append(_chk("M5", "ни одна капсула >50% риска (risk-parity)",
+                        None if top is None else top[1].get("share_var", 0) <= 0.5,
+                        "нет данных" if top is None else f"{top[0]} {top[1].get('share_var', 0):.0%} риска",
+                        "пул ботов"))
     ns = bt.get("neutral_share")
     out.append(_chk("M6", "рыночно-нейтральная доля книги >0", None if ns is None else ns > 0,
                     "нет данных" if ns is None else f"{ns:.0%}", "Торговая модель"))
-    paused = {b: w for b, w in (getattr(eng, "bot_paused", None) or {}).items() if w and not is_law(str(w))}
+    # 05.12 (11:30 NY): пауза Центра на демо — не блок, а ×0,5 с тенью (pauses.center_half); паузой считаем только то,
+    # что реально не пускает бота (pauses.blocks), иначе M7 краснел на уже переведённой в ×0,5 паузе
+    from . import pauses as _pz
+    paused = {b: w for b, w in (getattr(eng, "bot_paused", None) or {}).items()
+              if w and not is_law(str(w)) and _pz.blocks(eng, b)}
     out.append(_chk("M7", "пауз нет — только условия и ×0,5 (правило №8)", not paused,
                     "; ".join(f"{b}: {str(w)[:40]}" for b, w in list(paused.items())[:3]) or "пауз нет", "мозг/надзор"))
     try:
@@ -233,6 +261,15 @@ def hybrid(eng, u: dict, pos: list[dict], reds: list[dict], moves: list[tuple[st
     out.append(_chk("H5", "службы не режут прибыль (правила №1, №2)", not reds,
                     "; ".join(f"{a['cls']} ${a['missed']:.0f}/{a['plus']}" for a in reds[:3]) or "срезов в плюс нет",
                     "аудитор (владелец снятия)"))
+    # 05.12 п.19, паритет риска как у фондов (AQR/Bridgewater): диверсификацию дают не урезанием сильной капсулы, а
+    # загрузкой остальных — ≥ CONTROLLER_RP_N (3) капсул несут ≥ CONTROLLER_RP_MIN (10%) риска книги
+    caps = ((u.get("dial") or {}).get("core") or {}).get("capsules") or {}
+    n_rp, mn = int(_f("CONTROLLER_RP_N", 3)), _f("CONTROLLER_RP_MIN", 0.10)
+    live = sorted(((k, v.get("share_var", 0)) for k, v in caps.items() if k != "?"), key=lambda kv: -kv[1])
+    out.append(_chk("H6", f"паритет риска: ≥{n_rp} капсул несут ≥{mn:.0%} риска книги",
+                    None if not live else sum(1 for _k, sv in live if sv >= mn) >= n_rp,
+                    "нет данных" if not live else ", ".join(f"{k} {sv:.0%}" for k, sv in live[:5]),
+                    "загрузка капитала"))
     return out
 
 

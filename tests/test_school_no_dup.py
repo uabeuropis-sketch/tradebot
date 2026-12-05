@@ -21,15 +21,19 @@ def _eng(tmp_path, monkeypatch):
     return e
 
 
-def test_school_sleeve_does_not_copy_core_side(tmp_path, monkeypatch):
+def test_school_sleeve_same_idea_half_size(tmp_path, monkeypatch):
+    """05.12 09:45 NY (Станислав: «всё ради прибыли»; правило №8): та же идея на монете ядра — не отказ, а ×0,5
+    с тенью (rulebook.HALF «кошелёк: та же идея»); концентрацию держат потолок монеты, бета-потолок, гэп-стресс."""
+    from tradebot.crypto import rulebook
     e = _eng(tmp_path, monkeypatch)
-    e.account.sleeves["grid"].pos("SOL").qty = -1.0                      # ядро уже в шорте SOL
+    e.account.sleeves["grid"].pos("SOL").qty = -1.0                      # ядро уже в шорте SOL сеткой
     q, verdict, why = e.brain._check_open("sch_grid_short", "SOL", -1.0, 100.0, False, maker=True)
-    assert q == 0 and "не дублирует ядро" in why, why                     # та же идея (сетка) — дубль
+    assert "той же идеей" in why and q < 0 and abs(q) <= 0.5 + 1e-9, (q, why)
     e.account.sleeves["grid"].pos("SOL").qty = 0.0
     e.account.sleeves["trend"].pos("SOL").qty = -1.0                     # ядро в шорте трендом
     q, verdict, why = e.brain._check_open("sch_cta_trend", "SOL", -1.0, 100.0, False, maker=True)
-    assert q == 0 and "не дублирует ядро" in why, why                     # CTA кошелька = тренд ядра — дубль
+    assert "той же идеей" in why and abs(q) <= 0.5 + 1e-9, (q, why)
+    assert rulebook.mode(e, "кошелёк: та же идея — ядро уже держит шорт") == "half"
 
 
 def test_other_idea_is_not_a_duplicate_half_size(tmp_path, monkeypatch):

@@ -108,3 +108,61 @@ def test_h4_counts_brain_trail_and_ideal_falls_back_to_day_start(tmp_path):
     h4 = next(x for x in rep["hybrid"] if x["id"] == "H4")
     assert h4["ok"] is True and "заявок за 30 мин 20" in h4["value"] and "прошли за час 1" in h4["value"]
     assert rep["ideal"]["took_usd"] == 400.0 and rep["ideal"]["hours"] > 0
+
+
+def test_red_cuts_ignores_coin_flip_noise():
+    """Сторож (05.12 вызов №660): 9 из 17 в плюс на $0,3 — монетка, не красный; явный перекос с деньгами — красный."""
+    from tradebot.crypto import controller as c
+    noise = {"cls": "кошелёк не дублирует ядро", "law": False, "n": 17, "plus": 9, "missed": 0.3}
+    real = {"cls": "x", "law": False, "n": 8, "plus": 7, "missed": 6.0}
+    big = {"cls": "y", "law": False, "n": 30, "plus": 10, "missed": 25.0}
+    assert c.red_cuts([noise, real, big]) == [real, big]
+
+
+def test_minimum_m2_m3_follow_learning_mode(monkeypatch):
+    """Сторож (05.12 вызов №664): в режиме обучения M2/M3 меряют действующий закон (1,5% / 10%), вне его — 1% / 3%."""
+    from types import SimpleNamespace
+    from tradebot.crypto import controller as c
+    for k in ("ALPACA_PAPER", "CRYPTO_MODE", "LIVE_TRADING_CONFIRMED"):
+        monkeypatch.delenv(k, raising=False)
+    eng = SimpleNamespace(account=SimpleNamespace(equity=lambda p: 10_000.0), prices={})
+    u = {"dial": {"core": {"day_risk": 600.0}}}
+    pos = [{"bot": "trend", "coin": "SOL", "side": "шорт", "risk_pct": 1.3, "stop": 1.0}]
+    monkeypatch.setenv("LEARNING_MODE", "on")
+    m = {x["id"]: x["ok"] for x in c.minimum(eng, u, pos)}
+    assert m["M2"] is True and m["M3"] is True
+    monkeypatch.setenv("LEARNING_MODE", "off")
+    m = {x["id"]: x["ok"] for x in c.minimum(eng, u, pos)}
+    assert m["M2"] is False and m["M3"] is False
+
+
+def test_m7_center_pause_on_demo_is_half_not_pause(monkeypatch):
+    """Сторож (05.12 11:30 NY): пауза Центра на демо идёт ×0,5 с тенью — M7 её паузой не считает; иная пауза — ✗."""
+    from types import SimpleNamespace
+    from tradebot.crypto import controller as c, fastmode
+    monkeypatch.setattr(fastmode, "mode", lambda: "fast")
+    eng = SimpleNamespace(account=SimpleNamespace(equity=lambda p: 10_000.0), prices={},
+                          bot_paused={"sch_cta15": "Центр: 🧭 Центр вмешался"})
+    m = {x["id"]: x["ok"] for x in c.minimum(eng, {}, [])}
+    assert m["M7"] is True
+    eng.bot_paused = {"sch_cta15": "серия убытков: стоп"}
+    m = {x["id"]: x["ok"] for x in c.minimum(eng, {}, [])}
+    assert m["M7"] is False
+
+
+def test_m5_measures_law_against_budget_and_h6_parity():
+    """05.12 п.19: тренд 93% риска книги при 34% дневного бюджета — закон соблюдён (M5 зелёный), недогруз соседей
+    виден в H6; превышение доли бюджета — M5 красный."""
+    from types import SimpleNamespace as NS
+    eng = NS(account=NS(equity=lambda px: 10000.0), prices={}, bot_paused={}, brain=None)
+    caps = {"trend": {"var": 358.0, "share_var": 0.934, "budget_share": 0.34, "cap": 0.5},
+            "pairs": {"var": 25.0, "share_var": 0.066, "budget_share": 0.024, "cap": 0.5}}
+    u = {"dial": {"core": {"capsules": caps, "day_risk": 380.0}}, "beta": {}}
+    m5 = next(x for x in ctl.minimum(eng, u, []) if x["id"] == "M5")
+    assert m5["ok"] is True and "34% бюджета" in m5["value"] and "93% риска книги" in m5["value"]
+    h6 = next(x for x in ctl.hybrid(eng, u, [], [], [], 0.0) if x["id"] == "H6")
+    assert h6["ok"] is False and "trend 93%" in h6["value"]
+    caps["trend"]["budget_share"] = 0.7
+    assert next(x for x in ctl.minimum(eng, u, []) if x["id"] == "M5")["ok"] is False
+    caps["trend"]["cap"] = 0.9                       # обучение: сильный разложенный тренд до 90%
+    assert next(x for x in ctl.minimum(eng, u, []) if x["id"] == "M5")["ok"] is True

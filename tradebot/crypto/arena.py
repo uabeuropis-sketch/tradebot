@@ -105,8 +105,23 @@ class RiskBot(Bot):
         if usd <= 5:
             return False
         from .codex import neutral_min_leg
-        if usd < neutral_min_leg(self.name):      # 04.12: мелкая нога нейтральной пары — не шлём (комиссии)
-            return False
+        nm = neutral_min_leg(self.name)
+        if usd < nm:
+            # 05.12 10:45 NY (нейтраль ядра 0 после 540: relval с капиталом $759 при риске 0,5% и стопе 3 ATR давал ногу
+            # ~$60 < $200 и молча не слал ничего — ни сделки, ни отказа). Как у ног кошелька (size_usd, 04.12 аудитор):
+            # нога поднимается до порога, если её риск до стопа ≤ закона сделки от всего счёта (1% × режим обучения)
+            # и в пределах места рукава. Иначе — не шлём (комиссии съедят мелкую ногу).
+            from . import learning
+            tot = ctx.account.equity(ctx.prices) if hasattr(ctx.account, "equity") else 0.0
+            dist = abs(px - stop_px) / px if px else 0.0
+            law = 0.01 * learning.trade_k() * tot
+            legs = 2 * int(getattr(self, "k", 0) or 0)       # книга пар: место — капитал рукава на число ног
+            sl_eq = max(ctx.account.sleeves[self.name].equity(ctx.prices), 0.0)
+            room = max(self.alloc(ctx), sl_eq / legs if legs else 0.0) * ctx.mult
+            if nm * dist <= law and nm <= room:
+                usd = nm
+            else:
+                return False
         acc = ctx.account
         fill = acc.fill(self.name, coin, d * usd / px, px, maker,
                         f"{why}; стоп {stop_px:.6g}, {_take_text(px, take_px)}, риск {self.risk * 100:g}% счёта",
@@ -394,7 +409,12 @@ class FlushBot(RiskBot):
             d, ext = -1, hi
         else:
             return
-        stop = ext * (1 - d * 0.01)
+        # 05.12 аудитор (чекап ТР1 06:00 NY: sch_flush BTC выбило стопом через минуту, ZEC — тоже в обвале): стоп стоял
+        # на фиксированном 1% за экстремумом окна — в шоке часовой диапазон 4–5%, и 1% — это шум, а не отмена идеи.
+        # Как у фондов: запас стопа от волатильности — не меньше FLUSH_STOP_RANGE (0,25) диапазона окна. Риск в деньгах
+        # тот же: размер = риск ÷ расстояние до стопа (RiskBot.size_usd), шире стоп — меньше позиция.
+        buf = max(0.01, float(os.getenv("FLUSH_STOP_RANGE", "0.25")) * (hi - lo) / ext) if ext > 0 else 0.01
+        stop = ext * (1 - d * buf)
         take = px + d * self.retrace * abs((hi if d > 0 else lo) - px)
         if self.enter(coin, d, px, stop, take, ctx,
                       f"пролив: цена за час {'упала' if d > 0 else 'взлетела'} на {abs(px / (hi if d > 0 else lo) - 1):.1%}, "
@@ -660,7 +680,8 @@ class PairsBot(RiskBot):
         # 04.12 (сервер 03:00 UTC): 6 ног по $1,4–2,6 тыс. не влезали в риск бота до золотых стопов (2% капитала, стоп
         # не ближе 3 часовых диапазонов) — книга сама ужата в 85% бюджета риска, ноги идут попеременно лонг/шорт.
         risk = sum(legs[c] * max(self.dist(c), RANGE_STOPS * self.rng.get(c, 0.0)) for c in want)
-        room = BOOK_RISK_SHARE * 0.02 * eq
+        from . import learning                 # 05.12 обучение на демо: книга риска ×2, как pilot.book_risk
+        room = BOOK_RISK_SHARE * 0.02 * learning.nonbase_k() * eq
         if risk > room > 0:
             legs = {c: v * room / risk for c, v in legs.items()}
         return legs
@@ -674,9 +695,12 @@ class PairsBot(RiskBot):
         if len(fresh) < need:
             return                                 # монеты часа ещё подходят; пересмотр на следующей
         order = sorted(fresh, key=lambda c: fresh[c], reverse=self.mode > 0)
-        from .bear import free_side           # 04.12: в учебном кошельке не брать монету, занятую ядром во встречную
-        lg = [c for c in order if free_side(ctx, self.name, c, 1)][:self.k]
-        sh = [c for c in reversed(order) if c not in lg and free_side(ctx, self.name, c, -1)][:self.k]
+        from .bear import crowded, free_side  # 04.12: в учебном кошельке не брать монету, занятую ядром во встречную
+        # 05.12: и сначала монеты, где ядро не стоит в ту же сторону (иначе нога упирается в гэп-стресс монеты, $0)
+        lg0 = [c for c in order if free_side(ctx, self.name, c, 1)]
+        lg = ([c for c in lg0 if not crowded(ctx, self.name, c, 1)] + [c for c in lg0 if crowded(ctx, self.name, c, 1)])[:self.k]
+        sh0 = [c for c in reversed(order) if c not in lg and free_side(ctx, self.name, c, -1)]
+        sh = ([c for c in sh0 if not crowded(ctx, self.name, c, -1)] + [c for c in sh0 if crowded(ctx, self.name, c, -1)])[:self.k]
         want = {c: 1 for c in lg}
         want.update({c: -1 for c in sh})
         acc = ctx.account

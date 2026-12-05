@@ -841,6 +841,15 @@ class Brain:
             (self.__dict__.get("streak_block") or {}).pop(bot, None)
         if e.stale:
             return 0.0, "отклонено", "нет свежих цен"
+        if getattr(e, "arena_names", None) is None and os.getenv("MAIN_TRADFI", "off").lower() in ("off", "no", "0"):
+            # 05.12 11:00 NY (чекап, В5): CTA ядра открыла лонг USDJPY — демо Bybit отклонил заявку 110126 «нужно
+            # подписать соглашение для этого контракта»: на бумаге позиция есть, на бирже нет, разрыв растёт. Класс:
+            # инструмент, которого нет у биржи счёта. Пока соглашение TradFi не подписано — основной счёт новых
+            # позиций по TradFi не открывает (арена — открывает); выходы не трогаем. MAIN_TRADFI=on — после подписи.
+            from . import tradfi
+            if tradfi.market_of(coin) != "crypto":
+                return 0.0, "отклонено", (f"TradFi на основном счёте выключен (MAIN_TRADFI=off): Bybit демо требует "
+                                          f"подписать соглашение для {coin} (ошибка 110126)")
         if e.blocked.get(coin, 0) > e.now:
             return 0.0, "отклонено", f"{coin} заблокирована после обвала"
         if bad_px:
@@ -886,11 +895,14 @@ class Brain:
             plan_side = rb.startswith("план мозга:") and " сейчас только " in rb
             # 05.12 контролёр №654 (правило 8): мандат стороны учебного рукава — гипотеза режима, а не закон:
             # ×0,5 и тень полного размера (rulebook.HALF «кошелёк: сторона»), минус теней ≥30 — жёстко само
-            wallet_side = rb.startswith("учебный кошелёк:") and " открывает только " in rb
+            wallet_side = rb.startswith("учебный кошелёк:") and (" открывает только " in rb or " не для режима " in rb)
+            # 05.12 09:55 NY (Станислав: «шок — тоже рынок, всё ради прибыли»; heartbeat: «sch_grid_short: учебный
+            # кошелёк» ×538 — режим рукава): режим учебного рукава — тоже гипотеза, а не закон: ×0,5 с тенью
             if not (rb.startswith("книга режимов: рынок —") or plan_side or wallet_side):
                 return 0.0, "отклонено", rb
             if wallet_side:
-                r_ = _gate(e, bot, "кошелёк: сторона — " + rb[len("учебный кошелёк:"):].strip(), soft,
+                r_ = _gate(e, bot, ("кошелёк: сторона — " if " открывает только " in rb else "кошелёк: режим — ")
+                           + rb[len("учебный кошелёк:"):].strip(), soft,
                            coin=coin, q=q, price=price)
             elif plan_side and getattr(e, "arena_names", None) is None:
                 # 05.12 один владелец — свод (rulebook.HALF): на основном план мозга по стороне режет прибыль
@@ -1098,8 +1110,13 @@ class Brain:
             except Exception:  # noqa: BLE001
                 _strong = False
             if same and not _strong:
-                return 0.0, "отклонено", (f"кошелёк не дублирует ядро: ядро уже держит {'лонг' if same > 0 else 'шорт'} "
-                                          f"по {coin} той же идеей ({mine}) — рукав берёт другие монеты")
+                # 05.12 09:45 NY (Станислав: «всё ради прибыли»; правило №8): та же идея на монете — не запрет, а ×0,5 и
+                # тень полного размера (rulebook.HALF «кошелёк: та же идея»). Риск концентрации держат законы: потолок
+                # монеты, бета-потолок, гэп-стресс, стоп у каждой позиции. Тени ≥30 в минусе — ворота жёсткие сами.
+                r_ = _gate(e, bot, f"кошелёк: та же идея — ядро уже держит {'лонг' if same > 0 else 'шорт'} по {coin} "
+                                   f"той же идеей ({mine}), рукав входит ×0,5", soft, coin=coin, q=q, price=price)
+                if r_:
+                    return r_
             if other and not _strong:
                 r_ = _gate(e, bot, f"кошелёк: другая идея — ядро держит {'лонг' if other > 0 else 'шорт'} по {coin} "
                                    f"другой идеей, рукав ({mine}) входит ×0,5", soft, coin=coin, q=q, price=price)
@@ -1194,12 +1211,12 @@ class Brain:
             a_h = _atr_pct(list(e.hist.get(coin, []))[-30:], int(e.now or 0))
             if a_h and a_h > bobj.calm_atr:
                 caps[f"спокойный рынок: ATR часа {a_h:.2%} выше {bobj.calm_atr:.1%}"] = 0.0
-        if bobj is not None and getattr(bobj, "shock_half", False) and hasattr(e, "arena_names"):
+        if bobj is not None and getattr(bobj, "shock_half", False):
             # 05.12 Р-26 (брифинг 5.12: сетка основного 186 монето-часов стояла с отказом «шок у BTC»): копия сетки
             # в шоке не стоит на неспокойной монете, а входит размером ×0,5 (шаг сетки уже свой у монеты, #502).
             # Предохранитель режима (минус сетки в шоке −0,3% счёта) по-прежнему выключает её до конца шока.
             from . import regime_book
-            if regime_book.regime_for(e, coin) == "shock":
+            if regime_book.shock_half(e, bobj) and regime_book.regime_for(e, coin) == "shock":
                 w = regime_book.calm_why(e, coin)
                 if w:
                     caps[f"Р-26: шок у BTC, {coin} — {w}; сетка ×0,5"] = 0.5 * usd
@@ -1262,20 +1279,20 @@ class Brain:
             from . import riskdial
             dm, dwhy = riskdial.dd_mult(e, bot)
             if dm < 1:
-                caps[dwhy] = usd * dm
+                caps[dwhy or "динамичный лимит: просадка (riskdial.dd_mult)"] = usd * dm
             tc = riskdial.tier_cap(e, coin, 1 if q > 0 else -1)
             if tc is not None:
-                caps[tc[1]] = tc[0]
+                caps[tc[1] or "уровень монеты (riskdial.tier_cap)"] = tc[0]
             xc = riskdial.exposure_cap(e, bot, coin, 1 if q > 0 else -1, usd, price)
             if xc is not None:
-                caps[xc[1]] = xc[0]
+                caps[xc[1] or "экспозиция (riskdial.exposure_cap)"] = xc[0]
             from . import scamguard          # 04.12 гэп-стресс: обвал монеты (OM −90%) стоит ≤2% счёта
             gc = scamguard.gap_cap(e, coin, 1 if q > 0 else -1)
             if gc is not None:
-                caps[gc[1]] = gc[0]
+                caps[gc[1] or "гэп-стресс монеты (scamguard.gap_cap)"] = gc[0]
             cm, cwhy = getattr(self, "_conv", (1.0, ""))
             if cm < 1:
-                caps[cwhy] = usd * cm
+                caps[cwhy or "уверенность (conv)"] = usd * cm
         except Exception as ex:  # noqa: BLE001
             print(f"riskdial caps error: {type(ex).__name__}: {ex}", flush=True)
         sp_ = toolkit.spec(bot) if toolkit.is_school(bot) else None

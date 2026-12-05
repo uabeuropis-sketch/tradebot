@@ -512,7 +512,13 @@ class BybitDemoMirror(AutoScale):
             sym, ps = key
             t, px = want.get(key, (0.0, 0.0))
             sz, mark = have.get(key, (0.0, 0.0))
-            off = sz > 0 if t <= 0 else not (0.5 * t <= sz <= 1.5 * t)
+            # 05.12 (вызов №671, разрыв −$90): полоса ±50% оставляла шорты биржи на 6–10% больше бумаги на всех монетах
+            # (масштаб счёта сместился после входа), на отскоке биржа теряла больше. Полоса — SYNC_BAND (10%) и
+            # не меньше SYNC_MIN_USD ($10) расхождения, чтобы не дёргать мелочь.
+            band = float(os.getenv("BYBIT_SYNC_BAND", "0.10"))
+            gap_usd = abs(sz - t) * (px or mark)
+            off = sz > 0 if t <= 0 else (not ((1 - band) * t <= sz <= (1 + band) * t)
+                                         and gap_usd >= float(os.getenv("BYBIT_SYNC_MIN_USD", "10")))
             if not off or now - self.last_fill.get(sym, 0) < 180 or sym not in self.rules:
                 self.drift.pop(key, None)
                 continue
@@ -711,6 +717,21 @@ class BybitDemoMirror(AutoScale):
                 continue
             elif not have and (sym, idx) in sl_orders:
                 n_ok += 1                                # стоп уже стоит отдельной заявкой (частичный режим)
+                continue
+            mark = float(p.get("markPrice") or 0)
+            if mark > 0 and (px >= mark if ps == "LONG" else px <= mark):
+                # 05.12 (дежурство, 10001 «StopLoss … should lower than base_price»): марка уже прошла стоп бота —
+                # стоп по смыслу сработал. Как у фондов: закрыть по рынку сразу (reduceOnly), а не переставлять стоп
+                # дальше; бумага закроется своим стопом, сверка подождёт (last_fill).
+                cid = f"stop-{sym}-{ps}-{int(time.time())}"[:36]
+                try:
+                    self._close(sym, "SELL" if ps == "LONG" else "BUY", ps, 1.0, cid, False)
+                    self.last_fill[sym] = time.time()
+                    self.stat["stops_hit_market"] = self.stat.get("stops_hit_market", 0) + 1
+                    n_ok += 1
+                except RuntimeError as e:
+                    unprotected.append(f"{sym} {ps}")
+                    self.stat["stops_error"] = f"{time.strftime('%m-%d %H:%M', time.gmtime())} {sym} {ps}: стоп пройден, закрытие: {e}"[:300]
                 continue
             err = self._place_stop(sym, ps, idx, px, tick, float(p.get("size") or 0))
             if err:

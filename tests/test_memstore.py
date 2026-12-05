@@ -105,3 +105,29 @@ def test_brain_memory_survives_restart(tmp_path):
     b2.starve["grid"][499000][2]["нет места"] += 1
     assert b2.starve["grid"][499000][2]["нет места"] == 3
     assert b2.trail["grid"].maxlen == 200 and b2.trail["grid"][0] == (1.0, True, "нет места")
+
+
+def test_new_sleeve_after_save_gets_no_money_from_air(tmp_path, monkeypatch):
+    """05.12 №666: рукав, которого не было в сохранении, приходит с нулём; лишний капитал из воздуха снимается."""
+    from tradebot.crypto.config import CryptoConfig
+    from tradebot.crypto.engine import Engine
+    from tradebot.crypto.paper import Sleeve
+    monkeypatch.setenv("MAIN_STRATEGY", "v2")
+    cfg = CryptoConfig(state_dir=tmp_path)
+    e = Engine(cfg)
+    base = sum(s.capital for s in e.account.sleeves.values())
+    assert abs(base - cfg.paper_capital) < 1
+    e.save()
+    e2 = Engine(cfg)
+    e2.account.sleeves["new_sleeve_x"] = Sleeve(864.0)          # новый рукав в целевых долях после выката
+    assert e2.load()
+    assert e2.account.sleeves["new_sleeve_x"].capital == 0.0
+    assert abs(sum(s.capital for s in e2.account.sleeves.values()) - cfg.paper_capital) < 1
+    # уже сохранённое состояние с лишними деньгами (до правки) чинится при загрузке, пик — на ту же сумму
+    e2.account.sleeves["grid"].capital += 684.0
+    e2.peak = cfg.paper_capital + 1288.0
+    e2.save()
+    e3 = Engine(cfg)
+    assert e3.load()
+    assert abs(sum(s.capital for s in e3.account.sleeves.values()) - cfg.paper_capital) < 1
+    assert abs(e3.peak - (cfg.paper_capital + 604.0)) < 1

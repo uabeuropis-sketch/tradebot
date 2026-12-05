@@ -1028,7 +1028,43 @@ def capsule_shares(eng) -> dict:
     tot_v = sum(x["var"] for x in out.values()) or 1e-9
     for x in out.values():
         x["share_var"] = round(x["var"] / tot_v, 3)
+    _law_shares(eng, out)
     return out
+
+
+def _law_shares(eng, out: dict) -> None:
+    """05.12 п.19 (паритет риска капсул): доля капсулы по ЗАКОНУ — её риск к дневному бюджету книги, как его меряет
+    capsule_var_room (≤50% на стратегию; в обучении на демо — только незащищённый риск, сильный разложенный тренд до
+    90%, «да» Станислава 08:29/08:31 UTC). share_var (к сумме капсул) — концентрация: 93% у тренда при пустых
+    соседях не нарушение закона, а недогруз остальных капсул (чинит загрузка, а не урезание тренда)."""
+    try:
+        from . import learning, factor
+        budget = core_cap_usd(eng)
+        base = capsule_var_share() if 0 < capsule_var_share() < 1 else BOOK_SHARE_MAX
+        strong = bool(factor.strong(eng))
+    except Exception:  # noqa: BLE001
+        return
+    if not budget or budget <= 0:
+        return
+    for c, x in out.items():
+        if c == "?" or c in CAPSULE_FREE:
+            continue
+        bots = capsule_bots(eng, c)
+        try:
+            un = x["var"] * (1 - protected_share(eng, bots)) if learning.on() else x["var"]
+            trend = any(_is_trend(eng, b) for b in bots)
+            cap = learning.capsule_share(base, strong and trend, spread_ok(eng, bots))
+        except Exception:  # noqa: BLE001
+            continue
+        x.update({"unprot_var": round(un, 2), "budget_share": round(un / budget, 3), "cap": round(cap, 3)})
+
+
+def _is_trend(eng, bot: str) -> bool:
+    try:
+        from . import ddbasis
+        return bool(ddbasis.is_trend(bot, _bot_obj(eng, bot)))
+    except Exception:  # noqa: BLE001
+        return False
 
 
 

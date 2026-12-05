@@ -651,6 +651,7 @@ class Engine:
             for b in bots:
                 if b.name == "grid":               # 02.12: стартовый запас сетки в боковике (GridBot.start_lots)
                     b.start_lots = int(os.getenv("GRID_START_LOTS", "3"))
+                    b.shock_half = True            # 05.12 Р-26 в ядре: шок у BTC — размер ×0,5, а не запрет (regime_book.shock_half)
             if "cta" in self.target_w:
                 # 03.12 карточка Станислава «Рукав 10% в ядро»: тренд CTA по всем монетам, лонг и шорт (ГИПОТЕЗА)
                 from . import arena                         # bear.py и arena.py импортируют друг друга: arena первой

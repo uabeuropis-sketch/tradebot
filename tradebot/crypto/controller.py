@@ -166,12 +166,18 @@ def minimum(eng, u: dict, pos: list[dict]) -> list[dict]:
     out = []
     no_stop = [f"{p['bot']} {p['coin']}" for p in pos if p.get("stop") is None]
     out.append(_chk("M1", "стоп у каждой позиции", not no_stop, ", ".join(no_stop[:3]) or "все со стопом", "законы"))
-    big = [f"{p['bot']} {p['coin']} {p['risk_pct']}%" for p in pos if (p.get("risk_pct") or 0) > 1.0]
-    out.append(_chk("M2", "риск позиции до стопа ≤1% счёта", not big, ", ".join(big[:3]) or "≤1%", "законы"))
+    # 05.12 вызов №664: мерило — действующий закон, а не буква «как у фондов». В режиме обучения (только демо,
+    # «да» Станислава 08:29/10:00 UTC) сделка ≤1%×learning.trade_k (1,5%), день ≤ learning.day_law (10%).
+    from . import learning
+    trade_cap = 1.0 * learning.trade_k()
+    day_cap = learning.day_law(0.03)
+    big = [f"{p['bot']} {p['coin']} {p['risk_pct']}%" for p in pos if (p.get("risk_pct") or 0) > trade_cap]
+    out.append(_chk("M2", f"риск позиции до стопа ≤{trade_cap:g}% счёта", not big, ", ".join(big[:3]) or f"≤{trade_cap:g}%",
+                    "законы"))
     core = ((u.get("dial") or {}).get("core") or {})
     eq = float(eng.account.equity(eng.prices or {}) or 0) or 1.0
     dr = core.get("day_risk")
-    out.append(_chk("M3", "дневной риск книги (VaR99) ≤3% счёта", None if dr is None else dr / eq <= 0.03,
+    out.append(_chk("M3", f"дневной риск книги (VaR99) ≤{day_cap:.0%} счёта", None if dr is None else dr / eq <= day_cap,
                     "нет данных" if dr is None else f"{dr / eq:.1%}", "лимиты/VaR"))
     bt = u.get("beta") or {}
     bp, cap = bt.get("beta_pct"), bt.get("cap") or 0.3

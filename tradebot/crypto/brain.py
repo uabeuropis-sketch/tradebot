@@ -773,7 +773,14 @@ class Brain:
             plan_side = rb.startswith("план мозга:") and " сейчас только " in rb
             if not (rb.startswith("книга режимов: рынок —") or plan_side):
                 return 0.0, "отклонено", rb
-            r_ = fastmode.soften(e, bot, "план: сторона" if plan_side else "книга режимов", rb, soft)
+            if plan_side and getattr(e, "arena_names", None) is None:
+                # 05.12 один владелец — свод (rulebook.HALF): на основном план мозга по стороне режет прибыль
+                # (аудитор: n=47, +0,72%, верен в 40%; опись: 51 тень, +0,47%) — ×0,5 + тень полного размера,
+                # ≥30 теней после эпохи в минусе — жёстко само. На арене (896 теней, −2,65%) — учебная ставка, как было.
+                r_ = _gate(e, bot, "план мозга: сторона — " + rb[len("план мозга:"):].strip(), soft,
+                           coin=coin, q=q, price=price)
+            else:
+                r_ = fastmode.soften(e, bot, "план: сторона" if plan_side else "книга режимов", rb, soft)
             if r_:
                 return r_
         from . import toolkit

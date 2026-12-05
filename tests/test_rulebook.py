@@ -125,3 +125,11 @@ def test_series_pause_on_main_is_data_first(monkeypatch):
     assert rulebook.mode(main, "серия убытков: 5 убытков подряд") == "hard"
     assert rulebook.mode(arena, "пауза после серии убытков") == "half"
     assert rulebook.mode(main, "закон С-5: ожидание") == "half"
+
+
+def test_plan_side_on_main_is_half_gate():
+    """05.12 расхождение аудитора и описи сведено одним владельцем: сторона плана на основном — ворота HALF."""
+    from types import SimpleNamespace
+    main = SimpleNamespace(cfg=SimpleNamespace(state_dir=None), persist=False)
+    assert rulebook.mode(main, "план мозга: сторона — trend сейчас только шорт") == "half"
+    assert rulebook.mode(main, "план мозга: SOL не в плане trend") == ""

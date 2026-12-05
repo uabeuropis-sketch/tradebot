@@ -74,7 +74,7 @@ def _main_use(g1, ru):
     """Главная цифра загрузки: доля риск-бюджета (UTIL_MEASURE=risk), иначе доллары в сделках."""
     from .utilization import measure
     if measure() == "risk" and ru is not None:
-        return max(ru, g1 or 0.0)
+        return ru                         # 05.12 карточка Станислава: одна норма — риск-бюджет, доллары справочно
     return g1
 
 

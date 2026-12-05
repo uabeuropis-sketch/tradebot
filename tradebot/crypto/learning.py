@@ -47,10 +47,16 @@ def trade_k() -> float:
     return _f("LEARN_TRADE_K", 1.5, 1.0, 2.0) if on() else 1.0
 
 
-def capsule_share(base: float, strong: bool) -> float:
+def capsule_share(base: float, strong: bool, spread: bool = True) -> float:
+    """Доля одной стратегии в дневном риске счёта. Обучение на демо, сильный подтверждённый тренд по ходу заявки:
+    «да» Станислава 08:29 UTC — до 60%; 08:31 UTC («если уверен в защите — до 100»; вариант координатора) — до 90%
+    незащищённого риска, если идея разложена (spread: ≥ LEARN_MIN_COINS монет, ни одна > 30% денег капсулы) и стоит
+    бета-хедж против отскока; иначе 60%. Вне режима — base (закон 50%)."""
     if not on() or not strong:
         return base
-    return max(base, _f("LEARN_CAPSULE_STRONG", 0.9, 0.5, 0.9))
+    if spread:
+        return max(base, _f("LEARN_CAPSULE_STRONG", 0.9, 0.5, 0.9))
+    return max(base, _f("LEARN_CAPSULE_BASE", 0.6, 0.5, 0.6))
 
 
 def text() -> str:

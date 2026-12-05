@@ -881,6 +881,28 @@ def capsule_bots(eng, cap: str) -> set:
     return {b for b in eng.account.sleeves if capsule_of(eng, b) == cap}
 
 
+def spread_ok(eng, bots: set) -> bool:
+    """Условия 90% (08:31 UTC): идея капсулы на ≥ LEARN_MIN_COINS (4) монетах, ни одна > LEARN_COIN_MAX (30%) денег
+    капсулы, бета-хедж включён (≥10% риска против отскока держит хедж/нейтраль)."""
+    try:
+        from . import betahedge
+        if not betahedge.on():
+            return False
+        px = eng.prices or {}
+        by: dict = {}
+        for b in bots:
+            sl = eng.account.sleeves.get(b)
+            for c, ps in (sl.positions.items() if sl is not None else ()):
+                q = getattr(ps, "qty", 0) or 0
+                if q and c in px:
+                    by[c] = by.get(c, 0.0) + abs(q) * px[c]
+        tot = sum(by.values())
+        return len(by) >= int(_f("LEARN_MIN_COINS", 4, 2, 10)) and tot > 0 \
+            and max(by.values()) / tot <= _f("LEARN_COIN_MAX", 0.30, 0.1, 0.5)
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def protected_share(eng, bots: set) -> float:
     """Доля денег в позициях рукавов bots, у которых защитный стоп в безубытке или в прибыли (0…1)."""
     from .pilot import protective_stop
@@ -920,7 +942,7 @@ def capsule_var_room(eng, bot: str, coin: str, sign: int, add_risk: float, usd: 
     if after <= now + 1e-9:
         return add_risk, ""
     from . import learning                       # 05.12 обучение: трендовая капсула по ходу сильного рынка — до 90%
-    sh = learning.capsule_share(capsule_var_share(), strong_signal(eng, bot, sign))
+    sh = learning.capsule_share(capsule_var_share(), strong_signal(eng, bot, sign), spread_ok(eng, bots))
     if learning.on():
         # 05.12 Станислав 08:31 UTC («если сделка защищена… лимиты убрать»): позиции капсулы со стопом в безубытке
         # или в прибыли (люстра) в долю стратегии не идут — в потолке только незащищённый риск

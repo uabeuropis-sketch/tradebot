@@ -21,6 +21,7 @@ def test_learning_mode_demo_limits(monkeypatch):
     assert learning.on()
     assert learning.day_law(0.03) == 0.05 and learning.trade_k() == 1.5
     assert learning.capsule_share(0.5, True) == 0.9 and learning.capsule_share(0.5, False) == 0.5
+    assert learning.capsule_share(0.5, True, spread=False) == 0.6     # не разложено или без хеджа — 60% («да» 08:29)
     monkeypatch.setenv("LEARN_DAY_LAW", "0.5")                     # потолок кода: день не хуже −6%
     assert learning.day_law(0.03) == 0.06
     monkeypatch.setenv("LEARN_TRADE_K", "9")
@@ -50,6 +51,22 @@ def test_protected_positions_do_not_count_in_strategy_share(monkeypatch):
     # шорт BTC: стоп 46 000 ниже входа 48 000 — прибыль защищена; ETH: стоп 1 550 выше входа — риск открыт
     monkeypatch.setattr(pilot, "protective_stop", lambda e, b, c, q, a: ({"BTC": 46000.0, "ETH": 1550.0}[c], ""))
     assert abs(riskdial.protected_share(eng, {"trend"}) - 42000 / (42000 + 14000)) < 1e-9
+    # сторож аудитора: позиция без стопа считается всегда
+    monkeypatch.setattr(pilot, "protective_stop", lambda e, b, c, q, a: (None, ""))
+    assert riskdial.protected_share(eng, {"trend"}) == 0.0
+
+
+def test_ninety_percent_only_when_idea_spread_and_hedged(monkeypatch):
+    from types import SimpleNamespace
+    monkeypatch.setenv("BETA_HEDGE", "on")
+    one = {"BTC": SimpleNamespace(qty=-1.0, avg=1.0)}
+    five = {c: SimpleNamespace(qty=-1.0, avg=1.0) for c in ("BTC", "ETH", "SOL", "XRP", "DOGE")}
+    px = {c: 100.0 for c in five}
+    for pos, want in ((one, False), (five, True)):
+        eng = SimpleNamespace(prices=px, account=SimpleNamespace(sleeves={"trend": SimpleNamespace(positions=pos)}))
+        assert riskdial.spread_ok(eng, {"trend"}) is want
+    monkeypatch.setenv("BETA_HEDGE", "off")
+    assert riskdial.spread_ok(eng, {"trend"}) is False
 
 
 def test_worst_day_stress_sees_crash_correlation():

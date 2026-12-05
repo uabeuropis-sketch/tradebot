@@ -19,7 +19,7 @@ def test_window_first_hour_then_until_score(monkeypatch):
 
 
 def test_deviations_money_risk_stop_rejects_errors():
-    ok = {"gross1": 0.8, "risk_use": 0.6, "equity": 10000, "pnl_30m": -10, "asked_30m": 10, "rejected_30m": 2}
+    ok = {"gross1": 0.8, "risk_use": 0.7, "equity": 10000, "pnl_30m": -10, "asked_30m": 10, "rejected_30m": 2}
     assert lw.deviations(ok, T0 + 3600) == []
     bad = {"gross1": 0.15, "risk_use": 0.62, "why": "grid: закон С-5 ×4", "equity": 10000, "pnl_30m": -120,
            "no_stop": "Грид BTC шорт $50", "asked_30m": 10, "rejected_30m": 9, "errors": ["биржа: таймаут"]}
@@ -85,7 +85,7 @@ def test_util_call_key_stable_across_reasons():
     """04.12 вызовы №578–580: загрузка с разными причинами звонила каждую минуту — ключ беды один."""
     from tradebot.crypto import launchwatch as lw
     from tradebot.crypto.oversight import _key
-    a = lw.deviations({"gross1": 0.17, "risk_use": 0.8, "why": "grid: нет места ×116"}, 10 ** 10)
+    a = lw.deviations({"gross1": 0.17, "risk_use": 0.4, "why": "grid: нет места ×116"}, 10 ** 10)
     b = lw.deviations({"gross1": 0.11, "risk_use": 0.58, "why": "sch_grid_short: пауза ×15"}, 10 ** 10)
     assert _key(f"{lw.PREFIX}: {a[0]}") == _key(f"{lw.PREFIX}: {b[0]}")
 

@@ -853,11 +853,16 @@ def shock_keeper(e, coin: str, bar, seconds: int) -> list[str]:
         if family(b) not in MEANREV or coin not in (getattr(b, "coins", None) or []):
             continue
         if hasattr(b, "step") and k_step > 0:              # шаг шире в шоке (как мейкеры раздвигают котировку)
+            # 05.12 (тревоги Т-944…Т-954, ADA/OP/ARB/LINK): шаг в шоке писался в b.step — ОДИН на все монеты бота, а
+            # считался по ATR монеты, свеча которой пришла последней. Следующая монета торговала шагом чужой монеты
+            # (сетка ADA ждала −7% PEPE при своих 2 ATR ≈ 4,6%), цель лота уезжала, ход +6,6% прошёл мимо и вернулся.
+            # Шаг в шоке — свой у каждой монеты (b.shock_step), общий шаг бота не трогаем.
+            ss = b.__dict__.setdefault("shock_step", {})
             if shock:
-                if "_base_step" not in b.__dict__:
-                    b._base_step = b.step
-                b.step = max(b._base_step, k_step * _atr_pct(e, coin))
-            elif "_base_step" in b.__dict__:
+                ss[coin] = max(b.step, k_step * _atr_pct(e, coin))
+            else:
+                ss.pop(coin, None)
+            if "_base_step" in b.__dict__:              # состояние старого кода в памяти — вернуть общий шаг
                 b.step = b.__dict__.pop("_base_step")
     # 5-минутные свечи из минутных (живой режим); на часовых свечах (история) быстрый выход не считается
     m5 = st["m5"].setdefault(coin, [])

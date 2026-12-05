@@ -97,6 +97,12 @@ class Bot:
         self.coins = list(coins)
         self.st: dict = {c: {} for c in self.coins}
 
+    def step_of(self, coin: str) -> float:
+        """Шаг монеты: свой шаг инструмента (coin_step) → шаг в шоке этой монеты (shock_step) → общий шаг бота.
+        05.12: шаг, зависящий от монеты, — только словарём по монете, не общим атрибутом (сторож test_regime_book)."""
+        v = (self.__dict__.get("coin_step") or {}).get(coin) or (self.__dict__.get("shock_step") or {}).get(coin)
+        return v or getattr(self, "step", 0.0)
+
     def alloc(self, ctx: Ctx) -> float:
         if getattr(self, "school", False):    # 03.12 учебный кошелёк: место на монету — от кошелька, а не от рукава
             from . import toolkit
@@ -386,7 +392,7 @@ class GridBot(Bot):
             s.pop("nb", None)
         d = s.get("side", 1)
         # 04.12: свой шаг инструмента (запасные инструменты сетки в шоке — золото, валюта: 2% у них не случается)
-        st = (getattr(self, "coin_step", None) or {}).get(coin, self.step)
+        st = self.step_of(coin)
         if "nb" not in s:
             fs = st if self.first_step is None else self.first_step
             s["nb"] = bar.open * (1 - d * fs)
@@ -689,7 +695,7 @@ class LadderBot(Bot):
                      f"{s.get('why') or 'сторона по режиму'}", edge=self.tp)
             if abs(acc.last_filled) <= 0:
                 return
-            s.update(k=0, d=d, n0=abs(acc.last_filled) * px, next=px * (1 - d * self.step), last=px)
+            s.update(k=0, d=d, n0=abs(acc.last_filled) * px, next=px * (1 - d * self.step_of(coin)), last=px)
         d = s.get("d", 1 if p.qty > 0 else -1)
         for a, b in path(bar):
             if p.qty == 0:
@@ -717,14 +723,14 @@ class LadderBot(Bot):
                         s["capped"] = True         # доборов больше не будет: стоп включается сразу
                         break
                     acc.fill(self.name, coin, d * add / px, px, True,
-                             f"лесенка: добор {s['k'] + 1} из {self.nmax}, цена {px:.6g} на {self.step:.1%} "
-                             f"{'ниже' if d > 0 else 'выше'} прошлой", edge=self.tp + self.step)
+                             f"лесенка: добор {s['k'] + 1} из {self.nmax}, цена {px:.6g} на {self.step_of(coin):.1%} "
+                             f"{'ниже' if d > 0 else 'выше'} прошлой", edge=self.tp + self.step_of(coin))
                     if abs(acc.last_filled) <= 0:
                         s["capped"] = True         # мозг не дал добрать: стоп включается сразу
                         break
                     s["k"] += 1
                     s["last"] = px
-                    s["next"] = px * (1 - d * self.step)
+                    s["next"] = px * (1 - d * self.step_of(coin))
                 stop_px = s["last"] * (1 - d * self.stop)
                 if (s["k"] >= self.nmax or s.get("capped")) and ((b <= stop_px) if d > 0 else (b >= stop_px)):
                     acc.close(self.name, coin, stop_px, f"лесенка: СТОП {self.stop:.0%} от последнего добора")

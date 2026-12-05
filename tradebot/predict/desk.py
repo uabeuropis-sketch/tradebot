@@ -55,6 +55,7 @@ SKIP_WORDS = ("high", "low", "max", "min", "reach", "hit", "touch", "all-time", 
               "up or down", "launch", "approval", "staking", "hack", "supply", "close above previous")
 DISCOVER_H = 6
 FOUND_VER = 2                   # поднять при смене фильтра серий: сервер пересоберёт список сразу, не через 6 ч
+EDGE_PROVEN = 0.04              # порог перевеса у типа, где модель доказала точность лучше рынка
 TYPE_MIN_N = 15                 # исходов на тип, после которых ему верим по его собственной калибровке
 REENTRY_EXTRA = 2 * FEE         # повторный вход в событие, из которого вышли сегодня: перевес + двойная комиссия
 
@@ -139,7 +140,7 @@ def units_ok(markets: list[dict], spot: float) -> bool:
     return 0.5 <= r <= 2.0
 
 
-def pick(markets: list[dict], spot: float, sigma_y: float, now: float) -> list[dict]:
+def pick(markets: list[dict], spot: float, sigma_y: float, now: float, edge_min: float = EDGE_MIN) -> list[dict]:
     """Лучшая ставка на каждое событие: сторона, цена, модель, перевес."""
     best: dict[str, dict] = {}
     if not units_ok(markets, spot):
@@ -157,7 +158,7 @@ def pick(markets: list[dict], spot: float, sigma_y: float, now: float) -> list[d
             if ask is None or not (PX_MIN <= ask <= PX_MAX):
                 continue
             edge = pm - ask - FEE
-            if edge < EDGE_MIN:
+            if edge < edge_min:
                 continue
             ev = str(m.get("event_ticker") or m.get("ticker"))
             if ev not in best or edge > best[ev]["edge"]:
@@ -265,6 +266,16 @@ class EventsDesk:
         m = sum((px - y) ** 2 for _, y, px, _ in rows) / len(rows)
         return 0.5 if b > m + 0.02 else 1.0
 
+    def edge_min(self, series: str) -> float:
+        """05.12 (правило №11, порог живой): тип, где модель на ≥TYPE_MIN_N исходах точнее рынка по Brier на 0,01+,
+        получает порог перевеса EDGE_PROVEN (4 ц.) вместо 6 ц. Без доказательства — 6 ц."""
+        rows = [r for r in self._rows() if r[3] == series]
+        if len(rows) < TYPE_MIN_N:
+            return EDGE_MIN
+        b = sum((p - y) ** 2 for p, y, _, _ in rows) / len(rows)
+        m = sum((px - y) ** 2 for _, y, px, _ in rows) / len(rows)
+        return EDGE_PROVEN if b < m - 0.01 else EDGE_MIN
+
     def calib_by_type(self) -> dict:
         out: dict = {}
         for p, y, px, s in self._rows():
@@ -272,7 +283,8 @@ class EventsDesk:
             d[0] += 1
             d[1] += (p - y) ** 2
             d[2] += (px - y) ** 2
-        return {s: {"n": n, "brier": round(b / n, 4), "brier_market": round(m / n, 4), "mult": self.type_mult(s)}
+        return {s: {"n": n, "brier": round(b / n, 4), "brier_market": round(m / n, 4), "mult": self.type_mult(s),
+                    "edge_min": self.edge_min(s)}
                 for s, (n, b, m) in out.items()}
 
     # ---------- калибровка ----------
@@ -351,7 +363,7 @@ class EventsDesk:
             dg["in_window"] = max(dg.get("in_window", 0), sum(1 for m in mk if T_MIN_H <= (ts(m.get("close_time")) - now) / 3600 <= T_MAX_H))
             coin_used = sum(x["qty"] * (x["px"] + FEE) for x in self.st["pos"].values() if x["coin"] == coin)
             tm = self.type_mult(series)
-            cands = pick(mk, ss[0], ss[1], now)
+            cands = pick(mk, ss[0], ss[1], now, self.edge_min(series))
             dg["edge"] = max(dg["edge"], len(cands))         # 05.12: почему ставок меньше цели — видно по типам
             for c in cands:
                 coin_room = bank * self.coin_cap - coin_used

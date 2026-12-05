@@ -70,8 +70,22 @@ def candle_issues(hist: dict, now: int) -> list[str]:
     return out
 
 
+def _school(name: str) -> bool:
+    try:
+        from . import toolkit
+        return toolkit.is_school(name)
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def account_issues(eng) -> list[str]:
+    """Сбой учёта счёта: капитал не считается, не число или ушёл в минус.
+    05.12 (вызов №646, «sch_pairs: отрицательный капитал −1$»): рукав учебного кошелька торгует от КОШЕЛЬКА, а его
+    бухгалтерский капитал — центы (кошелёк делит деньги по занятости), поэтому минус в $1 у одного рукава — не сбой,
+    а тот же класс, что Т-850 у стоп-крана. Рукава кошелька судим вместе: минус всего кошелька — тревога."""
     out = []
+    school = 0.0
+    seen_school = False
     for name, sl in getattr(eng.account, "sleeves", {}).items():
         try:
             eq = sl.equity(eng.prices)
@@ -80,8 +94,13 @@ def account_issues(eng) -> list[str]:
             continue
         if not math.isfinite(eq):
             out.append(f"{name}: капитал не число")
+        elif _school(name):
+            school += eq
+            seen_school = True
         elif eq < -1.0:     # 02.12 (Р-8): книга режимов отдаёт весь свободный капитал, у бота остаётся ~$0 — это не тревога
             out.append(f"{name}: отрицательный капитал {eq:,.0f}$")
+    if seen_school and school < -1.0:
+        out.append(f"учебный кошелёк: отрицательный капитал {school:,.0f}$")
     return out
 
 

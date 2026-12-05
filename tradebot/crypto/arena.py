@@ -54,6 +54,18 @@ def _take_text(px: float, take_px: float) -> str:
     return f"цель {take_px:.6g}"
 
 
+
+HALF_EXIT = float(os.getenv("ARENA_BOT_HALF_EXIT", "0.75"))   # выход из «риск вдвое» — на ¾ порога (−15% при −20%)
+
+
+def half_state(was_half: bool, dd: float, half_dd: float) -> bool:
+    """Т-987 (05.12): бот на пороге −20% от пика мигал «урезан вдвое» ↔ «восстановился» каждую сделку — одно сообщение
+    в группу 4 раза за час. Порог без зазора (тот же класс, что Т-727 у мозга). Вход в «вдвое» на −half_dd,
+    выход — только когда просадка стала меньше HALF_EXIT × half_dd. Ужесточение: вдвое держится дольше."""
+    if was_half:
+        return dd <= -half_dd * HALF_EXIT
+    return dd <= -half_dd
+
 class RiskBot(Bot):
     """Общая часть ботов арены: размер по риску, учёт стопа/тейка, безубыток, пауза после серии стопов."""
     risk = 0.01           # доля счёта бота, которую теряем, если сработал стоп
@@ -589,6 +601,15 @@ class PairsBot(RiskBot):
             self._rebalance(ctx, hour)
         self.last_hour = hour
 
+    def dist(self, coin: str) -> float:
+        """Дистанция стопа ноги. 05.12 Р-23 (игла ALGO −13% выбила pairs и pairs_bn): у копий со stop_atr стоп — от
+        хода монеты (stop_atr средних часовых диапазонов за сутки, 3–15%), размер ноги ужимается под тот же риск."""
+        k = getattr(self, "stop_atr", 0.0)
+        r = self.rng.get(coin, 0.0)
+        if k and r > 0:
+            return min(max(k * r, 0.03), 0.15)
+        return self.stop
+
     def _legs(self, want: dict, eq: float, k: int) -> dict:
         """Ноги книги: равные доллары (или равные бета-доллары), ужатые так, чтобы сумма стопов всех ног влезла в 85%
         бюджета риска бота. Сумма, а не чистый риск: пара может проиграть обеими ногами (расхождение), и линия паузы
@@ -603,7 +624,7 @@ class PairsBot(RiskBot):
             legs = {c: eq * self.gross * inv[c] / tot for c in want}
         # 04.12 (сервер 03:00 UTC): 6 ног по $1,4–2,6 тыс. не влезали в риск бота до золотых стопов (2% капитала, стоп
         # не ближе 3 часовых диапазонов) — книга сама ужата в 85% бюджета риска, ноги идут попеременно лонг/шорт.
-        risk = sum(legs[c] * max(self.stop, RANGE_STOPS * self.rng.get(c, 0.0)) for c in want)
+        risk = sum(legs[c] * max(self.dist(c), RANGE_STOPS * self.rng.get(c, 0.0)) for c in want)
         room = BOOK_RISK_SHARE * 0.02 * eq
         if risk > room > 0:
             legs = {c: v * room / risk for c, v in legs.items()}
@@ -686,11 +707,12 @@ class PairsBot(RiskBot):
             from .codex import neutral_min_leg
             if leg < neutral_min_leg(self.name):   # 04.12: ноги $4–40 отдавали всё комиссиям — такую книгу не открываем
                 break
+            dd = self.dist(c)
             fill = acc.fill(self.name, c, d * leg / px, px, False,
-                            f"пары ({what}): {c} {fresh[c]:+.1%} за {self.lookback // 24} дн; стоп {self.stop:.0%} от входа; "
-                            f"вторая сторона книги гасит общий ход рынка", edge=self.stop)
+                            f"пары ({what}): {c} {fresh[c]:+.1%} за {self.lookback // 24} дн; стоп {dd:.1%} от входа; "
+                            f"вторая сторона книги гасит общий ход рынка", edge=dd)
             if acc.last_filled:
-                self.st[c] = {"d": d, "entry": fill, "stop": fill * (1 - d * self.stop), "t0": ctx.now}
+                self.st[c] = {"d": d, "entry": fill, "stop": fill * (1 - d * dd), "t0": ctx.now, "dist": dd}
                 opened.append(c)
         return opened
 
@@ -704,7 +726,7 @@ class PairsBot(RiskBot):
         stop = s.get("stop")
         if stop and ((bar.low <= stop) if q > 0 else (bar.high >= stop)):
             px = min(stop, bar.open) if q > 0 else max(stop, bar.open)
-            ctx.account.close(self.name, coin, px, f"пары: СТОП ноги {coin} ({self.stop:.0%} от входа)")
+            ctx.account.close(self.name, coin, px, f"пары: СТОП ноги {coin} ({s.get('dist', self.stop):.1%} от входа)")
             self.st[coin] = {}
 
 
@@ -1379,6 +1401,10 @@ SHADOWS: dict[str, tuple[str, str, dict]] = {
     "pairs_rev": ("pairs", "пары: отставшие в лонг, ушедшие вперёд в шорт", {"mode": -1}),
     # 04.12 (ветка данных, «как у лучших»: D. E. Shaw / Two Sigma меряют нейтральность бетой, а не долларами)
     "pairs_bn": ("pairs", "пары, нейтральные по бете к BTC (нога ∝ 1/бета)", {"beta_neutral": True}),
+    # 05.12 Р-23 (вечернее совещание 04.12): стоп ноги от хода монеты, а не фиксированные 6% — двойники pairs/pairs_bn
+    "pairs_atr": ("pairs", "пары, стоп ноги от хода монеты (6 часовых диапазонов, 3–15%)", {"stop_atr": 6.0}),
+    "pairs_bn_atr": ("pairs", "пары по бете, стоп ноги от хода монеты (6 часовых диапазонов, 3–15%)",
+                     {"beta_neutral": True, "stop_atr": 6.0}),
     "grid_beta": ("grid", "сетка, лимит зависимости от BTC (бета ≤ 1 счёта)", {"beta_cap": 1.0}),
     "trend_beta": ("trend", "тренд, лимит зависимости от BTC (бета ≤ 1 счёта)", {"beta_cap": 1.0}),
     "breakout_beta": ("breakout", "пробой, лимит зависимости от BTC (бета ≤ 1 счёта)", {"beta_cap": 1.0}),
@@ -1513,6 +1539,9 @@ SHADOWS: dict[str, tuple[str, str, dict]] = {
     "trend_chand": ("trend", "тренд: люстра 3 ATR за пиком, разворот — 1,5 ATR", {"chand_atr": 3.0, "chand_tight": 1.5}),
     # 04.12 вечерний разбор, гипотеза ученика: trend_brain убыточен при ATR часа >1,2% (живые сделки 01–04.12: выше
     # порога 47 сделок −140$, ниже — 44 сделки +681$, минус выше порога в обеих половинах). Контроль — trend_brain.
+    # 05.12 Р-24 (вечернее совещание 04.12): шорт монеты сильнее BTC на 20%+ за сутки — размером ×0,5
+    "grid_r24": ("grid", "сетка: шорт монеты сильнее BTC на 20%+ за сутки — размер ×0,5", {"r24_gap": 0.20}),
+    "trend_r24": ("trend", "тренд: шорт монеты сильнее BTC на 20%+ за сутки — размер ×0,5", {"r24_gap": 0.20}),
     "trend_brain_calm": ("trend", "тренд, мозг с двумя отчётами, без входов при ATR часа выше 1,2%",
                          {"learn_gate": True, "risk_gate": True, "scen_risk": True, "situ_react": True,
                           "calm_atr": 0.012}),
@@ -2233,8 +2262,9 @@ class ArenaEngine(Engine):
             bdd = eq / self.bot_peak[b] - 1
             for bot in self.bots:
                 if bot.name == b:
-                    half = bdd <= -self.bot_half_dd or b in self.comeback
-                    if half != (getattr(bot, "risk_mult", 1.0) < 1):
+                    was_half = getattr(bot, "risk_mult", 1.0) < 1
+                    half = half_state(was_half, bdd, self.bot_half_dd) or b in self.comeback
+                    if half != was_half:
                         self.events.append(f"🏟⚠️ «{ARENA_NAMES[b]}»: {bdd:.0%} от своего пика, риск сделок урезан вдвое"
                                            if half else f"🏟✅ «{ARENA_NAMES[b]}» восстановился, риск снова полный")
                     bot.risk_mult = 0.5 if half else 1.0

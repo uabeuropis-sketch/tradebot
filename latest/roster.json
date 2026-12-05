@@ -1,5 +1,5 @@
 {
- "time_utc": "2026-12-05T18:28:44+00:00",
+ "time_utc": "2026-12-05T19:18:32+00:00",
  "rows": [
   {
    "book": "основной",
@@ -299,7 +299,7 @@
    "base": "sch_cta15",
    "role": "выключен в v2",
    "owner": "Отдел развития",
-   "paused": true,
+   "paused": false,
    "influence": "торгует счётом",
    "desk": false,
    "brain": true,

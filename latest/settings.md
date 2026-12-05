@@ -1,6 +1,6 @@
 # Сервер: версия и настройки
 
-- Стоит версия: c8b1128f7ebf; отклонённых версий: 25
+- Стоит версия: d204559c0f8a; отклонённых версий: 25
 - Службы и таймеры из репозитория ставятся сами: да
 - Команда замены ключей tradebot-key: есть
 
@@ -119,8 +119,11 @@
   MAIN_STOP_BUDGET_BREAKOUT = 
   MAIN_STOP_BUDGET_TREND = 0.005
   MAIN_STRATEGY = v2
+  MAIN_TREND_ADDS = 3
   MAIN_TREND_CHAND = 3
   MAIN_TREND_GATES = on
+  MAIN_TREND_REENTRY = 20
+  MAIN_TREND_RISK_ACCT = 0.01
   OPTIONS_DESK = on
   OPT_ADOPT_FROM = 1796389200
   OPT_BYBIT = on
@@ -147,7 +150,8 @@
   SCHOOL_DD_PAUSE_H = 0.0167
   SCHOOL_NO_DUP = on
   SCHOOL_SHARE = 0.20
-  SCHOOL_UNPICKED_K = 0
+  SCHOOL_UNPICKED_K = 0.25
+  SCHOOL_UNPICKED_ONLY = sch_flush
   SCHOOL_VAR_BORROW = 0.5
   SCHOOL_VAR_MAX = 0.40
   SCHOOL_VAR_SHARE = 0.15

@@ -54,6 +54,18 @@ def _take_text(px: float, take_px: float) -> str:
     return f"цель {take_px:.6g}"
 
 
+
+HALF_EXIT = float(os.getenv("ARENA_BOT_HALF_EXIT", "0.75"))   # выход из «риск вдвое» — на ¾ порога (−15% при −20%)
+
+
+def half_state(was_half: bool, dd: float, half_dd: float) -> bool:
+    """Т-987 (05.12): бот на пороге −20% от пика мигал «урезан вдвое» ↔ «восстановился» каждую сделку — одно сообщение
+    в группу 4 раза за час. Порог без зазора (тот же класс, что Т-727 у мозга). Вход в «вдвое» на −half_dd,
+    выход — только когда просадка стала меньше HALF_EXIT × half_dd. Ужесточение: вдвое держится дольше."""
+    if was_half:
+        return dd <= -half_dd * HALF_EXIT
+    return dd <= -half_dd
+
 class RiskBot(Bot):
     """Общая часть ботов арены: размер по риску, учёт стопа/тейка, безубыток, пауза после серии стопов."""
     risk = 0.01           # доля счёта бота, которую теряем, если сработал стоп
@@ -2211,8 +2223,9 @@ class ArenaEngine(Engine):
             bdd = eq / self.bot_peak[b] - 1
             for bot in self.bots:
                 if bot.name == b:
-                    half = bdd <= -self.bot_half_dd or b in self.comeback
-                    if half != (getattr(bot, "risk_mult", 1.0) < 1):
+                    was_half = getattr(bot, "risk_mult", 1.0) < 1
+                    half = half_state(was_half, bdd, self.bot_half_dd) or b in self.comeback
+                    if half != was_half:
                         self.events.append(f"🏟⚠️ «{ARENA_NAMES[b]}»: {bdd:.0%} от своего пика, риск сделок урезан вдвое"
                                            if half else f"🏟✅ «{ARENA_NAMES[b]}» восстановился, риск снова полный")
                     bot.risk_mult = 0.5 if half else 1.0

@@ -1997,3 +1997,26 @@ time_utc,client_order_id,symbol,side,position_side,qty,note
 2026-12-05T14:32:32,sync-SKYUSDT-S-1796481152,SKYUSDT,SELL,SHORT,270,отправлен
 2026-12-05T14:32:32,sync-SKYUSDT-S-1796481152,SKYUSDT,SYNC,SHORT,271.554,догон: на бирже 0, нужно 271.554
 2026-12-05T14:32:33,stop-SKYUSDT-SHORT-1796481152,SKYUSDT,BUY,SHORT,270,отправлен (закрытие 100% позиции биржи)
+2026-12-05T14:35:42,sync-SKYUSDT-S-1796481342,SKYUSDT,SELL,SHORT,270,отправлен
+2026-12-05T14:35:42,sync-SKYUSDT-S-1796481342,SKYUSDT,SYNC,SHORT,271.174,догон: на бирже 0, нужно 271.174
+2026-12-05T14:35:43,stop-SKYUSDT-SHORT-1796481343,SKYUSDT,BUY,SHORT,270,отправлен (закрытие 100% позиции биржи)
+2026-12-05T14:38:52,sync-SKYUSDT-S-1796481532,SKYUSDT,SELL,SHORT,270,отправлен
+2026-12-05T14:38:52,sync-SKYUSDT-S-1796481532,SKYUSDT,SYNC,SHORT,270.913,догон: на бирже 0, нужно 270.913
+2026-12-05T14:42:27,sync-SKYUSDT-S-1796481747,SKYUSDT,SELL,SHORT,270,отправлен
+2026-12-05T14:42:27,sync-SKYUSDT-S-1796481747,SKYUSDT,SYNC,SHORT,270.893,догон: на бирже 0, нужно 270.893
+2026-12-05T14:42:28,stop-SKYUSDT-SHORT-1796481748,SKYUSDT,BUY,SHORT,270,отправлен (закрытие 100% позиции биржи)
+2026-12-05T14:43:33,sync-SKYUSDT-S-1796481813,SKYUSDT,SELL,SHORT,270,отправлен
+2026-12-05T14:43:33,sync-SKYUSDT-S-1796481813,SKYUSDT,SYNC,SHORT,270.235,догон: на бирже 0, нужно 270.235
+2026-12-05T15:00:07,mrc-15005-ZEC-sch.in.half.na,ZECUSDT,BUY,LONG,0.22,отправлен по рынку: лимитки maker отклонены биржей (цена шла через уровень)
+2026-12-05T15:00:08,mrc-15006-ZEC-sch.out.exit.na,ZECUSDT,SELL,LONG,0.22,отправлен (закрытие 100% позиции биржи)
+2026-12-05T15:00:11,mrc-15007-ZEC-sch.in.half.na,ZECUSDT,BUY,LONG,0.23,отправлен по рынку: лимитки maker отклонены биржей (цена шла через уровень)
+2026-12-05T15:00:12,mrc-15008-BTC-sch.in.half.na,BTCUSDT,SELL,SHORT,0.004,отправлен лимиткой maker 42870
+2026-12-05T15:00:13,mrc-15009-ZEC-sch.out.exit.na,ZECUSDT,SELL,LONG,0.23,отправлен (закрытие 100% позиции биржи)
+2026-12-05T15:01:07,mrc-15010-ETH-sch.in.half.na,ETHUSDT,SELL,SHORT,0.17,отправлен лимиткой maker 1306.32 (попытка 3)
+2026-12-05T15:13:24,mrc-15099-CRV-cta.in.half.na,CRVUSDT,SELL,SHORT,81.6,отправлен лимиткой maker 0.1235
+2026-12-05T15:13:25,mrc-15100-ETC-cta.in.half.na,ETCUSDT,SELL,SHORT,3.3,отправлен лимиткой maker 4.082
+2026-12-05T15:13:26,mrc-15101-FIL-cta.in.half.na,FILUSDT,SELL,SHORT,23.6,отправлен лимиткой maker 0.3811
+2026-12-05T15:13:28,mrc-15102-HBAR-cta.in.half.na,HBARUSDT,SELL,SHORT,282,отправлен лимиткой maker 0.04446 (попытка 2)
+2026-12-05T15:16:04,mrc-15104-BTC-sch.in.half.na,BTCUSDT,SELL,SHORT,0.001,отправлен лимиткой maker 42562.9 (попытка 3)
+2026-12-05T15:16:06,mrc-15105-NEAR-sch.in.half.na,NEARUSDT,SELL,SHORT,18.4,отправлен лимиткой maker 2.632 (попытка 2)
+2026-12-05T15:16:08,mrc-15106-SEI-sch.in.half.na,SEIUSDT,SELL,SHORT,2340,отправлен лимиткой maker 0.02759

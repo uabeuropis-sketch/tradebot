@@ -1,6 +1,6 @@
 # Сервер: версия и настройки
 
-- Стоит версия: 8b19370c9816; отклонённых версий: 23
+- Стоит версия: f3a52ccf611d; отклонённых версий: 24
 - Службы и таймеры из репозитория ставятся сами: да
 - Команда замены ключей tradebot-key: есть
 
@@ -53,8 +53,12 @@
   CODEX_OFF = П-2
   CODEX_REVENGE_MIN = 1
   CODEX_T3_BLOCK = 5
+  CORE_CTA_COINS = ETC,HBAR,XLM,TIA,FIL,ICP,ALGO,CRV,FET,RENDER,XAU,XAG,CL,BZ,EURUSD,GBPUSD,USDJPY
+  CORE_CTA_MAX_SIDE = 10
   CORE_CTA_SHARE = 0.20
   CORE_CTA_SHARE_DOWN = 0.20
+  CORE_NEUTRAL_COINS = XRP,ADA,AVAX,LINK,LTC,SUI,DOT,BCH,APT,UNI,AAVE,ATOM,ARB,OP
+  CORE_NEUTRAL_K = 3
   CORE_NEUTRAL_SHARE_DOWN = 0.10
   CORE_NEUTRAL_SHARE_RANGE = 0.10
   CORE_NEUTRAL_SHARE_SHOCK = 0.10

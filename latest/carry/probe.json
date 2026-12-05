@@ -1,5 +1,5 @@
 {
- "time_utc": "2026-12-05 14:23",
+ "time_utc": "2026-12-05 15:13",
  "base": "https://api-demo.bybit.com",
  "public": {
   "ok": true,
@@ -7,7 +7,7 @@
  },
  "wallet": {
   "ok": true,
-  "equity": 104844.52334829,
+  "equity": 103822.62588723,
   "coins": [
    "USDC",
    "BTC",
@@ -49,8 +49,8 @@
  },
  "spot_order": {
   "ok": true,
-  "buy_id": "2363444934935317760",
-  "btc_after": 1.00125421,
-  "sell_id": "2363444954648546560"
+  "buy_id": "2363470491844611328",
+  "btc_after": 1.00133458,
+  "sell_id": "2363470511574617344"
  }
 }

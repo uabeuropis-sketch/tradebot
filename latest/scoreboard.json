@@ -1,5 +1,5 @@
 {
- "t": "2026-12-05T14:22:00+00:00",
+ "t": "2026-12-05T15:12:00+00:00",
  "from": "2026-12-04T12:45:00+00:00",
  "note": "",
  "rows": [
@@ -23,12 +23,12 @@
   },
   {
    "bot": "sch_pairs",
-   "trades": 8,
+   "trades": 9,
    "wins": 0,
-   "avg": -0.17,
-   "sum": -1.36,
-   "dd": -1.36,
-   "open": 0
+   "avg": -0.2,
+   "sum": -1.76,
+   "dd": -1.76,
+   "open": 0.96
   },
   {
    "bot": "sch_relval",
@@ -49,21 +49,21 @@
    "open": 0
   },
   {
+   "bot": "sch_pairs_rev",
+   "trades": 4,
+   "wins": 0,
+   "avg": -0.1,
+   "sum": -0.4,
+   "dd": -0.4,
+   "open": 0
+  },
+  {
    "bot": "relval",
    "trades": 4,
    "wins": 2,
    "avg": -0.06,
    "sum": -0.23,
    "dd": -0.79,
-   "open": 0
-  },
-  {
-   "bot": "sch_pairs_rev",
-   "trades": 3,
-   "wins": 0,
-   "avg": 0.0,
-   "sum": 0.0,
-   "dd": 0.0,
    "open": 0
   },
   {
@@ -118,7 +118,7 @@
    "avg": null,
    "sum": 0,
    "dd": 0.0,
-   "open": 0
+   "open": 0.92
   },
   {
    "bot": "sch_alts_btc",
@@ -199,7 +199,7 @@
    "avg": 0.11,
    "sum": 0.44,
    "dd": 0.0,
-   "open": 19.98
+   "open": 20.02
   },
   {
    "bot": "sch_dca_nochase",
@@ -226,7 +226,7 @@
    "avg": 1.26,
    "sum": 3.78,
    "dd": 0.0,
-   "open": 33.86
+   "open": 33.26
   },
   {
    "bot": "breakout",
@@ -235,7 +235,7 @@
    "avg": 1.6,
    "sum": 4.8,
    "dd": 0.0,
-   "open": 273.33
+   "open": 284.5
   },
   {
    "bot": "cta",
@@ -244,7 +244,7 @@
    "avg": 0.49,
    "sum": 4.91,
    "dd": 0.0,
-   "open": 74.0
+   "open": 75.6
   },
   {
    "bot": "sch_cta15",
@@ -253,7 +253,7 @@
    "avg": 1.89,
    "sum": 13.21,
    "dd": 0.0,
-   "open": 4.1
+   "open": 4.36
   },
   {
    "bot": "grid",
@@ -265,10 +265,10 @@
    "open": 0
   }
  ],
- "closed_total": 89.47,
- "trades": 188,
+ "closed_total": 88.67,
+ "trades": 190,
  "dd_total": -30.5,
- "equity": 11196.61,
+ "equity": 11209.93,
  "capital": 10684.0,
  "recon_ok": true,
  "recon": "счёт сходится с журналом исполнений"

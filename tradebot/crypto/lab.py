@@ -74,7 +74,7 @@ def run_base(folder: str, base: str, grid: list[dict]) -> dict:
 def _run_base(folder: str, base: str, grid: list[dict]) -> dict:
     from . import council
     from .arena import ArenaEngine, register_shadow
-    from .replay import load_csv_dir, load_plain_csv
+    from .replay import load_csv_dir, load_plain_csv, timeline
     names = {}
     for p in grid:
         nm = "lab_" + council.copy_name(base, p)[2:]
@@ -83,10 +83,10 @@ def _run_base(folder: str, base: str, grid: list[dict]) -> dict:
     eng = ArenaEngine(persist=False, bots=[base] + list(names))
     plain = (Path(folder) / f"{eng.all_coins[0]}.csv").exists()
     data = {c: (load_plain_csv if plain else load_csv_dir)(folder, c) for c in eng.all_coins}
-    times = sorted(set.intersection(*[{b.t for b in v} for v in data.values()]))
     idx = {c: {b.t: b for b in v} for c, v in data.items()}
+    times = timeline(idx)
     for c in eng.all_coins:
-        eng.seed_history(c, [idx[c][t] for t in times[:WARMUP_H]])
+        eng.seed_history(c, [idx[c][t] for t in times[:WARMUP_H] if t in idx[c]])
     run_t = times[WARMUP_H:]
     split = run_t[int(len(run_t) * TRAIN)]
     third = run_t[len(run_t) // 3]
@@ -97,7 +97,8 @@ def _run_base(folder: str, base: str, grid: list[dict]) -> dict:
     btc = {t: idx["BTC"][t].close for t in (run_t[0], third, split, run_t[-1])} if "BTC" in idx else {}
     for t in run_t:
         for c in eng.all_coins:
-            eng.on_bar(c, idx[c][t], 3600)
+            if t in idx[c]:
+                eng.on_bar(c, idx[c][t], 3600)
         eng.end_of_slice(1.0)
         eng.events.clear()
         eng.charts.clear()
@@ -194,7 +195,7 @@ def _full_coins(folder: str, share: float = 0.9) -> list[str]:
 def history_trades(folder: str) -> list[dict]:
     """Тренажёр: все базовые боты арены на истории из папки, каждая сделка с режимом на входе."""
     from .arena import ARENA_BOTS, ArenaEngine
-    from .replay import load_csv_dir, load_plain_csv
+    from .replay import load_csv_dir, load_plain_csv, timeline
     saved = {k: os.environ.get(k) for k in ("ARENA_EXTRA_COINS", "ARENA_SHADOWS")}
     os.environ["ARENA_EXTRA_COINS"] = ",".join(_full_coins(folder))   # монеты арены с полной историей в папке
     os.environ["ARENA_SHADOWS"] = "off"
@@ -208,15 +209,16 @@ def history_trades(folder: str) -> list[dict]:
         eng = ArenaEngine(persist=False, bots=bases)
         plain = (Path(folder) / f"{eng.all_coins[0]}.csv").exists()
         data = {c: (load_plain_csv if plain else load_csv_dir)(folder, c) for c in eng.all_coins}
-        times = sorted(set.intersection(*[{b.t for b in v} for v in data.values()]))
         idx = {c: {b.t: b for b in v} for c, v in data.items()}
+        times = timeline(idx)
         for c in eng.all_coins:
-            eng.seed_history(c, [idx[c][t] for t in times[:WARMUP_H]])
+            eng.seed_history(c, [idx[c][t] for t in times[:WARMUP_H] if t in idx[c]])
         out: list[dict] = []
         eng.account.on_fill = _collector(eng, out)
         for t in times[WARMUP_H:]:
             for c in eng.all_coins:
-                eng.on_bar(c, idx[c][t], 3600)
+                if t in idx[c]:
+                    eng.on_bar(c, idx[c][t], 3600)
             eng.end_of_slice(1.0)
             eng.events.clear()
             eng.charts.clear()

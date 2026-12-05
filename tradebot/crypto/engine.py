@@ -25,6 +25,11 @@ NAMES = {"ladder": "Лесенка", "grid": "Грид 2%", "breakout": "Про�
 UTIL_SNAP_S = int(os.getenv("UTIL_SNAP_S", "300"))      # 03.12: снимок доли капитала в работе — раз в 5 мин
 
 
+
+# 05.12: разовые правки почасового баланса по разобранным случаям (ключ, с, по (UTC unix), сумма $). Деньги из воздуха
+# #534 → #538: сумма капиталов $10 684 вместо $10 000 с выката 12:50 до правки 15:52 UTC 05.12 (config/errors.csv).
+LOG_REPAIRS = [("2026-12-05-phantom-684", 1796475000.0, 1796485920.0, 684.0)]
+
 class Engine:
     def __init__(self, cfg: CryptoConfig | None = None, persist: bool = True):
         self.cfg = cfg = cfg or CryptoConfig()
@@ -2095,6 +2100,11 @@ class Engine:
                 "bots": {b.name: b.to_dict() for b in self.bots}, "ladder_day": getattr(self.bots[0], "day", None),
                 "bot_days": {b.name: b.day for b in self.bots if hasattr(b, "day")},
                 "equity_log": self.equity_log, "bot_daily": self.bot_daily,
+                # 05.12: живой баланс на момент сохранения (сводка не берёт почасовую точку часовой давности) и
+                # последняя минута, когда сумма капиталов рукавов сходилась со стартовым (правка почасового баланса)
+                "equity_now": round(self.account.equity(self.prices), 2) if getattr(self, "prices", None) else None,
+                "cap_ok_t": self._cap_ok_stamp(),
+                "log_repairs": list(getattr(self, "log_repairs", [])),
                 "last_report_day": self.last_report_day, "last_rebalance": self.last_rebalance,
                 "day_start_equity": self.day_start_equity, "week_start": self.week_start,
                 "strategy": self.strategy, "desk": self.desk.to_dict(), "v2_migrated": self.v2_migrated,
@@ -2130,8 +2140,38 @@ class Engine:
         for s in sl.values():
             s.capital *= k
         self.peak = max(self.peak - ex, base)
+        self._phantom_ex = ex                     # почасовой баланс с той же суммой правится после загрузки журнала
         self.events.append(f"🧾 Капитал рукавов ${tot:,.0f} больше стартового ${base:,.0f}: ${ex:,.0f} из воздуха "
                            f"(новый рукав получил деньги не из счёта) — убрано, пик −${ex:,.0f}")
+
+    def _caps_ok(self) -> bool:
+        base = float(self.cfg.paper_capital or 0)
+        return base > 0 and abs(sum(s.capital for s in self.account.sleeves.values()) - base) <= 1
+
+    def _cap_ok_stamp(self):
+        if hasattr(self, "arena_names") or self._caps_ok():
+            self.cap_ok_t = self.now
+        return getattr(self, "cap_ok_t", None)
+
+    def _repair_equity_log(self, d: dict) -> None:
+        """05.12 (сверка ветки брифинга: «баланс $11 210 при пике $10 604»): #538 снял деньги из воздуха с капиталов и
+        пика, но почасовой баланс (equity_log) с 13:45 по 15:45 UTC остался завышен на $684 — сводка, «за сутки», цель
+        месяца, кривая и разбор дня читали несуществующие деньги. Класс: производная история не правится вместе с
+        источником. Правило: снятые из воздуха деньги снимаются и с почасового баланса — с последнего сохранения, где
+        сумма капиталов сходилась (cap_ok_t); разовая правка случая 05.12 — в LOG_REPAIRS (один раз на состояние)."""
+        done = set(d.get("log_repairs") or [])
+        main = not hasattr(self, "arena_names")      # разовые правки — только счёт основного (арена свой капитал)
+        fixes = [(key, t0, t1, usd) for key, t0, t1, usd in LOG_REPAIRS if key not in done and main]
+        ex = float(getattr(self, "_phantom_ex", 0) or 0)
+        if ex > 1:
+            fixes.append(("", float(d.get("cap_ok_t") or self.now or 0), float("inf"), ex))
+        for key, t0, t1, usd in fixes:
+            self.equity_log = [(t, round(v - usd, 2)) if t0 < t <= t1 else (t, v) for t, v in self.equity_log]
+            if key:
+                done.add(key)
+        self.log_repairs = sorted(done)
+        self.cap_ok_t = d.get("cap_ok_t")
+        self._phantom_ex = 0.0
 
     def load(self) -> bool:
         f = self.cfg.state_dir / "state.json"
@@ -2163,6 +2203,7 @@ class Engine:
             if hasattr(b, "day"):
                 b.day = d.get("bot_days", {}).get(b.name) or (d.get("ladder_day") if b is self.bots[0] else None) or b.day
         self.equity_log = [tuple(x) for x in d.get("equity_log", [])]
+        self._repair_equity_log(d)
         self.bot_daily = [tuple(x) for x in d.get("bot_daily", [])]
         self.last_report_day = d.get("last_report_day")
         self.last_rebalance = d.get("last_rebalance")

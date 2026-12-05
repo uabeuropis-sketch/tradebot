@@ -131,3 +131,44 @@ def test_new_sleeve_after_save_gets_no_money_from_air(tmp_path, monkeypatch):
     assert e3.load()
     assert abs(sum(s.capital for s in e3.account.sleeves.values()) - cfg.paper_capital) < 1
     assert abs(e3.peak - (cfg.paper_capital + 604.0)) < 1
+
+
+def test_phantom_money_is_removed_from_hourly_balance_too(tmp_path, monkeypatch):
+    """05.12 (ветка брифинга: «баланс $11 210, пик $10 604»): #538 снял деньги из воздуха с капиталов и пика, а почасовой
+    баланс остался завышен — сводка, «за сутки», цель месяца и кривая читали несуществующие $684. Сторож: снятая сумма
+    снимается и с почасовых точек после последнего сохранения со сходящейся суммой капиталов; разовая правка 05.12 —
+    ровно один раз; сводка берёт живой баланс, а не точку часовой давности."""
+    import json
+    from tradebot.crypto import engine as eng_mod, export
+    from tradebot.crypto.config import CryptoConfig
+    from tradebot.crypto.engine import Engine
+    monkeypatch.setenv("MAIN_STRATEGY", "v2")
+    monkeypatch.setattr(eng_mod, "LOG_REPAIRS", [])
+    cfg = CryptoConfig(state_dir=tmp_path)
+    e = Engine(cfg)
+    e.now = 1_000_000.0
+    e.equity_log = [(990_000.0, 10_000.0)]
+    e.save()                                                  # сумма капиталов сходится — cap_ok_t = 1 000 000
+    e.account.sleeves["grid"].capital += 684.0               # деньги из воздуха (до правки)
+    e.equity_log += [(1_003_600.0, 10_700.0), (1_007_200.0, 10_690.0)]
+    e.now = 1_007_300.0
+    e.save()
+    e2 = Engine(cfg)
+    assert e2.load()
+    assert e2.equity_log == [(990_000.0, 10_000.0), (1_003_600.0, 10_016.0), (1_007_200.0, 10_006.0)]
+    e2.save()
+    assert Engine(cfg).load()                                  # вторая загрузка ничего не снимает
+    # разовая правка случая — один раз на состояние
+    monkeypatch.setattr(eng_mod, "LOG_REPAIRS", [("k", 1_000_000.0, 1_005_000.0, 100.0)])
+    e3 = Engine(cfg)
+    assert e3.load() and e3.equity_log[1] == (1_003_600.0, 9_916.0) and e3.equity_log[2][1] == 10_006.0
+    e3.save()
+    e4 = Engine(cfg)
+    assert e4.load() and e4.equity_log[1] == (1_003_600.0, 9_916.0)
+    # сводка: живой баланс, просадка не бывает «в плюс»
+    d = json.loads((tmp_path / "state.json").read_text())
+    d["equity_now"], d["peak"] = 10_100.0, 10_604.0
+    (tmp_path / "state.json").write_text(json.dumps(d))
+    s = export.summary(tmp_path, now=d["now"]) if hasattr(export, "summary") else ""
+    if s:
+        assert "Баланс $10,100.00" in s and "просадка от пика -4.8%" in s

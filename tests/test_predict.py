@@ -166,3 +166,10 @@ def test_diag_explains_bets_per_type(tmp_path, monkeypatch):
     d.step(NOW)
     g = d.summary()["diag"]["KXBTCD"]
     assert g["edge"] >= 1 and g["bets"] == 1 and g["no_price"] == 0
+
+
+def test_units_mismatch_gives_no_bets():
+    """Страйки в других единицах (SHIB за 1 млн) — ложный перевес; серия пропускается целиком."""
+    ms = [mk("s1", 9.0, 0.30, 0.72, ev="KXSHIBD-E1")]          # страйк 9 при цене 0,00001
+    assert D.pick(ms, 0.00001, 0.8, NOW) == []
+    assert D.units_ok([mk("b", 90_000, 0.6, 0.42)], 100_000)

@@ -1,15 +1,5 @@
 {
  "legs": {
-  "ОП9": [
-   [
-    "ETH-11DEC26-1800-C-USDT",
-    1.0
-   ],
-   [
-    "ETH-11DEC26-1700-C-USDT",
-    -1.0
-   ]
-  ],
   "ОП11": [
    [
     "BTC-18DEC26-59000-C-USDT",
@@ -28,8 +18,8 @@
   ]
  },
  "stat": {
-  "sent": 34,
-  "filled": 29,
+  "sent": 36,
+  "filled": 31,
   "skipped": 4,
   "errors": 0,
   "last_error": "",

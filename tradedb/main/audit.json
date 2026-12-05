@@ -1,11 +1,11 @@
 {
- "time_utc": "2026-12-05T02:12:33+00:00",
+ "time_utc": "2026-12-05T03:33:57+00:00",
  "hours": 24,
  "books": {
   "основной": {
-   "trades": 238,
+   "trades": 232,
    "losers": 59,
-   "net": 91.59,
+   "net": 89.5,
    "mismatch": 0,
    "examples": [],
    "legacy": 0,
@@ -56,9 +56,9 @@
    "was_green_lost": 0
   },
   "арена": {
-   "trades": 15193,
-   "losers": 806,
-   "net": 14882.03,
+   "trades": 15207,
+   "losers": 816,
+   "net": 14647.87,
    "mismatch": 2,
    "examples": [
     {
@@ -74,9 +74,8 @@
      ]
     }
    ],
-   "legacy": 2,
+   "legacy": 1,
    "legacy_examples": [
-    "А-311096",
     "А-321446"
    ],
    "loss_kinds": [
@@ -112,17 +111,17 @@
     },
     {
      "kind": "scalp_trail: Скальп #мин, скольжение # за пиком: СТОП",
-     "n": 11,
-     "usd": -67.21
+     "n": 16,
+     "usd": -82.37
     },
     {
      "kind": "ladder_sc: сценарии: «закрыть» (закрыть лучше в # путей, худшие # держа",
-     "n": 67,
-     "usd": -66.02
+     "n": 64,
+     "usd": -65.11
     }
    ],
-   "process_bad": 464,
-   "was_green_lost": 12
+   "process_bad": 462,
+   "was_green_lost": 13
   }
  },
  "book": "основной"

@@ -1,42 +1,17 @@
 {
- "t": 1796438159.5818796,
+ "t": 1796441786.9496274,
  "tf_min": 15,
  "scan": {
-  "t": 1796437999.5809817,
+  "t": 1796441686.418346,
   "all": 958,
-  "passed_filter": 86,
+  "passed_filter": 90,
   "looked": 40,
-  "candidates": 1,
+  "candidates": 0,
   "long": 0,
-  "short": 1,
+  "short": 0,
   "listing": 0
  },
- "candidates": [
-  {
-   "d": -1,
-   "score": 3.0,
-   "kind": "пробой 48 свечей",
-   "why": "пробой 48 свечей, объём ×2.9, EMA20 за EMA50 [15 мин, средний] ⚠ скам-риск 1: в обороте 25% монет",
-   "atr": 1.666714285714287,
-   "close": 57.584,
-   "vol_x": 2.91,
-   "tf": 15,
-   "swing": 60.214,
-   "symbol": "HYPEUSDT",
-   "coin": "HYPE",
-   "turnover": 561202955,
-   "spread": 2e-05,
-   "chg24": -0.112634,
-   "t": 1796437999.5809817,
-   "tier": "средний",
-   "size": 0.25,
-   "scam": 1,
-   "scam_why": [
-    "в обороте 25% монет"
-   ],
-   "entry_ok": true
-  }
- ],
+ "candidates": [],
  "watch": [
   "ETH",
   "SOL",
@@ -46,23 +21,23 @@
   "NEAR",
   "EVAA",
   "ENA",
-  "ADA",
   "MNT",
+  "ADA",
   "STRK",
   "SUI",
   "BNB",
   "LINK",
   "UNI",
   "LTC",
-  "XAUT",
+  "WLD",
   "BTW",
   "BIGTIME",
-  "WLD"
+  "XAUT"
  ],
  "books": {
   "hunt_long": {
    "name": "Охотник: лонг сильных трендов",
-   "equity": 9733.36,
+   "equity": 9740.96,
    "paused": "",
    "open": [
     {
@@ -79,12 +54,18 @@
   },
   "hunt_short": {
    "name": "Охотник: шорт сильных падений",
-   "equity": 9990.35,
+   "equity": 9980.28,
    "paused": "",
-   "open": [],
-   "orders": [
-    "HYPEUSDT"
+   "open": [
+    {
+     "symbol": "HYPEUSDT",
+     "d": -1,
+     "entry": 57.69167857142857,
+     "stop": 59.99934571428571,
+     "why": "пробой 48 свечей, объём ×2.9, EMA20 за EMA50 [15 мин, средний] ⚠ скам-риск 1: в обороте 25% монет"
+    }
    ],
+   "orders": [],
    "wins": 36,
    "losses": 19
   },
@@ -99,7 +80,7 @@
   },
   "hunt_long_tp": {
    "name": "Охотник-двойник: лонг, половина на +1R",
-   "equity": 9887.59,
+   "equity": 9895.3,
    "paused": "",
    "open": [
     {
@@ -116,12 +97,18 @@
   },
   "hunt_short_tp": {
    "name": "Охотник-двойник: шорт, половина на +1R",
-   "equity": 10273.97,
+   "equity": 10263.61,
    "paused": "",
-   "open": [],
-   "orders": [
-    "HYPEUSDT"
+   "open": [
+    {
+     "symbol": "HYPEUSDT",
+     "d": -1,
+     "entry": 57.69167857142857,
+     "stop": 59.99934571428571,
+     "why": "пробой 48 свечей, объём ×2.9, EMA20 за EMA50 [15 мин, средний] ⚠ скам-риск 1: в обороте 25% монет"
+    }
    ],
+   "orders": [],
    "wins": 22,
    "losses": 6
   }

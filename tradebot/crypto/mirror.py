@@ -175,10 +175,23 @@ class AutoScale:
     def _exchange_equity(self) -> float:
         raise NotImplementedError
 
+    def _foreign_parts(self, since: float) -> tuple[float, float]:
+        """Деньги других отделов на ТОМ ЖЕ счёте биржи (опционы и т.п.): (денежный поток с момента since, текущая
+        стоимость их позиций). Наследник переопределяет, если счёт делят; по умолчанию счёт только у зеркала."""
+        return 0.0, 0.0
+
     def _foreign_equity(self, since: float) -> float:
-        """Деньги других отделов на ТОМ ЖЕ счёте биржи (опционы и т.п.): их денежный поток с момента since + текущая
-        стоимость их позиций. Наследник переопределяет, если счёт делят; по умолчанию счёт только у зеркала."""
-        return 0.0
+        """Ход денег других отделов с отправной точки: поток + (стоимость сейчас − стоимость на отправной точке).
+        05.12 (первая версия считала поток + стоимость сейчас): позиции опционов, открытые ДО отправной точки, уже
+        сидели в капитале биржи на ней — их стоимость вычиталась второй раз ($159 на 23:33 UTC вместо хода в десятки).
+        Стоимость и поток на отправной точке пишутся в базу сверки при первом взгляде на эту точку."""
+        cash, value = self._foreign_parts(since)
+        tr = getattr(self, "_tracker", None)
+        base = tr.base if tr is not None else {}
+        if tr is not None and base.get("ex0") and "fv0" not in base:
+            base["fv0"], base["fc0"] = float(value), float(cash)
+            tr._save()
+        return (cash - float(base.get("fc0", cash))) + (value - float(base.get("fv0", value)))
 
     def _own_eq(self) -> float:
         return self.ex_eq - self.foreign_eq
@@ -237,7 +250,9 @@ class AutoScale:
         # 05.12 Т-разрыв Bybit −$62: отдел опционов торгует на том же демо-счёте Bybit (те же ключи, USDT-опционы), и
         # его премии, комиссии и переоценка попадали в «капитал зеркала» — разрыв без единой ошибки зеркала. Сверка
         # меряет только своё: капитал счёта минус ход денег других отделов с той же отправной точки.
-        if self.foreign_since is not None and self._tracker.t0_for(now) != self.foreign_since:
+        if self.foreign_since is not None and (self._tracker.t0_for(now) != self.foreign_since
+                                               or "fv0" not in self._tracker.base):
+            self._tracker.update(self.ex_eq, self.ref_at_ex or self.ref_eq, now)   # новые сутки — сначала новая точка
             self._update_foreign(now)               # новые сутки или обнуление — чужой ход считаем с новой точки
         try:
             # 05.12 (вызов №634, разрыв −$62 → −$100 за 6 мин): капитал биржи опрашивается раз в 10 мин, бумаги — раз в
@@ -257,8 +272,7 @@ class AutoScale:
         now = time.time()
         self.ref_at_ex = self.ref_eq
         self._tracker.rebase(self.ex_eq, self.ref_eq, now, why=why)
-        self._update_foreign(now)                   # чужой поток с новой точки = 0, остаётся стоимость их позиций
-        self._tracker.rebase(self._own_eq(), self.ref_eq, now, why=why)
+        self._update_foreign(now)                   # стоимость чужих позиций на новой точке — в базу (fv0)
 
     def _ensure_tracker(self) -> None:
         sd = getattr(self, "sd", None)

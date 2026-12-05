@@ -181,10 +181,10 @@ class BybitDemoMirror(AutoScale):
                         return v
         return 0.0
 
-    def _foreign_equity(self, since: float) -> float:
+    def _foreign_parts(self, since: float) -> tuple[float, float]:
         """05.12: отдел опционов (tradebot/options/bybit_exec.py) торгует на этом же демо-счёте теми же ключами,
         USDT-опционами. Их вклад в капитал USDT с момента since = денежный поток опционов по журналу счёта
-        (премии, комиссии, расчёт) + текущая стоимость опционных позиций по mark. В сверке с бумагой его вычитаем."""
+        (премии, комиссии, расчёт) и текущая стоимость опционных позиций по mark. Ход с отправной точки — AutoScale."""
         val = 0.0
         res = self._req("GET", "/v5/position/list", {"category": "option"})
         for p in res.get("list", []) or []:
@@ -202,7 +202,7 @@ class BybitDemoMirror(AutoScale):
             cursor = res.get("nextPageCursor") or ""
             if not cursor:
                 break
-        return val + cash
+        return cash, val
 
     def _pos_size(self, sym: str, pos_side: str) -> float:
         res = self._req("GET", "/v5/position/list", {"category": "linear", "symbol": sym})

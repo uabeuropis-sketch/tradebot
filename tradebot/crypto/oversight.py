@@ -203,9 +203,10 @@ def _util_below_plan(text: str) -> bool:
 
 
 def idle_lawful(text: str) -> bool:
-    """05.12 (вызов №656): «депозит простаивает … Отказы за час: grid: шок у BTC ×1892; sch_grid_short: кошелёк не
-    дублирует ядро ×1004; grid: нет места ×23» — простой держат законные отказы (та же мерка, что reject_level).
-    Не вызов, а папка чекапа: цену такого простоя в $ меряют упущенная прибыль (В11) и контролёр срезов служб."""
+    """05.12 (вызов №656, правка аудитора): «депозит простаивает» не зовёт, только если ≥67% отказов за час держат
+    БАЗОВЫЕ ЗАКОНЫ (уровень LAW реестра owners.HARD_GATES: стоп, ≤1%, −3%, −20%, 50%, плечо). Стопоры и мандаты
+    («шок у BTC», «кошелёк не дублирует ядро», «нет места», сторона) — не законы: простой из-за них и есть недогрузка
+    модели, вызов остаётся (их цену в $ меряет и контролёр срезов служб)."""
     tail = text.split("Отказы за час:", 1)[1] if "Отказы за час:" in text else ""
     parts = []
     for p in (x.strip() for x in tail.split(". Мозг снял")[0].split(";") if x.strip()):
@@ -214,7 +215,9 @@ def idle_lawful(text: str) -> bool:
         parts.append((w, int(k)) if k.isdigit() else (p, 1))
     if not parts:
         return False
-    loud = sum(k for w, k in parts if starve_level(w) != "watch")
+    from .owners import HARD_GATES, LAW
+    laws = tuple(g for g, (lvl, _, _) in HARD_GATES.items() if lvl == LAW and "{" not in g and g.strip())
+    loud = sum(k for w, k in parts if not any(w.startswith(g) for g in laws))
     return loud < REJECT_LOUD_SHARE * sum(k for _, k in parts)
 
 

@@ -1382,6 +1382,11 @@ class Brain:
         row = [t, bot, coin, "buy" if q > 0 else "sell", f"{abs(q) * price:.2f}", f"{abs(approved) * price:.2f}",
                verdict, why, basis]
         self.recent.append(row)
+        try:                                   # 05.12 контролёр: срез входа — цена, через час/6 ч упущено ли (controller.py)
+            from . import controller as _ctl
+            _ctl.note_decision(e, bot, coin, q, price, approved, verdict, why)
+        except Exception:  # noqa: BLE001 — контролёр не мешает мозгу
+            pass
         if verdict == "отклонено" and why.startswith("нет места для риска") and bot.startswith("sch_"):
             # П-039 (04.12): у учебного рукава кончился общий бюджет риска кошелька — это «бюджет занят», а не спор
             # мозга с ботом. Рукав повторяет заявку каждую минуту (03.12: sch_dca_nochase 220 отказов в час, 0 входов),

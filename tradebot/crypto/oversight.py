@@ -181,6 +181,8 @@ def severity(text: str) -> str:
         return "quiet"
     if t.startswith("🚀 сторож запуска"):          # 04.12: первый час после запуска модели — любое отклонение будит Центра
         return "red"
+    if t.startswith("контролёр:"):                 # 05.12 контролёр модели: служба режет стратегию / минимум фондов ✗
+        return "red"
     if RED_RE.search(t):
         return "red"
     if ORANGE_RE.search(t):

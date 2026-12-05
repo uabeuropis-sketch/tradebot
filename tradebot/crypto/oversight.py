@@ -1072,10 +1072,25 @@ def parse_actions(text: str) -> list[tuple]:
     return out
 
 
+def action_why(text: str) -> str:
+    """Причина действия Центра — из самой записки, а не из заголовка журнала. 05.12 аудитор: notes.fetch_new
+    ставит первой строкой «🧭 Центр вмешался», и у всех действий (пауза, закрытие 6 позиций sch_cta15 по закону
+    стоп-крана 04.12 22:14 UTC) причиной писалась эта строка — разбор не видел, почему Центр закрыл позиции.
+    Пропускаем заголовки журнала (notes.ICONS) и команды «!», снимаем «#», берём до двух содержательных строк."""
+    try:
+        from .notes import ICONS
+        heads = set(ICONS.values()) | {"🧠 Журнал Claude"}
+    except Exception:  # noqa: BLE001
+        heads = set()
+    lines = [ln.strip().lstrip("#").strip() for ln in text.splitlines()]
+    lines = [ln for ln in lines if ln and not ln.startswith("!") and ln not in heads]
+    return (" · ".join(lines[:2]) or "без причины в записке Центра")[:200]
+
+
 def apply_actions(ov: Oversight, engines: dict, text: str, now: float) -> list[str]:
     """engines: {"основной": движок, "арена": движок}. Возвращает отчёт по каждой команде."""
     out = []
-    why = next((ln.strip() for ln in text.splitlines() if ln.strip() and not ln.strip().startswith("!")), "")[:200]
+    why = action_why(text)
     for cmd, book, bot, arg in parse_actions(text):
         eng = engines.get(book) if book else None
         if eng is None:

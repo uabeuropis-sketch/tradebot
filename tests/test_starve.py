@@ -29,7 +29,9 @@ def test_starved_bot_found_and_approved_bot_not(tmp_path):
 def test_no_capital_starve_is_quiet_not_a_call():
     """04.12 №570: «у бота нет капитала» — решение распределителя кошелька, не инцидент."""
     assert oversight.starve_level("нельзя поставить стоп: у бота нет капитала — без стопа не входим") == "watch"
-    assert oversight.starve_level("пауза после серии убытков") == "call"
+    # 05.12 серия — мандат реестра (правило 8 / опись №10): отказ по устройству, тихо; сбой данных — вызов
+    assert oversight.starve_level("пауза после серии убытков") == "watch"
+    assert oversight.starve_level("нет свежих цен") == "call"
 
 
 def test_mandate_refusals_are_quiet():

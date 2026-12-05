@@ -10,16 +10,16 @@ from __future__ import annotations
 from tradebot.crypto import oversight, pauses
 from tests.test_tradedb import _eng
 
-LAWS = ("стоп-кран риск-офиса", "тормоз:", "совет:", "за 30 дней", "retire:", "сбой кода")
+LAWS = ("стоп-кран риск-офиса", "тормоз:", "совет:", "за 30 дней", "retire:")
 
 
 def test_every_registry_pause_is_timed_or_owned_by_code():
     for k, rule in pauses.BOT_PAUSE_LIFT.items():
-        assert k in oversight.TIMED_PAUSES or k in LAWS, f"пауза «{k}» без условия снятия: {rule}"
+        assert k in oversight.TIMED_PAUSES + oversight.VERSION_PAUSES or k in LAWS, f"пауза «{k}» без условия: {rule}"
         assert "Центр поставил" not in rule, "пауза держится только памятью Центра"
 
 
-def test_center_pause_lifts_by_itself(tmp_path):
+def test_center_pause_lifts_by_itself(tmp_path, monkeypatch):
     e, _ = _eng(tmp_path)
     e.prices.update({"SOL": 120.0, "BTC": e.hist["BTC"][-1].close})
     ov = oversight.Oversight(tmp_path)
@@ -28,8 +28,16 @@ def test_center_pause_lifts_by_itself(tmp_path):
     now = e.now
     ov.tick([(e, "основной")], now)
     assert "grid" in e.bot_paused
-    msg = ov.tick([(e, "основной")], now + (oversight.AUTOPAUSE_H + 1) * 3600)
+    ov.tick([(e, "основной")], now + 3600)
+    assert "grid" in e.bot_paused                       # критик 510: ручной тормоз Центра не снимается за минуту
+    msg = ov.tick([(e, "основной")], now + (oversight.CENTER_PAUSE_MAX_H + 1) * 3600)
     assert "grid" not in e.bot_paused and "Центр вмешался" in msg
+    e.bot_paused["grid"] = "Центр: ошибка кода"
+    monkeypatch.setattr(oversight, "_deployed", lambda: "aaaa1111")
+    ov.tick([(e, "основной")], now + 30 * 3600)
+    monkeypatch.setattr(oversight, "_deployed", lambda: "bbbb2222")
+    ov.tick([(e, "основной")], now + 31 * 3600)
+    assert "grid" not in e.bot_paused                   # исправление кода снимает паузу Центра
     assert "breakout" in e.bot_paused                   # закон риска снимает только его владелец
 
 

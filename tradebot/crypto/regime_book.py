@@ -156,7 +156,7 @@ def core_neutral(key: str = "") -> float:
 
 
 def core_neutral_any() -> float:
-    return max(core_neutral(k) for k in ("", "up", "down", "range"))
+    return max(core_neutral(k) for k in ("", "up", "down", "range", "shock"))
 
 
 def main_weights(key: str, e=None) -> dict:
@@ -171,12 +171,16 @@ def main_weights(key: str, e=None) -> dict:
     if C > 0:
         # 03.12 карточка Станислава «Рукав 10% в ядро»: тренд CTA по всем монетам (лонг и шорт, гипотеза) — доля C
         # в росте и падении за счёт остальных пропорционально; в боковике тренду не место — капитал у сетки/лесенки
-        c = C if key in ("up", "down") else 0.0
+        # 05.12 07:40 NY: и в шоке — CTA по всем монетам в обе стороны и есть источник сигналов в обвале (как у CTA-фондов
+        # в 2008/2020: кризис — их лучший период); семья тренда в шоке входит. Откат: CORE_CTA_SHARE_SHOCK=0.
+        c = core_cta(key) if key in ("up", "down", "shock") else 0.0
         out = {b: v * (1 - c) for b, v in out.items()}
         out["cta"] = c
-    P = max(core_pyramid(k) for k in ("", "up", "down"))
+    P = max(core_pyramid(k) for k in ("", "up", "down", "shock"))
     if P > 0:
-        pp = core_pyramid(key) if key in ("up", "down") else 0.0
+        # 05.12 07:40 NY (координатор, «по умолчанию агрессивно»): пирамида и в шоке — обвал BTC 04.12 и есть
+        # «исторический тренд», где книга взяла 30% хода; семья тренда в шоке входит (BOOK «shock»)
+        pp = core_pyramid(key) if key in ("up", "down", "shock") else 0.0
         out = {b: v * (1 - pp) for b, v in out.items()}
         out["pyramid"] = pp
     if core_neutral_any() > 0:

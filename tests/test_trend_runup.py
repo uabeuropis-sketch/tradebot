@@ -214,3 +214,15 @@ def test_pyramid_rising_adds_only_on_protected_profit(monkeypatch):
     assert k == 2.0 and stop == 99.0                                         # шорт: стоп не выше средней
     monkeypatch.setenv("PYR_ADD_MODE", "down")
     assert PyramidBot.add_k(3, 1, 95.0, 100.0)[0] == 0.25
+
+
+def test_pyramid_and_neutral_get_share_in_shock(monkeypatch):
+    """05.12 07:40 NY сервер после 2b: в режиме «шок» доля relval и пирамиды была 0 (ключей _SHOCK не было) — нейтраль 0,
+    разгона нет ровно в обвале. Сторож: при CORE_PYRAMID_SHARE и CORE_NEUTRAL_SHARE_SHOCK обе доли в шоке > 0."""
+    from tradebot.crypto import regime_book
+    monkeypatch.setenv("CORE_PYRAMID_SHARE", "0.10")
+    monkeypatch.setenv("CORE_NEUTRAL_SHARE_SHOCK", "0.10")
+    monkeypatch.setenv("CORE_CTA_SHARE", "0.20")
+    w = regime_book.main_weights("shock")
+    assert w.get("pyramid", 0) > 0 and w.get("relval", 0) > 0, w
+    assert abs(sum(w.values()) - 1.0) < 1e-6 or sum(w.values()) <= 1.0 + 1e-6

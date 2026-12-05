@@ -296,6 +296,29 @@ def test_center_pack_and_danger(tmp_path):
     assert (tmp_path / "center_pack.md").exists()
 
 
+def test_law_risk_is_measured_from_entry_not_from_price(tmp_path, monkeypatch):
+    """05.12 вызов №658 (контролёр M2): шорт пробоя SOL в плюсе — убыток от входа до стопа 0,58% счёта, а риск
+    «от текущей цены» 1,06% (прибавлялась открытая прибыль) звал Центра как нарушение закона ≤1%. Закон меряет убыток
+    от цены входа; отдача прибыли до стопа — отдельное поле, не нарушение."""
+    from tradebot.crypto import center_pack, pilot
+    e, t0 = _eng(tmp_path)
+    e.prices.update({"SOL": 100.0, "BTC": e.hist["BTC"][-1].close})
+    e.account.gate = None
+    eq = e.account.equity(e.prices)
+    q = round(0.006 * eq / 8.0, 6)                                     # убыток на стопе от входа — 0,6% счёта
+    e.account.fill("breakout", "SOL", -q, 100.0, True, "вход")
+    monkeypatch.setattr(pilot, "protective_stop", lambda eng, b, coin, qty, avg: (108.0, "стоп"))
+    e.bots = [type("B", (), {"name": "breakout"})()]
+    e.prices["SOL"] = 90.0                                             # шорт в плюсе, до стопа 18 = 1,35% счёта
+    p = next(x for x in center_pack.positions(e) if x["coin"] == "SOL")
+    assert p["risk_pct"] <= 1.0 and abs(p["risk_pct"] - 0.6) < 0.05
+    assert p["giveback_pct"] > 0.5                                     # отдача прибыли видна отдельно
+    assert not any("риск до стопа" in t for _, _, t in center_pack.danger(e, "основной"))
+    e.prices["SOL"] = 104.0                                            # против нас: закон меряет весь убыток от входа
+    p = next(x for x in center_pack.positions(e) if x["coin"] == "SOL")
+    assert abs(p["risk_pct"] - 0.6) < 0.05 and p["giveback_pct"] == 0
+
+
 def test_center_pack_quiet_when_small(tmp_path):
     from tradebot.crypto import center_pack
     e, t0 = _eng(tmp_path)

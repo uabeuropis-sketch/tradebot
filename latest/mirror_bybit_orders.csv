@@ -2042,3 +2042,21 @@ time_utc,client_order_id,symbol,side,position_side,qty,note
 2026-12-05T16:19:20,sync-ZECUSDT-L-1796487560,ZECUSDT,SELL,LONG,0.25,отправлен (закрытие 100% позиции биржи)
 2026-12-05T16:19:20,sync-ZECUSDT-L-1796487560,ZECUSDT,SYNC,LONG,0.25,урезано: на бирже 0.25, нужно 0
 2026-12-05T16:27:03,mrc-15445-ZEC-sch.out.tp.na,ZECUSDT,BUY,SHORT,0.04,отправлен лимиткой maker 752.33 (попытка 2) (закрытие 100% позиции биржи)
+2026-12-05T16:41:02,mrc-15446-XRP-hed.out.exit.na,XRPUSDT,SELL,LONG,290.4,отправлен (закрытие 100% позиции биржи)
+2026-12-05T16:43:03,mrc-15447-XRP-hed.in.half.na,XRPUSDT,BUY,LONG,269.4,отправлен лимиткой maker 0.717
+2026-12-05T16:45:04,mrc-15448-XRP-hed.out.exit.na,XRPUSDT,SELL,LONG,269.4,отправлен (закрытие 100% позиции биржи)
+2026-12-05T16:54:07,mrc-15510-XRP-hed.in.half.na,XRPUSDT,BUY,LONG,269.7,отправлен лимиткой maker 0.7201
+2026-12-05T16:54:07,mrc-15511-XRP-hed.out.exit.na,XRPUSDT,SELL,LONG,269.7,отправлен (закрытие 100% позиции биржи)
+2026-12-05T16:57:08,mrc-15512-PEPE-sch.in.half.na,1000PEPEUSDT,SELL,SHORT,60700,отправлен по рынку: лимитки maker отклонены биржей (цена шла через уровень)
+2026-12-05T16:59:03,mrc-15513-PEPE-sch.out.sl.na,1000PEPEUSDT,BUY,SHORT,60600,отправлен (закрытие 61% позиции биржи)
+2026-12-05T17:00:03,mrc-15514-NEAR-sch.out.rev.na,NEARUSDT,BUY,SHORT,33.6,отправлен (закрытие 29% позиции биржи)
+2026-12-05T17:01:02,mrc-15515-ALGO-cta.in.half.na,ALGOUSDT,BUY,LONG,279.4,отправлен лимиткой maker 0.12488
+2026-12-05T17:09:06,mrc-15516-XRP-hed.in.half.na,XRPUSDT,BUY,LONG,264.7,отправлен по рынку: лимитки maker отклонены биржей (цена шла через уровень)
+2026-12-05T17:09:07,mrc-15517-XRP-hed.out.exit.na,XRPUSDT,SELL,LONG,264.7,отправлен (закрытие 100% позиции биржи)
+2026-12-05T17:23:30,mrc-15602-XRP-hed.in.half.na,XRPUSDT,BUY,LONG,275.1,отправлен лимиткой maker 0.7454 (попытка 2)
+2026-12-05T17:23:30,mrc-15603-PEPE-trd.out.sl.na,1000PEPEUSDT,BUY,SHORT,7100,отправлен (закрытие 18% позиции биржи)
+2026-12-05T17:23:30,mrc-15604-SKY-brk.out.sl.na,SKYUSDT,BUY,SHORT,280,отправлен (закрытие 4% позиции биржи)
+2026-12-05T17:23:31,mrc-15605-XRP-hed.out.exit.na,XRPUSDT,SELL,LONG,275.1,отправлен (закрытие 100% позиции биржи)
+2026-12-05T17:24:04,mrc-15606-INJ-brk.out.sl.na,INJUSDT,BUY,SHORT,63.7,отправлен (закрытие 85% позиции биржи)
+2026-12-05T17:24:05,mrc-15607-SEI-brk.out.sl.na,SEIUSDT,BUY,SHORT,5559,отправлен (закрытие 79% позиции биржи)
+2026-12-05T17:29:05,mrc-15608-ETH-brk.out.sl.na,ETHUSDT,BUY,SHORT,0.29,отправлен (закрытие 44% позиции биржи)

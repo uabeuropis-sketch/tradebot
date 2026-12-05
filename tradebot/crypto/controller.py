@@ -307,9 +307,14 @@ class Controller:
                "minimum": minimum(eng, u, pos), "hybrid": hybrid(eng, u, pos, reds, moves, now),
                "ideal": ideal(eng, moves, self.eq_hist, now), "cuts": table[:15]}
         rep["line"] = line(rep)
-        calls = [("call", "основной", f"{PREFIX}: служба режет стратегию — {a['cls']}: упущено ${a['missed']:.0f}, "
-                  f"в плюс ушли {a['plus']} из {a['n']} ({', '.join(a['bots'][:3])}). Снять или сделать динамичным "
-                  f"в этот час — владелец аудитор") for a in reds]
+        calls = []
+        if reds:
+            # 05.12 (класс №650→№651, совет ветки чекапов): один вызов на все горячие классы, ключ устойчив — подробности
+            # (суммы, классы, боты) после «. Главные причины отказов», их oversight._key не читает
+            calls.append(("call", "основной", f"{PREFIX}: служба режет стратегию — срезы ушли в плюс, снять или сделать "
+                          f"динамичным в этот час (владелец аудитор). Главные причины отказов: " + "; ".join(
+                              f"{a['cls']} ${a['missed']:.0f}, в плюс {a['plus']} из {a['n']} ({', '.join(a['bots'][:3])})"
+                              for a in reds[:4])))
         calls += [("call", "основной", f"{PREFIX}: минимум фондов ✗ {c['id']} {c['name']}: {c['value']} — {c['owner']}")
                   for c in rep["minimum"] if c["ok"] is False and c["id"] in ("M1", "M2", "M3")]
         self.calls = calls

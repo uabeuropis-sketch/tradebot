@@ -33,7 +33,10 @@ def test_guard_service_cut_that_went_to_profit_is_red_call(tmp_path):
     c = ctl.Controller(tmp_path)
     e.prices = {"DOGE": 0.09}                          # −10%: срезанный шорт $1220 упустил ~$122
     calls = c.step(e, t0 + 3700)
-    assert calls and calls[0][2].startswith("контролёр: служба режет стратегию — гэп-стресс")
+    assert calls and calls[0][2].startswith("контролёр: служба режет стратегию") and "гэп-стресс" in calls[0][2]
+    k1 = oversight._key(calls[0][2])
+    ctl.note_decision(e, "trend", "BTC", -0.1, 50000.0, 0.0, "отклонено", "зависимость от BTC: чистая бета книги")
+    assert oversight._key(calls[0][2].replace("breakout", "trend, breakout")) == k1   # подробности не меняют ключ
     assert oversight.severity(calls[0][2]) == "red"
     assert (tmp_path / ctl.FILE).exists()
     import json

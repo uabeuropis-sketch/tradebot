@@ -1063,6 +1063,35 @@ def d_calm_atr(tmp):
         ("ok", "бурный час (ATR 3%) — копия trend_brain_calm не входит")
 
 
+def d_r24_short_half(tmp):
+    """05.12 Р-24: копия grid_r24 шортит монету, ушедшую от BTC на +20% за сутки, размером ×0,5 (не запрет)."""
+    from .arena import ArenaEngine
+    from .market import Bar
+    t0 = 1_796_000_400
+    e = ArenaEngine(CryptoConfig(coins=["BTC", "ETH"], trend_coins=["BTC", "ETH"], grid_coins=["BTC", "ETH"],
+                                 state_dir=tmp), persist=False, bots=["grid_r24"])
+    e.seed_history("BTC", [Bar(t0 + i * 3600, 60_000.0, 60_100.0, 59_900.0, 60_000.0) for i in range(60)])
+    eth = [3000.0 if i < 35 else 3000.0 + 750.0 * (i - 35) / 24 for i in range(60)]
+    e.seed_history("ETH", [Bar(t0 + i * 3600, p, p * 1.002, p * 0.998, p) for i, p in enumerate(eth)])
+    e.prices, e.now = {"BTC": 60_000.0, "ETH": 3750.0}, t0 + 59 * 3600
+    e.day_start_equity = e.account.equity(e.prices)
+    e.brain.review("grid_r24", "ETH", -300 / 3750.0, 3750.0, True, "учебная тревога")
+    r = next((x for x in reversed(list(e.brain.recent)) if x[1] == "grid_r24"), None)
+    ok = "Р-24" in " ".join(str(x) for x in r or ())
+    return ("ok", "ETH +25% к BTC за сутки — шорт копии урезан ×0,5") if ok else \
+        ("fail", "монета сильнее BTC на 25%, а шорт копии grid_r24 не урезан")
+
+
+def d_r23_pairs_atr(tmp):
+    """05.12 Р-23: у копии pairs_atr стоп ноги от хода монеты (3–15%), у бешеной монеты шире, нога меньше."""
+    from .arena import ARENA_BOTS
+    b = ARENA_BOTS["pairs_atr"](["BTC", "ETH"])
+    b.rng = {"ETH": 0.02, "BTC": 0.004}
+    d_eth, d_btc = b.dist("ETH"), b.dist("BTC")
+    return ("ok", f"стоп ноги ETH {d_eth:.0%}, BTC {d_btc:.0%} — от хода монеты") if d_eth > d_btc >= 0.03 else \
+        ("fail", f"стоп ноги не зависит от хода монеты: ETH {d_eth:.1%}, BTC {d_btc:.1%}")
+
+
 def d_fan(tmp):
     """01.12 Станислав «уклон в живой рынок»: каждый реальный вход разворачивает веер теневых вариантов."""
     from .fan import _on
@@ -1450,6 +1479,10 @@ SIGNALS = [
      "не дежурить мимо книги режимов и плана мозга", d_standby_book),
     ("бурный час: ATR часа монеты выше 1,2%", "Арена (копия trend_brain_calm)",
      "новых входов нет, выходы как обычно", d_calm_atr),
+    ("шорт монеты, ушедшей от BTC на +20% за сутки", "Арена (копии grid_r24, trend_r24)",
+     "размер ×0,5, не запрет", d_r24_short_half),
+    ("игла бешеной монеты выбивает фиксированный стоп ноги пары", "Арена (копии pairs_atr, pairs_bn_atr)",
+     "стоп ноги от хода монеты, нога ужата под тот же риск", d_r23_pairs_atr),
     ("копии арены ловят один и тот же стоп дежурства по кругу", "Арена (дежурство)",
      "одна ставка на монету, после стопа — только по подтверждению хода", d_standby_one_bet),
     ("добор против сильного хода монеты", "Мозг (все счета)", "не усредняться", d_add_against),

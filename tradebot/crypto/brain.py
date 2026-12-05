@@ -966,6 +966,15 @@ class Brain:
             a_h = _atr_pct(list(e.hist.get(coin, []))[-30:], int(e.now or 0))
             if a_h and a_h > bobj.calm_atr:
                 caps[f"спокойный рынок: ATR часа {a_h:.2%} выше {bobj.calm_atr:.1%}"] = 0.0
+        if bobj is not None and getattr(bobj, "r24_gap", 0) and sign < 0 and coin != "BTC" \
+                and acc.sleeves[bot].pos(coin).qty <= 0:
+            # 05.12 Р-24 (вечернее совещание 04.12: ALGO +25% при рынке −16%, trend_w3 −$87 на золотом стопе): шорт
+            # монеты, которая за сутки сильнее BTC на r24_gap и больше, — размером ×0,5. Фильтр размера, не запрет.
+            from .tradedb import _chg
+            c24 = _chg(list(e.hist.get(coin, []))[-30:], int(e.now or 0), 24)
+            b24 = _chg(list(e.hist.get("BTC", []))[-30:], int(e.now or 0), 24)
+            if c24 is not None and b24 is not None and c24 - b24 >= bobj.r24_gap:
+                caps[f"Р-24: {coin} сильнее BTC на {c24 - b24:+.0%} за сутки — шорт ×0,5"] = 0.5 * usd
         if bobj is not None and (getattr(bobj, "vol_size", 0) or getattr(bobj, "corr_units", 0)):
             # риск-офис для заявок (1.12, только арена): размер от волатильности и лимит на связанные монеты
             from . import scenarios

@@ -146,8 +146,13 @@ def cut_table(now: float, window_h: float = 24) -> list[dict]:
 
 
 def red_cuts(table: list[dict]) -> list[dict]:
+    """Красный класс: упущено ≥ CONTROLLER_CUT_USD, или ≥ CONTROLLER_CUT_N срезов в плюс, когда это не монетка
+    (доля в плюс ≥ CONTROLLER_CUT_SHARE, 60%) и деньги заметны (≥ четверти порога в $).
+    05.12 вызов №660: «кошелёк не дублирует ядро» — 9 из 17 в плюс на $0,3: шум звал как беду."""
     usd, n = _f("CONTROLLER_CUT_USD", 20), int(_f("CONTROLLER_CUT_N", 5))
-    return [a for a in table if not a["law"] and a["missed"] > 0 and (a["missed"] >= usd or a["plus"] >= n)]
+    share = _f("CONTROLLER_CUT_SHARE", 0.6)
+    return [a for a in table if not a["law"] and a["missed"] > 0 and (
+        a["missed"] >= usd or (a["plus"] >= n and a["plus"] >= share * a["n"] and a["missed"] >= usd / 4))]
 
 
 # ---------- три уровня ----------
@@ -161,12 +166,18 @@ def minimum(eng, u: dict, pos: list[dict]) -> list[dict]:
     out = []
     no_stop = [f"{p['bot']} {p['coin']}" for p in pos if p.get("stop") is None]
     out.append(_chk("M1", "стоп у каждой позиции", not no_stop, ", ".join(no_stop[:3]) or "все со стопом", "законы"))
-    big = [f"{p['bot']} {p['coin']} {p['risk_pct']}%" for p in pos if (p.get("risk_pct") or 0) > 1.0]
-    out.append(_chk("M2", "риск позиции до стопа ≤1% счёта", not big, ", ".join(big[:3]) or "≤1%", "законы"))
+    # 05.12 вызов №664: мерило — действующий закон, а не буква «как у фондов». В режиме обучения (только демо,
+    # «да» Станислава 08:29/10:00 UTC) сделка ≤1%×learning.trade_k (1,5%), день ≤ learning.day_law (10%).
+    from . import learning
+    trade_cap = 1.0 * learning.trade_k()
+    day_cap = learning.day_law(0.03)
+    big = [f"{p['bot']} {p['coin']} {p['risk_pct']}%" for p in pos if (p.get("risk_pct") or 0) > trade_cap]
+    out.append(_chk("M2", f"риск позиции до стопа ≤{trade_cap:g}% счёта", not big, ", ".join(big[:3]) or f"≤{trade_cap:g}%",
+                    "законы"))
     core = ((u.get("dial") or {}).get("core") or {})
     eq = float(eng.account.equity(eng.prices or {}) or 0) or 1.0
     dr = core.get("day_risk")
-    out.append(_chk("M3", "дневной риск книги (VaR99) ≤3% счёта", None if dr is None else dr / eq <= 0.03,
+    out.append(_chk("M3", f"дневной риск книги (VaR99) ≤{day_cap:.0%} счёта", None if dr is None else dr / eq <= day_cap,
                     "нет данных" if dr is None else f"{dr / eq:.1%}", "лимиты/VaR"))
     bt = u.get("beta") or {}
     bp, cap = bt.get("beta_pct"), bt.get("cap") or 0.3

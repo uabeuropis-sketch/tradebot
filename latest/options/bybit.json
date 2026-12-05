@@ -15,12 +15,13 @@
     "ETH-11DEC26-1400-C-USDT",
     -0.4
    ]
-  ]
+  ],
+  "ОП15": []
  },
  "stat": {
   "sent": 36,
   "filled": 31,
-  "skipped": 4,
+  "skipped": 6,
   "errors": 0,
   "last_error": "",
   "last": "ОП13: 1 из 2 ног"

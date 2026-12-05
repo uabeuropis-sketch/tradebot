@@ -1,13 +1,13 @@
 {
- "time_utc": "2026-12-05T08:35:06Z",
+ "time_utc": "2026-12-05T09:35:10Z",
  "capital": 100000.0,
- "equity": 96637.41,
- "pnl": -3362.59,
- "pnl_pct": -0.0336,
+ "equity": 96618.05,
+ "pnl": -3381.95,
+ "pnl_pct": -0.0338,
  "peak": 112964.66,
- "day_pnl": -32.83,
- "open_risk": 2038.58,
- "net_delta": -1116.34,
+ "day_pnl": -52.19,
+ "open_risk": 2376.21,
+ "net_delta": -966.37,
  "paused": "",
  "open": [
   {
@@ -30,9 +30,9 @@
    "venue": "deribit",
    "kind": "credit",
    "entry_cf": 100.86,
-   "pnl": 41.79,
+   "pnl": 42.4,
    "risk": 816.43,
-   "days_left": 13.0,
+   "days_left": 12.9,
    "why": "колл-спред 56000/59000, 13 дн., дельта 0.20, премия $336.21 из ширины $3,000.00",
    "decision": "ОП-Р-617"
   },
@@ -43,11 +43,24 @@
    "venue": "deribit",
    "kind": "debit",
    "entry_cf": -229.23,
-   "pnl": -55.42,
+   "pnl": -63.38,
    "risk": 235.96,
-   "days_left": 6.0,
+   "days_left": 5.9,
    "why": "календарь 1400: продаём 6 дн. (IV 144%), покупаем 20 дн. (IV 119%), дебет $57.31",
    "decision": "ОП-Р-649"
+  },
+  {
+   "id": "ОП15",
+   "bot": "opt_ic",
+   "under": "BTC",
+   "venue": "deribit",
+   "kind": "credit",
+   "entry_cf": 72.99,
+   "pnl": -12.02,
+   "risk": 337.63,
+   "days_left": 12.9,
+   "why": "кондор 32000/36000 — 54000/58000, 13 дн., премия $729.89 из ширины $4,000.00",
+   "decision": "ОП-Р-788"
   }
  ],
  "closed": 11,
@@ -74,7 +87,7 @@
  "bybit_demo": {
   "sent": 36,
   "filled": 31,
-  "skipped": 4,
+  "skipped": 6,
   "errors": 0,
   "last_error": "",
   "last": "ОП13: 1 из 2 ног",

@@ -1,123 +1,123 @@
 {
- "time_utc": "2026-12-05 08:35",
- "equity": 10006.76,
+ "time_utc": "2026-12-05 09:35",
+ "equity": 9995.33,
  "capital": 10000.0,
- "pnl_pct": 0.068,
- "peak_dd_pct": 0.0,
+ "pnl_pct": -0.047,
+ "peak_dd_pct": -0.11,
  "half": false,
  "paused": false,
- "positions": 0,
+ "positions": 1,
  "by_sleeve": {
   "cash": 0,
   "disp": 0,
-  "basis": 0
+  "basis": 1
  },
- "book_only": 0,
- "gross_pct": 0.0,
- "net_beta_pct": 0.0,
+ "book_only": 1,
+ "gross_pct": 18.5,
+ "net_beta_pct": -0.1,
  "funding_usd": 0.0,
- "fees_usd": 5.86,
- "trades": 2,
+ "fees_usd": 7.31,
+ "trades": 3,
  "universe": 69,
  "top_funding": [
   [
    "EVAA",
-   282.7
+   514.2
   ],
   [
    "FIGHT",
-   195.5
+   208.9
   ],
   [
-   "MSTR",
-   112.3
+   "SOXS",
+   25.5
   ],
   [
-   "KORU",
-   58.5
+   "ZRO",
+   10.9
   ],
   [
    "XMR",
-   56.2
+   10.9
   ]
  ],
  "bottom_funding": [
   [
-   "SOXS",
-   -36.7
+   "SNDK",
+   -169.2
   ],
   [
-   "WLFI",
-   -68.8
+   "CRCL",
+   -190.6
   ],
   [
-   "INJ",
-   -72.2
+   "KORU",
+   -218.7
   ],
   [
-   "WLD",
-   -77.6
+   "SNXX",
+   -234.4
   ],
   [
    "BIGTIME",
-   -1463.8
+   -1257.4
   ]
  ],
  "basis_board": [
   [
    "BTC",
    "BTCUSDT-24SEP27",
-   293.0,
+   292.9,
    3.3,
-   false
-  ],
-  [
-   "DOGE",
-   "DOGEUSDT-29JAN27",
-   55.0,
-   3.0,
    false
   ],
   [
    "ETH",
    "ETHUSDT-24SEP27",
-   293.0,
-   2.9,
+   292.9,
+   2.8,
    false
   ],
   [
    "BTC",
    "BTCUSDT-25JUN27",
-   202.0,
-   2.8,
+   201.9,
+   2.7,
    false
   ],
   [
    "ETH",
    "ETHUSDT-25JUN27",
-   202.0,
-   2.4,
+   201.9,
+   2.3,
    false
   ],
   [
-   "MNT",
-   "MNTUSDT-29JAN27",
-   55.0,
-   1.5,
-   false
-  ],
-  [
-   "HYPE",
-   "HYPEUSDT-29JAN27",
-   55.0,
-   1.3,
+   "DOGE",
+   "DOGEUSDT-29JAN27",
+   54.9,
+   1.9,
    false
   ],
   [
    "XAUT",
    "XAUTUSDT-29JAN27",
-   55.0,
-   1.3,
+   54.9,
+   1.8,
+   false
+  ],
+  [
+   "HYPE",
+   "HYPEUSDT-29JAN27",
+   54.9,
+   1.4,
+   false
+  ],
+  [
+   "BTC",
+   "BTCUSDT-26MAR27",
+   110.9,
+   0.9,
    false
   ]
  ],

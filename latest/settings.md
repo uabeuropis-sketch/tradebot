@@ -1,6 +1,6 @@
 # Сервер: версия и настройки
 
-- Стоит версия: a2f13a405c75; отклонённых версий: 23
+- Стоит версия: 507fde0b81e9; отклонённых версий: 23
 - Службы и таймеры из репозитория ставятся сами: да
 - Команда замены ключей tradebot-key: есть
 
@@ -37,6 +37,7 @@
   BRAIN_RIGHTS = on
   BRAKE_HALF_DD = 0.15
   BRAKE_STOP_DD = 0.20
+  BYBIT_FALLBACK_STOP_PCT = 10
   CAPSULE_VAR_SHARE = 0.5
   CARRY_BASIS = on
   CARRY_BASIS_ENTER = 0.06

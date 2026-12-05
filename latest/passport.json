@@ -51,11 +51,11 @@
   },
   {
    "bot": "hedge",
-   "status": "",
+   "status": "боевая",
    "trades": 0,
    "avg": null,
-   "verdict": "без паспорта",
-   "why": "стратегии нет в config/passports.csv"
+   "verdict": "держать",
+   "why": "набирает выборку: 0 из 30 сделок"
   },
   {
    "bot": "sch_rally_short",
@@ -229,7 +229,5 @@
  "retire": [
   "grid"
  ],
- "no_passport": [
-  "hedge"
- ]
+ "no_passport": []
 }

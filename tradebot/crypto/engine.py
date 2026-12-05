@@ -21,7 +21,7 @@ from .regime_desk import RegimeDesk
 from .strategies import BreakoutBot, Ctx, GridBot, LadderBot, TrendBot
 
 HIST_HOURS = 1400
-NAMES = {"ladder": "Лесенка", "grid": "Грид 2%", "breakout": "Пробой", "trend": "Тренд 4ч", "cta": "Тренд CTA (гипотеза)", "relval": "Относительная стоимость", "hedge": "Бета-хедж книги"}
+NAMES = {"ladder": "Лесенка", "grid": "Грид 2%", "breakout": "Пробой", "trend": "Тренд 4ч", "cta": "Тренд CTA (гипотеза)", "relval": "Относительная стоимость", "hedge": "Бета-хедж книги", "pyramid": "Пирамида (ядро)"}
 UTIL_SNAP_S = int(os.getenv("UTIL_SNAP_S", "300"))      # 03.12: снимок доли капитала в работе — раз в 5 мин
 
 
@@ -1834,7 +1834,7 @@ class Engine:
                     if bot.name == b:
                         bot.close_all(self._ctx(), f"бот {b}: −{self.cfg.bot_month_stop:.0%} за 30 дней")
                 self.bot_paused[b] = f"{ch:.0%} за 30 дней"
-                self.events.append(f"⏸ {self.names[b]} потерял {ch:.0%} за 30 дней: позиции закрыты, бот на паузе. "
+                self.events.append(f"⏸ {self.names.get(b, b)} потерял {ch:.0%} за 30 дней: позиции закрыты, бот на паузе. "
                                    f"Разберём вместе; включить: /resume_bot {b}")
 
     def rebalance(self) -> str:
@@ -1855,7 +1855,7 @@ class Engine:
                 delta = total * w.get(b, 0.0) - s.equity(p)
                 s.capital += delta
                 if abs(delta) >= 1:
-                    moves.append(f"{self.names[b]} {delta:+,.0f}")
+                    moves.append(f"{self.names.get(b, b)} {delta:+,.0f}")
             msg = "🔄 Ребаланс долей: " + (", ".join(moves) if moves else "без изменений")
             return msg
 
@@ -1984,7 +1984,7 @@ class Engine:
                 n = s.wins + s.losses
                 pz = f" ⏸ {self.bot_paused[b]}" if b in self.bot_paused else ""
                 # фандинг отдельно: шорты его получают (+), и раньше он прятал комиссии (2.99 − 1.86 показывалось как «−1»)
-                lines.append(f"{self.names[b]}: ${s.equity(p):,.0f} ({s.realized:+,.0f} / {s.unrealized(p):+,.0f} / "
+                lines.append(f"{self.names.get(b, b)}: ${s.equity(p):,.0f} ({s.realized:+,.0f} / {s.unrealized(p):+,.0f} / "
                              f"−{s.fees:,.2f} / {-s.funding:+,.2f}) · {s.wins}/{n}{pz}")
             lines.append("Смотри на «Счёт»: убытки открытых позиций уже внутри баланса.")
             pi = getattr(self, "pause_info", None) or {}
@@ -2006,7 +2006,7 @@ class Engine:
                 w0, l0 = wl0.get(b, (0, 0))
                 dw, dl = s.wins - w0, s.losses - l0
                 r = s.equity(p) / bots0[b] - 1 if bots0.get(b) else 0
-                lines.append(f"{self.names[b]}: {r:+.2%} за неделю · закрыто {dw + dl}, в плюсе {dw}")
+                lines.append(f"{self.names.get(b, b)}: {r:+.2%} за неделю · закрыто {dw + dl}, в плюсе {dw}")
             lines += ["", "Ориентир из тестов при 4x: обычная неделя от −8% до +10%, в среднем около +2%.",
                       "Правило: стратегию меняем только после проверки на свежих данных, не после одной плохой недели."]
             return "\n".join(lines)
@@ -2043,7 +2043,7 @@ class Engine:
                 for c, pos in s.positions.items():
                     if pos.qty:
                         pnl = pos.qty * (self.prices[c] - pos.avg)
-                        out.append(f"{self.names[b]} {c}: {'лонг' if pos.qty > 0 else 'шорт'} ${abs(pos.qty) * self.prices[c]:,.0f} "
+                        out.append(f"{self.names.get(b, b)} {c}: {'лонг' if pos.qty > 0 else 'шорт'} ${abs(pos.qty) * self.prices[c]:,.0f} "
                                    f"по {pos.avg:.6g}, сейчас {self.prices[c]:.6g} ({pnl:+,.0f})")
             return "\n".join(out) or "Открытых позиций нет."
 

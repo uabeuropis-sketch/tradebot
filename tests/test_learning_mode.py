@@ -84,3 +84,16 @@ def test_worst_day_stress_sees_crash_correlation():
     assert abs(riskdial.worst_day(eng, longs) - 480.0) < 1e-6
     pair = {"A": [0, 0, 1000.0], "B": [0, 0, -1000.0]}
     assert riskdial.worst_day(eng, pair) < 1e-6                     # нейтральная пара в обвал не теряет
+
+
+def test_wallet_var_share_doubles_only_in_learning(monkeypatch):
+    monkeypatch.setenv("SCHOOL_VAR_SHARE", "0.15")
+    monkeypatch.setenv("LEARNING_MODE", "off")
+    assert riskdial.school_var_share() == 0.15
+    monkeypatch.setenv("LEARNING_MODE", "on")
+    monkeypatch.delenv("ALPACA_PAPER", raising=False)
+    monkeypatch.delenv("CRYPTO_MODE", raising=False)
+    monkeypatch.delenv("LIVE_TRADING_CONFIRMED", raising=False)
+    assert riskdial.school_var_share() == 0.3
+    monkeypatch.setenv("CRYPTO_MODE", "live")
+    assert riskdial.school_var_share() == 0.15

@@ -775,7 +775,11 @@ def core_room(eng, bot: str, coin: str, sign: int, add_risk: float, usd: float) 
 # ноги гасят друг друга в P&L). Закон счёта −3% (core_room) проверяется после — он главнее. Только RISK_CORE_MODE=var
 # на основном; в режиме stops и на арене — прежний потолок суммы стопов (pilot.wallet_room).
 def school_var_share() -> float:
-    return _f("SCHOOL_VAR_SHARE", 0.15, 0.0, 0.6)
+    # 05.12 режим обучения на демо («да» 08:29 UTC: не-базовые лимиты ×2): доля кошелька в VaR счёта ×2 (≤ 0,6);
+    # пары кошелька шли ногами по $34. Закон счёта (core_room) проверяется после, он главнее.
+    from . import learning
+    v = _f("SCHOOL_VAR_SHARE", 0.15, 0.0, 0.6)
+    return min(0.6, v * 2) if learning.on() else v
 
 
 def wallet_var_on(eng) -> bool:

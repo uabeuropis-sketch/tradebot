@@ -713,6 +713,23 @@ def school_cap_usd(eng) -> float:
     return school_var_share() * core_cap_usd(eng)
 
 
+def _school_borrow(eng, b_now: float | None = None) -> float:
+    """05.12 загрузка (диагноз OOS: риск-бюджет счёта занят на 29%, а кошелёк ~1,4 тыс. раз упирался в свои 15%):
+    как у мульти-менеджеров (Millennium, Citadel — незанятая ёмкость уходит тем, у кого есть идеи), кошелёк берёт в
+    долг SCHOOL_VAR_BORROW (50%) СВОБОДНОГО дневного риска счёта, но всего не больше SCHOOL_VAR_MAX (40%) потолка.
+    Ядро не теряет: закон счёта −3% (core_room) проверяется после и главнее, освободилось место — ядро берёт его первым
+    на следующем входе. SCHOOL_VAR_BORROW=0 — выключить."""
+    bo = _f("SCHOOL_VAR_BORROW", 0.5, 0.0, 1.0)
+    if bo <= 0:
+        return 0.0
+    full = core_cap_usd(eng)
+    if b_now is None:
+        b_now, _ = var_risk(eng)
+    base = school_var_share() * full
+    hi = max(base, _f("SCHOOL_VAR_MAX", 0.40, 0.0, 0.6) * full)
+    return max(0.0, min(hi - base, bo * max(0.0, full - b_now)))
+
+
 def wallet_var_room(eng, bot: str, coin: str, sign: int, add_risk: float, usd: float) -> tuple[float, str]:
     """Сколько $ риска до стопов заявке учебного рукава можно добавить под долей кошелька в VaR счёта
     (и рукава — в доле кошелька). Заявка, которая VaR не повышает (нога пары, хедж), не ограничивается."""
@@ -724,6 +741,7 @@ def wallet_var_room(eng, bot: str, coin: str, sign: int, add_risk: float, usd: f
         sh = 0.5
     cap = school_cap_usd(eng)
     school = {b for b in eng.account.sleeves if _school(b)} | {bot}
+    b_now = None
     if os.getenv("RISK_BOOK_REDUCER", "on").lower() not in ("off", "no", "0"):
         # 05.12 чекап дня (шок 22:00–01:35 UTC): 31 лонг учебного кошелька при шорт-книге −27% — все отказы. Заявка,
         # которая снижает дневной риск ВСЕГО счёта (бета вниз), — страховка книги, а не ставка кошелька: доля кошелька
@@ -733,6 +751,7 @@ def wallet_var_room(eng, bot: str, coin: str, sign: int, add_risk: float, usd: f
         if b_after < b_now - 1e-9:
             STATS["core"]["кошелёк: снижает риск счёта"] += 1
             return add_risk, ""
+    cap = cap + _school_borrow(eng, b_now)
     k, why = 1.0, ""
     for bots, lim, name in ((school, cap, "учебного кошелька"), ({bot}, (sh or 1.0) * cap, f"рукава {bot}")):
         now, _ = var_risk(eng, None, bots)

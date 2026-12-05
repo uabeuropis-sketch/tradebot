@@ -385,8 +385,13 @@ def test_neutral_leg_below_min_is_not_traded(tmp_path, monkeypatch):
     assert neutral_min_leg("sch_grid_short") == 0
     c = e.cfg.coins[0]
     px = e.prices[c]
+    monkeypatch.setenv("NEUTRAL_LEG_LIFT", "off")
     q, verdict, why = e.brain._check_open("sch_relval", c, 40 / px, px, False)
     assert q == 0 and verdict == "отклонено" and "нейтральной пары" in why
+    # 05.12 загрузка: места по всем лимитам хватает — нога поднимается до минимума, а не отклоняется
+    monkeypatch.setenv("NEUTRAL_LEG_LIFT", "on")
+    q, verdict, why = e.brain._check_open("sch_relval", c, 40 / px, px, False)
+    assert verdict == "одобрено" and abs(abs(q) * px - 200) < 1e-6
     monkeypatch.setenv("NEUTRAL_MIN_LEG", "0")
     q, verdict, why = e.brain._check_open("sch_relval", c, 40 / px, px, False)
     assert "нейтральной пары" not in why
@@ -398,6 +403,7 @@ def test_wallet_ceiling_is_share_of_account_var_one_owner(tmp_path, monkeypatch)
     рукав ≤ SCHOOL_SLEEVE_SHARE доли кошелька. Свой потолок суммы стопов (SCHOOL_BOOK_RISK) в режиме var не решает."""
     from tradebot.crypto import pilot, riskdial
     e = _main(tmp_path, monkeypatch)
+    monkeypatch.setenv("SCHOOL_VAR_BORROW", "0")                 # здесь проверяется сама доля, без долга (05.12)
     c, c2 = e.cfg.coins[0], e.cfg.coins[1]
     px = e.prices
     e.account.fill("sch_rally_short", c, -300 / px[c], px[c], True, "тест")
@@ -527,6 +533,7 @@ def test_pair_legs_are_judged_together_by_var_ceilings(tmp_path, monkeypatch):
     monkeypatch.setenv("RISK_CORE_MODE", "var")
     monkeypatch.setenv("RISK_PAIR_JOINT", "on")
     e = _main(tmp_path, monkeypatch)
+    monkeypatch.setenv("SCHOOL_VAR_BORROW", "0")                 # здесь проверяется сама доля, без долга (05.12)
     px = e.prices
     a = [c for c in e.cfg.coins if riskdial.tier(e, c) == "A"]
     gate, e.account.gate = e.account.gate, None
@@ -586,3 +593,19 @@ def test_pair_enters_whole_or_not_at_all(tmp_path, monkeypatch):
     bot._rebalance(e._ctx(), hour)
     assert not any(p.qty for p in sl.positions.values()), "лонг-нога осталась без второй стороны"
     assert not bot.plan_legs
+
+
+def test_wallet_borrows_free_account_risk(tmp_path, monkeypatch):
+    """05.12 загрузка: риск-бюджет счёта занят на 29%, а кошелёк упирался в свои 15%. Кошелёк берёт в долг половину
+    СВОБОДНОГО дневного риска счёта, но не больше 40% потолка; при занятом счёте долга нет; выключатель — 0."""
+    from tradebot.crypto import riskdial
+    e = _main(tmp_path, monkeypatch)
+    full = riskdial.core_cap_usd(e)
+    base = riskdial.school_var_share() * full
+    b = riskdial._school_borrow(e, 0.0)                               # счёт пуст — долг упирается в 40% потолка
+    assert abs(b - (0.40 * full - base)) < 1e-6
+    assert riskdial._school_borrow(e, full) == 0.0                    # счёт занят целиком — долга нет
+    mid = riskdial._school_borrow(e, full - 0.1 * full)               # свободно 10% — долг половина свободного
+    assert abs(mid - 0.05 * full) < 1e-6
+    monkeypatch.setenv("SCHOOL_VAR_BORROW", "0")
+    assert riskdial._school_borrow(e, 0.0) == 0.0

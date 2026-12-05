@@ -121,6 +121,11 @@ MARKET_SIDE_MIN_BETA = float(os.getenv("MARKET_SIDE_MIN_BETA", "0.3"))
 ADD_AGAINST_ATR = float(os.getenv("ADD_AGAINST_ATR", "2"))   # добор против хода ≥2 ATR за сутки не пускаем (арена 29.11–01.12: такие доборы −$17 на позицию, до 2 ATR +$5)
 
 
+def _leg_lift() -> bool:
+    """05.12 загрузка: поднимать ногу нейтральной пары до NEUTRAL_MIN_LEG, если места хватает (NEUTRAL_LEG_LIFT)."""
+    return os.getenv("NEUTRAL_LEG_LIFT", "on").lower() not in ("off", "no", "0")
+
+
 def _f_env(key: str, default: float) -> float:
     try:
         return float(os.getenv(key, str(default)))
@@ -1243,7 +1248,13 @@ class Brain:
             nm = neutral_min_leg(bot)
             if nm > mo:
                 mo = nm
-                if min(room, usd) < nm:    # 04.12: нога нейтральной пары меньше минимума — комиссии съедают
+                if usd < nm <= room and _leg_lift():
+                    # 05.12 загрузка (диагноз на истории OOS: ~2 тыс. отказов «нога пары < $200», нейтральная книга
+                    # 0): стратегия посчитала ногу меньше минимума, а места по ВСЕМ лимитам хватает — нога поднимается
+                    # до минимума, как минимальный тикет у фондов. Законы не ослабляются: room — минимум всех
+                    # лимитов (риск сделки, VaR, бета, 50%, золотая книга). Откат: NEUTRAL_LEG_LIFT=off.
+                    usd, q = nm, sign * nm / price
+                elif min(room, usd) < nm:  # 04.12: нога нейтральной пары меньше минимума — комиссии съедают
                     return 0.0, "отклонено", (f"нога нейтральной пары ${min(room, usd):,.0f} < ${nm:,.0f}: "
                                               f"комиссии съедят доход, рукав не торгует (край «{name}»)")
         if soft and room >= mo:

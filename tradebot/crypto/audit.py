@@ -182,7 +182,8 @@ def check(rec: dict, lesson: dict | None = None) -> dict:
         probs.append("худший момент лучше лучшего")
     if r["exit_out"]:
         probs.append(r["exit_out"])
-    if lesson:
+    from .paper import is_dust_trade
+    if lesson and not is_dust_trade(rec):     # пыль не учит: урок по ней не судим (деньги выше проверены)
         tags = lesson.get("tags") or ""
         if ("упустили_безубыток" in tags or "отдали_прибыль" in tags) and (r["best"] is None or r["best"] <= 0.001):
             probs.append(f"ложный урок «{tags}»: сделка ни разу не была в плюсе от средней на тот момент")

@@ -747,7 +747,7 @@ def plan_case(eng) -> str:
         from . import utilization
         p = eng.prices or {}
         eq = eng.account.equity(p) or 1.0
-        g1 = eng.account.notional(p) / eq
+        g1 = utilization.load(eng)                # 05.12 одна норма: доля риск-бюджета (карточка Станислава)
         h = int((eng.now or 0) // 3600)
         why: Counter = Counter()
         for b, w in (getattr(eng.brain, "starve", None) or {}).items():
@@ -755,7 +755,8 @@ def plan_case(eng) -> str:
                 if k >= h - 2:
                     why.update({f"{b}: {r}": n for r, n in c.items()})
         lim = utilization.util_min()
-        line = f"загрузка капитала: в рынке {g1:.0%} (правило Станислава «весь депозит работает», норма ≥ {lim:.0%})"
+        line = (f"загрузка: в рынке {g1:.0%} {utilization.label()} (правило Станислава «весь депозит работает», "
+                f"норма ≥ {lim:.0%}; деньги, экспозиция и залог — справочно)")
         if g1 < lim:
             line += ("; НИЖЕ НОРМЫ. Главные отказы за 2 ч: " + ("; ".join(f"{k} ×{v}" for k, v in why.most_common(4))
                                                                   or "боты не просят входов")

@@ -220,3 +220,20 @@ def test_brain_thought_is_not_incident():
     t = "🧠 Мозг подумал (убыточная сделка, 7538): Шорт BNB открыт после того, как BTC упал на 9,3%, стоп выбило."
     assert alertq.severity(t) == "С2"
     assert alertq.severity("🛑 Мозг: золотой стоп ladder ZEC по 763.8") == "С1"
+
+
+def test_long_sev1_review_counts_by_full_text_not_display_cut(tmp_path):
+    """Сторож Д-37 (Т-570): «исправление» после 300-го знака ответа — разбор всё равно принят."""
+    t = 1_700_000_000
+    q = alertq.load(tmp_path)
+    rid = "Т-570"
+    q["rows"].append({"id": rid, "time_utc": "2023-11-14T22:13:20+00:00", "kind": "расхождение с расчётом",
+                      "owner": "Разборы сделок", "book": "арена", "text": "вызов", "anomaly": "", "status": "open",
+                      "key": "k", "answer": "", "sev": "С1"})
+    alertq.save(tmp_path, q)
+    long = "причина: " + "подробности " * 40 + "исправление: дедупликация"
+    assert len(long) > 300
+    alertq.apply_acks(tmp_path, f"!ack {rid} {long}", t + 60)
+    r = [x for x in alertq.load(tmp_path)["rows"] if x["id"] == rid][0]
+    assert alertq.reviewed(r) and len(r["answer"]) <= 300
+    assert not alertq.incidents_overdue(alertq.load(tmp_path), t + 10 * 86400)

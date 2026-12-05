@@ -175,6 +175,19 @@ class AutoScale:
     def _exchange_equity(self) -> float:
         raise NotImplementedError
 
+    def side_report(self, what: str, fn, *a, **kw):
+        """05.12 (критик пачки 496): учёт и отчёты зеркала (раскладка по монетам, сверка капитала, журнал заявок,
+        цена бумаги для TCA) вызываются внутри пути заявок. Их ошибка (формат ответа биржи, диск) не должна
+        останавливать заявки и стопы: всё, что только пишет отчёт, идёт через side_report — ошибка в
+        stat['report_errors'][what], торговля дальше. Сторож — tests/test_mirror_reports_isolated.py."""
+        try:
+            return fn(*a, **kw)
+        except Exception as e:  # noqa: BLE001 — отчёт никогда не валит торговлю
+            st = getattr(self, "stat", None)
+            if isinstance(st, dict):
+                st.setdefault("report_errors", {})[what] = f"{time.strftime('%m-%d %H:%M', time.gmtime())} {type(e).__name__}: {e}"[:200]
+            return None
+
     def _foreign_parts(self, since: float) -> tuple[float, float]:
         """Деньги других отделов на ТОМ ЖЕ счёте биржи (опционы и т.п.): (денежный поток с момента since, текущая
         стоимость их позиций). Наследник переопределяет, если счёт делят; по умолчанию счёт только у зеркала."""
@@ -215,7 +228,7 @@ class AutoScale:
             # 04.12 (дежурство 14:22 NY): после перезапуска капитал биржи приходил раньше капитала бумаги — _track
             # выходил без ref_eq и сверка пропадала из пульса до следующего опроса биржи (10 мин; перезапусков до 6
             # в час). Сверка — по любому свежему капиталу: пульс видит её с первой минуты.
-            self._track()
+            self.side_report("track", self._track)
 
     def _refresh_equity(self, force: bool = False) -> None:
         if not self.auto or (not force and time.time() - self.ex_eq_t < EQUITY_EVERY_S):
@@ -225,9 +238,9 @@ class AutoScale:
             self.ex_eq = v
             self.stat["equity"] = round(v, 2)          # капитал счёта биржи — виден в mirror_<имя>.json
             self.ref_at_ex = self.ref_eq
-            self._ensure_tracker()
-            self._update_foreign(time.time())
-            self._track()
+            self.side_report("tracker", self._ensure_tracker)
+            self.side_report("foreign", self._update_foreign, time.time())
+            self.side_report("track", self._track)
         self.ex_eq_t = time.time()
 
     def full_book(self) -> bool:
@@ -552,7 +565,7 @@ class Mirror(AutoScale):
                 if new:
                     fh.write("time_utc,trade_id,client_order_id,symbol,side,position_side\n")
                 fh.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime())},{tid},{cid},{sym},{side},{pos_side}\n")
-        except OSError:
+        except Exception:  # noqa: BLE001 — журнал заявок не валит заявку (05.12, side_report)
             pass
 
     def _save(self) -> None:
@@ -561,7 +574,7 @@ class Mirror(AutoScale):
             (self.sd / fn).write_text(json.dumps(dict(self.stat, connected=self.base is not None, name=self.name,
                                                                  queue=self.q.qsize(), t=int(time.time())),
                                                             ensure_ascii=False))
-        except OSError:
+        except Exception:  # noqa: BLE001 — отчёт зеркала не валит заявки (05.12)
             pass
 
     def text(self) -> str:

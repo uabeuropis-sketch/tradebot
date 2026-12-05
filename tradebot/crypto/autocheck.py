@@ -106,10 +106,11 @@ def items(state_dir: Path, eng, now: float) -> list[dict]:
         from . import utilization
         p = eng.prices or {}
         eq = eng.account.equity(p) or 1.0
-        g = eng.account.notional(p) / eq
+        g = utilization.load(eng)              # 05.12 одна норма: доля риск-бюджета (карточка Станислава)
         lim = utilization.util_min()
-        mark = "норма" if g >= 0.9 else ("🟡 половина балла" if g >= lim else "🔴 красная зона")
-        return g >= lim, f"в рынке {g:.0%} (${eng.account.notional(p):,.0f} из ${eq:,.0f}), {mark}"
+        mark = "норма" if g >= lim else ("🟡 половина балла" if g >= 0.5 else "🔴 красная зона")
+        return g >= lim, (f"в рынке {g:.0%} {utilization.label()} (норма ≥ {lim:.0%}); справочно: деньги в сделках "
+                          f"${eng.account.notional(p):,.0f} из ${eq:,.0f}")
     out.append(_item("Т4", "загрузка капитала", t4))
 
     def t5():

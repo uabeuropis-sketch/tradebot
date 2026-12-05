@@ -77,3 +77,21 @@ def test_starve_and_reject_share_one_by_design_list():
         assert oversight.starve_level(q + ": подробности") == "watch", q
     assert oversight.starve_level(
         "нет места для риска: дневной риск учебного кошелька $65 из $45 (15% VaR счёта)") == "watch"
+
+
+def test_every_law_and_mandate_gate_of_owners_is_quiet_data_calls():
+    """№642: законный отказ из реестра owners.HARD_GATES («нога нейтральной пары $0 < $200») звал Центра 3 ч без
+    действия — списки надзора вели руками. Сторож: КАЖДЫЙ закон/мандат реестра тих, сбой данных — вызов."""
+    from tradebot.crypto.owners import HARD_GATES, DATA
+    for k, (lvl, _, _) in HARD_GATES.items():
+        if "{" in k or not k.strip():
+            continue
+        why = k + " (пример причины)"
+        if lvl == DATA:
+            assert oversight.starve_level(why) == "call", k
+        elif k in oversight.CALL_ANYWAY:
+            assert oversight.starve_level(why) == "call", k
+        else:
+            assert oversight.starve_level(why) == "watch", k
+    assert oversight.starve_level("нога нейтральной пары $0 < $200: комиссии съедят доход, рукав не торгует "
+                                  "(край «гэп-стресс SEI»)") == "watch"

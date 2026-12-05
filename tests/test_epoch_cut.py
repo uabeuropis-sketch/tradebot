@@ -68,3 +68,47 @@ def test_no_module_takes_reset_boundary_around_epoch_cut():
         if re.search(r"epoch\.reset_ts\(", txt):
             bad.append(str(p.relative_to(root)))
     assert not bad, f"граница эпохи мимо epoch.cut: {bad}"
+
+
+def _arena_eng(tmp_path, rows, now, bot="ladder_tight"):
+    import csv
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+    j = tmp_path / "journal.csv"
+    with j.open("w", newline="") as fh:
+        w = csv.DictWriter(fh, ["time_utc", "bot", "coin", "side", "realized_pnl", "fee"])
+        w.writeheader()
+        for t, pnl in rows:
+            w.writerow({"time_utc": datetime.fromtimestamp(t, timezone.utc).isoformat(), "bot": bot, "coin": "ETH",
+                        "side": "buy", "realized_pnl": pnl, "fee": 0})
+    return SimpleNamespace(now=now, cfg=SimpleNamespace(state_dir=str(tmp_path)),
+                           account=SimpleNamespace(journal=str(j)), arena_names=[bot], persist=True)
+
+
+def test_c5_not_softer_when_fresh_trades_lose(tmp_path, monkeypatch):
+    """05.12: граница эпохи сдвинута на сброс 07:45 NY. Бот с минусом до сброса и минусом после (мало сделок) — С-5
+    судит окном с прежней границы; с плюсом после сброса — только свежими сделками (старый минус не держит)."""
+    from tradebot.crypto import codex
+    monkeypatch.setenv("EPOCH_UTC", "2026-12-04T12:45:00+00:00")
+    monkeypatch.setenv("EPOCH_PREV_AT", "2026-12-04T06:00:00+00:00")
+    ep, prev = epoch.global_since(), epoch.prev_since()
+    old = [(prev + 60 * i, -3) for i in range(22)]
+    eng = _arena_eng(tmp_path, old + [(ep + 60 * i, -2) for i in range(5)], ep + 7200)
+    n, tot, _, _ = codex.expectancy(eng, "ladder_tight")
+    assert n == 27 and tot < 0                                               # не мягче: судят с прежней границы
+    eng = _arena_eng(tmp_path, old + [(ep + 60 * i, 2) for i in range(5)], ep + 7200)
+    n, tot, _, _ = codex.expectancy(eng, "ladder_tight")
+    assert n == 5 and tot > 0                                                # свежий плюс — старый минус не судит
+
+
+def test_experiment_control_keeps_its_window(tmp_path, monkeypatch):
+    """C5-TWIN: контроль судится окном с начала эксперимента, даже когда общая граница сдвинута позже."""
+    from tradebot.crypto import codex
+    monkeypatch.setenv("EPOCH_UTC", "2026-12-04T12:45:00+00:00")
+    monkeypatch.setenv("EPOCH_EXPERIMENTS", "orig_ladder=2026-12-04T06:00:00+00:00")
+    ep = epoch.global_since()
+    x = epoch.experiment_since("orig_ladder")
+    eng = _arena_eng(tmp_path, [(x + 60 * i, 1) for i in range(10)] + [(ep + 60, 1)], ep + 7200, bot="orig_ladder")
+    assert codex.exp_since(eng, "orig_ladder") == x
+    assert codex.expectancy(eng, "orig_ladder")[0] == 11
+    assert epoch.experiment_since("grid_same") is None

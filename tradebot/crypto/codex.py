@@ -262,6 +262,9 @@ def exp_since(eng, bot: str) -> float:
     sd = getattr(getattr(eng, "cfg", None), "state_dir", None) or "."
     live = bool(getattr(eng, "persist", False))           # прогон на истории — своё время, эпоха не режет
     if hasattr(eng, "arena_names"):
+        x = epoch.experiment_since(bot) if live else None
+        if x is not None:                                 # контроль эксперимента — его окно до конца эксперимента
+            return max(epoch.cut(sd, live=False), x)       # сброс счёта арены всё равно режет
         return epoch.cut(sd, live=live)                   # арена: общая эпоха (раньше — 0, судила 7 днями старых сделок)
     t_cut = epoch.cut(sd, main=live, live=live)
     for part in os.getenv("CODEX_EXP_SINCE_MAIN", "").split(","):
@@ -325,10 +328,18 @@ def c5_lift(eng, bot: str, since: float) -> str:
 def expectancy(eng, bot: str, key: str | None = None) -> tuple[int, float, float, float]:
     """С-5 за окно EXP_DAYS: (закрытий, итог $, средний плюс $, средний минус $). key — только закрытия в этом режиме."""
     now = float(getattr(eng, "now", 0) or 0)
-    since = max(exp_since(eng, bot), c5_lifted_at(eng, bot))
+    lift = c5_lifted_at(eng, bot)
+    since = max(exp_since(eng, bot), lift)
     rows = _exp_book(eng).get(bot, [])
-    rows[:] = [x for x in rows if now - x[0] <= EXP_DAYS * 86400 and x[0] >= since]
-    rr = [x for x in rows if key is None or (len(x) > 2 and x[2] == key)]
+    rows[:] = [x for x in rows if now - x[0] <= EXP_DAYS * 86400]       # чистим только по возрасту: граница — фильтр
+    rr = [x for x in rows if x[0] >= since and (key is None or (len(x) > 2 and x[2] == key))]
+    # 05.12: граница эпохи сдвинута на сброс 07:45 NY (решение Станислава), но штраф не мягчеет там, где бот и после
+    # сброса в минусе: свежих закрытий мало для вердикта, а они минусовые — судим окном с прежней границы.
+    if hasattr(eng, "arena_names") and getattr(eng, "persist", False):
+        from . import epoch
+        prev = max(epoch.prev_since(), lift)
+        if 0 < prev < since and len(rr) < EXP_MIN_N and sum(x[1] for x in rr) < 0:
+            rr = [x for x in rows if x[0] >= prev and (key is None or (len(x) > 2 and x[2] == key))]
     w = [x[1] for x in rr if x[1] > 0]
     lo = [x[1] for x in rr if x[1] <= 0]
     return len(rr), sum(x[1] for x in rr), (sum(w) / len(w) if w else 0.0), (sum(lo) / len(lo) if lo else 0.0)

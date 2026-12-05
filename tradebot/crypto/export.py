@@ -102,7 +102,9 @@ def summary(state_dir: Path, now: float | None = None) -> str:
         return "\n".join(lines)
     d = json.loads(f.read_text())
     eq = d.get("equity_log") or []
-    last = eq[-1][1] if eq else None
+    # 05.12: живой баланс на момент сохранения; почасовая точка — запасной (она бывает часовой давности, и после правки
+    # капиталов сводка показывала старый завышенный баланс выше пика)
+    last = d.get("equity_now") or (eq[-1][1] if eq else None)
     peak = d.get("peak") or last
     age_min = (now - d.get("now", now)) / 60
     lines.append(f"- Состояние сохранено {age_min:.0f} мин назад" + ("  ⚠️ боты, похоже, стоят" if age_min > 30 else ""))
@@ -110,7 +112,7 @@ def summary(state_dir: Path, now: float | None = None) -> str:
         dd = (last / peak - 1) * 100 if peak else 0.0
         day_ago = [v for t, v in eq if t <= d.get("now", now) - 86400]
         chg = f", за сутки {((last / day_ago[-1]) - 1) * 100:+.2f}%" if day_ago else ""
-        lines.append(f"- Баланс ${last:,.2f}, пик ${peak:,.2f}, просадка от пика {dd:.1f}%{chg}")
+        lines.append(f"- Баланс ${last:,.2f}, пик ${max(peak, last):,.2f}, просадка от пика {min(dd, 0.0):.1f}%{chg}")
     procs = running_copies()
     if procs is not None:
         warn = "  ⚠️ должна быть ровно одна" if len(procs) != 1 else ""

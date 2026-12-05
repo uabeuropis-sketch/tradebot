@@ -1076,15 +1076,35 @@ class Brain:
             # дважды, риск кошелька съеден дублем (69 отказов «нет места в кошельке» за 7 ч). Как у мультистратов:
             # центр риска не даёт двум капсулам одну и ту же позицию (crowding) — капсула берёт другие монеты.
             # Нейтральные книги (пары, relval) не трогаем: их нога — часть пары. Выходы не трогаем.
-            core = sum(sl_.pos(coin).qty for b_, sl_ in acc.sleeves.items() if not toolkit.is_school(b_))
+            # 05.12 аудитор (счётчик 1729, загрузка 32% в падении): дубль — это ТА ЖЕ идея дважды. Как Д-66 по семьям:
+            # жёстко только внутри одной идеи (сетка ядра и сетка кошелька, CTA ядра и CTA кошелька); другая идея
+            # (сетка продаёт отскоки, а ядро держит шорт пробоя) — не дубль: ×0,5 и тень полного размера (правило 8,
+            # rulebook.HALF «кошелёк: другая идея»). Концентрацию на монете держат потолок монеты и бета-потолок.
+            from .codex import idea as _idea
+            mine = _idea(bot)
+            same = other = 0.0
+            for b_, sl_ in acc.sleeves.items():
+                if toolkit.is_school(b_):
+                    continue
+                qq = sl_.pos(coin).qty
+                if qq and (qq > 0) == (q > 0):
+                    if _idea(b_) == mine:
+                        same += qq
+                    else:
+                        other += qq
             try:                       # 05.12 разгон: трендовый рукав по ходу сильного рынка — добор, а не дубль
                 from . import riskdial as _rdx
                 _strong = _rdx.strong_signal(e, bot, 1 if q > 0 else -1)
             except Exception:  # noqa: BLE001
                 _strong = False
-            if core and (core > 0) == (q > 0) and not _strong:
-                return 0.0, "отклонено", (f"кошелёк не дублирует ядро: ядро уже держит {'лонг' if core > 0 else 'шорт'} "
-                                          f"по {coin} — рукав берёт другие монеты")
+            if same and not _strong:
+                return 0.0, "отклонено", (f"кошелёк не дублирует ядро: ядро уже держит {'лонг' if same > 0 else 'шорт'} "
+                                          f"по {coin} той же идеей ({mine}) — рукав берёт другие монеты")
+            if other and not _strong:
+                r_ = _gate(e, bot, f"кошелёк: другая идея — ядро держит {'лонг' if other > 0 else 'шорт'} по {coin} "
+                                   f"другой идеей, рукав ({mine}) входит ×0,5", soft, coin=coin, q=q, price=price)
+                if r_:
+                    return r_
         from .betahedge import NAME as _HEDGE
         hq = acc.sleeves[_HEDGE].pos(coin).qty if bot != _HEDGE and _HEDGE in acc.sleeves else 0.0
         if hq and (hq > 0) != (q > 0) and coin in (e.prices or {}):

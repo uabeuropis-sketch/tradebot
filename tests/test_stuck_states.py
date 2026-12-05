@@ -32,13 +32,28 @@ def test_center_pause_lifts_by_itself(tmp_path, monkeypatch):
     assert "grid" in e.bot_paused                       # критик 510: ручной тормоз Центра не снимается за минуту
     msg = ov.tick([(e, "основной")], now + (oversight.CENTER_PAUSE_MAX_H + 1) * 3600)
     assert "grid" not in e.bot_paused and "Центр вмешался" in msg
+    assert "breakout" in e.bot_paused                   # закон риска снимает только его владелец
     e.bot_paused["grid"] = "Центр: ошибка кода"
     monkeypatch.setattr(oversight, "_deployed", lambda: "aaaa1111")
     ov.tick([(e, "основной")], now + 30 * 3600)
     monkeypatch.setattr(oversight, "_deployed", lambda: "bbbb2222")
     ov.tick([(e, "основной")], now + 31 * 3600)
-    assert "grid" not in e.bot_paused                   # исправление кода снимает паузу Центра
-    assert "breakout" in e.bot_paused                   # закон риска снимает только его владелец
+    assert "grid" in e.bot_paused                       # критик 510: любая выкладка ≠ исправление — тормоз держится
+    ov.tick([(e, "основной")], now + 55 * 3600)
+    assert "grid" not in e.bot_paused                   # потолок 24 ч от НОВОЙ причины, а не от старой
+
+
+def test_reason_change_restarts_the_clock(tmp_path):
+    """Критик 510: срок паузы общий на бота — смена причины не должна наследовать старый срок."""
+    e, _ = _eng(tmp_path)
+    e.prices.update({"SOL": 120.0, "BTC": e.hist["BTC"][-1].close})
+    ov = oversight.Oversight(tmp_path)
+    now = e.now
+    e.bot_paused["grid"] = "автопауза мозга: 3 странных действия"
+    ov.tick([(e, "основной")], now)
+    e.bot_paused["grid"] = "Центр: стоп до разбора"
+    ov.tick([(e, "основной")], now + (oversight.AUTOPAUSE_H + 1) * 3600)
+    assert e.bot_paused.get("grid", "").startswith("Центр:")
 
 
 def test_scoreboard_counts_from_epoch_and_refreshes_hourly():

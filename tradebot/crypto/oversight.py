@@ -71,11 +71,12 @@ SILENCE_H = {"основной": float(os.getenv("OVERSIGHT_SILENCE_H", "4")), "
 REJECT_SHARE, REJECT_MIN = 0.9, int(os.getenv("OVERSIGHT_REJECT_MIN", "8"))   # отказов мозга за час — доля и минимум
 AUTOPAUSE_H = float(os.getenv("BRAIN_AUTOPAUSE_H", "12"))   # срок автопаузы мозга: потом снимается сама
 # 05.12 аудитор (правило №8, sch_cta15 7/0 стоял на паузе Центра с 04.12 22:18 UTC): пауза Центра снималась только
-# командой resume — Центр забывал, бот стоял. Теперь у неё условие, как у «сбоя кода»: вышла новая версия кода
-# (Центр останавливает бота из-за ошибки — снимает исправление) или потолок CENTER_PAUSE_MAX_H. На демо бот на паузе
-# Центра и так торгует ×0,5 с тенью (pauses.center_half, PR 496); на живых деньгах блок держится до условия.
+# командой resume — Центр забывал, бот стоял. Теперь потолок CENTER_PAUSE_MAX_H (24 ч) или resume; новая версия кода
+# паузу Центра НЕ снимает (критик 510: выкладки идут каждые 10 мин, «любая версия» ≠ исправление). На демо бот на
+# паузе Центра и так торгует ×0,5 с тенью (pauses.center_half, PR 496). Срок и версия помнят причину паузы: смена
+# причины у того же бота начинает отсчёт заново (pause_why).
 TIMED_PAUSES = ("автопауза мозга",)
-VERSION_PAUSES = ("сбой кода", "Центр:")
+VERSION_PAUSES = ("сбой кода", "Центр:")        # ветка снятия: «сбой кода» — версия, «Центр:» — потолок
 CENTER_PAUSE_MAX_H = float(os.getenv("CENTER_PAUSE_MAX_H", "24"))
 
 
@@ -659,8 +660,13 @@ class Oversight:
                                f"версии: " + ", ".join(nmf.get(b, b) for b in dict.fromkeys(lifted)))
             sv[book] = ver
         info = {}
+        pw = self.mem.setdefault("pause_why", {})
         for b, w in list(eng.bot_paused.items()):
             k = f"{book}|{b}"
+            if pw.get(k) != w[:60]:                  # новая причина у того же бота — срок и версия с нуля
+                pw[k] = w[:60]
+                pu.pop(k, None)
+                (self.mem.get("autopause_ver") or {}).pop(k, None)
             if w.startswith(TIMED_PAUSES):
                 pu.setdefault(k, now + AUTOPAUSE_H * 3600)
                 if now >= pu[k]:
@@ -677,8 +683,10 @@ class Oversight:
                 pv = self.mem.setdefault("autopause_ver", {})
                 cur = _deployed()
                 pv.setdefault(k, cur)
-                pu.setdefault(k, now + CENTER_PAUSE_MAX_H * 3600)
-                if (cur and pv[k] and cur != pv[k]) or (w.startswith("Центр:") and now >= pu[k]):
+                center = w.startswith("Центр:")
+                if center:
+                    pu.setdefault(k, now + CENTER_PAUSE_MAX_H * 3600)
+                if (not center and cur and pv[k] and cur != pv[k]) or (center and now >= pu[k]):
                     del eng.bot_paused[b]
                     pv.pop(k, None)
                     pu.pop(k, None)
@@ -686,13 +694,16 @@ class Oversight:
                     if isinstance(errs, dict):
                         errs[b] = 0
                     out.append(f"🧠▶️ Мозг ({book}): пауза «{nmf.get(b, b)}» снята по условию (новая версия кода "
-                               f"{(cur or '')[:8]} или потолок {CENTER_PAUSE_MAX_H:g} ч). Было: {w[:80]}")
+                               f"{(cur or '')[:8]} или потолок паузы Центра {CENTER_PAUSE_MAX_H:g} ч). Было: {w[:80]}")
                     continue
-                info[b] = f"{w} · до новой версии кода" + (f" или {_iso(pu[k])[11:16]} UTC" if w.startswith("Центр:") else "")
+                info[b] = (f"{w} · до {_iso(pu[k])[11:16]} UTC {_iso(pu[k])[:10]} или resume" if center
+                           else f"{w} · до новой версии кода")
             else:
                 info[b] = f"{w} · без срока, снимает владелец правила"
         for k in [k for k in pu if k.startswith(book + "|") and k.split("|", 1)[1] not in eng.bot_paused]:
             pu.pop(k)
+        for k in [k for k in pw if k.startswith(book + "|") and k.split("|", 1)[1] not in eng.bot_paused]:
+            pw.pop(k)
         pv = self.mem.get("autopause_ver") or {}
         for k in [k for k in pv if k.startswith(book + "|") and k.split("|", 1)[1] not in eng.bot_paused]:
             pv.pop(k)

@@ -303,7 +303,7 @@ def test_core_neutral_sleeve_takes_not_from_trend(monkeypatch):
     assert abs(w["trend"] - base["trend"]) < 1e-9
     assert abs(sum(w.values()) - sum(base.values())) < 1e-9
     monkeypatch.setenv("CORE_NEUTRAL_SHARE", "0.9")
-    assert regime_book.core_neutral("up") == 0.2
+    assert regime_book.core_neutral("up") == 0.5                 # 05.12: потолок — закон «≤50% на стратегию»
     monkeypatch.setenv("CORE_NEUTRAL_SHARE", "0")
     monkeypatch.setenv("CORE_NEUTRAL_SHARE_RANGE", "0.10")
     assert regime_book.main_weights("up")["relval"] == 0.0
@@ -438,7 +438,8 @@ def test_shock_keeper_life_fast_exit_and_step(tmp_path, monkeypatch):
     regime_book.shock_keeper(e, c, Bar(e.now - 60, px, px, px, px), 60)    # до шока: родился вне шока
     e.desk.shock_until = e.now + 6 * 3600
     regime_book.shock_keeper(e, c, Bar(e.now, px, px, px, px), 60)
-    assert g.step >= base_step and g.step >= 2 * regime_book._atr_pct(e, c) - 1e-12
+    assert g.step == base_step                                # общий шаг бота не трогаем (05.12)
+    assert g.step_of(c) >= base_step and g.step_of(c) >= 2 * regime_book._atr_pct(e, c) - 1e-12
     e.now += 2 * 3600
     assert regime_book.shock_keeper(e, c, Bar(e.now, px, px, px, px), 60) == []   # старый лот живёт по своим правилам
     e.account.close("grid", c, px, "сброс")
@@ -470,7 +471,7 @@ def test_shock_keeper_life_fast_exit_and_step(tmp_path, monkeypatch):
     assert st["life"] == 1 and st["fast"] == 1
     e.desk.shock_until = 0                                    # шок кончился — шаг прежний
     regime_book.shock_keeper(e, c, Bar(t + 60, px, px, px, px), 60)
-    assert g.step == base_step
+    assert g.step == base_step and g.step_of(c) == base_step
 
 
 def test_book_message_only_on_regime_change(tmp_path, monkeypatch):
@@ -589,3 +590,29 @@ def test_gap_stress_tradfi_weekend_scenario(tmp_path, monkeypatch):
     eq = e.account.equity(e.prices)
     assert "обвал −5%" in why and "гэп выходных TradFi" in why
     assert abs(room - scamguard.budget() * eq / 0.05 * 0.85) < 1
+
+
+def test_shock_step_is_per_coin_not_shared(tmp_path, monkeypatch):
+    """05.12 (Т-944…Т-954): шаг сетки в шоке хранился в общем b.step и брался по ATR монеты, свеча которой пришла
+    последней, — сетка ADA ждала цель шага PEPE. Класс: параметр, зависящий от монеты, в общем атрибуте бота.
+    Сторож: после свечей двух монет с разным ATR у каждой свой шаг, общий шаг бота прежний."""
+    from tradebot.crypto.market import Bar
+    e = _main(tmp_path, monkeypatch)
+    e.desk.state = -1
+    g = next(b for b in e.bots if b.name == "grid")
+    c1, c2 = g.coins[0], g.coins[1]
+    base_step = g.step
+    h2 = e.hist[c2]
+    e.hist[c2] = [type(b)(b.t, b.open, b.close * 1.06, b.close * 0.94, b.close) for b in h2]   # у c2 ATR ~12%
+    e.desk.shock_until = e.now + 6 * 3600
+    for c in (c1, c2):
+        px = e.prices[c]
+        regime_book.shock_keeper(e, c, Bar(e.now, px, px, px, px), 60)
+    s1 = max(base_step, 2 * regime_book._atr_pct(e, c1))
+    s2 = max(base_step, 2 * regime_book._atr_pct(e, c2))
+    assert s2 > s1 * 1.5
+    assert abs(g.step_of(c1) - s1) < 1e-12 and abs(g.step_of(c2) - s2) < 1e-12
+    assert g.step == base_step
+    lad = next((b for b in e.bots if regime_book.family(b) == "ladder" and hasattr(b, "step")), None)
+    if lad is not None and c1 in lad.coins:
+        assert lad.step_of(c1) == max(lad.step, 2 * regime_book._atr_pct(e, c1))

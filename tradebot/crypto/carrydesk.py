@@ -14,6 +14,12 @@
 Законы: стоп у каждой ноги; день −3% → новых входов нет; капсула −5% от пика → размер вдвое, −7,5% → всё закрыть и
 пауза 7 дней (crane). Только демо: живых адресов исполнения в модуле нет.
 
+  * календарный базис (05.12, CME-basis хедж-фондов, базисные фонды): спот лонг + СРОЧНЫЙ фьючерс шорт, разница
+    фиксируется при входе и не зависит от фандинга — работа капсуле, когда фандинг мейджоров ниже порога кэрри.
+    Фонды держат до экспирации. Скорость: раз в минуту видим все срочные Bybit, входим, когда годовой базис после
+    комиссий ≥ CARRY_BASIS_ENTER, и выходим раньше, когда забрали ≥75% базиса, — капитал сразу снова в работе.
+    Гибрид `carry_basis`. Исполнение — только срочные USDC (срочные USDT закроет сверка зеркала основного).
+
 Сейчас книга виртуальная на настоящих ценах и фандинге Bybit (bid/ask, комиссии Bybit). Исполнение на демо Bybit —
 после проверки демо (`probe`): спот-нога — спот Bybit, шорт — USDC-перп (settleCoin USDC: сверка зеркала основного
 трогает только USDT-позиции и не закроет наши). docs/CARRY_RU.md.
@@ -126,7 +132,31 @@ def parse_snapshot(lin: list, spot: list) -> dict:
         if c in sp and sp[c][0] > 0 and sp[c][1] > 0:
             row["spot_bid"], row["spot_ask"] = sp[c]
         out[c] = row
+    for t in lin:                                   # срочные: BTCUSDT-26DEC26 (USDT) и BTC-26DEC26 (USDC)
+        sym = t.get("symbol", "")
+        if "-" not in sym:
+            continue
+        base, _, tail = sym.partition("-")
+        settle = "USDT" if base.endswith("USDT") else "USDC"
+        c = base[:-4] if settle == "USDT" else base
+        bid, ask = _f(t.get("bid1Price")), _f(t.get("ask1Price"))
+        exp = _f(t.get("deliveryTime")) / 1000 or exp_from(tail)
+        if c not in out or bid <= 0 or ask <= 0 or not exp:
+            continue
+        out[c].setdefault("dated", []).append({"sym": sym, "settle": settle, "bid": bid, "ask": ask, "exp": exp,
+                                               "mark": _f(t.get("markPrice"), (bid + ask) / 2)})
     return out
+
+
+def exp_from(tail: str) -> float:
+    """«26DEC26» → время экспирации (08:00 UTC), 0 — не разобрали."""
+    import calendar
+    try:
+        d, mon, y = int(tail[:-5]), tail[-5:-2].upper(), 2000 + int(tail[-2:])
+        m = [x.upper() for x in calendar.month_abbr].index(mon)
+        return float(calendar.timegm((y, m, d, 8, 0, 0)))
+    except (ValueError, IndexError):
+        return 0.0
 
 
 def ann(rate: float, iv_h: float) -> float:
@@ -156,6 +186,10 @@ class CarryDesk:
         self.b_turnover = _f(os.getenv("CARRY_B_TURNOVER", "50000000"), 5e7)
         self.split = {"cash": _f(os.getenv("CARRY_SHARE_CASH", "0.5"), 0.5)}
         self.split["disp"] = 1 - self.split["cash"]
+        self.split["basis"] = _f(os.getenv("CARRY_SHARE_BASIS", "1.0"), 1.0)
+        self.enter_basis = _f(os.getenv("CARRY_BASIS_ENTER", "0.08"), 0.08)    # годовых после комиссий туда-обратно
+        self.basis_n = int(_f(os.getenv("CARRY_BASIS_N", "4"), 4))
+        self.basis_take = _f(os.getenv("CARRY_BASIS_TAKE", "0.75"), 0.75)      # забрали эту долю базиса — выходим
         self.st = {"capital": cap, "cash": 0.0, "peak": cap, "day": "", "day_eq": cap, "paused_until": 0.0,
                    "half": False, "pos": {}, "fund_hist": {}, "betas": {}, "last_settle": {}, "n_trades": 0,
                    "fees": 0.0, "funding": 0.0, "made": time.time()}
@@ -232,20 +266,38 @@ class CarryDesk:
             return "C"
         return "B"
 
-    def cash_ok(self, c: str) -> tuple[bool, str]:
-        """Монета годится для кэрри: не уровень C; B — оборот ≥ CARRY_B_TURNOVER; перп и спот разошлись ≤ 0,5%."""
+    # Жёсткие причины: монета вне вселенной кэрри — выходим и не входим. Мягкие: только не входим (держим, гистерезис).
+    HARD = ("монеты нет в данных", "нет спота", "монета уровня C", "мемкоин", "нет пары на демо")
+
+    def eligible(self, c: str) -> tuple[str, str, str]:
+        """ЕДИНСТВЕННЫЙ владелец вселенной кэрри для входа И выхода (04.12, после FIGHT: вход и выход фильтровали
+        по-разному). Возвращает (вердикт, причина, уровень): «enter» — можно входить; «hold» — новую не открываем,
+        открытую держим (мягкое: оборот, спред, базис — как у фондов, порог входа строже порога выхода);
+        «out» — монета вне вселенной: открытую закрываем, новую не открываем. Других фильтров вселенной в рукаве нет
+        (сторож test_carry_universe_single_owner)."""
         r = self.snap.get(c)
-        if not r or not r.get("spot_bid"):
-            return False, "нет спота"
+        if not r:                                   # пустой ответ биржи — сбой данных, а не выход монеты
+            return ("out" if self.snap else "hold"), "монеты нет в данных", ""
+        if not r.get("spot_bid"):
+            alive = any(x.get("spot_bid") for x in self.snap.values())
+            return ("out" if alive else "hold"), "нет спота", ""
+        if c in MEMES:
+            return "out", "мемкоин", ""
         t = self.tier(c)
         if t == "C":
-            return False, "монета уровня C (мелкая, новая или TradFi)"
+            return "out", "монета уровня C (мелкая, новая или TradFi)", t
+        if self.ex and not self.ex.supports(c):                         # на демо: только где есть спот и USDC-перп
+            return "out", "нет пары на демо (спот + USDC-перп)", t
+        if r["turnover"] < self.min_turnover:
+            return "hold", "оборот ниже порога кэрри", t
         if t == "B" and r["turnover"] < self.b_turnover:
-            return False, "оборот мал для уровня B"
+            return "hold", "оборот мал для уровня B", t
+        if (r["ask"] - r["bid"]) / r["bid"] >= 0.0015:
+            return "hold", "спред перпа ≥ 0,15%", t
         mid_s = (r["spot_bid"] + r["spot_ask"]) / 2
         if abs(r["mark"] / mid_s - 1) > 0.005:
-            return False, "перп и спот разошлись > 0,5%"
-        return True, t
+            return "hold", "перп и спот разошлись > 0,5%", t
+        return "enter", t, t
 
     def beta(self, c: str, now: float) -> float:
         b = self.st["betas"].get(c)
@@ -271,7 +323,12 @@ class CarryDesk:
         return val
 
     # ---------- оценка
-    def _px(self, c: str, leg: str, side: int, exit_: bool = False) -> float | None:
+    def _fut(self, c: str, sym: str | None) -> dict | None:
+        r = self.snap.get(c) or {}
+        return next((d for d in r.get("dated", []) if d["sym"] == sym), None)
+
+    def _px(self, c: str, leg: str, side: int, exit_: bool = False, sym: str | None = None,
+            exp: float = 0.0) -> float | None:
         """Цена исполнения: покупка по ask, продажа по bid (честно, без надежды на мейкер-заливку)."""
         r = self.snap.get(c)
         if not r:
@@ -279,21 +336,37 @@ class CarryDesk:
         buy = (side > 0) != exit_
         if leg == "spot":
             return r.get("spot_ask") if buy else r.get("spot_bid")
+        if leg == "fut":
+            d = self._fut(c, sym)
+            if d:
+                return d["ask"] if buy else d["bid"]
+            if exp and self.now >= exp and r.get("spot_bid"):           # исполнен: расчёт по споту
+                return (r["spot_bid"] + r["spot_ask"]) / 2
+            return None
         return r["ask"] if buy else r["bid"]
 
-    def _mark(self, c: str, leg: str) -> float | None:
+    def _mark(self, c: str, leg: str, sym: str | None = None, exp: float = 0.0) -> float | None:
         r = self.snap.get(c)
         if not r:
             return None
         if leg == "spot":
             return (r["spot_bid"] + r["spot_ask"]) / 2 if r.get("spot_bid") else None
+        if leg == "fut":
+            d = self._fut(c, sym)
+            if d:
+                return d["mark"]
+            return self._px(c, "fut", 1, sym=sym, exp=exp)
         return r["mark"]
+
+    @staticmethod
+    def _fee(leg: str) -> float:
+        return FEE_SPOT if leg == "spot" else (FEE_PERP_TAKER if leg == "fut" else FEE_PERP_MAKER)
 
     def open_pnl(self) -> float:
         s = 0.0
         for p in self.st["pos"].values():
             for lg in p["legs"]:
-                m = self._mark(p["coin"], lg["leg"]) or lg["px"]
+                m = self._mark(p["coin"], lg["leg"], lg.get("sym"), lg.get("exp", 0.0)) or lg["px"]
                 s += lg["side"] * lg["qty"] * (m - lg["px"])
         return s
 
@@ -311,27 +384,43 @@ class CarryDesk:
             w.writerow([time.strftime("%Y-%m-%d %H:%M", time.gmtime(now)), sleeve, coin, action, round(usd, 2),
                         round(pnl, 2), round(self.equity(), 2), why])
 
-    def _open(self, now, sleeve, coin, legs: list[tuple[str, int, float]], why: str) -> bool:
-        """legs: (нога spot|perp, сторона ±1, номинал $). Комиссии сразу в кэш."""
+    def _open(self, now, sleeve, coin, legs: list[tuple], why: str, extra: dict | None = None) -> bool:
+        """legs: (нога spot|perp|fut, сторона ±1, номинал $[, символ срочного]). Комиссии сразу в кэш."""
         out = []
         fee = 0.0
-        for leg, side, usd in legs:
-            px = self._px(coin, leg, side)
-            if not px or usd <= 0:
+        fsym = None
+        for leg, side, usd, *rest in legs:
+            sym = rest[0] if rest else None
+            d = self._fut(coin, sym) if leg == "fut" else None
+            px = self._px(coin, leg, side, sym=sym)
+            if not px or usd <= 0 or (leg == "fut" and not d):
                 return False
             r = self.snap[coin]
             out.append({"leg": leg, "side": side, "qty": usd / px, "px": px, "usd": usd,
-                        **({"next_t": r["next_t"], "rate": r["rate"]} if leg == "perp" else {})})
-            fee += usd * (FEE_SPOT if leg == "spot" else FEE_PERP_MAKER)
+                        **({"next_t": r["next_t"], "rate": r["rate"]} if leg == "perp" else {}),
+                        **({"sym": sym, "exp": d["exp"], "settle": d["settle"]} if d else {})})
+            fee += usd * self._fee(leg)
+            fsym = sym or fsym
         key = f"{sleeve}:{coin}"
         info = None
+        virt = False
         if self.ex and sleeve == "cash":
             info = self.ex.open(coin, legs[0][2], self.snap[coin]["mark"])
             if not info:
                 return False
-        self.st["pos"][key] = {"sleeve": sleeve, "coin": coin, "legs": out, "t0": now, "got": 0.0, "fee": fee}
+        elif self.ex and sleeve == "basis":
+            if self.ex.has(fsym):                                       # срочный USDC на демо — исполняем
+                info = self.ex.open(coin, legs[0][2], self.snap[coin]["mark"], sym=fsym)
+                if not info:
+                    return False
+            else:                                                       # нет на демо — только книга (видно в статусе)
+                virt = True
+        self.st["pos"][key] = {"sleeve": sleeve, "coin": coin, "legs": out, "t0": now, "got": 0.0, "fee": fee,
+                               **(extra or {})}
         if info:
             self.st["pos"][key]["ex"] = info
+        if virt:
+            self.st["pos"][key]["virt"] = True
         self.st["cash"] -= fee
         self.st["fees"] += fee
         self.st["n_trades"] += 1
@@ -351,9 +440,10 @@ class CarryDesk:
         self.st["pos"].pop(key)
         pnl, fee = 0.0, 0.0
         for lg in p["legs"]:
-            px = self._px(p["coin"], lg["leg"], lg["side"], exit_=True) or lg["px"]
+            px = self._px(p["coin"], lg["leg"], lg["side"], exit_=True, sym=lg.get("sym"),
+                          exp=lg.get("exp", 0.0)) or lg["px"]
             pnl += lg["side"] * lg["qty"] * (px - lg["px"])
-            fee += lg["qty"] * px * (FEE_SPOT if lg["leg"] == "spot" else FEE_PERP_MAKER)
+            fee += lg["qty"] * px * self._fee(lg["leg"])
         self.st["cash"] += pnl - fee
         self.st["fees"] += fee
         net = pnl - fee + p["got"] - p["fee"]
@@ -387,6 +477,87 @@ class CarryDesk:
         k = 0.5 if self.st.get("half") else 1.0
         return max(self.equity(), 0.0) * self.split[sleeve] * k
 
+    def _free(self) -> float:
+        """Свободный капитал капсулы под новые пары: 75% счёта (спот целиком + маржа шорта) минус уже купленный спот.
+        Рукава делят один капитал — перелив туда, где есть сигнал (законы перелива 04.12)."""
+        k = 0.5 if self.st.get("half") else 1.0
+        used = sum(lg["usd"] for p in self.st["pos"].values() for lg in p["legs"] if lg["leg"] == "spot")
+        return max(self.equity() * 0.75 * k - used, 0.0)
+
+    def basis_board(self, now: float) -> list[dict]:
+        """Все срочные монет вселенной: годовой базис после комиссий туда-обратно, лучший контракт монеты первым."""
+        fee_rt = 2 * (FEE_SPOT + FEE_PERP_TAKER)
+        out = []
+        for c, r in self.snap.items():
+            if not r.get("dated") or not r.get("spot_ask"):
+                continue
+            for d in r["dated"]:
+                left = (d["exp"] - now) / 86400
+                if left <= 0:
+                    continue
+                b = d["bid"] / r["spot_ask"] - 1
+                out.append({"coin": c, "sym": d["sym"], "settle": d["settle"], "days": round(left, 1),
+                            "basis": b, "net_ann": (b - fee_rt) * 365 / left,
+                            "spread": (d["ask"] - d["bid"]) / d["bid"],
+                            "demo": bool(self.ex and self.ex.has(d["sym"]))})
+        return sorted(out, key=lambda x: -x["net_ann"])
+
+    def _basis_sleeve(self, now: float, can_open: bool) -> None:
+        """Календарный базис: спот лонг + срочный шорт. Вселенная — eligible (тот же владелец, что у кэрри)."""
+        for key in [k for k, p in self.st["pos"].items() if p["sleeve"] == "basis"]:
+            p = self.st["pos"][key]
+            c = p["coin"]
+            fut = next(lg for lg in p["legs"] if lg["leg"] == "fut")
+            r = self.snap.get(c) or {}
+            d = self._fut(c, fut["sym"])
+            left = (fut["exp"] - now) / 86400
+            verdict, u_why, _ = self.eligible(c)
+            why = None
+            if verdict == "out":
+                why = u_why
+            elif left <= 1:
+                why = f"до экспирации {left * 24:.0f} ч — закрываем до поставки"
+            elif d and r.get("spot_bid"):
+                cur = d["ask"] / r["spot_bid"] - 1                             # базис при выходе (откуп по ask)
+                if cur <= (1 - self.basis_take) * p.get("b0", fut["px"] / p["legs"][0]["px"] - 1):
+                    why = f"базис сжался до {cur:+.2%}: забрали ≥{self.basis_take:.0%} — капитал снова в работу"
+                elif d["mark"] >= fut["px"] * 1.20:
+                    why = "цена +20% от входа: страховка шорт-ноги от ликвидации"
+            if why:
+                self._close(now, key, f"базис: выход — {why}")
+        if not can_open:
+            return
+        held = {p["coin"] for p in self.st["pos"].values() if p["sleeve"] == "basis"}
+        room = self.basis_n - len(held)
+        if room <= 0:
+            return
+        best: dict[str, dict] = {}
+        tiers = {}
+        for x in self.basis_board(now):
+            c = x["coin"]
+            if c in held or not (7 <= x["days"] <= 200) or x["spread"] > 0.002 or x["net_ann"] < self.enter_basis:
+                continue
+            if self.need_exec and x["settle"] != "USDC":
+                # на демо исполняем только USDC; USDT-срочный — только книгой, если USDC-контракта у монеты нет
+                if any(y["coin"] == c and y["settle"] == "USDC" for y in self.basis_board(now)):
+                    continue
+            verdict, _, tiers[c] = self.eligible(c)
+            if verdict != "enter":
+                continue
+            cur = best.get(c)
+            if cur is None or (x["demo"], x["net_ann"]) > (cur["demo"], cur["net_ann"]):
+                best[c] = x
+        slot = max(self.equity(), 0.0) * 0.75 * self.split["basis"] / max(self.basis_n, 1) * \
+            (0.5 if self.st.get("half") else 1.0)
+        for x in sorted(best.values(), key=lambda x: -x["net_ann"])[:room]:
+            usd = min(slot * (1.0 if tiers[x["coin"]] == "A" else 0.5), self._free())
+            if usd < 20:
+                break
+            self._open(now, "basis", x["coin"], [("spot", 1, usd), ("fut", -1, usd, x["sym"])],
+                       f"базис: спот лонг + {x['sym']} шорт, {x['days']:.0f} дн., базис {x['basis']:+.2%}, "
+                       f"годовых после комиссий {x['net_ann']:+.1%}" + ("" if x["demo"] else " (только книга)"),
+                       extra={"b0": x["basis"]})
+
     def _cash_sleeve(self, now: float, can_open: bool) -> None:
         ex = self.enter_cash / 3
         for key in [k for k, p in self.st["pos"].items() if p["sleeve"] == "cash"]:
@@ -398,11 +569,9 @@ class CarryDesk:
             perp = next(lg for lg in p["legs"] if lg["leg"] == "perp")
             m = r["mark"] if r else perp["px"]
             why = None
-            ok, t_why = self.cash_ok(c) if r else (False, "")
-            if r is None:
-                why = "монеты нет в данных"
-            elif not ok and t_why.startswith("монета уровня C"):
-                why = t_why
+            verdict, u_why, _ = self.eligible(c)
+            if verdict == "out":
+                why = u_why
             elif pred < 0 and (a24 is not None and a24 < ex):           # скорость: прогноз в минусе — выходим сейчас
                 why = f"прогноз фандинга {pred:+.0%} годовых и сутки {a24:+.0%}"
             elif a24 is not None and n24 >= 2 and a24 < ex and pred < ex:
@@ -418,11 +587,11 @@ class CarryDesk:
         if room <= 0:
             return
         cand = []
-        for c in self.universe():
+        tiers = {}
+        for c in list(self.snap):
             r = self.snap[c]
-            if f"cash:{c}" in self.st["pos"] or not self.cash_ok(c)[0]:
-                continue
-            if self.ex and not self.ex.supports(c):                     # на демо: только где есть спот и USDC-перп
+            verdict, _, tiers[c] = self.eligible(c)
+            if f"cash:{c}" in self.st["pos"] or verdict != "enter":
                 continue
             a72, n72 = self.avg_ann(c, now, 72)
             pred = ann(r["rate"], r["iv_h"])
@@ -431,8 +600,15 @@ class CarryDesk:
         cap = self._sleeve_cap("cash")
         usd = cap * 0.75 / self.cash_n                                   # спот целиком + маржа шорта при плече 3
         for a72, c in sorted(cand, reverse=True)[:room]:
-            k = 1.0 if self.tier(c) == "A" else 0.5                      # B — половина (гэп и делистинг)
-            self._open(now, "cash", c, [("spot", 1, usd * k), ("perp", -1, usd * k)],
+            k = 1.0 if tiers[c] == "A" else 0.5                      # B — половина (гэп и делистинг)
+            if self._free() < usd * k:                                   # перелив: фандинг ≥ порога важнее базиса
+                worst = min((p for p in self.st["pos"].values() if p["sleeve"] == "basis"),
+                            key=lambda p: p.get("b0", 0.0), default=None)
+                if worst:
+                    self._close(now, f"basis:{worst['coin']}", f"базис: перелив капитала в кэрри {c} ({a72:+.0%})")
+            if self._free() < usd * k * 0.5:
+                break
+            self._open(now, "cash", c, [("spot", 1, min(usd * k, self._free())), ("perp", -1, min(usd * k, self._free()))],
                        f"кэрри: спот лонг + перп шорт, фандинг 3 дня {a72:+.0%} годовых, прогноз "
                        f"{ann(self.snap[c]['rate'], self.snap[c]['iv_h']):+.0%}")
 
@@ -518,13 +694,16 @@ class CarryDesk:
         self._record_funding(now)
         self._accrue(now)
         if self.ex:
-            book = {p["coin"]: p["ex"] for p in self.st["pos"].values() if p.get("ex")}
-            for c in self.ex.reconcile(book):
-                self._close(now, f"cash:{c}", "шорта на бирже нет (стоп у биржи) — спот продан")
+            book = {k: {"coin": p["coin"], **p["ex"]} for k, p in self.st["pos"].items() if p.get("ex")}
+            for k in self.ex.reconcile(book):
+                if k in self.st["pos"]:
+                    self._close(now, k, "шорта на бирже нет (стоп у биржи) — спот продан")
         if hasattr(self.mkt, "launch_times") and now - self.st.get("launch_t", 0) > 12 * 3600:
             try:
-                self.st["launch"] = self.mkt.launch_times()
-                self.st["launch_t"] = now
+                lt = self.mkt.launch_times()
+                if lt:                                  # пустой список не превращает все монеты в C (и не закрывает их)
+                    self.st["launch"] = lt
+                    self.st["launch_t"] = now
             except Exception as e:  # noqa: BLE001 — нет списка: все не-A монеты считаются C (строже)
                 self.last_err = f"листинги: {e}"[:200]
         if not self.st.get("warmed") or now - self.st.get("warmed", 0) > 6 * 3600:
@@ -536,6 +715,8 @@ class CarryDesk:
             self._cash_sleeve(now, can_open)
         if env_on("CARRY_DISP"):
             self._disp_sleeve(now, can_open)
+        if env_on("CARRY_BASIS"):
+            self._basis_sleeve(now, can_open)
         self.save()
         self.write_status(now)
 
@@ -543,8 +724,8 @@ class CarryDesk:
         now = now or time.time()
         eq = self.equity()
         legs = [(p["coin"], lg) for p in self.st["pos"].values() for lg in p["legs"]]
-        gross = sum(lg["qty"] * (self._mark(c, lg["leg"]) or lg["px"]) for c, lg in legs)
-        net_beta = sum(lg["side"] * lg["qty"] * (self._mark(c, lg["leg"]) or lg["px"]) *
+        gross = sum(lg["qty"] * (self._mark(c, lg["leg"], lg.get("sym"), lg.get("exp", 0.0)) or lg["px"]) for c, lg in legs)
+        net_beta = sum(lg["side"] * lg["qty"] * (self._mark(c, lg["leg"], lg.get("sym"), lg.get("exp", 0.0)) or lg["px"]) *
                        (1.0 if c == "BTC" else self.st["betas"].get(c, [0, 1.0])[1]) for c, lg in legs)
         top = sorted(((ann(r["rate"], r["iv_h"]), c) for c, r in self.snap.items() if c in set(self.universe())),
                      reverse=True)
@@ -552,12 +733,16 @@ class CarryDesk:
                 "capital": self.st["capital"], "pnl_pct": round(100 * (eq / self.st["capital"] - 1), 3),
                 "peak_dd_pct": round(100 * (eq / self.st["peak"] - 1), 2), "half": self.st.get("half"),
                 "paused": now < self.st["paused_until"], "positions": len(self.st["pos"]),
-                "by_sleeve": {s: sum(1 for p in self.st["pos"].values() if p["sleeve"] == s) for s in ("cash", "disp")},
+                "by_sleeve": {s: sum(1 for p in self.st["pos"].values() if p["sleeve"] == s) for s in ("cash", "disp", "basis")},
+                "book_only": sum(1 for p in self.st["pos"].values() if p.get("virt")),
                 "gross_pct": round(100 * gross / eq, 1) if eq else 0, "net_beta_pct": round(100 * net_beta / eq, 1) if eq else 0,
                 "funding_usd": round(self.st["funding"], 2), "fees_usd": round(self.st["fees"], 2),
                 "trades": self.st["n_trades"], "universe": len(self.universe()),
                 "top_funding": [[c, round(100 * a, 1)] for a, c in top[:5]],
                 "bottom_funding": [[c, round(100 * a, 1)] for a, c in top[-5:]],
+                "basis_board": [[x["coin"], x["sym"], x["days"], round(100 * x["net_ann"], 1), x["demo"]]
+                                for x in self.basis_board(now)[:8]],
+                "basis_enter_pct": round(100 * self.enter_basis, 1),
                 "exec": ("demo" if self.ex else ("ждёт связи с демо" if self.need_exec else "виртуально")),
                 "error": self.last_err}
 
@@ -568,7 +753,7 @@ class CarryDesk:
     def text(self) -> str:
         s = self.status()
         return (f"Кэрри: счёт ${s['equity']:,.0f} ({s['pnl_pct']:+.2f}%), позиций {s['positions']} "
-                f"(кэрри {s['by_sleeve']['cash']}, разброс {s['by_sleeve']['disp']}), экспозиция {s['gross_pct']}%, "
+                f"(кэрри {s['by_sleeve']['cash']}, базис {s['by_sleeve']['basis']}, разброс {s['by_sleeve']['disp']}), экспозиция {s['gross_pct']}%, "
                 f"чистая бета {s['net_beta_pct']}%, фандинг ${s['funding_usd']:+.2f}, комиссии ${s['fees_usd']:.2f}")
 
 
@@ -623,10 +808,19 @@ def probe(folder: Path, orders: bool | None = None) -> dict:
                                                          {"category": "spot", "limit": 1000}).get("list", []))})
 
         def usdc():
-            lst = req("GET", "/v5/market/instruments-info", {"category": "linear", "limit": 1000}).get("list", [])
+            lst, cursor = [], ""
+            for _ in range(5):                       # все страницы: срочные USDC бывают на второй
+                p = {"category": "linear", "limit": 1000, **({"cursor": cursor} if cursor else {})}
+                res = req("GET", "/v5/market/instruments-info", p)
+                lst += res.get("list", [])
+                cursor = res.get("nextPageCursor") or ""
+                if not cursor:
+                    break
             perps = [s["symbol"] for s in lst if s.get("settleCoin") == "USDC" and s.get("contractType") == "LinearPerpetual"]
             futs = [s["symbol"] for s in lst if s.get("contractType") == "LinearFutures"]
-            return {"usdc_perps": len(perps), "sample": perps[:8], "dated_futures": futs[:10]}
+            usdc_f = [s["symbol"] for s in lst if s.get("contractType") == "LinearFutures" and s.get("settleCoin") == "USDC"]
+            return {"usdc_perps": len(perps), "sample": perps[:8], "dated_futures": futs[:10],
+                    "dated_total": len(futs), "usdc_dated": usdc_f[:40]}
         check("usdc_perps", usdc)
         if orders:
             def spot_order():

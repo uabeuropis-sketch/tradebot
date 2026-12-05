@@ -57,6 +57,11 @@ def instant(rec: dict) -> dict:
     atr = _f(ctx.get("atr_pct")) or 0.01
     reg = int(_f(ctx.get("regime")))
     hold = _f(rec.get("hold_h"))
+    from .paper import is_dust_trade
+    if is_dust_trade(rec):                   # закрытие пыли — не сделка: без меток-ошибок и без урока (Д-18, 04.12)
+        return {"stage": "сразу", "process": "нормально", "outcome": "хорошо" if pnl > 0 else "плохо", "tags": ["пыль"],
+                "entry": "закрытие остатка меньше минимальной заявки", "exit": "пыль, не нога",
+                "market": "", "lesson": "Пыль: не сделка, урока нет.", "apply": "копим статистику"}
     tags: list[str] = []
     # --- вход
     if reg == sgn:

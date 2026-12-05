@@ -153,6 +153,29 @@ def open_prs(pr: str) -> str:
         return f"(список не получен: {e})"
 
 
+def own_delta(delta: str, full: str) -> str:
+    """05.12 аудитор (PR 510): повторная проверка брала prev..head, а после слияния main в ветку туда попадали чужие
+    правки main (ложное 🔴 «ослабление EVENTS_DAY_STOP» из #512). Оставляем только строки ± дельты, которые есть
+    в полной правке PR (base...head — она чужого main не содержит); заголовки файлов и хунков сохраняем."""
+    added = {ln[1:] for ln in full.splitlines() if ln.startswith("+") and not ln.startswith("+++")}
+    removed = {ln[1:] for ln in full.splitlines() if ln.startswith("-") and not ln.startswith("---")}
+    out, kept = [], 0
+    for ln in delta.splitlines():
+        if ln.startswith(("+++", "---", "diff ", "@@", "index ")):
+            out.append(ln)
+        elif ln.startswith("+"):
+            if ln[1:] in added:
+                out.append(ln)
+                kept += 1
+        elif ln.startswith("-"):
+            if ln[1:] in removed:
+                out.append(ln)
+                kept += 1
+        else:
+            out.append(ln)
+    return "\n".join(out) + "\n" if kept else ""
+
+
 def code_lines(d: str) -> tuple[int, list[str]]:
     """Сколько изменённых строк КОДА (без пустых строк и комментариев) и какие файлы правки."""
     n, files = 0, []
@@ -381,12 +404,13 @@ def main() -> int:
     full_files = code_lines(d)[1]
     prev = last_head(repo, a.pr)
     delta_note = ""
+    full_d = d
     if prev and prev != head_sha and subprocess.run(["git", "merge-base", "--is-ancestor", prev, head_sha],
                                                     capture_output=True).returncode == 0:
-        nd = git("diff", f"{prev}..{head_sha}", "--", *PATHS)
+        nd = own_delta(git("diff", f"{prev}..{head_sha}", "--", *PATHS), d)
         delta_note = (f"ПОВТОРНАЯ ПРОВЕРКА: всё до {prev[:8]} уже проверено ИИ в этом PR. Ниже только новые "
                       f"изменения {prev[:8]}..{head_sha[:8]}; оценивай их и их связь с остальной правкой.\n\n")
-        d = nd if nd.strip() else ""
+        full_d, d = d, (nd if nd.strip() else "")
         if not d:
             print("новых изменений торговли с прошлой проверки нет — ИИ не нужен")
             return 0
@@ -401,7 +425,7 @@ def main() -> int:
     ctx = "\n\n".join(f"{p}:\n" + "\n".join(Path(p).read_text(encoding="utf-8").splitlines()[-60:])
                        for p in CONTEXT_FILES if Path(p).exists())
     n_code, files = code_lines(d)
-    hard = hard_checks(d)
+    hard = hard_checks(full_d if delta_note else d)     # законы — по всей правке PR, без чужого main
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     day = datetime.now(timezone.utc).strftime("%Y-%m-%d")

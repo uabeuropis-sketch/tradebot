@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "scripts/carry_proof.py"
+      - "scripts/basis_proof.py"
       - ".github/workflows/carry-proof.yml"
   workflow_dispatch:
 permissions:
@@ -21,3 +22,14 @@ jobs:
       - run: pip install -q pandas numpy
       - run: python scripts/carry_proof.py --download ../carry | tee ../carry_out.txt
       - run: sed -n '/^Период/,$p' ../carry_out.txt >> "$GITHUB_STEP_SUMMARY"
+  basis:
+    # 05.12: календарный базис (спот + квартальный фьючерс), BTC/ETH 2022–2026, дневные свечи Binance.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python scripts/basis_proof.py --download ../basis | tee ../basis_out.txt
+      - run: sed -n '/^Период/,$p' ../basis_out.txt >> "$GITHUB_STEP_SUMMARY"

@@ -557,18 +557,19 @@ def pair_extras(eng, bot: str, order: tuple) -> list:
     пары несёт всю бету и упирается в VaR/кошелёк, а гасящая её вторая не доходит до проверки. Остальные боты — одна
     заявка, как раньше."""
     out = [order]
+    # 05.12 ИИ-критик PR 496: если вторую ногу потом отклонят, первая остаётся голой сверх потолка VaR (relval
+    # открывает ноги на разных свечах — до часа). Пока нет защиты сироты-ноги, суд пары — флагом RISK_PAIR_JOINT
+    # (по умолчанию off = каждая нога судится одна, как на main; строже по риску).
+    if not _on("RISK_PAIR_JOINT", "off"):
+        return out
     from .codex import is_neutral
     if not is_neutral(bot):
         return out
     bobj = _bot_obj(eng, bot)
+    # только книги, что подают все ноги одним пересмотром и откатывают пару, если вторая сторона не вошла
+    # (PairsBot.plan_legs + _open_legs). relval открывает ноги по одной в разные часы — там первая нога могла бы
+    # остаться голой сверх потолка (критик 05.12), поэтому её судим по одной.
     legs = dict(getattr(bobj, "plan_legs", None) or {})
-    if not legs and isinstance(getattr(bobj, "want", None), dict):
-        # книги, что открывают ноги по одной на своих свечах (relval): ноги без позиции считаем того же размера
-        sl = eng.account.sleeves.get(bot)
-        stop = order[2] / order[3] if order[3] else 0.02
-        for c, d in bobj.want.items():
-            if d and sl is not None and not (getattr(sl.positions.get(c), "qty", 0) or 0):
-                legs[c] = (d * order[3], stop)
     if not legs:
         return out
     for c, (usd, stop) in legs.items():
@@ -712,6 +713,23 @@ def school_cap_usd(eng) -> float:
     return school_var_share() * core_cap_usd(eng)
 
 
+def _school_borrow(eng, b_now: float | None = None) -> float:
+    """05.12 загрузка (диагноз OOS: риск-бюджет счёта занят на 29%, а кошелёк ~1,4 тыс. раз упирался в свои 15%):
+    как у мульти-менеджеров (Millennium, Citadel — незанятая ёмкость уходит тем, у кого есть идеи), кошелёк берёт в
+    долг SCHOOL_VAR_BORROW (50%) СВОБОДНОГО дневного риска счёта, но всего не больше SCHOOL_VAR_MAX (40%) потолка.
+    Ядро не теряет: закон счёта −3% (core_room) проверяется после и главнее, освободилось место — ядро берёт его первым
+    на следующем входе. SCHOOL_VAR_BORROW=0 — выключить."""
+    bo = _f("SCHOOL_VAR_BORROW", 0.5, 0.0, 1.0)
+    if bo <= 0:
+        return 0.0
+    full = core_cap_usd(eng)
+    if b_now is None:
+        b_now, _ = var_risk(eng)
+    base = school_var_share() * full
+    hi = max(base, _f("SCHOOL_VAR_MAX", 0.40, 0.0, 0.6) * full)
+    return max(0.0, min(hi - base, bo * max(0.0, full - b_now)))
+
+
 def wallet_var_room(eng, bot: str, coin: str, sign: int, add_risk: float, usd: float) -> tuple[float, str]:
     """Сколько $ риска до стопов заявке учебного рукава можно добавить под долей кошелька в VaR счёта
     (и рукава — в доле кошелька). Заявка, которая VaR не повышает (нога пары, хедж), не ограничивается."""
@@ -723,6 +741,17 @@ def wallet_var_room(eng, bot: str, coin: str, sign: int, add_risk: float, usd: f
         sh = 0.5
     cap = school_cap_usd(eng)
     school = {b for b in eng.account.sleeves if _school(b)} | {bot}
+    b_now = None
+    if os.getenv("RISK_BOOK_REDUCER", "on").lower() not in ("off", "no", "0"):
+        # 05.12 чекап дня (шок 22:00–01:35 UTC): 31 лонг учебного кошелька при шорт-книге −27% — все отказы. Заявка,
+        # которая снижает дневной риск ВСЕГО счёта (бета вниз), — страховка книги, а не ставка кошелька: доля кошелька
+        # её не режет. Закон счёта −3% (core_room) и ≤1% сделки остаются; следующий вход кошелька видит свою долю как раньше.
+        b_now, _ = var_risk(eng)
+        b_after, _ = var_risk(eng, pair_extras(eng, bot, (coin, sign, add_risk, usd)))
+        if b_after < b_now - 1e-9:
+            STATS["core"]["кошелёк: снижает риск счёта"] += 1
+            return add_risk, ""
+    cap = cap + _school_borrow(eng, b_now)
     k, why = 1.0, ""
     for bots, lim, name in ((school, cap, "учебного кошелька"), ({bot}, (sh or 1.0) * cap, f"рукава {bot}")):
         now, _ = var_risk(eng, None, bots)
@@ -779,8 +808,9 @@ def capsule_var_room(eng, bot: str, coin: str, sign: int, add_risk: float, usd: 
     if cap is None or cap in CAPSULE_FREE:
         return add_risk, ""
     bots = capsule_bots(eng, cap) | {bot}
-    now, _ = var_risk(eng, None, bots)
-    after, how = var_risk(eng, pair_extras(eng, bot, (coin, sign, add_risk, usd)), bots)
+    hx = capsule_hedge(eng, bots)
+    now, _ = var_risk(eng, hx or None, bots)
+    after, how = var_risk(eng, pair_extras(eng, bot, (coin, sign, add_risk, usd)) + hx, bots)
     if after <= now + 1e-9:
         return add_risk, ""
     lim = capsule_var_share() * core_cap_usd(eng)
@@ -791,6 +821,40 @@ def capsule_var_room(eng, bot: str, coin: str, sign: int, add_risk: float, usd: 
     STATS["core"]["капсула: " + ("нет места" if k <= 0 else "урезано")] += 1
     return add_risk * k, (f"дневной риск капсулы «{cap}» ${now:.0f} из ${lim:.0f} ({capsule_var_share():.0%} VaR "
                           f"счёта, закон ≤50% на стратегию — по капсулам): {how}")
+
+
+def capsule_hedge(eng, bots: set) -> list:
+    """04.12 (пачка единой модели): доля бета-хеджа книги, которая закрывает бету этой капсулы, — как её собственная
+    нога (точнее мерка, предел капсулы тот же). Хедж делится между капсулами пропорционально их бете в сторону книги;
+    капсула против беты книги доли хеджа не получает. [] — хеджа нет."""
+    if os.getenv("CAPSULE_NET_HEDGE", "on").lower() in ("off", "no", "0"):
+        return []
+    sl = eng.account.sleeves.get("hedge")
+    p = sl.positions.get("BTC") if sl is not None else None
+    hq = getattr(p, "qty", 0) or 0
+    px = (eng.prices or {}).get("BTC") or getattr(p, "avg", 0) or 0
+    if not hq or not px:
+        return []
+    from .factor import _betas
+    bt = _betas(eng)
+    pr = eng.prices or {}
+    def beta_of(names):
+        return sum((getattr(q, "qty", 0) or 0) * (pr.get(c) or q.avg or 0) * bt.get(c, 1.0)
+                   for n in names for c, q in eng.account.sleeves[n].positions.items() if n in eng.account.sleeves)
+    book = beta_of([n for n in eng.account.sleeves if n != "hedge"])
+    mine = beta_of([n for n in bots if n in eng.account.sleeves and n != "hedge"])
+    if not book or mine * book <= 0 or hq * px * book >= 0:
+        return []
+    usd = abs(hq * px) * min(1.0, mine / book)
+    stop = 0.02
+    try:
+        from . import pilot
+        g = pilot.golden_stop(eng, "hedge", hq, p.avg, pilot.plan_budget(eng, "hedge", "BTC"), "BTC")
+        if g is not None and p.avg:
+            stop = abs(p.avg - g) / p.avg
+    except Exception:  # noqa: BLE001
+        pass
+    return [("BTC", 1 if hq > 0 else -1, usd * stop, usd)]
 
 
 def capsule_shares(eng) -> dict:
@@ -954,9 +1018,12 @@ def snapshot(eng) -> dict:
                 if os.getenv("RISK_CORE_MODE", "stops").lower() == "var":
                     vr, vhow = var_risk(eng)
                     out["core"].update({"day_risk": round(vr, 2), "day_risk_how": vhow})
-                if capsule_var_on(eng):
+                if os.getenv("RISK_CORE_MODE", "stops").lower() == "var" and \
+                        os.getenv("CAPSULE_REPORT", "on").lower() not in ("off", "no", "0"):
+                    # доли капсул в VaR и валовой — всегда (учёт), предел — только при capsule_var_on
                     out["core"].update({"capsules": capsule_shares(eng),
-                                        "capsule_cap": round(capsule_var_share() * core_cap_usd(eng), 2)})
+                                        "capsule_cap": (round(capsule_var_share() * core_cap_usd(eng), 2)
+                                                        if capsule_var_on(eng) else None)})
                 if wallet_var_on(eng):
                     sv, _ = var_risk(eng, None, {b for b in eng.account.sleeves if _school(b)})
                     out["core"].update({"school_var": round(sv, 2), "school_cap": round(school_cap_usd(eng), 2)})

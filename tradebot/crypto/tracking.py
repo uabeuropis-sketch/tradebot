@@ -19,6 +19,14 @@ from pathlib import Path
 
 GAP_PCT = float(os.getenv("TRACK_GAP_PCT", "0.005"))
 
+# 05.12 (разрыв Bybit +$191 после выката #500): точка отсчёта хранит ex0 — капитал «своего» зеркала, посчитанный ТОЙ
+# формулой, что работала в момент записи. Сутки начались под формулой #499 (минус полная стоимость опционов,
+# ex0 = $9 850 при счёте $10 104), а через полчаса #500 стал вычитать только ход опционов с точки — старое ex0 и новое
+# «сейчас» разной меры дали ложные +2,34%. Класс: сохранённая база производной величины переживает смену формулы.
+# Правило: любая смена того, как считается капитал зеркала для сверки, — новая метка FORMULA; база с другой меткой
+# не используется, сверка начинает новую точку с текущей пары (сторож tests/test_tracking.py).
+FORMULA = "own-fv0-2026-12-05"
+
 
 def _day(t: float) -> str:
     return datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%d")
@@ -31,6 +39,11 @@ class Tracking:
             self.base = json.loads(self.path.read_text())
         except (OSError, ValueError):
             self.base = {}
+        if not isinstance(self.base, dict):
+            self.base = {}
+        if self.base.get("ex0") and self.base.get("formula") != FORMULA:
+            # точка записана другой формулой — её ex0 несравним с нынешним капиталом; новая точка при первом update
+            self.base = {"stale": {k: self.base.get(k) for k in ("t0", "ex0", "ref0", "formula")}}
 
     def _save(self) -> None:
         try:
@@ -40,8 +53,15 @@ class Tracking:
 
     def rebase(self, ex_eq: float, ref_eq: float, now: float | None = None, why: str = "") -> None:
         now = time.time() if now is None else now
-        self.base = {"t0": now, "day": _day(now), "ex0": float(ex_eq), "ref0": float(ref_eq), "why": why}
+        self.base = {"t0": now, "day": _day(now), "ex0": float(ex_eq), "ref0": float(ref_eq), "why": why,
+                     "formula": FORMULA}  # 05.12: какой формулой посчитан ex0 (свой капитал зеркала без чужих денег)
         self._save()
+
+    def t0_for(self, now: float) -> float:
+        """Отправная точка, от которой update(now) будет считать разрыв (новые сутки UTC — новая точка = now)."""
+        if self.base.get("ex0") and self.base.get("day") == _day(now) and self.base.get("t0"):
+            return float(self.base["t0"])
+        return float(now)
 
     def update(self, ex_eq: float, ref_eq: float, now: float | None = None) -> dict:
         """Разрыв с отправной точки. Новые сутки UTC — новая отправная точка (вчерашний итог остаётся в 'prev')."""

@@ -106,10 +106,11 @@ def items(state_dir: Path, eng, now: float) -> list[dict]:
         from . import utilization
         p = eng.prices or {}
         eq = eng.account.equity(p) or 1.0
-        g = eng.account.notional(p) / eq
+        g = utilization.load(eng)              # 05.12 одна норма: доля риск-бюджета (карточка Станислава)
         lim = utilization.util_min()
-        mark = "норма" if g >= 0.9 else ("🟡 половина балла" if g >= lim else "🔴 красная зона")
-        return g >= lim, f"в рынке {g:.0%} (${eng.account.notional(p):,.0f} из ${eq:,.0f}), {mark}"
+        mark = "норма" if g >= lim else ("🟡 половина балла" if g >= 0.5 else "🔴 красная зона")
+        return g >= lim, (f"в рынке {g:.0%} {utilization.label()} (норма ≥ {lim:.0%}); справочно: деньги в сделках "
+                          f"${eng.account.notional(p):,.0f} из ${eq:,.0f}")
     out.append(_item("Т4", "загрузка капитала", t4))
 
     def t5():
@@ -124,8 +125,15 @@ def items(state_dir: Path, eng, now: float) -> list[dict]:
                     why.update({f"{b}: {x}": y for x, y in c.items()})
         if not n:
             return True, "заявок мозгу за час нет"
+        # 05.12 (методичка тревог, docs/ALERTS_TRIAGE_RU.md): законный отказ (закон/мандат по реестру owners) —
+        # справка, а не поломка. Т5 краснеет только от доли НЕзаконных отказов; список — oversight.quiet_reasons(),
+        # один на весь надзор. Застрявший закон ловит предохранитель надзора «застрял законный отказ».
+        from .oversight import starve_level
+        lawful = sum(y for k, y in why.items() if starve_level(k.split(": ", 1)[-1]) == "watch")
+        bad = max(0, rej - lawful)
         top = "; ".join(f"{k} ×{v}" for k, v in why.most_common(3))
-        return rej / n < 0.5, f"отклонено {rej} из {n} ({rej / n:.0%})" + (f": {top}" if top else "")
+        return bad / n < 0.5, (f"отклонено {rej} из {n} ({rej / n:.0%}), из них законных {lawful}"
+                               + (f": {top}" if top else ""))
     out.append(_item("Т5", "отказы мозга", t5))
 
     def t6():

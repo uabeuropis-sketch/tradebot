@@ -40,6 +40,15 @@ def market_regime(hist: list[Bar], ma_hours: int = 1200, slope_hours: int = 168,
     return 0
 
 
+def _same_market(rs: dict, coins, coin: str) -> dict:
+    """Рейтинг силы для нейтральных сторон (сетка/лесенка в боковике) — только монеты того же рынка, что coin:
+    крипта с криптой, металлы с металлами, валюта с валютой. Иначе золото на фоне альтов «слабое» и уходит в шорт
+    по движению крипты (корень 04.12, сторож tests/test_tradfi_regime.py)."""
+    from . import tradfi
+    mk = tradfi.market_of(coin)
+    return {c: v for c, v in rs.items() if c in coins and tradfi.market_of(c) == mk}
+
+
 # 1.12.2026 (арена, «адаптивный портфель»): ширина рынка. Боты одной скорости пишут сюда режим каждой своей монеты,
 # страховщик — режим BTC. «Рынок повернул» = BTC и не меньше BREADTH_SHARE монет корзины в одну сторону одновременно.
 BREADTH: dict = {}
@@ -87,6 +96,12 @@ class Bot:
     def __init__(self, coins):
         self.coins = list(coins)
         self.st: dict = {c: {} for c in self.coins}
+
+    def step_of(self, coin: str) -> float:
+        """Шаг монеты: свой шаг инструмента (coin_step) → шаг в шоке этой монеты (shock_step) → общий шаг бота.
+        05.12: шаг, зависящий от монеты, — только словарём по монете, не общим атрибутом (сторож test_regime_book)."""
+        v = (self.__dict__.get("coin_step") or {}).get(coin) or (self.__dict__.get("shock_step") or {}).get(coin)
+        return v or getattr(self, "step", 0.0)
 
     def alloc(self, ctx: Ctx) -> float:
         if getattr(self, "school", False):    # 03.12 учебный кошелёк: место на монету — от кошелька, а не от рукава
@@ -305,7 +320,7 @@ class GridBot(Bot):
             if not hasattr(self, "_rs"):
                 self._rs = {}
             self._rs[coin] = hist[-1].close / hist[-73].close - 1
-            rs = {c: v for c, v in self._rs.items() if c in self.coins}
+            rs = _same_market(self._rs, self.coins, coin)   # 04.12: рейтинг силы только внутри своего рынка
             if len(rs) >= 2:
                 order = sorted(rs, key=lambda c: rs[c], reverse=True)
                 i, n = order.index(coin), len(order)
@@ -377,7 +392,7 @@ class GridBot(Bot):
             s.pop("nb", None)
         d = s.get("side", 1)
         # 04.12: свой шаг инструмента (запасные инструменты сетки в шоке — золото, валюта: 2% у них не случается)
-        st = (getattr(self, "coin_step", None) or {}).get(coin, self.step)
+        st = self.step_of(coin)
         if "nb" not in s:
             fs = st if self.first_step is None else self.first_step
             s["nb"] = bar.open * (1 - d * fs)
@@ -588,7 +603,7 @@ class LadderBot(Bot):
             if not hasattr(self, "_rs"):
                 self._rs = {}
             self._rs[coin] = hist[-1].close / hist[-73].close - 1
-            rs = {c: v for c, v in self._rs.items() if c in self.coins}
+            rs = _same_market(self._rs, self.coins, coin)   # 04.12: рейтинг силы только внутри своего рынка
             if len(rs) >= 2:
                 order = sorted(rs, key=lambda c: rs[c], reverse=True)
                 i, n = order.index(coin), len(order)
@@ -680,7 +695,7 @@ class LadderBot(Bot):
                      f"{s.get('why') or 'сторона по режиму'}", edge=self.tp)
             if abs(acc.last_filled) <= 0:
                 return
-            s.update(k=0, d=d, n0=abs(acc.last_filled) * px, next=px * (1 - d * self.step), last=px)
+            s.update(k=0, d=d, n0=abs(acc.last_filled) * px, next=px * (1 - d * self.step_of(coin)), last=px)
         d = s.get("d", 1 if p.qty > 0 else -1)
         for a, b in path(bar):
             if p.qty == 0:
@@ -708,14 +723,14 @@ class LadderBot(Bot):
                         s["capped"] = True         # доборов больше не будет: стоп включается сразу
                         break
                     acc.fill(self.name, coin, d * add / px, px, True,
-                             f"лесенка: добор {s['k'] + 1} из {self.nmax}, цена {px:.6g} на {self.step:.1%} "
-                             f"{'ниже' if d > 0 else 'выше'} прошлой", edge=self.tp + self.step)
+                             f"лесенка: добор {s['k'] + 1} из {self.nmax}, цена {px:.6g} на {self.step_of(coin):.1%} "
+                             f"{'ниже' if d > 0 else 'выше'} прошлой", edge=self.tp + self.step_of(coin))
                     if abs(acc.last_filled) <= 0:
                         s["capped"] = True         # мозг не дал добрать: стоп включается сразу
                         break
                     s["k"] += 1
                     s["last"] = px
-                    s["next"] = px * (1 - d * self.step)
+                    s["next"] = px * (1 - d * self.step_of(coin))
                 stop_px = s["last"] * (1 - d * self.stop)
                 if (s["k"] >= self.nmax or s.get("capped")) and ((b <= stop_px) if d > 0 else (b >= stop_px)):
                     acc.close(self.name, coin, stop_px, f"лесенка: СТОП {self.stop:.0%} от последнего добора")
@@ -880,7 +895,12 @@ class TrendBot(Bot):
             bot.early_frac = float(os.getenv("TREND_EARLY", "0") or 0)
         except ValueError:
             bot.early_frac = 0.0
-        bot.retry_1h = os.getenv("TREND_RETRY_1H", "off").strip().lower() in ("on", "1", "yes")
+        rv = os.getenv("TREND_RETRY_1H", "off").strip().lower()
+        bot.retry_1h = rv in ("on", "1", "yes", "half")
+        # 05.12 (аудитор, двойник ветки скорости trend_retry1h +$103 против +$164 у контроля; Станислав: «доказанные
+        # двойники — включай»): «half» — повторный часовой вход половинным размером рядом с трендом ядра (правило 8:
+        # при сомнении — меньший размер, а не запрет). Вход на 4ч закрытии — полный, как был.
+        bot.retry_k = 0.5 if rv == "half" else 1.0
         return bot
 
     @staticmethod
@@ -911,6 +931,9 @@ class TrendBot(Bot):
             return
         b4 = self._bars4(hist)
         if len(b4) >= 2:
+            rk = float(getattr(self, "retry_k", 1.0) or 1.0)
+            if rk < 1:
+                ctx = Ctx(ctx.account, ctx.prices, ctx.mult * rk, ctx.can_open, ctx.now)
             self._enter(coin, hist, ctx, sig, atr, px, b4, retry=True)
 
     def _early_hour(self, coin, hist, ctx):

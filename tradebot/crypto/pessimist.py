@@ -10,11 +10,13 @@
 
 Возражения (каждое — доля секунды, только то, что уже в памяти движка):
   * поздно — вход в последних 15% суточного хода в сторону сделки (замер 04.12: тренд входил на 89% хода);
-  * против рынка — ширина рынка и BTC в другую сторону;
   * толпа — фандинг сильно в сторону сделки (crowd.verdict);
-  * событие — важная новость (ФРС, CPI…) в ближайшие 4 ч;
   * доливка в минус — добор к позиции, которая в убытке (кроме сетки/лесенки/DCA, рождённых для этого), весит 2;
-  * серия — у бота 2+ убытка подряд.
+  * одна ставка — ≥60% открытого риска счёта уже в эту сторону.
+04.12 единая модель (docs/TRADING_MODEL_RU.md, «у каждого фактора один владелец»): доводы «против рынка», «событие» и
+«серия» сняты — у них есть владелец, который уже действует: сторона рынка — закон мозга (brain._breadth / отдел режима;
+исключения нейтральным книгам и своему тренду монеты — его решение), новости — календарь (events, размер в окне),
+серия убытков — надзор (loss_run, пауза). Пессимист их только дублировал и второй раз резал то же самое.
 Размер: 0 возражений ×1, 1 — ×0,75, 2 — ×0,5, 3 и больше — пропуск этого входа.
 
 Каждое вето — строка в pessimist.csv; через 4 ч оценка: сэкономил вето деньги или стоил (ход цены × снятая сумма,
@@ -64,9 +66,6 @@ def objections(eng, brain, bot: str, coin: str, sign: int, price: float, pos) ->
             at = (price - lo) / (hi - lo) if sign > 0 else (hi - price) / (hi - lo)
             if at >= LATE_POS:
                 out.append((f"поздно: вход на {at:.0%} суточного хода — лучшая точка уже прошла", 1))
-    c = getattr(brain, "_breadth_cache", None)       # только готовый кэш мозга за этот час: сами не считаем и не кэшируем
-    if c and c[0] == int(now) // 3600 and c[1] and c[1] * sign < 0:
-        out.append((f"против рынка: {c[2]}", 1))
     try:
         from . import crowd
         m, why = crowd.verdict(coin, sign, now)
@@ -74,21 +73,11 @@ def objections(eng, brain, bot: str, coin: str, sign: int, price: float, pos) ->
             out.append((why, 1))
     except Exception:  # noqa: BLE001
         pass
-    try:
-        from . import events
-        ev = [x for x in events.load() if x.get("impact", "high") == "high" and 0 <= x["t"] - now <= EVENT_H * 3600]
-        if ev:
-            out.append((f"событие через {(ev[0]['t'] - now) / 3600:.1f} ч: {ev[0]['name']}", 1))
-    except Exception:  # noqa: BLE001
-        pass
     if pos is not None and pos.qty * sign > 0 and pos.avg and (price - pos.avg) * sign < 0 and not AVG_OK.search(bot):
         out.append((f"доливка в минус: позиция в убытке {abs(price / pos.avg - 1):.1%} — доливаем только в плюс", 2))
     sh = one_bet(eng, sign)
     if sh >= ONE_BET_SHARE:
         out.append((f"одна ставка: {sh:.0%} открытого риска счёта уже в эту сторону — новый вход делает книгу одной ставкой", 1))
-    lr = (getattr(eng, "loss_run", None) or {}).get(bot, 0)
-    if lr >= 2:
-        out.append((f"серия: {lr} убытка подряд у бота", 1))
     return out
 
 

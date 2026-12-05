@@ -18,7 +18,14 @@ import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-BOARD_FROM = os.getenv("BOARD_FROM", "2026-12-04T00:00:00+00:00")
+BOARD_FROM = os.getenv("BOARD_FROM", "")      # пусто — граница эпохи (epoch.main_since_iso), одна для всех отчётов
+
+
+def board_from() -> str:
+    if BOARD_FROM:
+        return BOARD_FROM
+    from . import epoch
+    return epoch.main_since_iso()
 FALLBACK_DAYS = 7
 
 
@@ -62,14 +69,14 @@ def max_dd(pnls: list[float]) -> float:
 
 def build(state_dir: Path, eng=None, now: float | None = None, since: str | None = None) -> dict:
     now_dt = datetime.fromtimestamp(now, timezone.utc) if now else datetime.now(timezone.utc)
-    start = _dt(since or BOARD_FROM) or now_dt
+    start = _dt(since or board_from()) or now_dt
     trades = load_trades(state_dir)
     epoch = [t for t in trades if t["t"] >= start]
     note = ""
     if not epoch:
         start = now_dt - timedelta(days=FALLBACK_DAYS)
         epoch = [t for t in trades if t["t"] >= start]
-        note = f"сделок эпохи с {(_dt(since or BOARD_FROM) or now_dt):%d.%m} ещё нет — показаны последние {FALLBACK_DAYS} дней"
+        note = f"сделок эпохи с {(_dt(since or board_from()) or now_dt):%d.%m} ещё нет — показаны последние {FALLBACK_DAYS} дней"
     bots: dict[str, list[dict]] = {}
     for t in epoch:
         bots.setdefault(t["bot"], []).append(t)

@@ -70,6 +70,14 @@ USE_MIN = {"основной": 0.30, "арена": 0.70}               # дол�
 SILENCE_H = {"основной": float(os.getenv("OVERSIGHT_SILENCE_H", "4")), "арена": 6.0}   # нет ни одного входа дольше
 REJECT_SHARE, REJECT_MIN = 0.9, int(os.getenv("OVERSIGHT_REJECT_MIN", "8"))   # отказов мозга за час — доля и минимум
 AUTOPAUSE_H = float(os.getenv("BRAIN_AUTOPAUSE_H", "12"))   # срок автопаузы мозга: потом снимается сама
+# 05.12 аудитор (правило №8, sch_cta15 7/0 стоял на паузе Центра с 04.12 22:18 UTC): пауза Центра снималась только
+# командой resume — Центр забывал, бот стоял. Теперь потолок CENTER_PAUSE_MAX_H (24 ч) или resume; новая версия кода
+# паузу Центра НЕ снимает (критик 510: выкладки идут каждые 10 мин, «любая версия» ≠ исправление). На демо бот на
+# паузе Центра и так торгует ×0,5 с тенью (pauses.center_half, PR 496). Срок и версия помнят причину паузы: смена
+# причины у того же бота начинает отсчёт заново (pause_why).
+TIMED_PAUSES = ("автопауза мозга",)
+VERSION_PAUSES = ("сбой кода", "Центр:")        # ветка снятия: «сбой кода» — версия, «Центр:» — потолок
+CENTER_PAUSE_MAX_H = float(os.getenv("CENTER_PAUSE_MAX_H", "24"))
 
 
 def _deployed() -> str:
@@ -131,6 +139,11 @@ def _key(text: str) -> str:
     03.12 (вызовы №238–247: простой депозита звонил каждые 3 мин): список причин отказов и «мозг снял директивы»
     меняются каждую минуту — это подробности той же беды, в ключ они не входят."""
     text = re.split(r"\. (?:Отказы за|Главные причины отказов|Мозг снял)", text)[0]
+    # 05.12 (вызовы №650 → №651): «чаще всего «шок у BTC: SOL — …»» — пример причины меняется с монетой, и та же беда
+    # звонила новым номером. В ключ идёт только КЛАСС главной причины (reason_class), пример — подробность.
+    m = re.search(r"чаще всего «", text)
+    if m:
+        text = text[:m.end()] + re.split(r"[:»]", text[m.end():], maxsplit=1)[0].strip() + "»"
     return re.sub(r"[\d.,%+−$-]+", "N", text)
 
 
@@ -192,6 +205,10 @@ def _util_below_plan(text: str) -> bool:
 # ---------- проверки (чистые функции, тестируются по отдельности) ----------
 STARVE_H = float(os.getenv("OVERSIGHT_STARVE_H", "3"))
 STARVE_MIN = 3
+# 05.12 (вызов №647): причины со своим сроком не застревают — право мозга bot_off живёт до rights.until и само
+# снимается (автооткат); вызов по ним висел открытым до конца срока, хотя Центр уже проверил (Е1 красный).
+DATED = ("мозг выключил бота",)
+ESCALATE_H = float(os.getenv("OVERSIGHT_ESCALATE_H", "6"))   # законный отказ дольше — вызов (методичка тревог)
 
 
 def starve_level(why: str) -> str:
@@ -203,13 +220,44 @@ def starve_level(why: str) -> str:
     # «книга режимов» — отказ по устройству, а не сбой; вызов висел 3+ ч без действия. Тихо в папку чекапа.
     # 04.12 №623/№627: «встречную позицию не открываю» — закон Д-66 (лонг и шорт по одной монете не держим), бот
     # капитуляционного лонга в падении упирается в шорт ядра по устройству; вызов дважды без действия. Тихо.
-    return "watch" if any(q in why for q in BY_DESIGN) else "call"
+    # №630: «нет места для риска» уже был в REJECT_QUIET (вызов «мозг отклонил N из N»), но не здесь — два списка
+    # одного смысла расходились. Теперь простой бота проверяется по обоим, список один по смыслу.
+    # №642: «нога нейтральной пары $0 < $200» (край — гэп-стресс уровня C, риск-офис) — закон из реестра owners.HARD_GATES,
+    # а надзор его не знал: списки законных отказов вели руками в двух местах. Теперь законы и мандаты реестра входят сами.
+    return "watch" if any(q in why for q in quiet_reasons()) else "call"
+
+
+# Законный жёсткий отказ, который всё же зовёт Центра при простое 3 ч: за ним может стоять сбой, а не закон, или закон,
+# чью правоту Центр проверяет (свод «закон …» и «против рынка» — тихие только поимённо в BY_DESIGN, напр. С-5).
+CALL_ANYWAY = ("нельзя поставить стоп", "счёт ≤ 0", "портфель на паузе", "дневной лимит убытка",
+               "закон ", "против рынка", "добор против рынка")
+
+
+def quiet_reasons() -> tuple:
+    """ОДИН список законных отказов надзора — для простоя бота И для «мозг отклонил N из N» (№643: второй вызов
+    проверял только REJECT_QUIET и звал Центра по «кошелёк не дублирует ядро», «шок у BTC», «учебный кошелёк»)."""
+    return BY_DESIGN + REJECT_QUIET + MANDATE_KEYS + _owner_quiet()
+
+
+# Короткие ключи мандатов распределителя, как они приходят в сводку «мозг отклонил N из N» (начало причины до «:»):
+# «шок у BTC» — книга режимов (regime_book.grid_shock, VAR_GATES rb), «учебный кошелёк» — мандат рукава кошелька
+# (сторона, режим, снят конвейером: toolkit), всё это решения распределителя, а не сбой.
+MANDATE_KEYS = ("шок у BTC", "учебный кошелёк")
+
+
+def _owner_quiet() -> tuple:
+    """Начала причин жёстких отказов уровня «закон» и «мандат» из реестра owners.HARD_GATES (один источник);
+    уровень «данные» (сбой цен, заявки) — всегда вызов."""
+    from .owners import HARD_GATES, LAW, MANDATE
+    return tuple(k for k, (lvl, _, _) in HARD_GATES.items()
+                 if lvl in (LAW, MANDATE) and "{" not in k and k.strip() and k not in CALL_ANYWAY)
 
 
 # Отказы ПО УСТРОЙСТВУ (закон или распределитель работают как задумано) — один список для простоя бота и для
 # «мозг отклонил N из N». Новый законный отказ, который зовёт Центра без действия, — строка здесь (сторож test_starve).
 BY_DESIGN = ("нет капитала", "без доли", "кошелёк на паузе", "закон С-5", "убытков подряд",
-             "открывает только", "не для режима", "книга режимов", "встречную позицию не открываю")
+             "открывает только", "не для режима", "книга режимов", "встречную позицию не открываю",
+             "мозг выключил бота")   # №629: право мозга bot_off со сроком (rights.py), выходы и стопы работают
 REJECT_QUIET = ("нет места", "книга режимов", "учебный рукав без доли", "у бота нет капитала")
 
 
@@ -219,7 +267,7 @@ def reject_level(rej: str, lvl: str) -> str:
     Хоть одна другая причина (законы, директивы, данные) — прежний уровень."""
     tail = rej.split("причины:", 1)[1] if "причины:" in rej else ""
     parts = [p.strip().rsplit(" ×", 1)[0] for p in tail.split(", ") if p.strip()]
-    if parts and all(any(p.startswith(q) for q in REJECT_QUIET) for p in parts):
+    if parts and all(starve_level(p) == "watch" for p in parts):     # одна мерка с простоем бота (№643)
         return "watch"
     return lvl
 
@@ -245,8 +293,25 @@ def starved(path: Path, now: float, hours: float) -> dict:
                     why.setdefault(bot, Counter())[(r.get("why") or "")[:80]] += 1
     except OSError:
         return {}
-    return {b: (n, why[b].most_common(1)[0][0]) for b, n in asked.items()
+    return {b: (n, top_reason(why[b])) for b, n in asked.items()
             if n >= STARVE_MIN and not ok[b] and b in why}
+
+
+def reason_class(why: str) -> str:
+    """Класс причины отказа — текст до первого двоеточия: «шок у BTC: SOL — ход 5.7…» и «шок у BTC: XRP …» — один класс."""
+    return (why or "").split(":", 1)[0].strip()
+
+
+def top_reason(c) -> str:
+    """05.12 (вызов №649): «чаще всего» — по КЛАССУ причины, а не по полному тексту. Отказ «шок у BTC: <монета> — ход N»
+    дробился по монетам (×1040 в сумме, ≤7 на текст), а постоянный текст «пауза после серии убытков» (×24) выходил
+    в главные — и надзор судил простой по меньшинству. Возвращает самый частый полный текст внутри главного класса."""
+    from collections import Counter
+    cls: Counter = Counter()
+    for w, n in c.items():
+        cls[reason_class(w)] += n
+    best = cls.most_common(1)[0][0]
+    return max((w for w in c if reason_class(w) == best), key=lambda w: c[w])
 
 
 def loss_streaks(rows: list[dict], since: dict | None = None) -> dict[str, tuple[int, float, str]]:
@@ -534,6 +599,15 @@ class Oversight:
                 # тихо в папку чекапа, без вызова Центра.
                 add(starve_level(why), f"простой: «{nm(bot)}» {STARVE_H:g} ч не получил ни одного входа — отклонено {n_ask} "
                             f"заявок, чаще всего «{why}». Проверить, верна ли причина.")
+            # 05.12 методичка тревог (docs/ALERTS_TRIAGE_RU.md, Станислав: «аккуратно, законный отказ тоже может застрять»):
+            # законный отказ тих 3 ч, но если держит бота ESCALATE_H часов подряд — вызов: закон мог застрять или
+            # ошибиться (кошелёк всегда отказывает, мандат не снимается сменой режима).
+            dpath = Path(eng.cfg.state_dir) / "decisions.csv"
+            early = starved(dpath, now - (ESCALATE_H - STARVE_H) * 3600, STARVE_H)     # простой был и в начале окна
+            for bot, (n_ask, why) in starved(dpath, now, ESCALATE_H).items():
+                if bot in early and starve_level(why) == "watch" and not why.startswith(DATED):
+                    add("call", f"застрял законный отказ: «{nm(bot)}» {ESCALATE_H:g} ч без входов — отклонено {n_ask} "
+                                f"заявок, чаще всего «{why}». Проверить, не застрял ли сам закон или мандат.")
         summ = {"equity": round(eq, 2), "day_pct": round(day * 100, 2), "n_long": n_long, "n_short": n_short,
                 "btc_24h_pct": round(b24 * 100, 2) if b24 is not None else None,
                 "paused": eng.paused, "bots_paused": dict(eng.bot_paused),
@@ -597,7 +671,7 @@ class Oversight:
             ver = f"{os.getenv('MAIN_STRATEGY', 'v1')}|{epoch.main_since_iso()}"
             sv = self.mem.setdefault("strategy_ver", {})
             if sv.get(book) and sv[book] != ver:
-                lifted = [b for b in list(eng.bot_paused) if eng.bot_paused[b].startswith("автопауза мозга")]
+                lifted = [b for b in list(eng.bot_paused) if eng.bot_paused[b].startswith(TIMED_PAUSES + ("Центр:",))]
                 for b in lifted:
                     del eng.bot_paused[b]
                 for k in [k for k in self.mem["cooldown"] if k.startswith(book + "|")]:
@@ -611,38 +685,51 @@ class Oversight:
                                f"версии: " + ", ".join(nmf.get(b, b) for b in dict.fromkeys(lifted)))
             sv[book] = ver
         info = {}
+        pw = self.mem.setdefault("pause_why", {})
         for b, w in list(eng.bot_paused.items()):
             k = f"{book}|{b}"
-            if w.startswith("автопауза мозга"):
+            cls = w.split(":", 1)[0]                  # класс причины (до «:»), а не текст: счётчики в тексте не
+            if pw.get(k) != cls:                      # должны обнулять срок; новый класс — срок и версия с нуля
+                pw[k] = cls
+                pu.pop(k, None)
+                (self.mem.get("autopause_ver") or {}).pop(k, None)
+            if w.startswith(TIMED_PAUSES):
                 pu.setdefault(k, now + AUTOPAUSE_H * 3600)
                 if now >= pu[k]:
                     del eng.bot_paused[b]
                     pu.pop(k, None)
                     out.append(f"🧠▶️ Мозг ({book}): срок автопаузы «{nmf.get(b, b)}» ({AUTOPAUSE_H:g} ч) истёк — бот "
-                               f"снова входит. Причина паузы была: {w[len('автопауза мозга: '):][:80]}")
+                               f"снова входит. Причина паузы была: {w.split(': ', 1)[-1][:80]}")
                     continue
                 info[b] = f"{w} · до {_iso(pu[k])[11:16]} UTC {_iso(pu[k])[:10]}"
-            elif w.startswith("сбой кода"):
+            elif w.startswith(VERSION_PAUSES):
                 # 04.12 аудитор, карта №8: «сбой кода» (3 исключения подряд) держался до ручного /resume_bot. Тот же
                 # класс, что автопауза: подозрение на ошибку кода → снимается новой версией кода (стопы бота ведёт
                 # код; без исправления он снова упадёт трижды и снова встанет — сторож сам себя повторяет).
                 pv = self.mem.setdefault("autopause_ver", {})
                 cur = _deployed()
                 pv.setdefault(k, cur)
-                if cur and pv[k] and cur != pv[k]:
+                center = w.startswith("Центр:")
+                if center:
+                    pu.setdefault(k, now + CENTER_PAUSE_MAX_H * 3600)
+                if (not center and cur and pv[k] and cur != pv[k]) or (center and now >= pu[k]):
                     del eng.bot_paused[b]
                     pv.pop(k, None)
+                    pu.pop(k, None)
                     errs = getattr(eng, "bot_errors", None)
                     if isinstance(errs, dict):
                         errs[b] = 0
-                    out.append(f"🧠▶️ Мозг ({book}): вышла новая версия кода {cur[:8]} — пауза «{nmf.get(b, b)}» "
-                               f"после сбоя кода снята (условие). Было: {w[:80]}")
+                    out.append(f"🧠▶️ Мозг ({book}): пауза «{nmf.get(b, b)}» снята по условию (новая версия кода "
+                               f"{(cur or '')[:8]} или потолок паузы Центра {CENTER_PAUSE_MAX_H:g} ч). Было: {w[:80]}")
                     continue
-                info[b] = f"{w} · до новой версии кода"
+                info[b] = (f"{w} · до {_iso(pu[k])[11:16]} UTC {_iso(pu[k])[:10]} или resume" if center
+                           else f"{w} · до новой версии кода")
             else:
                 info[b] = f"{w} · без срока, снимает владелец правила"
         for k in [k for k in pu if k.startswith(book + "|") and k.split("|", 1)[1] not in eng.bot_paused]:
             pu.pop(k)
+        for k in [k for k in pw if k.startswith(book + "|") and k.split("|", 1)[1] not in eng.bot_paused]:
+            pw.pop(k)
         pv = self.mem.get("autopause_ver") or {}
         for k in [k for k in pv if k.startswith(book + "|") and k.split("|", 1)[1] not in eng.bot_paused]:
             pv.pop(k)

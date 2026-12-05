@@ -40,9 +40,9 @@ def _ts(s: str) -> float:
 
 
 def reset_ts(state_dir: Path) -> float:
-    """Время последнего сброса счёта — единая граница в epoch.py."""
+    """Граница «новый счёт» (сброс и общая эпоха) — единая в epoch.cut."""
     from . import epoch
-    return epoch.reset_ts(state_dir)
+    return epoch.cut(state_dir)
 
 
 def _cut(eng) -> float:

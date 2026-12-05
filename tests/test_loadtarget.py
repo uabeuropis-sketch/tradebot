@@ -106,3 +106,85 @@ def test_losing_sleeve_gets_half_extra(tmp_path, monkeypatch):
     sl.positions[coin] = type(sl.pos(coin))(qty=e.account.equity(e.prices) * 0.05 / px, avg=px * 1.2)  # в минусе
     loadtarget.tick(e)
     assert b.load_k == 1.5
+
+
+def _ladder_eng(tmp_path, monkeypatch, stages="0.05,0.1,0.2"):
+    monkeypatch.setenv("LOAD_TARGET", "1.0")
+    monkeypatch.setenv("LOAD_LADDER", "on")
+    monkeypatch.setenv("LOAD_STAGES", stages)
+    monkeypatch.delenv("LEARNING_MODE", raising=False)
+    e = drills._engine(tmp_path, persist=False)
+    e.now = 10 ** 9
+    b = e.bots[0]
+    coin = next(c for c in e.prices)
+    sl = e.account.sleeves[b.name]
+    eq = e.account.equity(e.prices)
+    sl.positions[coin] = type(sl.pos(coin))(qty=eq * 0.06 / e.prices[coin], avg=e.prices[coin])
+    monkeypatch.setattr(loadtarget, "violations", lambda eng, st: [])
+    return e, sl
+
+
+def test_ladder_climbs_only_by_conditions_and_never_skips(tmp_path, monkeypatch):
+    """05.12 лестница 100 → 250 → 500%: вверх — только ≥4 ч и ≥15 сделок на ступени без нарушений и при занятой ступени."""
+    e, sl = _ladder_eng(tmp_path, monkeypatch)
+    assert loadtarget.ladder(e) == 0.05
+    e.now += 3 * 3600
+    sl.wins += 20
+    assert loadtarget.ladder(e) == 0.05                       # 3 ч — мало
+    e.now += 2 * 3600
+    assert loadtarget.ladder(e) == 0.1                        # 5 ч и 20 сделок — одна ступень, не две
+    e.now += 5 * 3600
+    assert loadtarget.ladder(e) == 0.1                        # на новой ступени сделки считаются заново (0 из 15)
+    sl.wins += 15
+    e.now += 600
+    assert loadtarget.ladder(e) == 0.1                        # валовая 6% < 80% ступени 10% — ступень не занята
+    assert "валовая" in e.ladder["wait"]
+
+
+def test_ladder_steps_down_on_violation_and_live_money_is_first_step(tmp_path, monkeypatch):
+    e, sl = _ladder_eng(tmp_path, monkeypatch, stages="0.01,0.02,0.04")
+    loadtarget.ladder(e)
+    e.ladder["i"] = 2
+    monkeypatch.setattr(loadtarget, "violations", lambda eng, st: ["позиция без стопа: grid BTC"])
+    e.now += 600
+    assert loadtarget.ladder(e) == 0.02 and "откат" in e.ladder["why"]
+    monkeypatch.setenv("CRYPTO_MODE", "live")
+    e.ladder["i"] = 2
+    e.now += 600
+    assert loadtarget.ladder(e) == 0.01
+
+
+def test_ladder_learning_mode_is_one_shared_flag(tmp_path, monkeypatch):
+    """Учебный режим «Торговой модели» — один флаг (learning.on): лестница быстрее (2 ч, 10 сделок), лимит сделки —
+    из learning.trade_k(), своих цифр нет."""
+    class L:
+        on = staticmethod(lambda: True)
+        trade_k = staticmethod(lambda: 1.5)
+        day_law = staticmethod(lambda base: 0.05)
+    e, sl = _ladder_eng(tmp_path, monkeypatch)
+    monkeypatch.setattr(loadtarget, "_learning_mod", L)
+    assert abs(loadtarget.trade_risk_max() - 0.015) < 1e-12 and loadtarget.day_law() == 0.05
+    loadtarget.ladder(e)
+    e.now += int(2.1 * 3600)
+    sl.wins += 10
+    assert loadtarget.ladder(e) == 0.1
+    monkeypatch.setattr(loadtarget, "_learning_mod", None)
+    assert loadtarget.trade_risk_max() == 0.01
+
+
+def test_ladder_off_keeps_constant_target(tmp_path, monkeypatch):
+    e, sl = _ladder_eng(tmp_path, monkeypatch)
+    monkeypatch.setenv("LOAD_LADDER", "off")
+    loadtarget.tick(e)
+    assert e.load_state["target"] == 1.0 and "ladder" not in e.load_state
+
+
+def test_ladder_violations_real_checks(tmp_path, monkeypatch):
+    """Нарушения считаются по-настоящему: просадка от пика ступени ≥3% — откат."""
+    monkeypatch.delenv("LEARNING_MODE", raising=False)
+    e = drills._engine(tmp_path, persist=False)
+    eq = e.account.equity(e.prices)
+    st = {"peak": eq / 0.96}
+    bad = loadtarget.violations(e, st)
+    assert any("просадка" in x for x in bad)
+    assert not any("просадка" in x for x in loadtarget.violations(e, {"peak": eq}))

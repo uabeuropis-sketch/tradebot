@@ -29,6 +29,23 @@ def is_live(p, price: float) -> bool:
     return bool(q) and abs(q) * (price or 0) >= max(MIN_OPEN_USD, DUST_USD)
 
 
+def trade_usd(rec: dict) -> float:
+    """Размер сделки по записи tradedb/разбора: самая крупная заявка (usd_max или любое исполнение)."""
+    fills = rec.get("fills") or []
+    best = max((abs(float(f.get("usd") or 0)) for f in fills), default=0.0)
+    return max(best, abs(float(rec.get("usd_max") or rec.get("usd") or 0)))
+
+
+def is_dust_trade(rec: dict) -> bool:
+    """04.12 (#479/#489/Д-18): закрытие остатка дешевле минимальной заявки (в т.ч. $0) — пыль, а не сделка.
+    Одно определение для всех, кто судит сделки: разбор (postmortem), ревизия (audit), эффективность (efficiency).
+    Пыль не учит, не даёт уроков и не оценивает стратегию. Нет данных о размере вовсе — не пыль (не прячем сделку)."""
+    if MIN_OPEN_USD <= 0:
+        return False
+    has_size = bool(rec.get("fills")) or "usd_max" in rec or "usd" in rec
+    return has_size and trade_usd(rec) < MIN_OPEN_USD
+
+
 REPLAY_WINDOW_S = 1800    # окно догона после перезапуска: повтор сделки ищем не дольше 30 мин после журнала
 
 
@@ -288,8 +305,12 @@ class PaperAccount:
             w = csv.writer(f)
             if new:
                 w.writerow(["time_utc", "bot", "coin", "side", "qty", "price", "notional", "fee", "realized_pnl", "reason"])
+            # 05.12 Т-904: итог и комиссия — с точностью 1e-6, а не до цента. У сетки и лесенки итог сделки почти
+            # постоянный (0,8% лота, шаг 2%), и округление до цента шло в одну сторону: за 600 сделок журнал разошёлся
+            # со счётом на $0.3–0.5 (ladder_kb −0.35, grid_a5 +0.28) — ложная С1 «сверка не сходится». Сверка, база
+            # сделок и книга прибыли суммируют этот столбец — он должен быть точным (сторож tests/test_journal_precision.py).
             w.writerow([self.clock().isoformat(timespec="seconds"), bot, coin, "buy" if qty > 0 else "sell",
-                        f"{abs(qty):.8g}", f"{price:.8g}", f"{abs(qty) * price:.2f}", f"{fee:.4f}", f"{pnl:.2f}", reason])
+                        f"{abs(qty):.8g}", f"{price:.8g}", f"{abs(qty) * price:.2f}", f"{fee:.6f}", f"{pnl:.6f}", reason])
 
     # ---- сохранение ----
     def to_dict(self):

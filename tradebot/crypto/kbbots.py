@@ -156,17 +156,17 @@ class KbBot(BearBot):
         if len(bars) < self.need:
             return
         sig = self.signal(coin, bars, hist, ctx)
-        if sig and self.allowed(ctx, sig[0]):
+        if sig and self.allowed(ctx, sig[0], coin, hist):
             s["sig"] = sig
 
-    def allowed(self, ctx, d: int) -> bool:
+    def allowed(self, ctx, d: int, coin: str | None = None, hist=None) -> bool:
         """Мандат по режиму: вход только в режимах и сторонах, где стратегия доказала плюс. Режим неизвестен — пускаем
         (решает книга режимов и мозг); шок — не входим, если шока нет в мандате."""
         if not self.mandate:
             return True
         try:
             from . import regime_book
-            key = regime_book.regime(ctx)
+            key = regime_book.regime_for(ctx, coin, hist)     # 04.12: у TradFi — режим своего рынка
         except Exception:  # noqa: BLE001
             return True
         if not key:
@@ -1012,7 +1012,7 @@ class FundingClockBot(KbBot):
         a, px = atr(hist[:-1], 14), bar.close
         if not a or (px - hist[-2].close) * -d > 0:  # за час цена идёт в сторону толпы — не стоим на пути
             return
-        if not self.allowed(ctx, d):
+        if not self.allowed(ctx, d, coin, hist):
             return
         self.enter(coin, d, px, px - d * a, px + d * a, ctx,
                    f"часы фандинга: фандинг {f:+.0%} годовых, до расчёта 15 мин — против толпы", maker=True)

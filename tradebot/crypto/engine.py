@@ -16,6 +16,7 @@ from .market import Bar
 from .brain import Brain
 from .paper import PaperAccount
 from . import memstore
+from . import pauses
 from .regime_desk import RegimeDesk
 from .strategies import BreakoutBot, Ctx, GridBot, LadderBot, TrendBot
 
@@ -653,12 +654,31 @@ class Engine:
                 cb.name, cb.family = "cta", "trend"
                 arena.ARENA_NAMES.setdefault("cta", "Тренд CTA (ядро)")
                 bots.append(cb)
+            if "pyramid" in self.target_w:
+                # 05.12 фирменная модель Mercury: пирамида «черепах» в ядре (regime_book.core_pyramid) — разгон прибыли
+                # в историческом тренде: добор на каждом +1 ATR в плюсе, общий стоп за последним добором
+                from . import arena
+                pb = arena.PyramidBot(sorted(set(cfg.trend_coins) | set(cfg.coins)),
+                                      units=int(float(os.getenv("CORE_PYRAMID_UNITS", "4") or 4)),
+                                      risk=min(float(os.getenv("CORE_PYRAMID_RISK", "0.005") or 0.005), 0.01))
+                pb.name, pb.family = "pyramid", "trend"
+                arena.ARENA_NAMES.setdefault("pyramid", "Пирамида (ядро)")
+                bots.append(pb)
             if "relval" in self.target_w:
                 # 04.12 рыночно-нейтральный источник в ядре (полномочие Станислава 23:40 NY): лонг 2 сильнейших к BTC +
                 # шорт 2 слабейших, стоп 3 ATR у каждой ноги, выход 72 ч — тот же класс, что капсула арены и sch_relval
                 from . import arena
                 from .toolkit import coins_default as _cd
-                rb = arena.RelValBot(_cd(cfg), risk=float(os.getenv("CORE_NEUTRAL_RISK", "0.005")))
+                # 05.12 фирменная модель Mercury: нейтральная корзина — основа загрузки (как market-neutral книги
+                # мультистратов): ног каждой стороны CORE_NEUTRAL_K (4 = 4 лонга сильных + 4 шорта слабых из 10 монет)
+                # 05.12: корзина нейтрали — СВОИ монеты (CORE_NEUTRAL_COINS), отдельные от направленных книг. Корень «одной
+                # ставки»: 10 монет ядра + закон «без встречных» (Д-66) — в падении все монеты заняты шортами, лонг-ногам
+                # нейтрали места нет (n = min(лонги, шорты) → 0). Фонды держат нейтральную книгу на широкой вселенной.
+                _nc = [c.strip() for c in os.getenv("CORE_NEUTRAL_COINS", "").split(",") if c.strip()]
+                if _nc and "BTC" not in _nc:
+                    _nc.append("BTC")
+                rb = arena.RelValBot(_nc or _cd(cfg), k=max(1, int(float(os.getenv("CORE_NEUTRAL_K", "2") or 2))),
+                                     risk=float(os.getenv("CORE_NEUTRAL_RISK", "0.005")))
                 rb.name, rb.family = "relval", "neutral"
                 rb.shared = True                    # общий счёт: ноги — только на монеты без встречных позиций
                 arena.ARENA_NAMES.setdefault("relval", "Относительная стоимость (ядро)")
@@ -714,7 +734,7 @@ class Engine:
             if memo is not None:
                 self._room_memo = (rev, room)
         ok = (not self.paused and not self.stale and room
-              and (bot is None or bot not in self.bot_paused)
+              and (bot is None or not pauses.blocks(self, bot))
               and (bot is None or not bot.startswith("sch_") or self._school_has_share(bot))
               and (bot is None or bot.startswith("sch_") or not self._core_book_off(bot, coin))
               and (bot is None or not self._book_full_now(bot))
@@ -809,7 +829,10 @@ class Engine:
 
     def _safe(self, bot, method: str, coin: str, data) -> None:
         """Сбой кода одного бота не останавливает остальных (принцип 29.11: боты не мешают друг другу).
-        Ошибка — в журнал и дежурному; три ошибки подряд — этот бот на паузу с тревогой, остальные торгуют."""
+        Ошибка — в журнал и дежурному; три ошибки подряд — этот бот на паузу с тревогой, остальные торгуют.
+        04.12: по TradFi-монете бот видит СВОЙ режим инструмента (tradfi.own_regime), а не режим крипты: отдел режима
+        (desk) и поворот рынка (mkt_override) на время вызова подменяются и сразу возвращаются (_own_market)."""
+        own = self._own_market(bot, coin)
         try:
             getattr(bot, method)(coin, data, self._ctx(bot.name, coin))
             if self.bot_errors.get(bot.name):
@@ -831,6 +854,34 @@ class Engine:
                 self.events.append(f"⚠️ {self.names.get(bot.name, bot.name)}: три ошибки кода подряд "
                                    f"({type(e).__name__}). Его позиции закрыты (без кода бота стопы не работают), "
                                    f"бот на паузе, остальные торгуют дальше. Разберёт Центр.")
+        finally:
+            if own is not None:
+                bot.desk, bot.mkt_override = own
+
+    def _own_market(self, bot, coin: str):
+        """TradFi-монета: подставить боту режим её собственного рынка. Вернуть прежние (desk, mkt_override) или None.
+        Корень ошибки 04.12: режим крипты раздавался золоту/нефти/валюте/индексам. Сторож — tests/test_tradfi_regime.py."""
+        tf = self.__dict__.setdefault("_tf_memo", {})
+        is_tf = tf.get(coin)
+        if is_tf is None:
+            from . import tradfi
+            is_tf = tf[coin] = tradfi.is_tradfi(coin)
+        if not is_tf:
+            return None
+        from . import tradfi
+        from .strategies import GridBot
+        if getattr(self, "arena_names", None) is not None and isinstance(bot, GridBot):
+            # 05.12: сетка арены на валюте — шаг от ATR инструмента (2% по валюте простаивал), сторона — свой режим
+            st = tradfi.atr_step(coin, self.hist.get(coin) or [], getattr(bot, "step", 0.0))
+            if st:
+                bot.__dict__.setdefault("coin_step", {})[coin] = st
+        desk, mo = getattr(bot, "desk", None), getattr(bot, "mkt_override", 0)
+        if desk is None and not mo:
+            return None
+        if desk is not None:
+            bot.desk = tradfi.own_regime(coin, self.hist.get(coin) or [])
+        bot.mkt_override = 0
+        return desk, mo
 
     def on_bar(self, coin: str, bar: Bar, seconds: int) -> None:
         """Подать закрытую свечу длиной seconds (60 в живом режиме, 3600 в бэктесте)."""
@@ -1069,11 +1120,12 @@ class Engine:
             b.mkt_override = s
         if not s:
             return
+        from . import tradfi
         for b in self.bots:
             sl = self.account.sleeves.get(b.name)
             for c, p in list(sl.positions.items()) if sl else []:
                 px = self.prices.get(c)
-                if p.qty and px and (p.qty > 0) != (s > 0):
+                if p.qty and px and (p.qty > 0) != (s > 0) and tradfi.market_of(c) == "crypto":   # 04.12: поворот крипты
                     self.account.close(b.name, c, px, f"рынок повернул ({why}): закрываю позицию против рынка")
                     if isinstance(getattr(b, "st", None), dict):
                         b.st[c] = {}
@@ -1599,7 +1651,12 @@ class Engine:
                         print(f"budget snapshot error: {type(e).__name__}: {e}", flush=True)
                     try:                          # 01.12 чекап: мозг отказывает боту почти во всём — капитал простаивает
                         last = self.__dict__.setdefault("_starve_alert", {})
+                        from .oversight import starve_level
                         for b, sh, n, why in ([] if hasattr(self, "arena_names") else self.brain.starved()):
+                            # 05.12 методичка тревог (Т-993, Т-1002): законный отказ (закон/мандат по реестру) — не
+                            # «части модели противоречат»; застрявший закон ловит надзор «застрял законный отказ».
+                            if starve_level(why) == "watch":
+                                continue
                             if self.now - last.get(b, -1e18) >= 6 * 3600:
                                 last[b] = self.now
                                 self.events.append(f"🛡 Риск-офис · капитал простаивает: мозг отказал «{b}» в {sh:.0%} "
@@ -1736,6 +1793,10 @@ class Engine:
             if b in self.bot_paused or old.get(b, 0) <= 0:
                 continue
             ch = new[b] / old[b] - 1
+            from . import toolkit              # 04.12 класс «база размера ≠ база мерки»: рукав кошелька — от кошелька
+            wb = toolkit.base(b, self.account, self.prices)
+            if wb:
+                ch = (new[b] - old[b]) / wb
             if ch <= -self.cfg.bot_month_stop:
                 for bot in self.bots:
                     if bot.name == b:

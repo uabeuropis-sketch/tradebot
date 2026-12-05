@@ -72,6 +72,10 @@ class Kalshi:
     def market(self, ticker: str) -> dict:
         return self._get(f"/markets/{ticker}").get("market") or {}
 
+    def series_list(self, category: str = "Crypto") -> list[dict]:
+        """Все серии категории (тикер, название) — для автопоиска новых типов событий."""
+        return self._get("/series", {"category": category}).get("series") or []
+
 
 class AlpacaEvents:
     """Бумажный счёт Alpaca для контрактов на события. По умолчанию — прежний счёт ALPACA_API_KEY (~$10k), не счёт акций."""

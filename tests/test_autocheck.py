@@ -21,7 +21,9 @@ def _eng(tmp_path):
                            _reflow_prev={"grid"})
 
 
-def test_report_goes_to_group_only_when_center_silent(tmp_path):
+def test_report_goes_to_group_only_when_center_silent(tmp_path, monkeypatch):
+    from tradebot.crypto import utilization
+    monkeypatch.setattr(utilization, "load", lambda eng: 0.37)     # 05.12 одна норма — доля риск-бюджета
     now = 1_796_331_000.0
     (tmp_path / "speed.json").write_text(json.dumps({"t": now - 30, "price_max_1h": 0.2, "loop_max_1h": 3.1}))
     (tmp_path / "mirror_bybit.json").write_text(json.dumps({"positions": 20, "stops": 19, "unprotected": ["DOGE"],
@@ -31,7 +33,8 @@ def test_report_goes_to_group_only_when_center_silent(tmp_path):
     (tmp_path / "journal_seen.txt").write_text("outbox/2026-12-03-1900-report.md\n")
     txt = autocheck.step(tmp_path, _eng(tmp_path), now)
     assert txt and "вместо Центра" in txt
-    assert "в рынке 51%" in txt                      # загрузка из книги позиций, не из устаревшего снимка
+    assert "в рынке 37% риск-бюджета" in txt         # норма — риск-бюджет (карточка Станислава 05.12)
+    assert "деньги в сделках $5,100" in txt          # деньги — справочно рядом, из книги позиций
     assert "БЕЗ СТОПА: DOGE" in txt and txt.index("🔴") < txt.index("✅")   # красные первыми
     assert "Т12" in txt and "Т15–Т17" in txt
     saved = json.loads((tmp_path / "autocheck.json").read_text())
@@ -53,3 +56,21 @@ def test_arena_engine_skipped(tmp_path):
     e = _eng(tmp_path)
     e.arena_names = {}
     assert autocheck.step(tmp_path, e, 1_796_331_000.0) is None
+
+
+def test_t5_lawful_refusals_are_not_red_data_failures_are(tmp_path):
+    """Методичка тревог: Т5 (пульс зовёт ИИ «срочно») судит законные отказы той же мерой, что надзор
+    (oversight.quiet_reasons по реестру owners) — 777 из 777 по «шок у BTC»/«кошелёк не дублирует ядро» не красное;
+    те же отказы из-за сбоя цены — красные. Сторож класса «третье место со своим списком законных отказов»."""
+    now = 1_796_331_000.0
+    h = int(now // 3600)
+
+    def t5(counter, asked):
+        e = _eng(tmp_path)
+        e.brain = SimpleNamespace(starve={"grid": {h: (asked, sum(counter.values()), counter)}})
+        return next(r for r in autocheck.items(tmp_path, e, now) if r["code"] == "Т5")
+
+    lawful = t5(Counter({"шок у BTC: ALGO — ход 4%": 484, "кошелёк не дублирует ядро: ядро уже держит": 293}), 777)
+    assert lawful["ok"] is True and "законных 777" in lawful["detail"]
+    broken = t5(Counter({"нет свежей цены": 20}), 20)
+    assert broken["ok"] is False

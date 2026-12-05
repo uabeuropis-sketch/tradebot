@@ -176,8 +176,8 @@ def d_side_ban(tmp):
              "time_utc": oversight._iso(e.now - 3600 * (i + 1)), "result_usd": "-10"} for i in range(8)]
     oversight.Oversight(tmp)._side_ban(e, "арена", rows, e.now)
     q, _, why = e.brain._check_open("grid", "SOL", -1.0, e.prices["SOL"], False, maker=True)
-    ok = q == 0 and "выключена мозгом" in why
-    return ("ok" if ok else "fail"), ("8 шортов в минус на росте — шорты бота выключены" if ok
+    ok = abs(q) <= 0.5 + 1e-9 and "выключена мозгом" in why       # 05.12 правило 8: ×0,5 + тень, живые — отказ
+    return ("ok" if ok else "fail"), ("8 шортов в минус на росте — сторона бота урезана вдвое" if ok
                                       else f"сторона проигрывает, мозг пускает: {why}")
 
 
@@ -385,9 +385,10 @@ def d_streak_guard(tmp):
     coin = e.all_coins[0]
     px = e.prices[coin]
     got = e.brain.review("grid", coin, 50 / px, px, True, "учебная тревога")
-    ok = got == 0
-    return ("ok" if ok else "fail"), (f"{oversight.COOLDOWN_STREAK}-й убыток — мозг перекрыл вход в ту же секунду" if ok
-                                      else f"после {oversight.COOLDOWN_STREAK} убытков подряд мозг пропустил новый вход")
+    # 05.12 правило 8 единой модели: серия — не пауза, а размер ×0,5 в ту же секунду (живые деньги — отказ)
+    ok = abs(got) <= 0.5 * 50 / px + 1e-12
+    return ("ok" if ok else "fail"), (f"{oversight.COOLDOWN_STREAK}-й убыток — мозг урезал вход вдвое в ту же секунду" if ok
+                                      else f"после {oversight.COOLDOWN_STREAK} убытков подряд мозг пропустил полный вход")
 
 
 def d_alert_queue(tmp):
@@ -623,6 +624,13 @@ def d_crane(tmp):
         sl = e.account.sleeves["trend"]
         sl.realized -= 0.08 * sl.equity(e.prices)
         e.crane.tick(e)
+        from . import crane as _cr
+        if _cr._no_pause():
+            # 05.12 правило 8: позиции закрыты (закон −7,5%), капсула не выключена, дальше четверть размера
+            if sl.pos(coin).qty or e.crane.mult("trend") > 0.25 + 1e-9:
+                return "fail", "капсула −8% от пика, а позиции открыты или размер не урезан до четверти"
+            _ = bot
+            return "ok", "капсула −8% от пика: позиции закрыты, дальше четверть размера до +2,5% (без выключения)"
         if sl.pos(coin).qty or "trend" not in e.bot_paused:
             return "fail", "капсула −8% от пика, а позиции открыты или она не выключена"
         q, v, _ = e.brain._check_open("trend", coin, 100 / px, px, False)
@@ -903,8 +911,11 @@ def d_codex(tmp):
         if not ("закон Т-2" in why or "закон Р-2" in why) and "закон" not in why:
             bad.append(f"шорт растущей {c}: {why}")
         e.codex_cool = {("grid", c, 1): e.now + 600}
+        n0 = (getattr(e, "fast_stat", None) or {}).get("свод: ×0,5", 0)
         q, _, why = e.brain._check_open("grid", c, 1.0, e.prices[c], False, maker=True)
-        if "закон П-1" not in why:
+        n1 = (getattr(e, "fast_stat", None) or {}).get("свод: ×0,5", 0)
+        # 05.12 правило 8: П-1 — не отказ, а ×0,5 + тень (живые деньги — отказ): видно по отказу или по метке ×0,5
+        if "закон П-1" not in why and not (n1 > n0 and abs(q) <= 0.5 + 1e-9):
             bad.append(f"месть: {why}")
         e.codex_cool = {}
         if not codex._off("П-2"):              # 04.12: П-2 выключен осознанно (CODEX_OFF=П-2, #277) — не провал тревоги
@@ -1061,6 +1072,35 @@ def d_calm_atr(tmp):
     got = e.brain.review("trend_brain_calm", "ETH", 100 / 3000.0, 3000.0, True, "учебная тревога")
     return ("fail", f"ATR часа 3%, а копия вошла на {got * 3000:.0f}$") if got else \
         ("ok", "бурный час (ATR 3%) — копия trend_brain_calm не входит")
+
+
+def d_r24_short_half(tmp):
+    """05.12 Р-24: копия grid_r24 шортит монету, ушедшую от BTC на +20% за сутки, размером ×0,5 (не запрет)."""
+    from .arena import ArenaEngine
+    from .market import Bar
+    t0 = 1_796_000_400
+    e = ArenaEngine(CryptoConfig(coins=["BTC", "ETH"], trend_coins=["BTC", "ETH"], grid_coins=["BTC", "ETH"],
+                                 state_dir=tmp), persist=False, bots=["grid_r24"])
+    e.seed_history("BTC", [Bar(t0 + i * 3600, 60_000.0, 60_100.0, 59_900.0, 60_000.0) for i in range(60)])
+    eth = [3000.0 if i < 35 else 3000.0 + 750.0 * (i - 35) / 24 for i in range(60)]
+    e.seed_history("ETH", [Bar(t0 + i * 3600, p, p * 1.002, p * 0.998, p) for i, p in enumerate(eth)])
+    e.prices, e.now = {"BTC": 60_000.0, "ETH": 3750.0}, t0 + 59 * 3600
+    e.day_start_equity = e.account.equity(e.prices)
+    e.brain.review("grid_r24", "ETH", -300 / 3750.0, 3750.0, True, "учебная тревога")
+    r = next((x for x in reversed(list(e.brain.recent)) if x[1] == "grid_r24"), None)
+    ok = "Р-24" in " ".join(str(x) for x in r or ())
+    return ("ok", "ETH +25% к BTC за сутки — шорт копии урезан ×0,5") if ok else \
+        ("fail", "монета сильнее BTC на 25%, а шорт копии grid_r24 не урезан")
+
+
+def d_r23_pairs_atr(tmp):
+    """05.12 Р-23: у копии pairs_atr стоп ноги от хода монеты (3–15%), у бешеной монеты шире, нога меньше."""
+    from .arena import ARENA_BOTS
+    b = ARENA_BOTS["pairs_atr"](["BTC", "ETH"])
+    b.rng = {"ETH": 0.02, "BTC": 0.004}
+    d_eth, d_btc = b.dist("ETH"), b.dist("BTC")
+    return ("ok", f"стоп ноги ETH {d_eth:.0%}, BTC {d_btc:.0%} — от хода монеты") if d_eth > d_btc >= 0.03 else \
+        ("fail", f"стоп ноги не зависит от хода монеты: ETH {d_eth:.1%}, BTC {d_btc:.1%}")
 
 
 def d_fan(tmp):
@@ -1450,6 +1490,10 @@ SIGNALS = [
      "не дежурить мимо книги режимов и плана мозга", d_standby_book),
     ("бурный час: ATR часа монеты выше 1,2%", "Арена (копия trend_brain_calm)",
      "новых входов нет, выходы как обычно", d_calm_atr),
+    ("шорт монеты, ушедшей от BTC на +20% за сутки", "Арена (копии grid_r24, trend_r24)",
+     "размер ×0,5, не запрет", d_r24_short_half),
+    ("игла бешеной монеты выбивает фиксированный стоп ноги пары", "Арена (копии pairs_atr, pairs_bn_atr)",
+     "стоп ноги от хода монеты, нога ужата под тот же риск", d_r23_pairs_atr),
     ("копии арены ловят один и тот же стоп дежурства по кругу", "Арена (дежурство)",
      "одна ставка на монету, после стопа — только по подтверждению хода", d_standby_one_bet),
     ("добор против сильного хода монеты", "Мозг (все счета)", "не усредняться", d_add_against),
@@ -1503,7 +1547,7 @@ SIGNALS = [
     ("мозг отказывает боту почти во всём", "Риск-офис → Центр", "тревога «капитал простаивает», разбор противоречия", d_starve),
     ("позиция без стопа бота ушла в убыток", "Мозг (золотой стоп)", "закрыть при убытке 2% капитала бота, пауза 24 ч", d_golden_stop),
     ("сделка закрылась", "Мозг (учитель)", "урок, испытание и память похожих — в ту же минуту", d_live_brain),
-    ("5-й убыток подряд", "Мозг", "перекрыть входы в ту же секунду", d_streak_guard),
+    ("5-й убыток подряд", "Мозг", "вход ×0,5 в ту же секунду (правило 8)", d_streak_guard),
     ("тревога ушла в Telegram", "Центр", "номер, отдел, ответ за час; противоречие — вызов сразу", d_alert_queue),
     ("бот на старых правилах", "Центр", "опись: расхождение → провал чекапа", d_roster),
     ("сделка закрыта (эффективность)", "Мозг → Центр обучения", "взяли/достижимое, вердикт, обоснование, пересмотр 6/24 ч",

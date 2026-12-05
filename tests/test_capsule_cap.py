@@ -41,3 +41,41 @@ def test_capsule_ceiling_counts_family_not_bot(tmp_path, monkeypatch):
     assert ok_h == 1.0
     snap = riskdial.capsule_shares(e)
     assert snap["trend"]["share_gross"] == 1.0 and snap["trend"]["var"] == round(tv, 2)
+
+
+def test_capsule_var_is_net_of_book_hedge(tmp_path, monkeypatch):
+    """Пачка единой модели 04.12: капсула тренда считалась без бета-хеджа книги — тренд резался, хотя его бету уже
+    закрыл хедж (история: загрузка 11,3% → 9,8%). Доля хеджа, закрывающая бету капсулы, — её нога; предел тот же."""
+    monkeypatch.setenv("BETA_HEDGE", "on")
+    monkeypatch.setenv("RISK_CORE_MODE", "var")
+    e = _main(tmp_path, monkeypatch)
+    px = e.prices
+    a = [c for c in e.cfg.coins if riskdial.tier(e, c) == "A"]
+    gate, e.account.gate = e.account.gate, None
+    e.account.fill("breakout", a[0], -1500 / px[a[0]], px[a[0]], True, "тест")
+    bots = riskdial.capsule_bots(e, "trend")
+    raw, _ = riskdial.var_risk(e, None, bots)
+    assert riskdial.capsule_hedge(e, bots) == []                    # хеджа нет — мерка прежняя
+    e.account.fill("hedge", "BTC", 800 / px["BTC"], px["BTC"], True, "тест")
+    e.account.gate = gate
+    hx = riskdial.capsule_hedge(e, bots)
+    assert hx and hx[0][1] == 1 and hx[0][3] <= 800 + 1e-6
+    net, _ = riskdial.var_risk(e, hx, bots)
+    assert net < raw                                                # закрытая хеджем бета не занимает предел капсулы
+    assert riskdial.capsule_hedge(e, riskdial.capsule_bots(e, "grid")) == []   # у сетки беты нет — доли хеджа нет
+
+
+def test_capsule_shares_reported_in_shadow(tmp_path, monkeypatch):
+    """Пачка 496: предел капсулы в тени (CAPSULE_VAR_SHARE=1) не режет, но доли капсул в отчёте загрузки видны."""
+    monkeypatch.setenv("RISK_CORE_MODE", "var")
+    monkeypatch.setenv("CAPSULE_VAR_SHARE", "1")
+    e = _main(tmp_path, monkeypatch)
+    px = e.prices
+    a = [c for c in e.cfg.coins if riskdial.tier(e, c) == "A"]
+    gate, e.account.gate = e.account.gate, None
+    e.account.fill("breakout", a[0], -400 / px[a[0]], px[a[0]], True, "тест")
+    e.account.gate = gate
+    assert not riskdial.capsule_var_on(e)
+    assert riskdial.capsule_var_room(e, "trend", a[0], -1, 5.0, 300)[0] == 5.0
+    core = riskdial.snapshot(e).get("core") or {}
+    assert "trend" in (core.get("capsules") or {}) and core.get("capsule_cap") is None

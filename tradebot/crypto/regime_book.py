@@ -101,6 +101,19 @@ def regime(e) -> str:
     return {1: "up", -1: "down"}.get(d.state, "range")
 
 
+def regime_for(e, coin: str | None = None, hist=None) -> str:
+    """Режим для решения по конкретной монете (04.12): у TradFi — свой рынок (tradfi.own_key по её цене),
+    у крипты — отдел режима, как regime(e). Новые проверки «по режиму» по монете — только через эту функцию."""
+    if coin and not _is_main(e):
+        # на основном счёте TradFi — только запасные сетки на время шока крипты (shock_extra_coins): их допуск
+        # задаёт режим крипты, а сторону бот всё равно берёт по своему рынку (Engine._own_market)
+        from . import tradfi
+        if tradfi.is_tradfi(coin):
+            h = hist if hist is not None else (getattr(e, "hist", None) or {}).get(coin) or []
+            return tradfi.own_key(coin, h)
+    return regime(e)
+
+
 def main_key(e) -> str:
     d = desk_of(e)
     if d is None or d.t is None:
@@ -118,13 +131,26 @@ def core_cta(key: str = "") -> float:
         return 0.0
 
 
+def core_pyramid(key: str = "") -> float:
+    """05.12 фирменная модель Mercury («исторический тренд» — обвал BTC 02–05.12, Станислав: «надо было разгонять
+    прибыль»): рукав «пирамида» в ядре — пробой 10-дневного края по режиму монеты, добор на каждом +1 ATR в плюсе (до 4
+    частей), у каждого добора свой риск, общий стоп подтягивается к последнему добору (как «черепахи» и CTA: Dennis,
+    Man AHL). Доля CORE_PYRAMID_SHARE (_UP/_DOWN), только в росте и падении; 0 — выключен; не больше 0,3."""
+    v = os.getenv(f"CORE_PYRAMID_SHARE_{key.upper()}") if key else None
+    try:
+        return max(0.0, min(0.3, float((v if v not in (None, "") else os.getenv("CORE_PYRAMID_SHARE", "0")) or 0)))
+    except ValueError:
+        return 0.0
+
+
 def core_neutral(key: str = "") -> float:
     """04.12 (полномочие Станислава 23:40 NY, шкала «рыночно-нейтральный источник в ядре»): доля рукава
     «относительная стоимость» (relval: лонг сильных к BTC + шорт слабых, ставка на рынок ≈ 0) в ядре основного.
-    CORE_NEUTRAL_SHARE, своя доля режима — CORE_NEUTRAL_SHARE_UP/_DOWN/_RANGE; 0 — выключен; не больше 0,2."""
+    CORE_NEUTRAL_SHARE, своя доля режима — CORE_NEUTRAL_SHARE_UP/_DOWN/_RANGE; 0 — выключен; не больше 0,5
+    (05.12 фирменная модель Mercury: нейтральная корзина — основа загрузки; потолок — закон «≤50% на стратегию»)."""
     v = os.getenv(f"CORE_NEUTRAL_SHARE_{key.upper()}") if key else None
     try:
-        return max(0.0, min(0.2, float((v if v not in (None, "") else os.getenv("CORE_NEUTRAL_SHARE", "0")) or 0)))
+        return max(0.0, min(0.5, float((v if v not in (None, "") else os.getenv("CORE_NEUTRAL_SHARE", "0")) or 0)))
     except ValueError:
         return 0.0
 
@@ -148,6 +174,11 @@ def main_weights(key: str, e=None) -> dict:
         c = C if key in ("up", "down") else 0.0
         out = {b: v * (1 - c) for b, v in out.items()}
         out["cta"] = c
+    P = max(core_pyramid(k) for k in ("", "up", "down"))
+    if P > 0:
+        pp = core_pyramid(key) if key in ("up", "down") else 0.0
+        out = {b: v * (1 - pp) for b, v in out.items()}
+        out["pyramid"] = pp
     if core_neutral_any() > 0:
         # 04.12 рыночно-нейтральный рукав ядра: доля N режима за счёт остальных пропорционально (во всех режимах,
         # семья «neutral» входит и в шоке; 0 в режиме — деньги у остальных)
@@ -167,21 +198,13 @@ def main_weights(key: str, e=None) -> dict:
         h = betahedge.share()
         out = {b: v * (1 - h) for b, v in out.items()}
         out["hedge"] = h
+    base = dict(out)                         # 04.12 единая модель: доли книги до наклонов — точка отсчёта общего предела
     if e is not None and getattr(e, "arena_names", None) is None:
         from . import booktilt               # Б-2: доли по свежей результативности (BOOK_PERF=on только по карточке)
         out = booktilt.apply(out)
     # Г-3 после booktilt (порядок согласован с веткой капитала): книга → CTA → результативность → уверенность → перелив
     if e is not None and key in ("up", "down"):
         out = confidence(out, e)
-    if e is not None and getattr(e, "arena_names", None) is None and reflow_on():
-        br = getattr(e, "brain", None)
-        try:
-            bl = br.blocked() if br is not None else {}
-        except Exception as ex:  # noqa: BLE001 — перелив не должен ломать книгу
-            print(f"reflow error: {type(ex).__name__}: {ex}", flush=True)
-            bl = {}
-        idl = {b: v for b, v in idle(out, e).items() if b not in bl}
-        out = reflow(out, {**idl, **bl}, keep={b: IDLE_KEEP for b in idl})
     if e is not None and getattr(e, "arena_names", None) is None:
         from . import rights                 # 04.12 право мозга «share»: доли ×0,5…×2, рамки 5–50%
         if rights.enabled():
@@ -190,6 +213,22 @@ def main_weights(key: str, e=None) -> dict:
         if kbselect.main_enabled():
             core = {b: v for b, v in out.items() if not b.startswith("sch_")}
             out = {**out, **kbselect.main_tilt(e, core)}
+    if e is not None and getattr(e, "arena_names", None) is None:
+        # 04.12 единая модель (docs/TRADING_MODEL_RU.md): наклоны долей — результативность (booktilt), уверенность
+        # режима, право мозга, отборщик базы — это голоса ОДНОГО распределителя, а не цепочка: вместе не больше
+        # ×TILT_MIN…×TILT_MAX от доли книги режимов (как риск-бюджет пода у мультистратов: ×0,5…×1,5 за пересмотр).
+        out = clamp_tilt(base, out)
+        if reflow_on():
+            # перелив — мандат (стратегию не пускают или она простаивает): после наклонов, чтобы наклон не вернул
+            # капитал заблокированной стратегии
+            br = getattr(e, "brain", None)
+            try:
+                bl = br.blocked() if br is not None else {}
+            except Exception as ex:  # noqa: BLE001 — перелив не должен ломать книгу
+                print(f"reflow error: {type(ex).__name__}: {ex}", flush=True)
+                bl = {}
+            idl = {b: v for b, v in idle(out, e).items() if b not in bl}
+            out = reflow(out, {**idl, **bl}, keep={b: IDLE_KEEP for b in idl})
     if e is not None:
         # 03.12 учебный кошелёк (toolkit.py): мозг выбрал стратегии под рынок — им доля SCHOOL_SHARE, ядру остальное.
         # Ни одна не подходит — вся доля у ядра (депозит не стоит). Рукава кошелька вне выбора — 0 (доводят позиции).
@@ -197,6 +236,9 @@ def main_weights(key: str, e=None) -> dict:
         names = [b.name for b in getattr(e, "bots", []) if toolkit.is_school(b.name)]
         if names:
             sw = toolkit.weights(e) if not toolkit.guard(e) else {}
+            km = toolkit.dd_mult(e)               # 05.12 правило 8: просадка кошелька — доля ×0,5, а не пауза
+            if km < 1:
+                sw = {b: v * km for b, v in sw.items()}
             S = sum(sw.values())
             out = {b: v * (1 - S) for b, v in out.items()}
             for n in names:
@@ -205,6 +247,37 @@ def main_weights(key: str, e=None) -> dict:
 
 
 DIRECTED = ("trend", "breakout", "cta")
+NO_TILT = ("hedge",)    # страховка книги (бета-хедж) — не капитал для идей: наклонам и коридору не подлежит
+TILT_MIN = float(os.getenv("TILT_MIN", "0.5"))
+TILT_MAX = float(os.getenv("TILT_MAX", "1.5"))
+
+
+def clamp_tilt(base: dict, out: dict) -> dict:
+    """Общий предел наклонов долей ядра: каждая стратегия — в ×TILT_MIN…×TILT_MAX от доли книги режимов, сумма ядра та
+    же, ни одна не больше 50% (закон #282). Стратегия, которой книга дала 0 или наклон дал 0 (мандат), остаётся с 0.
+    Рукава кошелька не трогаем (их доли — toolkit)."""
+    core = [b for b in out if not b.startswith("sch_") and b not in NO_TILT and base.get(b, 0) > 0 and out.get(b, 0) > 0]
+    if len(core) < 2:
+        return out
+    lo = {b: base[b] * TILT_MIN for b in core}
+    hi = {b: max(min(base[b] * TILT_MAX, CAP), base[b]) for b in core}   # долю самой книги предел не режет
+    if all(lo[b] - 1e-12 <= out[b] <= hi[b] + 1e-12 for b in core):
+        return out                           # наклоны в коридоре — ничего не меняем
+    tot = sum(out[b] for b in core)
+    w = {b: min(max(out[b], lo[b]), hi[b]) for b in core}
+    for _ in range(20):                      # сумма ядра прежняя: недостающее/лишнее — тем, у кого есть место в коридоре
+        gap = tot - sum(w.values())
+        if abs(gap) <= 1e-12:
+            break
+        free = [b for b in core if (hi[b] - w[b] > 1e-12 if gap > 0 else w[b] - lo[b] > 1e-12)]
+        if not free:
+            break
+        fs = sum(w[b] for b in free) or 1.0
+        for b in free:
+            w[b] = min(max(w[b] + gap * w[b] / fs, lo[b]), hi[b])
+    res = dict(out)
+    res.update(w)
+    return res
 
 
 def conf_mode() -> str:
@@ -664,9 +737,16 @@ def refuse(e, bot_name: str, coin: str | None = None, q: float = 0.0) -> str:
     """Причина отказа в новом входе/доборе или пустая строка. Выходы сюда не попадают."""
     if not on():
         return ""
-    key = regime(e)
+    key = regime_for(e, coin)
     if not key:
         return ""
+    from . import tradfi
+    if coin and q and not _is_main(e) and tradfi.is_tradfi(coin):
+        # 04.12: арена — вход в TradFi только пока базовый рынок открыт на всю жизнь лота (гэп на открытии стоп не
+        # закроет; раньше это проверялось лишь у сетки основного в шоке). Строже по риску, выходы не трогает.
+        w = tradfi.lot_window(coin, getattr(e, "now", 0) or 0, float(os.getenv("TRADFI_LOT_MIN", "60")) * 60)
+        if w:
+            return w
     from . import toolkit
     if toolkit.is_school(bot_name):
         return toolkit.refuse(e, bot_name, q) if q else ""     # 03.12 учебный кошелёк: свой паспорт, свои режимы
@@ -693,6 +773,8 @@ def refuse(e, bot_name: str, coin: str | None = None, q: float = 0.0) -> str:
             return f"книга режимов: в режиме «{REGIME_NAMES[mk]}» доля бота 0, капитал у подходящих стратегий"
     if coin is None or not q or os.getenv("BRAIN_PLAN", "on").lower() in ("off", "no", "0"):
         return ""
+    if tradfi.is_tradfi(coin) and not _is_main(e):
+        return ""                # 04.12: план мозга «в падении только шорт» — про крипту; у TradFi арены своя сторона
     bp = plan_of(e).get("bots", {}).get(bot_name)
     if bp is None:
         return ""
@@ -837,12 +919,17 @@ def shock_keeper(e, coin: str, bar, seconds: int) -> list[str]:
         if family(b) not in MEANREV or coin not in (getattr(b, "coins", None) or []):
             continue
         if hasattr(b, "step") and k_step > 0:              # шаг шире в шоке (как мейкеры раздвигают котировку)
-            if shock:
-                if "_base_step" not in b.__dict__:
-                    b._base_step = b.step
-                b.step = max(b._base_step, k_step * _atr_pct(e, coin))
-            elif "_base_step" in b.__dict__:
+            # 05.12 (тревоги Т-944…Т-954, ADA/OP/ARB/LINK): шаг в шоке писался в b.step — ОДИН на все монеты бота, а
+            # считался по ATR монеты, свеча которой пришла последней. Следующая монета торговала шагом чужой монеты
+            # (сетка ADA ждала −7% PEPE при своих 2 ATR ≈ 4,6%), цель лота уезжала, ход +6,6% прошёл мимо и вернулся.
+            # Шаг в шоке — свой у каждой монеты (b.shock_step), общий шаг бота не трогаем.
+            if "_base_step" in b.__dict__:              # состояние старого кода в памяти — сначала вернуть общий шаг
                 b.step = b.__dict__.pop("_base_step")
+            ss = b.__dict__.setdefault("shock_step", {})
+            if shock:
+                ss[coin] = max(b.step, k_step * _atr_pct(e, coin))
+            else:
+                ss.pop(coin, None)
     # 5-минутные свечи из минутных (живой режим); на часовых свечах (история) быстрый выход не считается
     m5 = st["m5"].setdefault(coin, [])
     if seconds < 3600:

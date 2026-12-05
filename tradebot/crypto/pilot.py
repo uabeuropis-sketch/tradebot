@@ -500,9 +500,23 @@ def protective_stop(eng, b, coin: str, qty: float, avg: float) -> tuple[float | 
         bs = b.guard_stop(coin, qty)
     except Exception:  # noqa: BLE001
         bs = None
-    if bs and (g is None or (bs - g) * (1 if qty > 0 else -1) >= 0):
-        return float(bs), "стоп бота"
-    return g, "золотой стоп мозга"
+    d = 1 if qty > 0 else -1
+    lv, src = (float(bs), "стоп бота") if bs and (g is None or (bs - g) * d >= 0) else (g, "золотой стоп мозга")
+    # 05.12 чекап (SOL/INJ: шорт пробоя +9–10%, в плане «безубыток» сработал, а защитный уровень — исходный стоп выше
+    # входа). Класс «правило сработало, стоп не сдвинулся»: безубыток пилота жил только в проверке по закрытию часа,
+    # сторож и риск до стопа его не видели. Как у фондов: после переноса стоп в безубыток — это и есть стоп позиции.
+    # Только когда мозг правило применяет (_acts): в тени уровень не двигаем.
+    try:
+        pl = getattr(eng, "pilot", None)
+        p = pl.plans.get(pl.key(b.name, coin)) if pl is not None else None
+        if p and "безубыток" in (p.get("fired") or {}) and p.get("be") and int(p.get("side") or d) == d \
+                and pl._acts(eng, p, "стоп в безубыток"):
+            be = float(p["be"])
+            if lv is None or (be - lv) * d > 0:
+                lv, src = be, "безубыток плана мозга"
+    except Exception:  # noqa: BLE001 — защитный уровень не должен падать из-за плана
+        pass
+    return lv, src
 
 
 # ---------------- критик ----------------

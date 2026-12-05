@@ -52,5 +52,8 @@ def test_main_grid_in_shock_trades_half_not_refused(tmp_path, monkeypatch):
     grid = next(b for b in e.bots if b.name == "grid")
     assert regime_book.shock_half(e, grid)
     assert not regime_book.refuse(e, "grid", "ETH", -0.1).startswith("шок у BTC")
+    monkeypatch.setenv("BRAIN_PLAN", "off")
+    q, verdict, why = e.brain._check_open("grid", "ETH", -0.1, 3000.0, False)
+    assert q != 0 and abs(q) <= 0.025 + 1e-9, (q, verdict, why)          # 05.12 12:15 NY: в ядре ×0,25 (история −0,48%/мес на ×0,5)
     monkeypatch.setenv("GRID_SHOCK_HALF_MAIN", "off")
     assert not regime_book.shock_half(e, grid)

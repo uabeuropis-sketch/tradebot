@@ -1219,7 +1219,11 @@ class Brain:
             if regime_book.shock_half(e, bobj) and regime_book.regime_for(e, coin) == "shock":
                 w = regime_book.calm_why(e, coin)
                 if w:
-                    caps[f"Р-26: шок у BTC, {coin} — {w}; сетка ×0,5"] = 0.5 * usd
+                    # 05.12 12:15 NY: история OOS — сетка ядра в шоке ×0,5 стоила −0,48%/мес при 0 живых сделок; запрет не
+                    # возвращаем (Станислав 09:44 NY: «шок — тоже рынок»), а ужесточаем размер: на основном GRID_SHOCK_MAIN_K
+                    # (0,25), арена-двойник grid_shock50 — ×0,5. Возврат к ×0,5 — когда двойник ≥30 сделок в плюсе.
+                    k_ = 0.5 if hasattr(e, "arena_names") else float(os.getenv("GRID_SHOCK_MAIN_K", "0.25") or 0.25)
+                    caps[f"Р-26: шок у BTC, {coin} — {w}; сетка ×{k_:g}".replace(".", ",")] = k_ * usd
         if bobj is not None and getattr(bobj, "r24_gap", 0) and sign < 0 and coin != "BTC" \
                 and acc.sleeves[bot].pos(coin).qty <= 0:
             # 05.12 Р-24 (вечернее совещание 04.12: ALGO +25% при рынке −16%, trend_w3 −$87 на золотом стопе): шорт

@@ -54,3 +54,20 @@ def test_hedge_sleeve_outside_tilt_corridor():
     base = {"grid": 0.45, "trend": 0.45, "hedge": 0.05}
     out = {"grid": 0.1, "trend": 0.8, "hedge": 0.2}
     assert regime_book.clamp_tilt(base, out)["hedge"] == 0.2
+
+
+def test_crane_half_never_drops_below_min_ticket(tmp_path, monkeypatch):
+    """05.12 вызов №672: кран ×0,5 на маленькой заявке сетки ($8 → $4 < $5) давал «нет места» — пауза вместо ×0,5.
+    Теперь заявка урезается до минимального тикета; без крана как было; CRANE_MIN_TICKET=off — прежний отказ."""
+    import pytest
+    from test_crane import main_engine
+    from tradebot.crypto.brain import MIN_ORDER_USD
+    monkeypatch.setenv("PESSIMIST", "off")
+    e = main_engine(tmp_path)
+    monkeypatch.setattr(e.crane, "mult", lambda b: 0.5 if b == "grid" else 1.0)
+    px = e.prices["SOL"]
+    q, verdict, why = e.brain._check_open("grid", "SOL", 8 / px, px, False)
+    assert verdict == "урезано" and q == pytest.approx(MIN_ORDER_USD / px, rel=0.02), why
+    monkeypatch.setenv("CRANE_MIN_TICKET", "off")
+    q, verdict, why = e.brain._check_open("grid", "SOL", 8 / px, px, False)
+    assert verdict == "отклонено" and "кран" in why

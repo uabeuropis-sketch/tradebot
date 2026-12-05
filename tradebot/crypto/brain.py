@@ -1365,6 +1365,14 @@ class Brain:
                 elif min(room, usd) < nm:  # 04.12: нога нейтральной пары меньше минимума — комиссии съедают
                     return 0.0, "отклонено", (f"нога нейтральной пары ${min(room, usd):,.0f} < ${nm:,.0f}: "
                                               f"комиссии съедят доход, рукав не торгует (край «{name}»)")
+        if (room < mo <= usd and "кран" in name and not hasattr(e, "arena_names")
+                and os.getenv("CRANE_MIN_TICKET", "on").lower() not in ("off", "no", "0")
+                and min((v for k_, v in caps.items() if k_ != name), default=mo) >= mo):
+            # 05.12 вызов №672 (чекапы): сетка ядра 6 ч стояла «нет места: стоп-кран» ×188 — капитал рукава $75, заявка
+            # $5–10, ×0,5 крана опускал её ниже минимального тикета. Кран −5% — «новые сделки вдвое», а вышла пауза
+            # (правило №8), и вернуться к пику капсула не могла: без сделок нет +2,5%. Как у фондов: урезание не ниже
+            # минимального тикета, если все остальные лимиты его пускают. Закрытие −7,5% не меняется. Откат: CRANE_MIN_TICKET=off.
+            room = mo
         if soft and room >= mo:
             fastmode.note(e, bot, coin, sign * min(room, usd) / price, price, soft[0][0], soft[0][1])
         if room >= usd:

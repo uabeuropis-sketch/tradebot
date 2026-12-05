@@ -1,6 +1,6 @@
 # Сервер: версия и настройки
 
-- Стоит версия: 507fde0b81e9; отклонённых версий: 23
+- Стоит версия: 5610ed65fc63; отклонённых версий: 23
 - Службы и таймеры из репозитория ставятся сами: да
 - Команда замены ключей tradebot-key: есть
 
@@ -16,7 +16,7 @@
   ARENA_TRADE_ALERTS = off
   BETA_CAP_EQ = 0.30
   BETA_CAP_MID = 0.30
-  BETA_CAP_TREND = 0.30
+  BETA_CAP_TREND = 0.50
   BETA_HEDGE = on
   BETA_HEDGE_BAND = 0.15
   BETA_HEDGE_SHARE = 0.05
@@ -37,6 +37,7 @@
   BRAIN_RIGHTS = on
   BRAKE_HALF_DD = 0.15
   BRAKE_STOP_DD = 0.20
+  BRK_CHAND_ATR = 3
   BYBIT_FALLBACK_STOP_PCT = 10
   CAPSULE_VAR_SHARE = 0.5
   CARRY_BASIS = on
@@ -97,7 +98,10 @@
   KB_SENSE = on
   LAB = timer
   LADDER_DESK_CLOSE = on
+  LEARNING_MODE = on
   LOAD_K_MAX = 2
+  LOAD_LADDER = on
+  LOAD_STAGES = 1,2.5,5
   LOAD_TARGET = 1.0
   MAIN_BRAIN_EXIT = ladder
   MAIN_EPOCH_UTC = 2026-12-04T12:45:00+00:00
@@ -109,6 +113,7 @@
   MAIN_STOP_BUDGET_BREAKOUT = 
   MAIN_STOP_BUDGET_TREND = 0.005
   MAIN_STRATEGY = v2
+  MAIN_TREND_CHAND = 3
   MAIN_TREND_GATES = on
   OPTIONS_DESK = on
   OPT_ADOPT_FROM = 1796389200
@@ -129,6 +134,7 @@
   RISK_NET_MAX = 1.0
   RISK_PAIR_JOINT = on
   RISK_POOL = on
+  RISK_RESERVE = 0.3
   SCHOOL = on
   SCHOOL_BOOK_RISK = 0.04
   SCHOOL_CRANE_SHARE = 0.125
@@ -153,6 +159,7 @@
   TILT_MIN = 0.5
   TREND_DECOUPLE = on
   TREND_EARLY = 0
+  TREND_MGMT_K = 5
   TREND_RETRY_1H = half
   UTIL_MEASURE = risk
   UTIL_MIN = 0.9

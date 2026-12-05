@@ -83,6 +83,7 @@ def test_half_gate_rule8_size_shadow_and_return(tmp_path, monkeypatch):
     """Правило 8 (Станислав 04.12): пауз нет — размер ×0,5 и тень полного размера; ≥30 теней в минусе — жёстко;
     тени снова в плюсе — сами назад в ×0,5. Один механизм для всех пауз-стопоров."""
     monkeypatch.setitem(rulebook.HALF, "пауза после серии", "пауза после серии (правило 8)")
+    monkeypatch.setattr(rulebook, "DATA_FIRST_MAIN", ())          # механизм HALF сам по себе (основной — по данным)
     e = SimpleNamespace(cfg=SimpleNamespace(state_dir=str(tmp_path)), persist=True)
     assert rulebook.mode(e, "пауза после серии убытков: 3 подряд") == "half"          # теней нет — ×0,5, не отказ
     assert rulebook.size_of("пауза после серии убытков (вместо паузы…)") == 0.5
@@ -100,6 +101,7 @@ def test_half_gate_rule8_size_shadow_and_return(tmp_path, monkeypatch):
 def test_half_gate_writes_full_size_shadow(tmp_path, monkeypatch):
     from tradebot.crypto import brain, fastmode
     monkeypatch.setitem(rulebook.HALF, "пауза после серии", "пауза после серии (правило 8)")
+    monkeypatch.setattr(rulebook, "DATA_FIRST_MAIN", ())          # механизм HALF сам по себе (основной — по данным)
     monkeypatch.setattr(fastmode, "applies", lambda eng, bot: True)
     added = []
     vb = SimpleNamespace(add=lambda *a, **k: added.append(a) or True)
@@ -111,3 +113,15 @@ def test_half_gate_writes_full_size_shadow(tmp_path, monkeypatch):
     caps = fastmode.caps(SimpleNamespace(account=SimpleNamespace(sleeves={}), cfg=None, prices={}), "grid", "ETH",
                          1000.0, 2000.0, soft)
     assert min(caps.values()) == 500.0                                               # ×0,5, а не ×0,25
+
+
+def test_series_pause_on_main_is_data_first(monkeypatch):
+    """05.12 опись правил из реплик №10 («да» Станислава): на основном пауза после серии спасает (тени −1,32%) — жёстко,
+    пока тени после эпохи не докажут плюс; на арене — правило 8, ×0,5."""
+    from types import SimpleNamespace
+    main = SimpleNamespace(cfg=SimpleNamespace(state_dir=None), persist=False)
+    arena = SimpleNamespace(cfg=SimpleNamespace(state_dir=None), persist=False, arena_names=[])
+    assert rulebook.mode(main, "пауза после серии убытков") == "hard"
+    assert rulebook.mode(main, "серия убытков: 5 убытков подряд") == "hard"
+    assert rulebook.mode(arena, "пауза после серии убытков") == "half"
+    assert rulebook.mode(main, "закон С-5: ожидание") == "half"

@@ -1,11 +1,11 @@
 {
- "time_utc": "2026-12-05T19:13:37+00:00",
+ "time_utc": "2026-12-05T20:13:36+00:00",
  "hours": 24,
  "books": {
   "основной": {
-   "trades": 141,
-   "losers": 40,
-   "net": 117.25,
+   "trades": 135,
+   "losers": 41,
+   "net": 108.3,
    "mismatch": 0,
    "examples": [],
    "legacy": 0,
@@ -47,18 +47,18 @@
      "usd": -3.8
     },
     {
-     "kind": "sch_flush: ядро (grid) входит в NEAR: учебный кошелёк уступает монету",
+     "kind": "sch_retest_short: стоп-кран риск-офиса: −# от пика капсулы",
      "n": 1,
-     "usd": -2.34
+     "usd": -3.0
     }
    ],
    "process_bad": 21,
    "was_green_lost": 8
   },
   "арена": {
-   "trades": 11124,
-   "losers": 534,
-   "net": 19807.78,
+   "trades": 10630,
+   "losers": 508,
+   "net": 19508.82,
    "mismatch": 0,
    "examples": [],
    "legacy": 0,
@@ -105,8 +105,8 @@
      "usd": -85.26
     }
    ],
-   "process_bad": 298,
-   "was_green_lost": 29
+   "process_bad": 291,
+   "was_green_lost": 28
   }
  }
 }

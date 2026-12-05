@@ -1,9 +1,9 @@
 {
- "time_utc": "2026-12-05 19:35",
- "equity": 10012.03,
+ "time_utc": "2026-12-05 20:35",
+ "equity": 10013.14,
  "capital": 10000.0,
- "pnl_pct": 0.12,
- "peak_dd_pct": -0.02,
+ "pnl_pct": 0.131,
+ "peak_dd_pct": -0.0,
  "half": false,
  "paused": false,
  "positions": 1,
@@ -14,53 +14,53 @@
  },
  "book_only": 1,
  "gross_pct": 18.7,
- "net_beta_pct": 0.0,
+ "net_beta_pct": 0.1,
  "funding_usd": 0.0,
  "fees_usd": 10.19,
  "trades": 4,
- "universe": 66,
+ "universe": 65,
  "top_funding": [
   [
    "EVAA",
-   2716.1
+   3482.7
   ],
   [
    "FIGHT",
-   159.7
+   152.4
   ],
   [
    "CRCL",
-   98.7
-  ],
-  [
-   "KORU",
-   72.1
+   59.8
   ],
   [
    "MSTR",
-   38.9
+   57.5
+  ],
+  [
+   "SNXX",
+   53.7
   ]
  ],
  "bottom_funding": [
   [
-   "WLD",
-   -61.1
-  ],
-  [
    "MNT",
-   -78.9
+   -83.9
   ],
   [
-   "GRAM",
-   -79.4
+   "XPL",
+   -116.2
+  ],
+  [
+   "BTW",
+   -146.6
   ],
   [
    "WLFI",
-   -284.3
+   -320.1
   ],
   [
    "CKB",
-   -1040.2
+   -906.2
   ]
  ],
  "basis_board": [
@@ -68,56 +68,56 @@
    "BTC",
    "BTCUSDT-24SEP27",
    292.5,
-   3.2,
-   false
-  ],
-  [
-   "BTC",
-   "BTCUSDT-25JUN27",
-   201.5,
-   2.6,
+   3.4,
    false
   ],
   [
    "ETH",
    "ETHUSDT-24SEP27",
    292.5,
-   2.4,
+   2.5,
    false
   ],
   [
-   "XAUT",
-   "XAUTUSDT-29JAN27",
-   54.5,
-   2.1,
+   "BTC",
+   "BTCUSDT-25JUN27",
+   201.5,
+   2.3,
    false
   ],
   [
    "ETH",
    "ETHUSDT-25JUN27",
    201.5,
-   1.6,
+   1.8,
    false
   ],
   [
    "DOGE",
    "DOGEUSDT-29JAN27",
    54.5,
-   1.3,
+   1.6,
    false
   ],
   [
    "HYPE",
    "HYPEUSDT-29JAN27",
    54.5,
-   1.2,
+   1.3,
+   false
+  ],
+  [
+   "XAUT",
+   "XAUTUSDT-29JAN27",
+   54.5,
+   1.3,
    false
   ],
   [
    "BTC",
    "BTCUSDT-26MAR27",
    110.5,
-   0.9,
+   0.6,
    false
   ]
  ],

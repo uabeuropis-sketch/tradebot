@@ -108,10 +108,10 @@
   {
    "bot": "sch_retest_short",
    "status": "учебная",
-   "trades": 1,
-   "avg": -11.72,
-   "verdict": "держать",
-   "why": "набирает выборку: 1 из 30 сделок"
+   "trades": 2,
+   "avg": -7.36,
+   "verdict": "снять на арену",
+   "why": "стоп-кран: капсула −7,5% от пика"
   },
   {
    "bot": "sch_alts_btc",
@@ -236,7 +236,8 @@
  ],
  "retire": [
   "grid",
-  "sch_grid_short"
+  "sch_grid_short",
+  "sch_retest_short"
  ],
  "no_passport": []
 }

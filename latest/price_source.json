@@ -6,70 +6,46 @@
  "last_error": "",
  "source": "bybit",
  "compare": {
-  "AAVE": {
-   "n": 0,
-   "avg_bp": null,
-   "max_bp": 0.0,
-   "miss": 1
-  },
   "ADA": {
    "n": 1,
-   "avg_bp": 3.33,
-   "max_bp": 3.33,
+   "avg_bp": 9.11,
+   "max_bp": 9.11,
+   "miss": 0
+  },
+  "AAVE": {
+   "n": 1,
+   "avg_bp": 9.3,
+   "max_bp": 9.3,
    "miss": 0
   },
   "ALGO": {
    "n": 1,
-   "avg_bp": 15.24,
-   "max_bp": 15.24,
+   "avg_bp": 11.84,
+   "max_bp": 11.84,
    "miss": 0
   },
   "APE": {
-   "n": 0,
-   "avg_bp": null,
-   "max_bp": 0.0,
-   "miss": 1
+   "n": 1,
+   "avg_bp": 17.56,
+   "max_bp": 17.56,
+   "miss": 0
   },
   "APT": {
    "n": 1,
-   "avg_bp": 3.21,
-   "max_bp": 3.21,
+   "avg_bp": 3.18,
+   "max_bp": 3.18,
    "miss": 0
   },
   "ARB": {
    "n": 1,
-   "avg_bp": 12.25,
-   "max_bp": 12.25,
-   "miss": 0
-  },
-  "ATOM": {
-   "n": 1,
-   "avg_bp": 1.04,
-   "max_bp": 1.04,
-   "miss": 0
-  },
-  "BCH": {
-   "n": 1,
-   "avg_bp": 2.6,
-   "max_bp": 2.6,
+   "avg_bp": 18.09,
+   "max_bp": 18.09,
    "miss": 0
   },
   "AVAX": {
    "n": 1,
-   "avg_bp": 5.67,
-   "max_bp": 5.67,
-   "miss": 0
-  },
-  "BNB": {
-   "n": 1,
-   "avg_bp": 2.36,
-   "max_bp": 2.36,
-   "miss": 0
-  },
-  "BTC": {
-   "n": 1,
-   "avg_bp": 9.7,
-   "max_bp": 9.7,
+   "avg_bp": 3.78,
+   "max_bp": 3.78,
    "miss": 0
   },
   "BIO": {
@@ -78,52 +54,58 @@
    "max_bp": 0.0,
    "miss": 1
   },
-  "CRV": {
+  "BNB": {
    "n": 1,
-   "avg_bp": 7.86,
-   "max_bp": 7.86,
+   "avg_bp": 17.25,
+   "max_bp": 17.25,
    "miss": 0
+  },
+  "BTC": {
+   "n": 1,
+   "avg_bp": 8.76,
+   "max_bp": 8.76,
+   "miss": 0
+  },
+  "BCH": {
+   "n": 1,
+   "avg_bp": 0.64,
+   "max_bp": 0.64,
+   "miss": 0
+  },
+  "CRV": {
+   "n": 0,
+   "avg_bp": null,
+   "max_bp": 0.0,
+   "miss": 1
   },
   "DOGE": {
    "n": 1,
-   "avg_bp": 9.2,
-   "max_bp": 9.2,
+   "avg_bp": 9.08,
+   "max_bp": 9.08,
    "miss": 0
   },
   "DOT": {
    "n": 1,
-   "avg_bp": 6.05,
-   "max_bp": 6.05,
-   "miss": 0
-  },
-  "ENA": {
-   "n": 1,
-   "avg_bp": 5.71,
-   "max_bp": 5.71,
-   "miss": 0
-  },
-  "ETC": {
-   "n": 1,
-   "avg_bp": 7.15,
-   "max_bp": 7.15,
+   "avg_bp": 5.98,
+   "max_bp": 5.98,
    "miss": 0
   },
   "ETH": {
    "n": 1,
-   "avg_bp": 8.54,
-   "max_bp": 8.54,
+   "avg_bp": 8.45,
+   "max_bp": 8.45,
+   "miss": 0
+  },
+  "ENA": {
+   "n": 1,
+   "avg_bp": 17.02,
+   "max_bp": 17.02,
    "miss": 0
   },
   "FET": {
    "n": 1,
-   "avg_bp": 19.08,
-   "max_bp": 19.08,
-   "miss": 0
-  },
-  "FIL": {
-   "n": 1,
-   "avg_bp": 0.0,
-   "max_bp": 0.0,
+   "avg_bp": 30.4,
+   "max_bp": 30.4,
    "miss": 0
   },
   "GRASS": {
@@ -134,148 +116,160 @@
   },
   "HBAR": {
    "n": 1,
-   "avg_bp": 4.36,
-   "max_bp": 4.36,
+   "avg_bp": 10.95,
+   "max_bp": 10.95,
    "miss": 0
   },
-  "HYPE": {
-   "n": 1,
-   "avg_bp": 11.76,
-   "max_bp": 11.76,
-   "miss": 0
-  },
-  "ICP": {
-   "n": 1,
-   "avg_bp": 0.67,
-   "max_bp": 0.67,
-   "miss": 0
-  },
-  "INJ": {
-   "n": 1,
-   "avg_bp": 14.77,
-   "max_bp": 14.77,
-   "miss": 0
-  },
-  "LINK": {
-   "n": 1,
-   "avg_bp": 1.38,
-   "max_bp": 1.38,
-   "miss": 0
-  },
-  "LTC": {
-   "n": 1,
-   "avg_bp": 3.46,
-   "max_bp": 3.46,
-   "miss": 0
-  },
-  "NEAR": {
-   "n": 1,
-   "avg_bp": 5.1,
-   "max_bp": 5.1,
-   "miss": 0
-  },
-  "ONDO": {
-   "n": 1,
-   "avg_bp": 7.34,
-   "max_bp": 7.34,
-   "miss": 0
-  },
-  "JTO": {
-   "n": 1,
-   "avg_bp": 19.65,
-   "max_bp": 19.65,
-   "miss": 0
-  },
-  "RENDER": {
-   "n": 1,
-   "avg_bp": 6.04,
-   "max_bp": 6.04,
-   "miss": 0
-  },
-  "SEI": {
-   "n": 1,
-   "avg_bp": 17.56,
-   "max_bp": 17.56,
-   "miss": 0
-  },
-  "SKY": {
-   "n": 1,
-   "avg_bp": 4.7,
-   "max_bp": 4.7,
-   "miss": 0
-  },
-  "PEPE": {
-   "n": 1,
-   "avg_bp": 6.76,
-   "max_bp": 6.76,
-   "miss": 0
-  },
-  "SOL": {
-   "n": 1,
-   "avg_bp": 7.16,
-   "max_bp": 7.16,
-   "miss": 0
-  },
-  "OP": {
-   "n": 1,
-   "avg_bp": 3.33,
-   "max_bp": 3.33,
-   "miss": 0
-  },
-  "STRK": {
-   "n": 1,
-   "avg_bp": 20.59,
-   "max_bp": 20.59,
-   "miss": 0
-  },
-  "TIA": {
+  "FIL": {
    "n": 1,
    "avg_bp": 0.0,
    "max_bp": 0.0,
    "miss": 0
   },
-  "UNI": {
+  "HYPE": {
    "n": 1,
-   "avg_bp": 3.51,
-   "max_bp": 3.51,
+   "avg_bp": 10.02,
+   "max_bp": 10.02,
    "miss": 0
   },
-  "WLD": {
+  "ETC": {
+   "n": 0,
+   "avg_bp": null,
+   "max_bp": 0.0,
+   "miss": 1
+  },
+  "ICP": {
    "n": 1,
-   "avg_bp": 15.84,
-   "max_bp": 15.84,
+   "avg_bp": 9.9,
+   "max_bp": 9.9,
+   "miss": 0
+  },
+  "INJ": {
+   "n": 1,
+   "avg_bp": 27.0,
+   "max_bp": 27.0,
+   "miss": 0
+  },
+  "JTO": {
+   "n": 0,
+   "avg_bp": null,
+   "max_bp": 0.0,
+   "miss": 1
+  },
+  "LINK": {
+   "n": 1,
+   "avg_bp": 5.53,
+   "max_bp": 5.53,
+   "miss": 0
+  },
+  "LTC": {
+   "n": 1,
+   "avg_bp": 3.7,
+   "max_bp": 3.7,
+   "miss": 0
+  },
+  "NEAR": {
+   "n": 1,
+   "avg_bp": 3.24,
+   "max_bp": 3.24,
+   "miss": 0
+  },
+  "ONDO": {
+   "n": 1,
+   "avg_bp": 2.74,
+   "max_bp": 2.74,
+   "miss": 0
+  },
+  "OP": {
+   "n": 1,
+   "avg_bp": 4.98,
+   "max_bp": 4.98,
+   "miss": 0
+  },
+  "PEPE": {
+   "n": 1,
+   "avg_bp": 16.84,
+   "max_bp": 16.84,
+   "miss": 0
+  },
+  "RENDER": {
+   "n": 1,
+   "avg_bp": 3.01,
+   "max_bp": 3.01,
+   "miss": 0
+  },
+  "SEI": {
+   "n": 1,
+   "avg_bp": 20.9,
+   "max_bp": 20.9,
+   "miss": 0
+  },
+  "SKY": {
+   "n": 0,
+   "avg_bp": null,
+   "max_bp": 0.0,
+   "miss": 1
+  },
+  "SOL": {
+   "n": 1,
+   "avg_bp": 7.1,
+   "max_bp": 7.1,
+   "miss": 0
+  },
+  "STRK": {
+   "n": 1,
+   "avg_bp": 16.11,
+   "max_bp": 16.11,
    "miss": 0
   },
   "SUI": {
    "n": 1,
-   "avg_bp": 1.81,
-   "max_bp": 1.81,
+   "avg_bp": 0.0,
+   "max_bp": 0.0,
    "miss": 0
   },
-  "XPL": {
+  "TIA": {
    "n": 1,
-   "avg_bp": 4.0,
-   "max_bp": 4.0,
+   "avg_bp": 4.25,
+   "max_bp": 4.25,
    "miss": 0
+  },
+  "UNI": {
+   "n": 1,
+   "avg_bp": 15.32,
+   "max_bp": 15.32,
+   "miss": 0
+  },
+  "WLD": {
+   "n": 0,
+   "avg_bp": null,
+   "max_bp": 0.0,
+   "miss": 1
   },
   "XRP": {
    "n": 1,
-   "avg_bp": 8.21,
-   "max_bp": 8.21,
+   "avg_bp": 8.2,
+   "max_bp": 8.2,
    "miss": 0
   },
   "ZEC": {
    "n": 1,
-   "avg_bp": 8.35,
-   "max_bp": 8.35,
+   "avg_bp": 10.28,
+   "max_bp": 10.28,
    "miss": 0
   },
   "XLM": {
    "n": 1,
-   "avg_bp": 11.51,
-   "max_bp": 11.51,
+   "avg_bp": 8.34,
+   "max_bp": 8.34,
+   "miss": 0
+  },
+  "XPL": {
+   "n": 1,
+   "avg_bp": 12.05,
+   "max_bp": 12.05,
    "miss": 0
   }
  },
- "t": 1796499343
+ "t": 1796502925
 }

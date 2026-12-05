@@ -51,3 +51,21 @@ def test_zero_sleeve_from_regime_book_is_not_negative():
     eng = SimpleNamespace(account=SimpleNamespace(sleeves={"trend": dust, "x": neg}), prices={})
     out = watchdog.account_issues(eng)
     assert len(out) == 1 and out[0].startswith("x:")
+
+
+def test_school_sleeve_is_judged_by_the_whole_wallet():
+    """05.12 вызов №646: рукав кошелька торгует от кошелька, его бухгалтерский капитал — центы; минус $1 у одного
+    рукава — не сбой. Сбой — минус всего кошелька. Небучебный рукав в минусе — тревога, как раньше."""
+    from types import SimpleNamespace
+    from tradebot.crypto import watchdog
+    from tradebot.crypto.paper import Sleeve
+    pairs = Sleeve(0.16); pairs.realized = -1.4                    # −1,2$ у рукава
+    rev = Sleeve(40.0)                                             # кошелёк целиком в плюсе
+    eng = SimpleNamespace(account=SimpleNamespace(sleeves={"sch_pairs": pairs, "sch_pairs_rev": rev}), prices={})
+    assert watchdog.account_issues(eng) == []
+    rev.realized = -45.0                                           # кошелёк целиком ушёл в минус
+    out = watchdog.account_issues(eng)
+    assert len(out) == 1 and out[0].startswith("учебный кошелёк")
+    core = Sleeve(1.0); core.realized = -5.0
+    eng.account.sleeves = {"trend": core}
+    assert watchdog.account_issues(eng)[0].startswith("trend:")

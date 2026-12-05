@@ -125,8 +125,15 @@ def items(state_dir: Path, eng, now: float) -> list[dict]:
                     why.update({f"{b}: {x}": y for x, y in c.items()})
         if not n:
             return True, "заявок мозгу за час нет"
+        # 05.12 (методичка тревог, docs/ALERTS_TRIAGE_RU.md): законный отказ (закон/мандат по реестру owners) —
+        # справка, а не поломка. Т5 краснеет только от доли НЕзаконных отказов; список — oversight.quiet_reasons(),
+        # один на весь надзор. Застрявший закон ловит предохранитель надзора «застрял законный отказ».
+        from .oversight import starve_level
+        lawful = sum(y for k, y in why.items() if starve_level(k.split(": ", 1)[-1]) == "watch")
+        bad = max(0, rej - lawful)
         top = "; ".join(f"{k} ×{v}" for k, v in why.most_common(3))
-        return rej / n < 0.5, f"отклонено {rej} из {n} ({rej / n:.0%})" + (f": {top}" if top else "")
+        return bad / n < 0.5, (f"отклонено {rej} из {n} ({rej / n:.0%}), из них законных {lawful}"
+                               + (f": {top}" if top else ""))
     out.append(_item("Т5", "отказы мозга", t5))
 
     def t6():

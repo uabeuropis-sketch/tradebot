@@ -252,6 +252,26 @@ def test_bybit_position_stop_set_kept_and_flagged(tmp_path):
     assert m.stat["stops"] == 2 and m.stat["positions"] == 3 and m.stat["unprotected"] == ["ETHUSDT LONG"]
 
 
+def test_bybit_stop_already_past_mark_closes_at_market(tmp_path):
+    """05.12 10:31 (дежурство): «10001 StopLoss 789.79 set for Buy position should lower than base_price 784.91» —
+    марка уже прошла стоп бота, биржа такой стоп не принимает, позиция оставалась без нового стопа. Стоп по смыслу
+    сработал — как у фондов, закрываем по рынку (reduceOnly), стоп дальше не переставляем."""
+    h = _BybHttp([{"symbol": "SOLUSDT", "side": "Buy", "size": "1", "stopLoss": "", "markPrice": "70.00"},
+                  {"symbol": "SOLUSDT", "side": "Sell", "size": "2", "stopLoss": "", "markPrice": "70.00"}])
+    m = _byb(h, tmp_path)
+    m.sync_stops({("SOL", "LONG"): 71.5, ("SOL", "SHORT"): 69.0})
+    posts = [c[2] for c in h.calls if c[0] == "POST"]
+    assert not [x for x in posts if "stopLoss" in x]                     # стоп за маркой не ставим
+    closes = {(x["side"], x["positionIdx"]): x for x in posts if x.get("reduceOnly")}
+    assert closes[("Sell", 1)]["orderType"] == "Market" and closes[("Sell", 1)]["qty"] == "1.0"
+    assert closes[("Buy", 2)]["orderType"] == "Market" and closes[("Buy", 2)]["qty"] == "2.0"
+    assert m.stat["stops_hit_market"] == 2 and m.stat["unprotected"] == [] and "SOLUSDT" in m.last_fill
+    h2 = _BybHttp([{"symbol": "SOLUSDT", "side": "Buy", "size": "1", "stopLoss": "", "markPrice": "70.00"}])
+    m2 = _byb(h2, tmp_path)
+    m2.sync_stops({("SOL", "LONG"): 65.0})                           # обычный случай — стоп бота как есть
+    assert [c[2]["stopLoss"] for c in h2.calls if c[0] == "POST"] == ["65.00"]
+
+
 class _BybScaleHttp(_BybHttp):
     def __init__(self, positions=(), equity="50000"):
         super().__init__(positions)

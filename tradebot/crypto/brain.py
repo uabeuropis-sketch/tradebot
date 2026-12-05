@@ -1253,20 +1253,20 @@ class Brain:
             from . import riskdial
             dm, dwhy = riskdial.dd_mult(e, bot)
             if dm < 1:
-                caps[dwhy] = usd * dm
+                caps[dwhy or "динамичный лимит: просадка (riskdial.dd_mult)"] = usd * dm
             tc = riskdial.tier_cap(e, coin, 1 if q > 0 else -1)
             if tc is not None:
-                caps[tc[1]] = tc[0]
+                caps[tc[1] or "уровень монеты (riskdial.tier_cap)"] = tc[0]
             xc = riskdial.exposure_cap(e, bot, coin, 1 if q > 0 else -1, usd, price)
             if xc is not None:
-                caps[xc[1]] = xc[0]
+                caps[xc[1] or "экспозиция (riskdial.exposure_cap)"] = xc[0]
             from . import scamguard          # 04.12 гэп-стресс: обвал монеты (OM −90%) стоит ≤2% счёта
             gc = scamguard.gap_cap(e, coin, 1 if q > 0 else -1)
             if gc is not None:
-                caps[gc[1]] = gc[0]
+                caps[gc[1] or "гэп-стресс монеты (scamguard.gap_cap)"] = gc[0]
             cm, cwhy = getattr(self, "_conv", (1.0, ""))
             if cm < 1:
-                caps[cwhy] = usd * cm
+                caps[cwhy or "уверенность (conv)"] = usd * cm
         except Exception as ex:  # noqa: BLE001
             print(f"riskdial caps error: {type(ex).__name__}: {ex}", flush=True)
         sp_ = toolkit.spec(bot) if toolkit.is_school(bot) else None

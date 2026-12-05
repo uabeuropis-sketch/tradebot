@@ -712,6 +712,21 @@ class BybitDemoMirror(AutoScale):
             elif not have and (sym, idx) in sl_orders:
                 n_ok += 1                                # стоп уже стоит отдельной заявкой (частичный режим)
                 continue
+            mark = float(p.get("markPrice") or 0)
+            if mark > 0 and (px >= mark if ps == "LONG" else px <= mark):
+                # 05.12 (дежурство, 10001 «StopLoss … should lower than base_price»): марка уже прошла стоп бота —
+                # стоп по смыслу сработал. Как у фондов: закрыть по рынку сразу (reduceOnly), а не переставлять стоп
+                # дальше; бумага закроется своим стопом, сверка подождёт (last_fill).
+                cid = f"stop-{sym}-{ps}-{int(time.time())}"[:36]
+                try:
+                    self._close(sym, "SELL" if ps == "LONG" else "BUY", ps, 1.0, cid, False)
+                    self.last_fill[sym] = time.time()
+                    self.stat["stops_hit_market"] = self.stat.get("stops_hit_market", 0) + 1
+                    n_ok += 1
+                except RuntimeError as e:
+                    unprotected.append(f"{sym} {ps}")
+                    self.stat["stops_error"] = f"{time.strftime('%m-%d %H:%M', time.gmtime())} {sym} {ps}: стоп пройден, закрытие: {e}"[:300]
+                continue
             err = self._place_stop(sym, ps, idx, px, tick, float(p.get("size") or 0))
             if err:
                 unprotected.append(f"{sym} {ps}")

@@ -54,15 +54,23 @@ SKIP_WORDS = ("high", "low", "max", "min", "reach", "hit", "touch", "all-time", 
               "market cap", "flip", "15 min", "15-min", "volatility", "gas", "fee", "halving", "airdrop", "listing",
               "up or down", "launch", "approval", "staking", "hack", "supply", "close above previous")
 DISCOVER_H = 6
+FOUND_VER = 2                   # поднять при смене фильтра серий: сервер пересоберёт список сразу, не через 6 ч
 TYPE_MIN_N = 15                 # исходов на тип, после которых ему верим по его собственной калибровке
 REENTRY_EXTRA = 2 * FEE         # повторный вход в событие, из которого вышли сегодня: перевес + двойная комиссия
 
 
-def coin_of_series(title: str) -> str:
-    """Монета серии по названию или '' (не наш тип: касание, максимум, ETF и т.п.)."""
+SKIP_STEMS = ("hit", "reach", "touch", "high", "max", "min", "low", "peak", "bottom")   # и любые формы: hits, highest
+SKIP_TICKER = ("HIT", "MAX", "MIN", "HIGH", "LOW", "ATH", "TOUCH", "REACH")
+
+
+def coin_of_series(title: str, ticker: str = "") -> str:
+    """Монета серии по названию или '' (не наш тип: касание, максимум, ETF и т.п.).
+    05.12: первый живой поиск взял KXBTCHITBY («hits by» — касание): формы слов и тикер серии проверяются тоже."""
     import re
     t = f" {str(title or '').lower()} "
     if "price" not in t or any(re.search(rf"\b{re.escape(w)}\b", t) for w in SKIP_WORDS):
+        return ""
+    if any(re.search(rf"\b{w}", t) for w in SKIP_STEMS) or any(x in str(ticker or "").upper() for x in SKIP_TICKER):
         return ""
     for w, c in COIN_WORDS.items():
         if re.search(rf"\b{re.escape(w.strip())}\b", t):
@@ -208,9 +216,10 @@ class EventsDesk:
 
     def discover(self, now: float) -> None:
         """Раз в DISCOVER_H часов: крипто-серии Kalshi с ценой к сроку по монете, для которой есть часовые цены."""
-        if not self.discover_on or now - self.st.get("found_t", 0) < DISCOVER_H * 3600:
+        if not self.discover_on or (now - self.st.get("found_t", 0) < DISCOVER_H * 3600
+                                    and self.st.get("found_ver") == FOUND_VER):
             return
-        self.st["found_t"] = now
+        self.st["found_t"], self.st["found_ver"] = now, FOUND_VER     # новый фильтр — список пересобираем сразу
         try:
             lst = self.k.series_list("Crypto")
         except Exception as e:  # noqa: BLE001
@@ -218,7 +227,8 @@ class EventsDesk:
             return
         found = {}
         for x in lst:
-            tk, c = str(x.get("ticker") or ""), coin_of_series(x.get("title") or "")
+            tk = str(x.get("ticker") or "")
+            c = coin_of_series(x.get("title") or "", tk)
             if tk and c:
                 found[tk] = c
         self.st["found"], self.st["no_coin"] = found, []     # монеты без цен — проверим заново

@@ -54,6 +54,13 @@ def test_reason_change_restarts_the_clock(tmp_path):
     e.bot_paused["grid"] = "Центр: стоп до разбора"
     ov.tick([(e, "основной")], now + (oversight.AUTOPAUSE_H + 1) * 3600)
     assert e.bot_paused.get("grid", "").startswith("Центр:")
+    # текст причины с меняющимся счётчиком не обнуляет срок (иначе пауза вечная)
+    for i in range(30):
+        if "grid" not in e.bot_paused:
+            break
+        e.bot_paused["grid"] = f"Центр: стоп до разбора, отказов {i}"
+        ov.tick([(e, "основной")], now + (oversight.AUTOPAUSE_H + 2 + i) * 3600)
+    assert "grid" not in e.bot_paused
 
 
 def test_scoreboard_counts_from_epoch_and_refreshes_hourly():

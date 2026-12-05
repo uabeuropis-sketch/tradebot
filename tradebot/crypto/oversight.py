@@ -663,8 +663,9 @@ class Oversight:
         pw = self.mem.setdefault("pause_why", {})
         for b, w in list(eng.bot_paused.items()):
             k = f"{book}|{b}"
-            if pw.get(k) != w[:60]:                  # новая причина у того же бота — срок и версия с нуля
-                pw[k] = w[:60]
+            cls = w.split(":", 1)[0]                  # класс причины (до «:»), а не текст: счётчики в тексте не
+            if pw.get(k) != cls:                      # должны обнулять срок; новый класс — срок и версия с нуля
+                pw[k] = cls
                 pu.pop(k, None)
                 (self.mem.get("autopause_ver") or {}).pop(k, None)
             if w.startswith(TIMED_PAUSES):

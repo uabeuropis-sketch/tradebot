@@ -679,6 +679,12 @@ class Pilot:
             return False                                  # свой живой опыт против — урок применён сразу
         if sc["prior"] is not None and sc["prior"] < 0 and sc["n"] < PROMO_N:
             return False
+        from .ddbasis import is_trend as _is_tr
+        if rule == "стоп в безубыток" and _is_tr(base) and os.getenv("PILOT_BE_LIVE", "on").lower() not in ("off", "no", "0"):
+            # 05.12 сервер (SOL/INJ шорт +$65/+$48 при стопе за входом, правило в тени): после хода +BE_ATR безубыток
+            # — защита, а не ставка; живёт у трендовых (тренд, пробой, CTA, пирамида, охотники), кроме случая, когда свой
+            # живой опыт или история бота против (выше). Сетка и лесенка — лоты усреднения, им безубыток вредит.
+            return True
         return bool(p["act"])
 
     def _lock_acts(self, eng, p: dict) -> bool:

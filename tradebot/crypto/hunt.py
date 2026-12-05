@@ -562,7 +562,7 @@ class Hunt:
     # ---- входы ----
     def _risk_mult(self, b: Book) -> float:
         eq = b.equity(self.px)
-        b.peak = max(b.peak, eq)
+        b.peak = max(b.peak, self._peak_val(b, eq))
         return 0.5 if eq <= b.peak * (1 - CRANE_HALF) else 1.0
 
     def main_regime(self) -> int:
@@ -712,9 +712,16 @@ class Hunt:
                    "hold_min": round((now - p["t"]) / 60), "exit_why": why, "entry_why": p["why"]})
         self.events.append(f"{'✅' if pnl > 0 else '❌'} {NAMES[b.name]}: {p['coin']} {why}, {pnl:+.2f}$")
 
+    @staticmethod
+    def _peak_val(b: Book, eq: float) -> float:
+        """05.12 ddbasis: охотники — трендовые книги; пик — закрытый капитал (CAPITAL + cash_pnl), открытая прибыль
+        его не поднимает, её защищает трейлинг позиции."""
+        from . import ddbasis
+        return min(eq, CAPITAL + b.cash_pnl) if ddbasis.on() else eq
+
     def _crane(self, b: Book, now: float) -> None:
         eq = b.equity(self.px)
-        b.peak = max(b.peak, eq)
+        b.peak = max(b.peak, self._peak_val(b, eq))
         if not b.paused and eq <= b.peak * (1 - CRANE_STOP):
             for sym in list(b.pos):
                 self._close(b, sym, self.px.get(sym, b.pos[sym]["entry"]), "стоп-кран −7,5%", now)

@@ -1,0 +1,60 @@
+"""Режим обучения на демо (05.12 08:29 UTC, прямое «да» Станислава: «сейчас учебная модель… дать модели быстрее
+открывать сделки, больше сделок… немножко расширим лимиты… проверим их на максимальных колебаниях в реальных боевых
+условиях»; 08:31 UTC: «доля одной стратегии в сильном тренде… если сделка защищена… лимиты убрать»).
+
+Один флаг LEARNING_MODE=on (config/settings.env). Только демо/бумага: при ALPACA_PAPER=false, CRYPTO_MODE=live или
+LIVE_TRADING_CONFIRMED=yes режим НЕ включается и все законы — базовые (сторож tests/test_learning_mode.py).
+
+Что расширяет (законы демо на время обучения):
+  * дневной закон счёта −3% → LEARN_DAY_LAW (−5%) VaR99 и дневной стоп;
+  * риск сделки до стопа ×LEARN_TRADE_K (1% → 1,5%);
+  * доля стратегии (капсулы) в VaR счёта: 50% → LEARN_CAPSULE_STRONG (90%) для трендовой капсулы по ходу
+    подтверждённого сильного рынка (сильнейший тренд — решение мозга/factor.strong); остальным — как было.
+Что НЕ трогает: стоп у каждой позиции (golden_stop), аварийный стоп у биржи, ликвидация ≥3× дальше стопа, −20% от пика.
+Как у фондов: лимиты risk-taking на этапе инкубации стратегии задаёт CIO, а не код; у нас — «да» владельца на демо.
+"""
+from __future__ import annotations
+
+import os
+
+
+def live() -> bool:
+    """Признак живых денег — тогда режим обучения не включается никогда."""
+    return (os.getenv("ALPACA_PAPER", "true").strip().lower() in ("false", "0", "no")
+            or os.getenv("CRYPTO_MODE", "paper").strip().lower() == "live"
+            or os.getenv("LIVE_TRADING_CONFIRMED", "").strip().lower() == "yes")
+
+
+def on() -> bool:
+    return os.getenv("LEARNING_MODE", "off").strip().lower() in ("on", "yes", "1") and not live()
+
+
+def _f(k: str, d: float, lo: float, hi: float) -> float:
+    try:
+        v = float(os.getenv(k, "") or d)
+    except ValueError:
+        v = d
+    return max(lo, min(hi, v))
+
+
+def day_law(base: float) -> float:
+    """Дневной закон счёта: на демо в обучении −5% (потолок кода 6%)."""
+    return _f("LEARN_DAY_LAW", 0.05, base, 0.06) if on() else base
+
+
+def trade_k() -> float:
+    """Множитель риска сделки до стопа: 1% → 1,5% (потолок кода ×2)."""
+    return _f("LEARN_TRADE_K", 1.5, 1.0, 2.0) if on() else 1.0
+
+
+def capsule_share(base: float, strong: bool) -> float:
+    if not on() or not strong:
+        return base
+    return max(base, _f("LEARN_CAPSULE_STRONG", 0.9, 0.5, 0.9))
+
+
+def text() -> str:
+    if not on():
+        return "режим обучения выключен" + (" (живые деньги — запрещён)" if live() else "")
+    return (f"🎓 Режим обучения (демо): день −{day_law(0.03):.0%}, риск сделки ×{trade_k():g}, трендовая капсула в "
+            f"сильном тренде до {capsule_share(0.5, True):.0%} VaR; стопы, аварийный стоп, ликвидация ≥3× и −20% — как всегда")

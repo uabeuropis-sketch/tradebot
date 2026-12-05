@@ -37,6 +37,9 @@ class Engine:
         self.v2 = self.strategy == "v2" and not hasattr(self, "arena_names")
         self.desk = RegimeDesk()
         self.day_stop = float(os.getenv("DAY_STOP", "0.03")) if self.v2 else 0.0
+        if self.day_stop:                        # 05.12 режим обучения (демо): дневной стоп −3% → −5%
+            from . import learning
+            self.day_stop = learning.day_law(self.day_stop)
         self.dstop_day = None                    # UTC-сутки, с начала которых считаем дневной стоп
         self.dstop_eq = None
         self.v2_migrated = False
@@ -120,6 +123,12 @@ class Engine:
                 if tr and not getattr(b, "trail_atr", 0):
                     b.trail_atr = tr
             self.half_dd_on = os.getenv("MAIN_HALF_DD", "off").lower() not in ("off", "no", "0")
+            # 05.12 фирменная модель Mercury: тренд ядра выходит люстрой, как у CTA (У6, арена trend_chand), а не на +1–2%.
+            # MAIN_TREND_CHAND=k ATR (0 — как было).
+            ch = float(os.getenv("MAIN_TREND_CHAND", "0") or 0)
+            for b in self.bots:
+                if ch and b.name == "trend" and hasattr(b, "chand_atr") and not b.chand_atr:
+                    b.chand_atr = ch
             g = float(os.getenv("MAIN_GUARD_BE_TREND", "0") or 0)
             for b in self.bots:
                 if b.name == "trend" and g and not getattr(b, "guard_be", 0):
@@ -1293,6 +1302,14 @@ class Engine:
                 kb.note_main(self)
             except Exception as e:  # noqa: BLE001 — база знаний не должна мешать торговле
                 print(f"kb error: {type(e).__name__}: {e}", flush=True)
+        if not hasattr(self, "arena_names"):
+            try:
+                from . import mind               # 05.12: мозг думает о рынке целиком — сильный тренд → разгон
+                ev = mind.think(self)
+                if ev:
+                    self.events.append(ev)
+            except Exception as e:  # noqa: BLE001 — мысль не должна мешать торговле
+                print(f"mind error: {type(e).__name__}: {e}", flush=True)
         self._book_alloc()
         if self.shadows is not None:
             rec = self.shadows.recommend_h() if self.fast_guard_base else None
@@ -1625,6 +1642,14 @@ class Engine:
                 self._day_stop(eq)
                 eq = self.account.equity(p)
             self.peak = max(self.peak, eq)
+            # 05.12 ddbasis: пик по закрытому капиталу — для мерок размера трендовых рукавов (RISK_DD); закон −20% от пика
+            # счёта (self.peak) не меняется
+            try:
+                from . import ddbasis
+                ce = sum(ddbasis.closed_equity(s) for s in self.account.sleeves.values())
+                self.peak_closed = max(getattr(self, "peak_closed", 0.0) or min(eq, ce), min(eq, ce))
+            except Exception:  # noqa: BLE001
+                pass
             dd = eq / self.peak - 1
             self._brake(dd)
             if getattr(self, "crane", None) is not None:

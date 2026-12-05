@@ -24,7 +24,7 @@ import os
 import time
 from dataclasses import replace
 
-from . import pauses
+from . import ddbasis, pauses
 from .config import CryptoConfig
 from .engine import NAMES, Engine
 from . import regime_book
@@ -2265,7 +2265,9 @@ class ArenaEngine(Engine):
         p = self.prices
         for b, s in self.account.sleeves.items():
             eq = s.equity(p)
-            self.bot_peak[b] = max(self.bot_peak.get(b, self.capital_each), eq)
+            # 05.12 ddbasis: у трендовых пик — закрытый капитал, откат открытой прибыли не тормоз
+            self.bot_peak[b] = max(self.bot_peak.get(b, self.capital_each),
+                                   ddbasis.peak_value(b, s, p, next((x for x in self.bots if x.name == b), None)))
             if b in self.bot_paused and not self._brake_lift(b, eq):
                 continue
             if b in self.comeback and eq >= self.comeback[b]:

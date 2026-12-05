@@ -601,7 +601,14 @@ def tick(e) -> str:
         st["until"], st["peak_pnl"] = 0, pl
     if st.get("until", 0) and st["until"] <= now:
         st["until"], st["peak_pnl"] = 0, pl                 # пауза кончилась — новый отсчёт пика
-    st["peak_pnl"] = max(st.get("peak_pnl", pl), pl)
+    # 05.12 ddbasis: пик кошелька не поднимает незакрытая прибыль трендовых рукавов (CTA, охотники) — её защищает трейлинг
+    try:
+        from . import ddbasis
+        _p = getattr(e, "prices", {}) or {}
+        pl_pk = sum(ddbasis.peak_value(b, s, _p) - s.capital for b, s in e.account.sleeves.items() if is_school(b))
+    except Exception:  # noqa: BLE001
+        pl_pk = pl
+    st["peak_pnl"] = max(st.get("peak_pnl", pl_pk), pl_pk)
     st["peak"] = base
     bz = st.setdefault("busy", {})
     for b, sl in e.account.sleeves.items():

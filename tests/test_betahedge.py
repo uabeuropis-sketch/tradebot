@@ -147,5 +147,11 @@ def test_bounce_test_caps_corridor_even_in_strong_trend(monkeypatch):
     monkeypatch.setenv("BETA_HEDGE_BAND", "0.15")
     monkeypatch.setattr(betahedge, "book_beta", lambda eng: (-3_000.0, 10_000.0))       # бета −30% счёта
     monkeypatch.setattr(factor, "_btc", lambda eng: ("strong", -1))                    # сильное падение в сторону книги
+    monkeypatch.setattr(factor, "strong", lambda eng: 0)                                # тренд не подтверждён mind/factor
     h, why = betahedge.target(SimpleNamespace())
     assert h == pytest.approx(1_000.0) and "±20%" in why                               # коридор 30% → 20% (2% / 10%)
+    # 05.12 «сильный тренд → разгон»: подтверждённый сильный тренд в сторону книги — тест отскока = дневной закон 3%
+    monkeypatch.setattr(factor, "strong", lambda eng: -1)
+    monkeypatch.setattr(betahedge, "book_beta", lambda eng: (-4_000.0, 10_000.0))
+    h, why = betahedge.target(SimpleNamespace())
+    assert h == pytest.approx(1_000.0) and "±30%" in why

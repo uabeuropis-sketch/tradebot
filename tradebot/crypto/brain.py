@@ -1071,7 +1071,12 @@ class Brain:
             # центр риска не даёт двум капсулам одну и ту же позицию (crowding) — капсула берёт другие монеты.
             # Нейтральные книги (пары, relval) не трогаем: их нога — часть пары. Выходы не трогаем.
             core = sum(sl_.pos(coin).qty for b_, sl_ in acc.sleeves.items() if not toolkit.is_school(b_))
-            if core and (core > 0) == (q > 0):
+            try:                       # 05.12 разгон: трендовый рукав по ходу сильного рынка — добор, а не дубль
+                from . import riskdial as _rdx
+                _strong = _rdx.strong_signal(e, bot, 1 if q > 0 else -1)
+            except Exception:  # noqa: BLE001
+                _strong = False
+            if core and (core > 0) == (q > 0) and not _strong:
                 return 0.0, "отклонено", (f"кошелёк не дублирует ядро: ядро уже держит {'лонг' if core > 0 else 'шорт'} "
                                           f"по {coin} — рукав берёт другие монеты")
         from .betahedge import NAME as _HEDGE

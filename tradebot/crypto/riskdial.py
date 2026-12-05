@@ -35,7 +35,12 @@ import os
 from collections import Counter, deque
 
 DAY_LAW = 0.03            # закон Р-7: день −3% — потолок кода, настройкой не поднимается
-DAY_STOP_BORROW = -0.015  # день хуже −1,5% — займов нет
+DAY_STOP_BORROW = -0.015
+
+
+def _day_law() -> float:
+    from . import learning
+    return learning.day_law(DAY_LAW)  # день хуже −1,5% — займов нет
 BOOK_SHARE_MAX = 0.5      # закон: ≤50% бюджета на одну стратегию
 
 STATS: dict = {"pool": Counter(), "pool_usd": 0.0, "conv": Counter(), "dd": Counter(), "core": Counter(),
@@ -156,6 +161,9 @@ def _dd(eng, bot: str) -> float:
     try:
         if _is_main(eng):
             pk = float(getattr(eng, "peak", 0) or 0)
+            from . import ddbasis               # 05.12: трендовым — от пика закрытого капитала (откат открытой прибыли)
+            if ddbasis.on() and ddbasis.is_trend(bot, _bot_obj(eng, bot)) and getattr(eng, "peak_closed", 0):
+                pk = float(eng.peak_closed)
             eq = eng.account.equity(eng.prices or {})
             return eq / pk - 1 if pk > 0 else 0.0
         cr = getattr(eng, "crane", None)
@@ -447,7 +455,7 @@ def pool_extra(eng, bot: str, cap_own: float, eq_bot: float, coin: str = "") -> 
     own_loan = max(0.0, pilot.open_risk(eng, bot) - cap_own)
     room_bot = ceil_bot - cap_own - own_loan
     acc_eq = eng.account.equity(eng.prices or {})
-    allowance = DAY_LAW * acc_eq + min(0.0, _day(eng)) * acc_eq - budget - school - gap_mult("B") * loans
+    allowance = _day_law() * acc_eq + min(0.0, _day(eng)) * acc_eq - budget - school - gap_mult("B") * loans
     g = gap_mult(tr)
     extra = max(0.0, min(free, room_bot, allowance / g)) * k
     if extra <= 0:
@@ -492,7 +500,7 @@ def brief(eng) -> str:
     try:
         b, u, l, sc = _core_budget(eng)
         acc = eng.account.equity(eng.prices or {})
-        allow = DAY_LAW * acc + min(0.0, _day(eng)) * acc - b - sc - gap_mult("B") * l
+        allow = _day_law() * acc + min(0.0, _day(eng)) * acc - b - sc - gap_mult("B") * l
         blk = _blocked(eng)
         return (f"динамичные лимиты (правило №11 «модель — живой организм»): бюджет ядра ${b:.0f}, занято ${u:.0f}, "
                 f"займы ${l:.0f}; свободно под займы ${max(allow, 0) / gap_mult('B'):.0f}"
@@ -663,7 +671,30 @@ def var_risk(eng, extra: tuple | None = None, bots: set | None = None) -> tuple[
 
 def core_cap_usd(eng) -> float:
     acc = eng.account.equity(eng.prices or {})
-    return max(0.0, _f("RISK_CORE_CAP", DAY_LAW, 0.0, DAY_LAW) * acc + min(0.0, _day(eng)) * acc)
+    from . import learning                       # 05.12 режим обучения (демо): −3% → −5% по «да» Станислава
+    law = learning.day_law(DAY_LAW)
+    return max(0.0, _f("RISK_CORE_CAP", DAY_LAW, 0.0, DAY_LAW) / DAY_LAW * law * acc + min(0.0, _day(eng)) * acc)
+
+
+# 05.12 Станислав («да» через координатора): резерв риск-бюджета под сильные сигналы, как у мультистратов (Millennium,
+# Citadel держат часть риск-капитала нераспределённой под возможности). Наш гибрид — скорость: резерв открыт сразу,
+# как только сигнал сильный (трендовый рукав по ходу подтверждённого сильного рынка, factor.strong; рукав, который
+# мозг разгоняет — mind_k > 1). Обычные заявки видят потолок ×(1 − RISK_RESERVE). Хеджи и нога, снижающая риск, — как
+# раньше без ограничений. Закон −3% не меняется: резерв только делит его. 0 — выкл.
+def strong_signal(eng, bot: str, sign: int) -> bool:
+    """Сильный сигнал: трендовый рукав (ядро или кошелёк) по ходу подтверждённого сильного рынка (factor.strong)."""
+    try:
+        from . import ddbasis, factor
+        return bool(sign) and ddbasis.is_trend(bot, _bot_obj(eng, bot)) and factor.strong(eng) == sign
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def reserve_cut(eng, bot: str, sign: int) -> tuple[float, str]:
+    r = _f("RISK_RESERVE", 0.0, 0.0, 0.5)
+    if not r or not _is_main(eng) or strong_signal(eng, bot, sign):
+        return 0.0, ""
+    return r, f"; резерв {r:.0%} бюджета держится под сильные сигналы (тренд по ходу сильного рынка)"
 
 
 def core_room(eng, bot: str, coin: str, sign: int, add_risk: float, usd: float) -> tuple[float, str]:
@@ -681,10 +712,13 @@ def core_room(eng, bot: str, coin: str, sign: int, add_risk: float, usd: float) 
     if after <= now + 1e-9:
         STATS["core"]["хедж: не ограничен"] += 1
         return add_risk, ""
+    rsv, rwhy = reserve_cut(eng, bot, sign)
+    if rsv:
+        cap = cap * (1 - rsv)
     free = cap - now
     if free <= 0:
         STATS["core"]["нет места"] += 1
-        return 0.0, f"общий риск счёта: {how}, потолок ${cap:.0f} (−3% день минус убыток дня)"
+        return 0.0, f"общий риск счёта: {how}, потолок ${cap:.0f} (−3% день минус убыток дня){rwhy}"
     k = min(1.0, free / (after - now))
     if k < 1:
         STATS["core"]["урезано"] += 1
@@ -734,6 +768,12 @@ def wallet_var_room(eng, bot: str, coin: str, sign: int, add_risk: float, usd: f
     """Сколько $ риска до стопов заявке учебного рукава можно добавить под долей кошелька в VaR счёта
     (и рукава — в доле кошелька). Заявка, которая VaR не повышает (нога пары, хедж), не ограничивается."""
     if add_risk <= 0:
+        return add_risk, ""
+    if strong_signal(eng, bot, sign) and os.getenv("SCHOOL_TREND_FREE", "on").lower() not in ("off", "no", "0"):
+        # 05.12 упущенная прибыль (прогон 04.12: 40 отказов CTA/тренда кошелька «нет места… учебного кошелька» на $4,7k в
+        # обвале): трендовый рукав кошелька по ходу сильного рынка — сильный сигнал, он берёт из общего бюджета счёта
+        # (резерв под сильные сигналы), а не из доли кошелька. Закон −3% счёта (core_room) и ≤1% сделки — как всегда.
+        STATS["core"]["кошелёк: сильный сигнал"] += 1
         return add_risk, ""
     try:
         sh = max(0.0, min(1.0, float(os.getenv("SCHOOL_SLEEVE_SHARE", "0.5") or 0.5)))
@@ -813,13 +853,15 @@ def capsule_var_room(eng, bot: str, coin: str, sign: int, add_risk: float, usd: 
     after, how = var_risk(eng, pair_extras(eng, bot, (coin, sign, add_risk, usd)) + hx, bots)
     if after <= now + 1e-9:
         return add_risk, ""
-    lim = capsule_var_share() * core_cap_usd(eng)
+    from . import learning                       # 05.12 обучение: трендовая капсула по ходу сильного рынка — до 90%
+    sh = learning.capsule_share(capsule_var_share(), strong_signal(eng, bot, sign))
+    lim = sh * core_cap_usd(eng)
     free = lim - now
     k = 0.0 if free <= 0 else min(1.0, free / (after - now))
     if k >= 1:
         return add_risk, ""
     STATS["core"]["капсула: " + ("нет места" if k <= 0 else "урезано")] += 1
-    return add_risk * k, (f"дневной риск капсулы «{cap}» ${now:.0f} из ${lim:.0f} ({capsule_var_share():.0%} VaR "
+    return add_risk * k, (f"дневной риск капсулы «{cap}» ${now:.0f} из ${lim:.0f} ({sh:.0%} VaR "
                           f"счёта, закон ≤50% на стратегию — по капсулам): {how}")
 
 
@@ -1007,7 +1049,7 @@ def snapshot(eng) -> dict:
         if _is_main(eng):
             b, u, l, s = _core_budget(eng)
             acc = eng.account.equity(eng.prices or {})
-            allow = DAY_LAW * acc + min(0.0, _day(eng)) * acc - b - s - gap_mult("B") * l
+            allow = _day_law() * acc + min(0.0, _day(eng)) * acc - b - s - gap_mult("B") * l
             out["core"] = {"budget": round(b, 2), "used": round(u, 2), "loans": round(l, 2), "school": round(s, 2),
                            # 04.12 аудитор: «займы» = риск сверх своего лимита; он бывает и без займа — лимит бота
                            # падает после входа (убыток рукава, наклон долей). over > 0 — граница превышена: новых

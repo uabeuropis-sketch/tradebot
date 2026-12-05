@@ -131,13 +131,26 @@ def core_cta(key: str = "") -> float:
         return 0.0
 
 
+def core_pyramid(key: str = "") -> float:
+    """05.12 фирменная модель Mercury («исторический тренд» — обвал BTC 02–05.12, Станислав: «надо было разгонять
+    прибыль»): рукав «пирамида» в ядре — пробой 10-дневного края по режиму монеты, добор на каждом +1 ATR в плюсе (до 4
+    частей), у каждого добора свой риск, общий стоп подтягивается к последнему добору (как «черепахи» и CTA: Dennis,
+    Man AHL). Доля CORE_PYRAMID_SHARE (_UP/_DOWN), только в росте и падении; 0 — выключен; не больше 0,3."""
+    v = os.getenv(f"CORE_PYRAMID_SHARE_{key.upper()}") if key else None
+    try:
+        return max(0.0, min(0.3, float((v if v not in (None, "") else os.getenv("CORE_PYRAMID_SHARE", "0")) or 0)))
+    except ValueError:
+        return 0.0
+
+
 def core_neutral(key: str = "") -> float:
     """04.12 (полномочие Станислава 23:40 NY, шкала «рыночно-нейтральный источник в ядре»): доля рукава
     «относительная стоимость» (relval: лонг сильных к BTC + шорт слабых, ставка на рынок ≈ 0) в ядре основного.
-    CORE_NEUTRAL_SHARE, своя доля режима — CORE_NEUTRAL_SHARE_UP/_DOWN/_RANGE; 0 — выключен; не больше 0,2."""
+    CORE_NEUTRAL_SHARE, своя доля режима — CORE_NEUTRAL_SHARE_UP/_DOWN/_RANGE; 0 — выключен; не больше 0,5
+    (05.12 фирменная модель Mercury: нейтральная корзина — основа загрузки; потолок — закон «≤50% на стратегию»)."""
     v = os.getenv(f"CORE_NEUTRAL_SHARE_{key.upper()}") if key else None
     try:
-        return max(0.0, min(0.2, float((v if v not in (None, "") else os.getenv("CORE_NEUTRAL_SHARE", "0")) or 0)))
+        return max(0.0, min(0.5, float((v if v not in (None, "") else os.getenv("CORE_NEUTRAL_SHARE", "0")) or 0)))
     except ValueError:
         return 0.0
 
@@ -161,6 +174,11 @@ def main_weights(key: str, e=None) -> dict:
         c = C if key in ("up", "down") else 0.0
         out = {b: v * (1 - c) for b, v in out.items()}
         out["cta"] = c
+    P = max(core_pyramid(k) for k in ("", "up", "down"))
+    if P > 0:
+        pp = core_pyramid(key) if key in ("up", "down") else 0.0
+        out = {b: v * (1 - pp) for b, v in out.items()}
+        out["pyramid"] = pp
     if core_neutral_any() > 0:
         # 04.12 рыночно-нейтральный рукав ядра: доля N режима за счёт остальных пропорционально (во всех режимах,
         # семья «neutral» входит и в шоке; 0 в режиме — деньги у остальных)

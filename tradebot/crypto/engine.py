@@ -654,12 +654,31 @@ class Engine:
                 cb.name, cb.family = "cta", "trend"
                 arena.ARENA_NAMES.setdefault("cta", "Тренд CTA (ядро)")
                 bots.append(cb)
+            if "pyramid" in self.target_w:
+                # 05.12 фирменная модель Mercury: пирамида «черепах» в ядре (regime_book.core_pyramid) — разгон прибыли
+                # в историческом тренде: добор на каждом +1 ATR в плюсе, общий стоп за последним добором
+                from . import arena
+                pb = arena.PyramidBot(sorted(set(cfg.trend_coins) | set(cfg.coins)),
+                                      units=int(float(os.getenv("CORE_PYRAMID_UNITS", "4") or 4)),
+                                      risk=min(float(os.getenv("CORE_PYRAMID_RISK", "0.005") or 0.005), 0.01))
+                pb.name, pb.family = "pyramid", "trend"
+                arena.ARENA_NAMES.setdefault("pyramid", "Пирамида (ядро)")
+                bots.append(pb)
             if "relval" in self.target_w:
                 # 04.12 рыночно-нейтральный источник в ядре (полномочие Станислава 23:40 NY): лонг 2 сильнейших к BTC +
                 # шорт 2 слабейших, стоп 3 ATR у каждой ноги, выход 72 ч — тот же класс, что капсула арены и sch_relval
                 from . import arena
                 from .toolkit import coins_default as _cd
-                rb = arena.RelValBot(_cd(cfg), risk=float(os.getenv("CORE_NEUTRAL_RISK", "0.005")))
+                # 05.12 фирменная модель Mercury: нейтральная корзина — основа загрузки (как market-neutral книги
+                # мультистратов): ног каждой стороны CORE_NEUTRAL_K (4 = 4 лонга сильных + 4 шорта слабых из 10 монет)
+                # 05.12: корзина нейтрали — СВОИ монеты (CORE_NEUTRAL_COINS), отдельные от направленных книг. Корень «одной
+                # ставки»: 10 монет ядра + закон «без встречных» (Д-66) — в падении все монеты заняты шортами, лонг-ногам
+                # нейтрали места нет (n = min(лонги, шорты) → 0). Фонды держат нейтральную книгу на широкой вселенной.
+                _nc = [c.strip() for c in os.getenv("CORE_NEUTRAL_COINS", "").split(",") if c.strip()]
+                if _nc and "BTC" not in _nc:
+                    _nc.append("BTC")
+                rb = arena.RelValBot(_nc or _cd(cfg), k=max(1, int(float(os.getenv("CORE_NEUTRAL_K", "2") or 2))),
+                                     risk=float(os.getenv("CORE_NEUTRAL_RISK", "0.005")))
                 rb.name, rb.family = "relval", "neutral"
                 rb.shared = True                    # общий счёт: ноги — только на монеты без встречных позиций
                 arena.ARENA_NAMES.setdefault("relval", "Относительная стоимость (ядро)")

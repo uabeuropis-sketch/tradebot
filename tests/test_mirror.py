@@ -252,17 +252,20 @@ def test_bybit_position_stop_set_kept_and_flagged(tmp_path):
     assert m.stat["stops"] == 2 and m.stat["positions"] == 3 and m.stat["unprotected"] == ["ETHUSDT LONG"]
 
 
-def test_bybit_stop_already_past_mark_goes_one_tick_beyond_mark(tmp_path):
+def test_bybit_stop_already_past_mark_closes_at_market(tmp_path):
     """05.12 10:31 (дежурство): «10001 StopLoss 789.79 set for Buy position should lower than base_price 784.91» —
-    цена уже за стопом бота, биржа такой стоп не принимает, позиция оставалась без нового стопа. Ставим ближайший
-    допустимый уровень за маркой (лонг — ниже, шорт — выше), позиция под стопом."""
+    марка уже прошла стоп бота, биржа такой стоп не принимает, позиция оставалась без нового стопа. Стоп по смыслу
+    сработал — как у фондов, закрываем по рынку (reduceOnly), стоп дальше не переставляем."""
     h = _BybHttp([{"symbol": "SOLUSDT", "side": "Buy", "size": "1", "stopLoss": "", "markPrice": "70.00"},
-                  {"symbol": "SOLUSDT", "side": "Sell", "size": "1", "stopLoss": "", "markPrice": "70.00"}])
+                  {"symbol": "SOLUSDT", "side": "Sell", "size": "2", "stopLoss": "", "markPrice": "70.00"}])
     m = _byb(h, tmp_path)
     m.sync_stops({("SOL", "LONG"): 71.5, ("SOL", "SHORT"): 69.0})
-    stops = {s["positionIdx"]: s["stopLoss"] for s in (c[2] for c in h.calls if c[0] == "POST" and "trading-stop" in c[1])}
-    assert stops == {1: "69.99", 2: "70.01"}
-    assert m.stat["stops"] == 2 and m.stat["unprotected"] == [] and m.stat["stops_past_mark"] == 2
+    posts = [c[2] for c in h.calls if c[0] == "POST"]
+    assert not [x for x in posts if "stopLoss" in x]                     # стоп за маркой не ставим
+    closes = {(x["side"], x["positionIdx"]): x for x in posts if x.get("reduceOnly")}
+    assert closes[("Sell", 1)]["orderType"] == "Market" and closes[("Sell", 1)]["qty"] == "1.0"
+    assert closes[("Buy", 2)]["orderType"] == "Market" and closes[("Buy", 2)]["qty"] == "2.0"
+    assert m.stat["stops_hit_market"] == 2 and m.stat["unprotected"] == [] and "SOLUSDT" in m.last_fill
     h2 = _BybHttp([{"symbol": "SOLUSDT", "side": "Buy", "size": "1", "stopLoss": "", "markPrice": "70.00"}])
     m2 = _byb(h2, tmp_path)
     m2.sync_stops({("SOL", "LONG"): 65.0})                           # обычный случай — стоп бота как есть

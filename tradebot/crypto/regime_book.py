@@ -218,6 +218,9 @@ def main_weights(key: str, e=None) -> dict:
         names = [b.name for b in getattr(e, "bots", []) if toolkit.is_school(b.name)]
         if names:
             sw = toolkit.weights(e) if not toolkit.guard(e) else {}
+            km = toolkit.dd_mult(e)               # 05.12 правило 8: просадка кошелька — доля ×0,5, а не пауза
+            if km < 1:
+                sw = {b: v * km for b, v in sw.items()}
             S = sum(sw.values())
             out = {b: v * (1 - S) for b, v in out.items()}
             for n in names:

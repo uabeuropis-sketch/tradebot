@@ -959,10 +959,22 @@ class Brain:
             # другой монете из HEDGE_COINS на следующем пересмотре), а не блокирует вход «конфликтом».
             acc.close(_HEDGE, coin, e.prices[coin], f"{bot} входит в {coin}: бета-хедж уступает монету стратегии")
         if e.cfg.no_conflict and not mkt:          # разворот по рынку «конфликт» не блокирует (Р-8, 01.12)
-            others = sum(sl.pos(coin).qty for b, sl in acc.sleeves.items() if b != bot)
+            # 05.12 Д-66 по семьям (Станислав 20:38 NY, опись правил из реплик п. 5; тени основного: 21, +1,6%, 71% —
+            # правило резало прибыль): у мультистратов поды держат встречные позиции по одной бумаге, неттинг делает
+            # исполнение. Встречная позиция запрещена только внутри ОДНОЙ семьи стратегий (сетка против сетки — это
+            # «комиссия за ноль»); разные идеи (тренд и возврат к среднему, CTA и выкуп пролива) — можно.
+            from .codex import family as _cfam
+            from .regime_book import family as _rfam
+            objs = {b_.name: b_ for b_ in getattr(e, "bots", [])}
+
+            def _fam(name):          # семья книги режимов (CTA ядра = тренд, лесенка/DCA/выкуп = возврат к среднему)
+                o_ = objs.get(name)
+                return (_rfam(o_) if o_ is not None else "") or _cfam(name)
+            fam_ = _fam(bot)
+            others = sum(sl.pos(coin).qty for b, sl in acc.sleeves.items() if b != bot and _fam(b) == fam_)
             if others * (1 if q > 0 else -1) < 0:
-                r_ = _gate(e, bot, (f"конфликт: другие боты держат {'лонг' if others > 0 else 'шорт'} по {coin}, "
-                                    f"встречную позицию не открываю"), soft)
+                r_ = _gate(e, bot, (f"конфликт: другие боты держат {'лонг' if others > 0 else 'шорт'} по {coin} "
+                                    f"(та же семья «{fam_}»), встречную позицию не открываю"), soft)
                 if r_:
                     return r_
         if self._too_frequent(bot):

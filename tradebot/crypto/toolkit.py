@@ -556,7 +556,8 @@ def pnl(e) -> float:
 
 
 def guard(e) -> str:
-    """Кошелёк −SCHOOL_DD от своего пика → новые входы кошелька на паузу SCHOOL_DD_PAUSE_H часов, ядро не трогаем."""
+    """Старая пауза кошелька (until из состояния до 05.12) — гасится по SCHOOL_DD_PAUSE_H. Новые паузы не ставятся:
+    просадка кошелька даёт долю ×SCHOOL_DD_MULT по условию (tick, dd_mult), правило 8."""
     now = getattr(e, "now", 0) or 0
     st = e.__dict__.setdefault("school_st", {"peak": 0.0, "until": 0})
     cap = now + int(float(os.getenv("SCHOOL_DD_PAUSE_H", "24")) * 3600)
@@ -602,11 +603,31 @@ def tick(e) -> str:
         if is_school(b):
             bz[b] = (bz.get(b, []) + [1 if any(x.qty for x in sl.positions.values()) else 0])[-24:]
     dd = float(os.getenv("SCHOOL_DD", "0.10"))
-    if not st.get("until") and pl <= st["peak_pnl"] - dd * base:
-        st["until"] = now + int(float(os.getenv("SCHOOL_DD_PAUSE_H", "24")) * 3600)
-        return "\n".join(evs + [f"🎓 Учебный кошелёк −{dd:.0%} от пика (результат {pl - st['peak_pnl']:+,.0f}$ при кошельке ${base:,.0f}): новые входы кошелька на паузе "
-                f"{os.getenv('SCHOOL_DD_PAUSE_H', '24')} ч, позиции доводятся стопами. Ядро торгует как раньше."])
+    # 05.12 правило 8 (Станислав 20:38 NY, опись правил из реплик, п. 8): пауз нет. Кошелёк −SCHOOL_DD от пика —
+    # доля кошелька ×SCHOOL_DD_MULT (0,5) до УСЛОВИЯ «отыграл половину просадки», а не пауза по таймеру. Как у фондов:
+    # под в просадке получает меньше капитала (drawdown-based allocation), а не выключается. Рукава по отдельности
+    # судит стоп-кран в R (crane.py), закон −3% в день счёта — как всегда.
+    if not st.get("low") and pl <= st["peak_pnl"] - dd * base:
+        st["low"] = True
+        return "\n".join(evs + [f"🎓 Учебный кошелёк −{dd:.0%} от пика (результат {pl - st['peak_pnl']:+,.0f}$ при кошельке "
+                                 f"${base:,.0f}): доля кошелька ×{dd_k():g}, пока не отыграет половину просадки. "
+                                 "Не пауза: рукава торгуют меньшим размером, ядро — как раньше."])
+    if st.get("low") and pl >= st["peak_pnl"] - dd * base / 2:
+        st["low"] = False
+        return "\n".join(evs + ["🎓 Учебный кошелёк отыграл половину просадки — доля снова полная."])
     return "\n".join(evs)
+
+
+def dd_k() -> float:
+    try:
+        return min(1.0, max(0.0, float(os.getenv("SCHOOL_DD_MULT", "0.5"))))
+    except ValueError:
+        return 0.5
+
+
+def dd_mult(e) -> float:
+    """Множитель доли кошелька: ×SCHOOL_DD_MULT, пока кошелёк в просадке −SCHOOL_DD и не отыграл половину."""
+    return dd_k() if (getattr(e, "school_st", None) or {}).get("low") else 1.0
 
 
 # ---------------------------------------------------------------------------------------------------------------

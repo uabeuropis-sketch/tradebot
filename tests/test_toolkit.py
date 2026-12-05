@@ -78,7 +78,9 @@ def test_against_market_small_and_marked(tmp_path, monkeypatch):
     assert 0 < q < q0 and "ПРОТИВ РЫНКА" in why, why
 
 
-def test_wallet_guard_pauses_only_wallet(tmp_path, monkeypatch):
+def test_wallet_drawdown_halves_share_not_pause(tmp_path, monkeypatch):
+    """05.12 правило 8 (опись правил из реплик, п. 8): просадка кошелька −10% — доля ×0,5 до условия «отыграл половину»,
+    а не пауза; ядро не трогаем. Сторож класса «таймер-пауза вместо условия»."""
     e = _main(tmp_path, monkeypatch)
     e.desk.state = -1
     toolkit.tick(e)
@@ -88,11 +90,12 @@ def test_wallet_guard_pauses_only_wallet(tmp_path, monkeypatch):
         s.capital *= 0.5                                  # книга режимов забрала капитал — это не убыток
     assert toolkit.tick(e) == "" and not toolkit.guard(e)
     sch[0].realized -= 0.11 * w                           # настоящий убыток 11% кошелька
-    assert "−10%" in toolkit.tick(e)
-    c = e.cfg.coins[0]
-    q, _, why = e.brain._check_open("sch_grid_short", c, -0.01, e.prices[c], False)
-    assert q == 0 and "на паузе" in why
-    assert all(v == 0 for n, v in regime_book.main_weights("down", e).items() if toolkit.is_school(n))
+    full = {n: v for n, v in regime_book.main_weights("down", e).items() if toolkit.is_school(n)}
+    assert "−10%" in toolkit.tick(e) and toolkit.dd_mult(e) == 0.5 and not toolkit.guard(e)
+    half = {n: v for n, v in regime_book.main_weights("down", e).items() if toolkit.is_school(n)}
+    assert sum(full.values()) > 0 and abs(sum(half.values()) - 0.5 * sum(full.values())) < 1e-9
+    sch[0].realized += 0.07 * w                           # отыграл больше половины просадки — доля снова полная
+    assert "снова полная" in toolkit.tick(e) and toolkit.dd_mult(e) == 1.0
 
 
 def test_load_old_state_gives_wallet_no_phantom_money(tmp_path, monkeypatch):

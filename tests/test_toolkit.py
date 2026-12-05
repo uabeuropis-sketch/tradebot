@@ -42,13 +42,16 @@ def test_brain_picks_by_regime_and_capital_moves(tmp_path, monkeypatch):
     w = regime_book.main_weights("up", e)
     # 04.12: в росте из кошелька работают только охотник разведки на лонг и тренд CTA на 15-мин (дополняющий рукав)
     # 05.12: нейтральные книги кошелька (пары, relval, сила против слабости) работают в любом режиме (NEUTRAL_ALWAYS)
-    assert all(v == 0 for n, v in w.items() if toolkit.is_school(n) and n not in ("sch_hunt_long", "sch_cta15")
+    # 05.12 09:45 NY: невыбранные рукава — «дежурная» доля (SCHOOL_UNPICKED_K), меньше любой выбранной
+    picked = [v for n, v in w.items() if n in ("sch_hunt_long", "sch_cta15") and v > 0]
+    assert all(v <= min(picked or [1.0]) for n, v in w.items() if toolkit.is_school(n) and n not in ("sch_hunt_long", "sch_cta15")
                and not (toolkit.spec(n) or {}).get("neutral"))
     assert any(v > 0 for n, v in w.items() if (toolkit.spec(n) or {}).get("neutral"))
     assert abs(sum(w.values()) - 1) < 1e-9
     c = e.cfg.coins[0]
     q, _, why = e.brain._check_open("sch_rally_short", c, -1.0, e.prices[c], False)
-    assert q == 0 and "учебный кошелёк" in why
+    # 05.12 09:55 NY: режим учебного рукава — ×0,5 с тенью (rulebook.HALF «кошелёк: режим»), а не отказ
+    assert abs(q) <= 0.5 + 1e-9 and ("кошелёк: режим" in why or q == 0), (q, why)
     e.desk.state = -1                                 # падение: кошелёк торгует
     w = regime_book.main_weights("down", e)
     sw = sum(v for n, v in w.items() if toolkit.is_school(n))
@@ -665,3 +668,16 @@ def test_risk_office_halving_does_not_push_neutral_leg_below_min_ticket(tmp_path
     monkeypatch.setattr(budget, "caps", lambda *a, **k: {"риск-офис (Р-17): новые входы вдвое (тест)": 150.0})
     q, verdict, why = e.brain._check_open("sch_relval", c, 300 / px, px, False)
     assert verdict == "одобрено" and abs(abs(q) * px - 200) < 1e-6, why
+
+
+def test_unpicked_sleeve_gets_duty_share_not_zero(tmp_path, monkeypatch):
+    """05.12 09:45 NY (аудитор: «sch_flush: учебный рукав без доли» ×405; Станислав: «всё ради прибыли»): рукав, не
+    выбранный под рынок, получает дежурную долю — размер меньше, а не запрет; SCHOOL_UNPICKED_K=0 — как было."""
+    e = _main(tmp_path, monkeypatch)
+    ch = toolkit.choose(e)
+    w = toolkit.weights(e)
+    rest = [n for n in w if n not in ch]
+    assert rest and all(w[n] > 0 for n in rest)
+    assert sum(w.values()) <= toolkit.share() + 1e-9
+    monkeypatch.setenv("SCHOOL_UNPICKED_K", "0")
+    assert set(toolkit.weights(e)) == set(ch)

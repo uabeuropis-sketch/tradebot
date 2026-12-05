@@ -394,7 +394,12 @@ class FlushBot(RiskBot):
             d, ext = -1, hi
         else:
             return
-        stop = ext * (1 - d * 0.01)
+        # 05.12 аудитор (чекап ТР1 06:00 NY: sch_flush BTC выбило стопом через минуту, ZEC — тоже в обвале): стоп стоял
+        # на фиксированном 1% за экстремумом окна — в шоке часовой диапазон 4–5%, и 1% — это шум, а не отмена идеи.
+        # Как у фондов: запас стопа от волатильности — не меньше FLUSH_STOP_RANGE (0,25) диапазона окна. Риск в деньгах
+        # тот же: размер = риск ÷ расстояние до стопа (RiskBot.size_usd), шире стоп — меньше позиция.
+        buf = max(0.01, float(os.getenv("FLUSH_STOP_RANGE", "0.25")) * (hi - lo) / ext) if ext > 0 else 0.01
+        stop = ext * (1 - d * buf)
         take = px + d * self.retrace * abs((hi if d > 0 else lo) - px)
         if self.enter(coin, d, px, stop, take, ctx,
                       f"пролив: цена за час {'упала' if d > 0 else 'взлетела'} на {abs(px / (hi if d > 0 else lo) - 1):.1%}, "

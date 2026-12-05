@@ -662,7 +662,14 @@ class Engine:
                 # 04.12 загрузка 100→250→500% (капсулы как у фондов): CTA «всегда в рынке» — вход по большинству
                 # горизонтов (CORE_CTA_NEED=0.34 ≈ 2 из 3 → 1 из 3, как cta_always на арене), больше позиций на сторону
                 # (CORE_CTA_MAX_SIDE). Риск сделки ≤1% (закон) — CORE_CTA_RISK не выше 0.01. По умолчанию как было.
-                cb = CtaTrendBot(list(cfg.coins) + alp, side=0,
+                # 05.12 (Станислав: «почему так мало денег в сделках»; рычаг «CTA на все монеты + TradFi»): у фондов CTA —
+                # широкая вселенная (managed futures: металлы, нефть, валюта + крипта). CORE_CTA_COINS — монеты сверх ядра;
+                # TradFi — только из tradfi.coins() (свой режим инструмента в _safe/_own_market, гэп-стресс риск-офиса).
+                from . import tradfi as _tf
+                _tfa = set(_tf.coins())
+                _cx = [c.strip().upper() for c in os.getenv("CORE_CTA_COINS", "").split(",") if c.strip()]
+                _cx = [c for c in _cx if c not in cfg.coins and c not in alp and (_tf.market_of(c) == "crypto" or c in _tfa)]
+                cb = CtaTrendBot(list(cfg.coins) + alp + _cx, side=0,
                                  risk=min(float(os.getenv("CORE_CTA_RISK", "0.01") or 0.01), 0.01),
                                  need=float(os.getenv("CORE_CTA_NEED", str(2 / 3)) or 2 / 3))
                 cb.max_side_open = int(os.getenv("CORE_CTA_MAX_SIDE", "6") or 6)

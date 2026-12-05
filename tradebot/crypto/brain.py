@@ -886,11 +886,14 @@ class Brain:
             plan_side = rb.startswith("план мозга:") and " сейчас только " in rb
             # 05.12 контролёр №654 (правило 8): мандат стороны учебного рукава — гипотеза режима, а не закон:
             # ×0,5 и тень полного размера (rulebook.HALF «кошелёк: сторона»), минус теней ≥30 — жёстко само
-            wallet_side = rb.startswith("учебный кошелёк:") and " открывает только " in rb
+            wallet_side = rb.startswith("учебный кошелёк:") and (" открывает только " in rb or " не для режима " in rb)
+            # 05.12 09:55 NY (Станислав: «шок — тоже рынок, всё ради прибыли»; heartbeat: «sch_grid_short: учебный
+            # кошелёк» ×538 — режим рукава): режим учебного рукава — тоже гипотеза, а не закон: ×0,5 с тенью
             if not (rb.startswith("книга режимов: рынок —") or plan_side or wallet_side):
                 return 0.0, "отклонено", rb
             if wallet_side:
-                r_ = _gate(e, bot, "кошелёк: сторона — " + rb[len("учебный кошелёк:"):].strip(), soft,
+                r_ = _gate(e, bot, ("кошелёк: сторона — " if " открывает только " in rb else "кошелёк: режим — ")
+                           + rb[len("учебный кошелёк:"):].strip(), soft,
                            coin=coin, q=q, price=price)
             elif plan_side and getattr(e, "arena_names", None) is None:
                 # 05.12 один владелец — свод (rulebook.HALF): на основном план мозга по стороне режет прибыль

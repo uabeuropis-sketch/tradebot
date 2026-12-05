@@ -35,19 +35,30 @@ def load_plain_csv(folder: str, coin: str) -> list[Bar]:
     return out
 
 
+def timeline(stamps: dict) -> list[int]:
+    """Общая шкала времени прогона: пересечение часов КРИПТО-монет с историей (05.12, класс «одна монета обнуляет прогон»).
+    Монета без свечей (пустой файл TradFi, свежий листинг) или с часами своей биржи (выходные золота/валюты) не
+    вырезает часы у всех остальных: она получает свечи только там, где они есть (`if t in idx[c]`)."""
+    from . import tradfi
+    full = {c: set(v) for c, v in stamps.items() if v}
+    base = [c for c in full if tradfi.market_of(c) == "crypto"] or list(full)
+    return sorted(set.intersection(*[full[c] for c in base])) if base else []
+
+
 def run(folder: str, cfg: CryptoConfig | None = None, warmup_h: int = 1200, quiet=True, engine=None):
     cfg = cfg or CryptoConfig()
     eng = engine or Engine(cfg, persist=False)
     plain = (Path(folder) / f"{eng.all_coins[0]}.csv").exists()
     data = {c: (load_plain_csv if plain else load_csv_dir)(folder, c) for c in eng.all_coins}
-    times = sorted(set.intersection(*[{b.t for b in v} for v in data.values()]))
     idx = {c: {b.t: b for b in v} for c, v in data.items()}
+    times = timeline(idx)
     for c in eng.all_coins:
-        eng.seed_history(c, [idx[c][t] for t in times[:warmup_h]])
+        eng.seed_history(c, [idx[c][t] for t in times[:warmup_h] if t in idx[c]])
     curve = []
     for t in times[warmup_h:]:
         for c in eng.all_coins:
-            eng.on_bar(c, idx[c][t], 3600)
+            if t in idx[c]:
+                eng.on_bar(c, idx[c][t], 3600)
         eng.end_of_slice(1.0)
         if not quiet:
             for e in eng.events:

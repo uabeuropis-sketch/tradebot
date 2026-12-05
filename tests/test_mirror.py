@@ -731,3 +731,22 @@ def test_main_loss_cap_from_env(monkeypatch):
     e = Engine(CryptoConfig())
     caps = {b.name: getattr(b, "loss_cap", 0) for b in e.bots}
     assert caps["ladder"] == 0.005 and caps["grid"] == 0.005 and not caps.get("trend")
+
+
+def test_bybit_reconcile_trims_size_drift_above_band(tmp_path):
+    """05.12, вызов №671: шорты биржи на 8% больше бумаги на всех монетах (полоса ±50% их не трогала), на отскоке
+    разрыв −$90. Отклонение больше полосы (10%) и ≥ $10 — урезать; мелкое отклонение — не трогать."""
+    from tradebot.crypto.bybit_mirror import BybitDemoMirror
+    pos = [{"symbol": "SOLUSDT", "side": "Sell", "size": "12", "markPrice": "55"},     # нужно 10: +20%, $110
+           {"symbol": "NEARUSDT", "side": "Sell", "size": "105", "markPrice": "2.6"}]  # нужно 100: +5% — в полосе
+    h = _BybScaleHttp(pos, equity="10000")
+    m = BybitDemoMirror(tmp_path, "k", "s", session=h, auto=True)
+    m.base = "x"
+    for sym, step in (("SOLUSDT", 0.1), ("NEARUSDT", 0.1)):
+        m.rules[sym] = {"step": step, "min_qty": step, "min_usd": 5, "tick": 0.001}
+    m.set_ref_equity(10000)
+    m.set_targets({("SOL", "SHORT"): (10.0, 55.0), ("NEAR", "SHORT"): (100.0, 2.6)})
+    m.reconcile(pos)
+    assert m.reconcile(pos) == 1
+    b = {c[2]["symbol"]: c[2] for c in h.calls if c[0] == "POST"}
+    assert set(b) == {"SOLUSDT"} and b["SOLUSDT"]["side"] == "Buy" and b["SOLUSDT"]["reduceOnly"] is True

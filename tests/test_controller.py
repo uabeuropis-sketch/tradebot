@@ -134,3 +134,17 @@ def test_minimum_m2_m3_follow_learning_mode(monkeypatch):
     monkeypatch.setenv("LEARNING_MODE", "off")
     m = {x["id"]: x["ok"] for x in c.minimum(eng, u, pos)}
     assert m["M2"] is False and m["M3"] is False
+
+
+def test_m7_center_pause_on_demo_is_half_not_pause(monkeypatch):
+    """Сторож (05.12 11:30 NY): пауза Центра на демо идёт ×0,5 с тенью — M7 её паузой не считает; иная пауза — ✗."""
+    from types import SimpleNamespace
+    from tradebot.crypto import controller as c, fastmode
+    monkeypatch.setattr(fastmode, "mode", lambda: "fast")
+    eng = SimpleNamespace(account=SimpleNamespace(equity=lambda p: 10_000.0), prices={},
+                          bot_paused={"sch_cta15": "Центр: 🧭 Центр вмешался"})
+    m = {x["id"]: x["ok"] for x in c.minimum(eng, {}, [])}
+    assert m["M7"] is True
+    eng.bot_paused = {"sch_cta15": "серия убытков: стоп"}
+    m = {x["id"]: x["ok"] for x in c.minimum(eng, {}, [])}
+    assert m["M7"] is False

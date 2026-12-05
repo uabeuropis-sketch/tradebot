@@ -40,7 +40,7 @@ def test_engine_counts_streak_and_brain_blocks_on_fifth(tmp_path):
     e.loss_run = {"grid": 4}
     assert e.brain.review("grid", coin, 50 / px, px, True, "тест") > 0
     e.loss_run = {"grid": 5}
-    assert e.brain.review("grid", coin, 50 / px, px, True, "тест") == 0
+    assert e.brain.review("grid", coin, 50 / px, px, True, "тест") <= 0.5 * 50 / px + 1e-9   # 05.12 правило 8: ×0,5, не пауза
 
 
 def _rows(path, times_results, opens=()):
@@ -176,9 +176,9 @@ def test_streak_block_lasts_no_longer_than_pause(tmp_path):
     px = e.prices[coin]
     e.loss_run = {"grid": 11}
     t0 = e.now
-    assert e.brain.review("grid", coin, 50 / px, px, True, "тест") == 0
+    assert e.brain.review("grid", coin, 50 / px, px, True, "тест") <= 0.5 * 50 / px + 1e-9   # 05.12 правило 8: ×0,5, не пауза
     e.now = t0 + 3600
-    assert e.brain.review("grid", coin, 50 / px, px, True, "тест") == 0
+    assert e.brain.review("grid", coin, 50 / px, px, True, "тест") <= 0.5 * 50 / px + 1e-9   # 05.12 правило 8: ×0,5, не пауза
     e.now = t0 + oversight.COOLDOWN_H * 3600 + 60
     assert e.brain.review("grid", coin, 50 / px, px, True, "тест") > 0
     assert e.loss_run["grid"] == 0

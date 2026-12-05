@@ -34,7 +34,7 @@ def test_bot_off_refuses_entries_and_gap(tmp_path, monkeypatch):
     c = e.cfg.coins[0]
     e.prices = {c: 100.0}
     q, _, why = e.brain._check_open("trend", c, 1.0, 100.0, False)
-    assert q == 0 and "мозг выключил бота" in why
+    assert abs(q) <= 0.5 + 1e-9 and "мозг выключил бота" in why   # 05.12 правило 8: ×0,5 + тень (ядро демо тоже)
     assert rights.get(e).grant(e, _r(kind="boost", bot="trend", val=1.5), e.now + 60).startswith("⛔")   # одна за 2 ч
 
 

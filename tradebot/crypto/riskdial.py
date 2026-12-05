@@ -640,12 +640,29 @@ def core_risk(eng, extra: tuple | None = None) -> tuple[float, float, str]:
 VAR99_Z = 2.33
 
 
-def _hour_rets(eng, coin: str, n: int) -> list[float]:
-    h = list((getattr(eng, "hist", None) or {}).get(coin) or [])[-(n + 1):]
+_HR: dict = {}
+
+
+def _hour_rets(eng, coin: str, n: int) -> tuple:
+    """Часовые доходности монеты. 05.12 (аудитор): VaR книги считается на каждую заявку (pilot.risk_room → var_risk),
+    ряды пересчитывались каждый раз — прогон истории после PR 564 вырос в 2,7 раза и упёрся в таймаут gate 2 ч.
+    Кеш до новой свечи (ключ — длина и последняя свеча), как у worst_day."""
+    full = (getattr(eng, "hist", None) or {}).get(coin) or []
+    last = full[-1] if full else None
+    key = (id(eng), coin, n)
+    tag = (len(full), getattr(last, "t", None), getattr(last, "close", None))
+    hit = _HR.get(key)
+    if hit and hit[0] == tag:
+        return hit[1]
+    h = list(full)[-(n + 1):]
     out = []
     for a, b in zip(h, h[1:]):
         pa, pb = getattr(a, "close", 0) or 0, getattr(b, "close", 0) or 0
         out.append(pb / pa - 1 if pa > 0 else 0.0)
+    out = tuple(out)
+    if len(_HR) > 4096:
+        _HR.clear()
+    _HR[key] = (tag, out)
     return out
 
 
@@ -660,7 +677,8 @@ def var_risk(eng, extra: tuple | None = None, bots: set | None = None) -> tuple[
     m = min((len(v) for v in series.values()), default=0)
     var = None
     if series and m >= 24:
-        pnl = [sum(rows[c][2] * series[c][-m:][t] for c in series) for t in range(m)]
+        cols = [(rows[c][2], series[c][-m:]) for c in series]       # срез один раз, не на каждый час (было O(m²))
+        pnl = [sum(w * r[t] for w, r in cols) for t in range(m)]
         mu = sum(pnl) / m
         sd = math.sqrt(sum((x - mu) ** 2 for x in pnl) / m)
         var = VAR99_Z * sd * math.sqrt(24)

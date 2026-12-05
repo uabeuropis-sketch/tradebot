@@ -836,10 +836,16 @@ class Engine:
             is_tf = tf[coin] = tradfi.is_tradfi(coin)
         if not is_tf:
             return None
+        from . import tradfi
+        from .strategies import GridBot
+        if getattr(self, "arena_names", None) is not None and isinstance(bot, GridBot):
+            # 05.12: сетка арены на валюте — шаг от ATR инструмента (2% по валюте простаивал), сторона — свой режим
+            st = tradfi.atr_step(coin, self.hist.get(coin) or [], getattr(bot, "step", 0.0))
+            if st:
+                bot.__dict__.setdefault("coin_step", {})[coin] = st
         desk, mo = getattr(bot, "desk", None), getattr(bot, "mkt_override", 0)
         if desk is None and not mo:
             return None
-        from . import tradfi
         if desk is not None:
             bot.desk = tradfi.own_regime(coin, self.hist.get(coin) or [])
         bot.mkt_override = 0

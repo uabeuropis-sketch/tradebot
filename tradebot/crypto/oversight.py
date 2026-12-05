@@ -70,6 +70,14 @@ USE_MIN = {"основной": 0.30, "арена": 0.70}               # дол�
 SILENCE_H = {"основной": float(os.getenv("OVERSIGHT_SILENCE_H", "4")), "арена": 6.0}   # нет ни одного входа дольше
 REJECT_SHARE, REJECT_MIN = 0.9, int(os.getenv("OVERSIGHT_REJECT_MIN", "8"))   # отказов мозга за час — доля и минимум
 AUTOPAUSE_H = float(os.getenv("BRAIN_AUTOPAUSE_H", "12"))   # срок автопаузы мозга: потом снимается сама
+# 05.12 аудитор (правило №8, sch_cta15 7/0 стоял на паузе Центра с 04.12 22:18 UTC): пауза Центра снималась только
+# командой resume — Центр забывал, бот стоял. Теперь потолок CENTER_PAUSE_MAX_H (24 ч) или resume; новая версия кода
+# паузу Центра НЕ снимает (критик 510: выкладки идут каждые 10 мин, «любая версия» ≠ исправление). На демо бот на
+# паузе Центра и так торгует ×0,5 с тенью (pauses.center_half, PR 496). Срок и версия помнят причину паузы: смена
+# причины у того же бота начинает отсчёт заново (pause_why).
+TIMED_PAUSES = ("автопауза мозга",)
+VERSION_PAUSES = ("сбой кода", "Центр:")        # ветка снятия: «сбой кода» — версия, «Центр:» — потолок
+CENTER_PAUSE_MAX_H = float(os.getenv("CENTER_PAUSE_MAX_H", "24"))
 
 
 def _deployed() -> str:
@@ -658,7 +666,7 @@ class Oversight:
             ver = f"{os.getenv('MAIN_STRATEGY', 'v1')}|{epoch.main_since_iso()}"
             sv = self.mem.setdefault("strategy_ver", {})
             if sv.get(book) and sv[book] != ver:
-                lifted = [b for b in list(eng.bot_paused) if eng.bot_paused[b].startswith("автопауза мозга")]
+                lifted = [b for b in list(eng.bot_paused) if eng.bot_paused[b].startswith(TIMED_PAUSES + ("Центр:",))]
                 for b in lifted:
                     del eng.bot_paused[b]
                 for k in [k for k in self.mem["cooldown"] if k.startswith(book + "|")]:
@@ -672,38 +680,51 @@ class Oversight:
                                f"версии: " + ", ".join(nmf.get(b, b) for b in dict.fromkeys(lifted)))
             sv[book] = ver
         info = {}
+        pw = self.mem.setdefault("pause_why", {})
         for b, w in list(eng.bot_paused.items()):
             k = f"{book}|{b}"
-            if w.startswith("автопауза мозга"):
+            cls = w.split(":", 1)[0]                  # класс причины (до «:»), а не текст: счётчики в тексте не
+            if pw.get(k) != cls:                      # должны обнулять срок; новый класс — срок и версия с нуля
+                pw[k] = cls
+                pu.pop(k, None)
+                (self.mem.get("autopause_ver") or {}).pop(k, None)
+            if w.startswith(TIMED_PAUSES):
                 pu.setdefault(k, now + AUTOPAUSE_H * 3600)
                 if now >= pu[k]:
                     del eng.bot_paused[b]
                     pu.pop(k, None)
                     out.append(f"🧠▶️ Мозг ({book}): срок автопаузы «{nmf.get(b, b)}» ({AUTOPAUSE_H:g} ч) истёк — бот "
-                               f"снова входит. Причина паузы была: {w[len('автопауза мозга: '):][:80]}")
+                               f"снова входит. Причина паузы была: {w.split(': ', 1)[-1][:80]}")
                     continue
                 info[b] = f"{w} · до {_iso(pu[k])[11:16]} UTC {_iso(pu[k])[:10]}"
-            elif w.startswith("сбой кода"):
+            elif w.startswith(VERSION_PAUSES):
                 # 04.12 аудитор, карта №8: «сбой кода» (3 исключения подряд) держался до ручного /resume_bot. Тот же
                 # класс, что автопауза: подозрение на ошибку кода → снимается новой версией кода (стопы бота ведёт
                 # код; без исправления он снова упадёт трижды и снова встанет — сторож сам себя повторяет).
                 pv = self.mem.setdefault("autopause_ver", {})
                 cur = _deployed()
                 pv.setdefault(k, cur)
-                if cur and pv[k] and cur != pv[k]:
+                center = w.startswith("Центр:")
+                if center:
+                    pu.setdefault(k, now + CENTER_PAUSE_MAX_H * 3600)
+                if (not center and cur and pv[k] and cur != pv[k]) or (center and now >= pu[k]):
                     del eng.bot_paused[b]
                     pv.pop(k, None)
+                    pu.pop(k, None)
                     errs = getattr(eng, "bot_errors", None)
                     if isinstance(errs, dict):
                         errs[b] = 0
-                    out.append(f"🧠▶️ Мозг ({book}): вышла новая версия кода {cur[:8]} — пауза «{nmf.get(b, b)}» "
-                               f"после сбоя кода снята (условие). Было: {w[:80]}")
+                    out.append(f"🧠▶️ Мозг ({book}): пауза «{nmf.get(b, b)}» снята по условию (новая версия кода "
+                               f"{(cur or '')[:8]} или потолок паузы Центра {CENTER_PAUSE_MAX_H:g} ч). Было: {w[:80]}")
                     continue
-                info[b] = f"{w} · до новой версии кода"
+                info[b] = (f"{w} · до {_iso(pu[k])[11:16]} UTC {_iso(pu[k])[:10]} или resume" if center
+                           else f"{w} · до новой версии кода")
             else:
                 info[b] = f"{w} · без срока, снимает владелец правила"
         for k in [k for k in pu if k.startswith(book + "|") and k.split("|", 1)[1] not in eng.bot_paused]:
             pu.pop(k)
+        for k in [k for k in pw if k.startswith(book + "|") and k.split("|", 1)[1] not in eng.bot_paused]:
+            pw.pop(k)
         pv = self.mem.get("autopause_ver") or {}
         for k in [k for k in pv if k.startswith(book + "|") and k.split("|", 1)[1] not in eng.bot_paused]:
             pv.pop(k)

@@ -118,8 +118,9 @@ class RiskBot(Bot):
                  **extra)
         return True
 
-    def manage(self, coin, bar, ctx, be_r: float = 0.0) -> None:
-        """Стоп/тейк внутри свечи (путь open→экстремумы→close, худший порядок для нас)."""
+    def manage(self, coin, bar, ctx, be_r: float = 0.0, part_r: float = 0.0) -> None:
+        """Стоп/тейк внутри свечи (путь open→экстремумы→close, худший порядок для нас).
+        part_r (05.12, охотники разведки): на +part_r рисков забрать половину лимиткой, остаток — безубыток и трейлинг."""
         s = self.st[coin]
         acc = ctx.account
         q = acc.sleeves[self.name].pos(coin).qty
@@ -141,6 +142,16 @@ class RiskBot(Bot):
                     self.st[coin] = {k: v for k, v in s.items() if k in ("losses", "cool_until", "day")}
                     self.st[coin]["losses"] = 0
                     return
+                if part_r and not s.get("part") and d * (b - s["entry"]) >= part_r * s["r"]:
+                    tp = s["entry"] + d * part_r * s["r"]
+                    acc.fill(self.name, coin, -q / 2, tp, True,
+                             f"{ARENA_NAMES.get(self.name, self.name)}: забираю половину на +{part_r:g}R, остаток — безубыток")
+                    s["part"], s["be"] = True, True
+                    s["stop"] = s["entry"] * (1 + d * 0.002)
+                    q = acc.sleeves[self.name].pos(coin).qty
+                    if not q:
+                        self._flat(coin)
+                        return
                 # 30.11: ход считаем только в нашу сторону (раньше abs: цена у стопа «против нас» тоже включала безубыток)
                 if be_r and not s.get("be") and d * (b - s["entry"]) >= be_r * s["r"]:
                     s["be"] = True

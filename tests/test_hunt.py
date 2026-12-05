@@ -104,7 +104,7 @@ def test_books_enter_as_maker_with_stop_and_exit_on_stop(tmp_path):
     h.tick(NOW + 360)
     assert "RUNUSDT" not in long_book.pos and long_book.losses == 1
     rows = (tmp_path / "hunt_trades.csv").read_text().splitlines()
-    rows = [x for x in rows[1:] if ",hunt_long," in x]                         # двойник hunt_long_tp пишет свою строку
+    rows = [x for x in rows[1:] if ",hunt_long," in x]                         # двойник hunt_long_be пишет свою строку
     assert len(rows) == 1 and "СТОП" in rows[0]
     v = json.loads((tmp_path / "hunt.json").read_text())
     assert v["books"]["hunt_long"]["losses"] == 1
@@ -255,26 +255,47 @@ def test_candidate_has_structure_swing(tmp_path):
     assert c["d"] == 1 and c["swing"] < c["close"]                   # лонг: стоп под минимумом 6 свечей
 
 
-def test_twin_takes_half_at_1r_main_book_gives_back(tmp_path):
-    """04.12: 19 из 39 сделок дошли до +1R, но закрылись около 0. Двойник берёт половину на +1R — итог в плюсе."""
+def test_main_takes_half_at_1r_old_exit_twin_gives_back(tmp_path):
+    """05.12: основная книга берёт половину на +1R, двойник *_be — старый выход (только безубыток). Книги *_tp новых не берут."""
     api = FakeApi(_flat_then_run(1), {})
     h = hunt.Hunt(tmp_path, api)
     h.tick(NOW)
-    main, twin = h.books["hunt_long"], h.books["hunt_long_tp"]
-    assert "RUNUSDT" in main.orders and "RUNUSDT" in twin.orders
+    main, old = h.books["hunt_long"], h.books["hunt_long_be"]
+    assert "RUNUSDT" in main.orders and "RUNUSDT" in old.orders and not h.books["hunt_long_tp"].orders
     px = main.orders["RUNUSDT"]["px"]
     api.m1 = {"RUNUSDT": [{"t": int(NOW) + 60, "o": px, "h": px * 1.001, "l": px * 0.999, "c": px, "v": 1}]}
     h.tick(NOW + 180)
-    p = twin.pos["RUNUSDT"]
+    p = main.pos["RUNUSDT"]
     r = p["entry"] - p["stop0"]
     up = p["entry"] + 1.1 * r
     api.m1 = {"RUNUSDT": [{"t": int(NOW) + 240, "o": px, "h": up, "l": px, "c": up, "v": 1}]}      # дошли до +1,1R
     h.tick(NOW + 360)
-    assert twin.pos["RUNUSDT"].get("part", 0) > 0 and twin.pos["RUNUSDT"]["stop"] >= p["entry"]
-    assert "part" not in main.pos["RUNUSDT"]
+    assert main.pos["RUNUSDT"].get("part", 0) > 0 and main.pos["RUNUSDT"]["stop"] >= p["entry"]
+    assert "part" not in old.pos["RUNUSDT"]
     down = p["entry"] * 0.99
     api.m1 = {"RUNUSDT": [{"t": int(NOW) + 420, "o": up, "h": up, "l": down, "c": down, "v": 1}]}  # откат за вход
     h.tick(NOW + 540)
     rows = [x.split(",") for x in (tmp_path / "hunt_trades.csv").read_text().splitlines()[1:]]
     res = {x[1]: float(x[9]) for x in rows}
-    assert res["hunt_long_tp"] > 0.4 and res["hunt_long"] < 0.1                 # двойник +~0,5R, основная ~0
+    assert res["hunt_long"] > 0.4 and res["hunt_long_be"] < 0.1               # основная +~0,5R, старый выход ~0
+
+
+def test_long_in_down_shadow_only_in_falling_market_strong_and_small(tmp_path):
+    """05.12 (аудитор): тень лонга в падении — только при режиме основного «падение», только сильные, риск ×0,25."""
+    api = FakeApi(_flat_then_run(1), {})
+    h = hunt.Hunt(tmp_path / "a1", api)
+    h.tick(NOW)
+    assert h.books["hunt_long"].orders and not h.books["hunt_long_down"].orders   # режима нет — тень молчит
+    (tmp_path / "regime_log.csv").write_text("t,state,score,btc\n1,-1,-4,40000\n")
+    h = hunt.Hunt(tmp_path / "a2", api)
+    h.tick(NOW)
+    c = next(x for x in h.cands if x["d"] > 0)
+    assert c["tier"] == "сильный"
+    o, main = h.books["hunt_long_down"].orders["RUNUSDT"], h.books["hunt_long"].orders["RUNUSDT"]
+    r_down, r_main = o["qty"] * (o["px"] - o["stop"]), main["qty"] * (main["px"] - main["stop"])
+    assert 0 < r_down <= 0.25 * hunt.CAPITAL * hunt.RISK * 1.0001 and r_down < r_main   # риск ×0,25 (основную режет потолок объёма)
+    for x in h.cands:                                                   # средний сигнал — тень не берёт
+        x["tier"] = "средний"
+    h.books["hunt_long_down"].orders.clear()
+    h.place(NOW)
+    assert not h.books["hunt_long_down"].orders

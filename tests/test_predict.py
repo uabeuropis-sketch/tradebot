@@ -122,8 +122,10 @@ def test_series_discovery_only_price_at_expiry():
     assert D.coin_of_series("XRP price range on Dec 5?") == "XRP"
     assert D.coin_of_series("Bitcoin price above or below at 5pm?") == "BTC"     # «below» не путаем с «low»
     for t in ("Bitcoin daily high price", "Will Ethereum reach price 5000", "Solana ETF approval price",
-              "Bitcoin dominance", "Dogecoin up or down price in 15 min"):
+              "Bitcoin dominance", "Dogecoin up or down price in 15 min", "Bitcoin price hits by end of month",
+              "Highest Bitcoin price this week"):
         assert D.coin_of_series(t) == "", t
+    assert D.coin_of_series("Bitcoin price by date?", "KXBTCHITBY") == ""        # живой случай 05.12: касание
 
 
 def test_discovered_type_half_size_and_coin_cap(tmp_path, monkeypatch):

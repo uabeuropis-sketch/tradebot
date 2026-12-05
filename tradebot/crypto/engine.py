@@ -2118,6 +2118,21 @@ class Engine:
         from . import sentinel                    # позиции и стопы для стоп-дублёра (отдельный процесс-сторож)
         sentinel.write_snapshot(self)
 
+    def _fix_phantom_capital(self) -> None:
+        """05.12: сумма капиталов рукавов основного = стартовый капитал (ребаланс деньги только переносит). Лишнее —
+        деньги из воздуха (новый рукав до правки): снимаем пропорционально со всех рукавов, пик — на ту же сумму."""
+        sl = self.account.sleeves
+        tot, base = sum(s.capital for s in sl.values()), float(self.cfg.paper_capital or 0)
+        ex = tot - base
+        if base <= 0 or ex <= 1:
+            return
+        k = base / tot
+        for s in sl.values():
+            s.capital *= k
+        self.peak = max(self.peak - ex, base)
+        self.events.append(f"🧾 Капитал рукавов ${tot:,.0f} больше стартового ${base:,.0f}: ${ex:,.0f} из воздуха "
+                           f"(новый рукав получил деньги не из счёта) — убрано, пик −${ex:,.0f}")
+
     def load(self) -> bool:
         f = self.cfg.state_dir / "state.json"
         if not f.exists():
@@ -2128,10 +2143,16 @@ class Engine:
         self.paused, self.bot_paused, self.blocked = d["paused"], d.get("bot_paused", {}), d.get("blocked", {})
         self.brake_level = d["brake_level"]
         self.account.load(d["account"])
-        from . import toolkit
+        # 05.12 (вызов №666: бумага +$740 за 45 мин при бирже +$35): рукав «pyramid» (#534) появился после сохранения
+        # и получил капитал из конструктора — $864 из воздуха, капитал счёта стал $10 684 вместо $10 000. Список
+        # «новым рукавам — ноль» был перечнем (кошелёк, cta, relval, hedge), и новый рукав в него не попал. Класс:
+        # рукав, которого не было в сохранении, получает деньги не из счёта. Правило: ЛЮБОЙ новый рукав — с нулём,
+        # деньги придут ребалансом из общего капитала (сумма капиталов сохраняется).
         for b, sl_ in self.account.sleeves.items():
-            if (toolkit.is_school(b) or b in ("cta", "relval", "hedge")) and b not in d["account"]:
-                sl_.capital = 0.0        # кошелёк появился после сохранения: деньги придут книгой режимов из свободных
+            if b not in d["account"]:
+                sl_.capital = 0.0
+        if not hasattr(self, "arena_names"):
+            self._fix_phantom_capital()
         self.school_st = d.get("school_st") or {"peak": 0.0, "until": 0}
         # сделки, которые попали в журнал после этого сохранения, при прогоне тех же минут не пишем второй раз
         self.account.load_replay(datetime.fromtimestamp(max((self.now or 0) - 60, 0), timezone.utc)

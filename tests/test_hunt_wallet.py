@@ -151,3 +151,26 @@ def test_short_skips_when_structure_broken(tmp_path, monkeypatch):
     hi = px * 1.015
     b.on_bar(c, Bar(bar.t + 60, px, hi, px, hi), e._ctx())                       # цена выше экстремума — тезис сломан
     assert not e.account.sleeves["sch_hunt_short"].pos(c).qty and b.st[c].get("seen")
+
+
+def test_wallet_takes_half_at_1r_then_breakeven(tmp_path, monkeypatch):
+    """05.12: охотник кошелька забирает половину на +1R, остаток — стоп в безубыток (как книги разведки на арене)."""
+    from tradebot.crypto.market import Bar
+    e = _main(tmp_path, monkeypatch)
+    b = next(x for x in e.bots if x.name == "sch_hunt_short")
+    c = [x for x in e.cfg.coins if x != "BTC"][0]
+    bar = e.hist[c][-1]
+    _feed(e, c, -1, e.now)
+    hunt_wallet._CACHE["mt"] = 0
+    b.on_bar(c, bar, e._ctx())
+    sl = e.account.sleeves["sch_hunt_short"]
+    q0 = sl.pos(c).qty
+    assert q0 < 0
+    s = b.st[c]
+    tgt = s["entry"] - 1.2 * s["r"]
+    down = Bar(bar.t + 60, s["entry"], s["entry"], tgt, tgt)
+    b.on_bar(c, down, e._ctx())
+    q1 = sl.pos(c).qty
+    assert q1 < 0 and abs(q1 - q0 / 2) < abs(q0) * 1e-6               # половина забрана, остаток в работе
+    assert b.st[c]["part"] and b.st[c]["stop"] <= s["entry"]           # шорт: стоп остатка — безубыток (не выше входа)
+    assert sl.realized > 0

@@ -197,8 +197,28 @@ def t3_block_why(e, bot: str, coin: str, q: float) -> str:
     run = codex.run_atr(list((getattr(e, "hist", None) or {}).get(coin) or []))
     if run is None or run * (1 if q > 0 else -1) < lim:
         return ""
+    if t3_is_add(e, bot, coin, q):
+        return ""          # доливка в прибыльную позицию — не «догонялка»: мягкий Т-3 режет её вдвое, не запрещает
     return (f"Т-3 жёсткий: {coin} уже прошла {abs(run):.1f} диапазона за сутки в сторону входа "
             f"(порог {lim:g}) — не догоняем, ждём отката")
+
+
+def t3_is_add(e, bot: str, coin: str, q: float) -> bool:
+    """05.12 (аудитор, правило 05:04 NY «судить по рынку»): жёсткий Т-3 писался под НОВЫЙ шорт на дне после обвала
+    (03.12, −$99 на отскоке). Доливка — другой случай: у бота уже есть позиция в ту же сторону и она в плюсе, стоп всей
+    позиции подтянут (тренд, PR 565), отскок закрывает её около безубытка. Как у черепах и CTA (пирамида на +0,5…1 N):
+    доливки по ходу — основа прибыли тренда. 05.12 Т-3 жёсткий отказал доливкам ETH/BNB на $700+ при обвале −17%.
+    Не трогает новый вход. CODEX_T3_ADDS=block — вернуть старое."""
+    if os.getenv("CODEX_T3_ADDS", "half").lower() == "block" or not q:
+        return False
+    try:
+        pos = e.account.sleeves[bot].pos(coin)
+        px = float((getattr(e, "prices", None) or {}).get(coin) or 0.0)
+    except Exception:  # noqa: BLE001
+        return False
+    if not pos or not pos.qty or pos.qty * q <= 0 or px <= 0 or not pos.avg:
+        return False
+    return (px - pos.avg) * (1 if q > 0 else -1) > 0
 
 
 def stretch_why(e, bot: str, coin: str, q: float) -> str:

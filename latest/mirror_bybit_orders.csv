@@ -1959,3 +1959,41 @@ time_utc,client_order_id,symbol,side,position_side,qty,note
 2026-12-05T13:27:04,mrc-14774-NEAR-sch.add.half.na,NEARUSDT,SELL,SHORT,15.5,отправлен лимиткой maker 2.618
 2026-12-05T13:28:09,mrc-14774-NEAR-sch.add.half.na-mkt,NEARUSDT,SELL,SHORT,15.5,лимитка не исполнилась — остаток по рынку
 2026-12-05T13:31:06,mrc-14775-SKY-sch.in.half.na,SKYUSDT,SELL,SHORT,1000,отправлен лимиткой maker 0.0408 (попытка 3)
+2026-12-05T13:39:06,mrc-14776-PEPE-sch.add.half.na,1000PEPEUSDT,SELL,SHORT,14700,отправлен лимиткой maker 0.002759 (попытка 2)
+2026-12-05T13:43:04,mrc-14777-ZEC-sch.out.sl.na,ZECUSDT,BUY,SHORT,0.01,отправлен (закрытие 15% позиции биржи)
+2026-12-05T13:45:01,mrc-14778-BTC-sch.add.half.na,BTCUSDT,SELL,SHORT,0.000960653,пропуск: меньше минимума биржи, остаток копится
+2026-12-05T13:45:03,mrc-14779-SEI-sch.add.half.na,SEIUSDT,SELL,SHORT,1474,отправлен лимиткой maker 0.02765
+2026-12-05T13:45:05,mrc-14780-SOL-sch.add.half.na,SOLUSDT,SELL,SHORT,0.7,отправлен лимиткой maker 54.7 (попытка 2)
+2026-12-05T13:47:03,mrc-14781-BNB-sch.add.half.na,BNBUSDT,SELL,SHORT,0.09,отправлен лимиткой maker 419.59
+2026-12-05T14:03:34,sync-WLFIUSDT-S-1796479414,WLFIUSDT,SELL,SHORT,1564,отправлен
+2026-12-05T14:03:34,sync-WLFIUSDT-S-1796479414,WLFIUSDT,SYNC,SHORT,1564.83,догон: на бирже 0, нужно 1564.83
+2026-12-05T14:03:35,stop-WLFIUSDT-SHORT-1796479415,WLFIUSDT,BUY,SHORT,1564,отправлен (закрытие 100% позиции биржи)
+2026-12-05T14:04:04,mrc-14782-WLFI-sch.out.sl.na,WLFIUSDT,BUY,SHORT,0,пропуск: на бирже нет позиции этой стороны
+2026-12-05T14:08:05,mrc-14783-SOL-sch.out.risk.na,SOLUSDT,BUY,SHORT,1.5,отправлен (закрытие 15% позиции биржи)
+2026-12-05T14:08:05,mrc-14784-PEPE-sch.out.risk.na,1000PEPEUSDT,BUY,SHORT,31500,отправлен (закрытие 39% позиции биржи)
+2026-12-05T14:08:06,mrc-14785-ETH-sch.out.risk.na,ETHUSDT,BUY,SHORT,0.03,отправлен (закрытие 7% позиции биржи)
+2026-12-05T14:08:06,mrc-14786-BNB-sch.out.risk.na,BNBUSDT,BUY,SHORT,0.2,отправлен (закрытие 30% позиции биржи)
+2026-12-05T14:08:06,mrc-14787-SKY-sch.out.risk.na,SKYUSDT,BUY,SHORT,1020,отправлен (закрытие 79% позиции биржи)
+2026-12-05T14:08:07,mrc-14788-ZEC-sch.out.risk.na,ZECUSDT,BUY,SHORT,0.11,отправлен (закрытие 100% позиции биржи)
+2026-12-05T14:08:07,mrc-14789-SEI-sch.out.risk.na,SEIUSDT,BUY,SHORT,3153,отправлен (закрытие 31% позиции биржи)
+2026-12-05T14:08:08,mrc-14790-NEAR-sch.out.risk.na,NEARUSDT,BUY,SHORT,35.4,отправлен (закрытие 30% позиции биржи)
+2026-12-05T14:08:08,mrc-14791-BTC-sch.out.risk.na,BTCUSDT,BUY,SHORT,0.001,отправлен (закрытие 65% позиции биржи)
+2026-12-05T14:16:35,sync-SKYUSDT-S-1796480195,SKYUSDT,SELL,SHORT,270,отправлен
+2026-12-05T14:16:35,sync-SKYUSDT-S-1796480195,SKYUSDT,SYNC,SHORT,271.685,догон: на бирже 0, нужно 271.685
+2026-12-05T14:16:36,stop-SKYUSDT-SHORT-1796480195,SKYUSDT,BUY,SHORT,270,отправлен (закрытие 100% позиции биржи)
+2026-12-05T14:17:01,mrc-14792-PEPE-brk.out.sl.na,1000PEPEUSDT,BUY,SHORT,11100,отправлен (закрытие 22% позиции биржи)
+2026-12-05T14:19:42,sync-SKYUSDT-S-1796480382,SKYUSDT,SELL,SHORT,270,отправлен
+2026-12-05T14:19:42,sync-SKYUSDT-S-1796480382,SKYUSDT,SYNC,SHORT,272.068,догон: на бирже 0, нужно 272.068
+2026-12-05T14:19:43,stop-SKYUSDT-SHORT-1796480382,SKYUSDT,BUY,SHORT,270,отправлен (закрытие 100% позиции биржи)
+2026-12-05T14:23:06,sync-SKYUSDT-S-1796480586,SKYUSDT,SELL,SHORT,270,отправлен
+2026-12-05T14:23:06,sync-SKYUSDT-S-1796480586,SKYUSDT,SYNC,SHORT,271.45,догон: на бирже 0, нужно 271.45
+2026-12-05T14:23:07,stop-SKYUSDT-SHORT-1796480586,SKYUSDT,BUY,SHORT,270,отправлен (закрытие 100% позиции биржи)
+2026-12-05T14:26:12,sync-SKYUSDT-S-1796480772,SKYUSDT,SELL,SHORT,270,отправлен
+2026-12-05T14:26:12,sync-SKYUSDT-S-1796480772,SKYUSDT,SYNC,SHORT,271.831,догон: на бирже 0, нужно 271.831
+2026-12-05T14:26:13,stop-SKYUSDT-SHORT-1796480772,SKYUSDT,BUY,SHORT,270,отправлен (закрытие 100% позиции биржи)
+2026-12-05T14:29:22,sync-SKYUSDT-S-1796480962,SKYUSDT,SELL,SHORT,270,отправлен
+2026-12-05T14:29:22,sync-SKYUSDT-S-1796480962,SKYUSDT,SYNC,SHORT,271.767,догон: на бирже 0, нужно 271.767
+2026-12-05T14:29:23,stop-SKYUSDT-SHORT-1796480962,SKYUSDT,BUY,SHORT,270,отправлен (закрытие 100% позиции биржи)
+2026-12-05T14:32:32,sync-SKYUSDT-S-1796481152,SKYUSDT,SELL,SHORT,270,отправлен
+2026-12-05T14:32:32,sync-SKYUSDT-S-1796481152,SKYUSDT,SYNC,SHORT,271.554,догон: на бирже 0, нужно 271.554
+2026-12-05T14:32:33,stop-SKYUSDT-SHORT-1796481152,SKYUSDT,BUY,SHORT,270,отправлен (закрытие 100% позиции биржи)

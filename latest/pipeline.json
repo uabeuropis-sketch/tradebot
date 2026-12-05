@@ -49,7 +49,14 @@
    "base": "ladder"
   }
  },
- "dropped": {},
+ "dropped": {
+  "sch_grid_short": {
+   "day": "2026-12-05",
+   "t": 1796479203.721853,
+   "why": "открытый минус -16$ больше половины закрытого плюса +24$",
+   "from_arena": false
+  }
+ },
  "wallet": {
   "sch_alts_btc": {
    "since": 1796331060.0,
@@ -57,7 +64,7 @@
    "base_n": 0,
    "n": 0,
    "total": 0.0,
-   "hours": 40.5
+   "hours": 41.5
   },
   "sch_capit_bounce": {
    "since": 1796331060.0,
@@ -65,23 +72,23 @@
    "base_n": 0,
    "n": 0,
    "total": 0.0,
-   "hours": 40.5
+   "hours": 41.5
   },
   "sch_cta_trend": {
    "since": 1796331060.0,
    "base_total": -0.77,
    "base_n": 0,
    "n": 4,
-   "total": 23.75,
-   "hours": 40.5
+   "total": 21.34,
+   "hours": 41.5
   },
   "sch_grid_short": {
    "since": 1796331060.0,
    "base_total": 0.0,
    "base_n": 0,
-   "n": 34,
-   "total": 24.47,
-   "hours": 40.5,
+   "n": 43,
+   "total": 2.66,
+   "hours": 41.5,
    "reset_t": 1796392389.827919
   },
   "sch_rally_short": {
@@ -90,7 +97,7 @@
    "base_n": 0,
    "n": 0,
    "total": 0.0,
-   "hours": 40.5,
+   "hours": 41.5,
    "reset_t": 1796392389.827919
   },
   "sch_retest_short": {
@@ -99,7 +106,7 @@
    "base_n": 0,
    "n": 0,
    "total": -6.85,
-   "hours": 40.5
+   "hours": 41.5
   },
   "sch_strong_weak": {
    "since": 1796331060.0,
@@ -107,7 +114,7 @@
    "base_n": 0,
    "n": 0,
    "total": 0.0,
-   "hours": 40.5,
+   "hours": 41.5,
    "reset_t": 1796392389.827919
   },
   "sch_dca_nochase": {
@@ -116,7 +123,7 @@
    "base_n": 0,
    "n": 1,
    "total": 0.62,
-   "hours": 35.5,
+   "hours": 36.5,
    "reset_t": 1796392389.827919
   },
   "sch_pairs_rev": {
@@ -125,7 +132,7 @@
    "base_n": 0,
    "n": 6,
    "total": -0.03,
-   "hours": 33.8
+   "hours": 34.8
   },
   "sch_relval": {
    "since": 1796355360.5747092,
@@ -133,7 +140,7 @@
    "base_n": 0,
    "n": 3,
    "total": -1.52,
-   "hours": 33.8
+   "hours": 34.8
   },
   "sch_hunt_long": {
    "since": 1796360246.0327604,
@@ -141,15 +148,15 @@
    "base_n": 0,
    "n": 0,
    "total": 0.0,
-   "hours": 32.4
+   "hours": 33.4
   },
   "sch_hunt_short": {
    "since": 1796360246.0327604,
    "base_total": 0.0,
    "base_n": 0,
-   "n": 3,
-   "total": 0.46,
-   "hours": 32.4
+   "n": 5,
+   "total": -0.56,
+   "hours": 33.4
   },
   "sch_early_turn": {
    "since": 1796362636.4360445,
@@ -157,7 +164,7 @@
    "base_n": 0,
    "n": 0,
    "total": 0.0,
-   "hours": 31.8
+   "hours": 32.8
   },
   "sch_flush": {
    "since": 1796362636.4360445,
@@ -165,7 +172,7 @@
    "base_n": 0,
    "n": 7,
    "total": -13.31,
-   "hours": 31.8
+   "hours": 32.8
   },
   "sch_hedge_a1": {
    "since": 1796362636.4360445,
@@ -173,7 +180,7 @@
    "base_n": 0,
    "n": 0,
    "total": 0.0,
-   "hours": 31.8
+   "hours": 32.8
   },
   "sch_pairs": {
    "since": 1796365045.3509676,
@@ -181,7 +188,7 @@
    "base_n": 0,
    "n": 9,
    "total": -1.36,
-   "hours": 31.1
+   "hours": 32.1
   },
   "sch_liq_snap": {
    "since": 1796371204.2741098,
@@ -189,7 +196,7 @@
    "base_n": 0,
    "n": 0,
    "total": 0.0,
-   "hours": 29.4
+   "hours": 30.4
   },
   "sch_ladder_brake": {
    "since": 1796385625.8299508,
@@ -197,7 +204,7 @@
    "base_n": 0,
    "n": 1,
    "total": 0.1,
-   "hours": 25.4
+   "hours": 26.4
   },
   "sch_trend_cap": {
    "since": 1796385625.8299508,
@@ -205,15 +212,15 @@
    "base_n": 0,
    "n": 1,
    "total": -5.19,
-   "hours": 25.4
+   "hours": 26.4
   },
   "sch_cta15": {
    "since": 1796386395.5494354,
    "base_total": 0.0,
    "base_n": 0,
    "n": 7,
-   "total": 22.48,
-   "hours": 25.2
+   "total": 17.23,
+   "hours": 26.2
   },
   "sch_whale_follow": {
    "since": 1796418004.2219555,
@@ -221,11 +228,13 @@
    "base_n": 0,
    "n": 0,
    "total": 0.0,
-   "hours": 16.4
+   "hours": 17.4
   }
  },
  "cards": [],
- "last": [],
+ "last": [
+  "• снять из кошелька **sch_grid_short**: открытый минус -16$ больше половины закрытого плюса +24$ (новых входов нет, позиции доводятся стопами)"
+ ],
  "report": [
   "## Конвейер «арена → учебный кошелёк → ядро» (А-1)",
   "",

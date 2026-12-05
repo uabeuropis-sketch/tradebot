@@ -1,11 +1,11 @@
 {
- "time_utc": "2026-12-05T01:34:08Z",
+ "time_utc": "2026-12-05T02:12:51Z",
  "deribit": {
   "ok": true,
   "instruments": {
    "BTC": 1266,
-   "ETH": 910,
-   "USDC": 3774
+   "ETH": 912,
+   "USDC": 3788
   }
  },
  "bybit_public": {
@@ -13,22 +13,22 @@
   "instruments": {
    "BTC": {
     "http": 200,
-    "n": 908
+    "n": 930
    },
    "ETH": {
     "http": 200,
-    "n": 670
+    "n": 686
    },
    "SOL": {
     "http": 200,
-    "n": 428
+    "n": 430
    }
   }
  },
  "bybit_demo": {
   "ok": true,
-  "demo_instruments_btc": 908,
-  "order_symbol": "BTC-5DEC26-40000-P-USDT",
+  "demo_instruments_btc": 930,
+  "order_symbol": "BTC-5DEC26-39000-P-USDT",
   "order_price": "5",
   "order_qty": "0.01",
   "order": "принята",

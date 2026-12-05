@@ -2060,3 +2060,6 @@ time_utc,client_order_id,symbol,side,position_side,qty,note
 2026-12-05T17:24:04,mrc-15606-INJ-brk.out.sl.na,INJUSDT,BUY,SHORT,63.7,отправлен (закрытие 85% позиции биржи)
 2026-12-05T17:24:05,mrc-15607-SEI-brk.out.sl.na,SEIUSDT,BUY,SHORT,5559,отправлен (закрытие 79% позиции биржи)
 2026-12-05T17:29:05,mrc-15608-ETH-brk.out.sl.na,ETHUSDT,BUY,SHORT,0.29,отправлен (закрытие 44% позиции биржи)
+2026-12-05T17:40:02,mrc-15628-ETH-sch.out.sl.na,ETHUSDT,BUY,SHORT,0.19,отправлен (закрытие 51% позиции биржи)
+2026-12-05T18:13:14,sync-BTCUSDT-S-1796494393,BTCUSDT,SELL,SHORT,0.001,отправлен
+2026-12-05T18:13:14,sync-BTCUSDT-S-1796494393,BTCUSDT,SYNC,SHORT,0.00138026,догон: на бирже 0.005, нужно 0.00638026

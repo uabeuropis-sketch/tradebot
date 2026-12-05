@@ -108,10 +108,10 @@
   {
    "bot": "sch_retest_short",
    "status": "учебная",
-   "trades": 0,
-   "avg": null,
+   "trades": 1,
+   "avg": -11.72,
    "verdict": "держать",
-   "why": "набирает выборку: 0 из 30 сделок"
+   "why": "набирает выборку: 1 из 30 сделок"
   },
   {
    "bot": "sch_alts_btc",

@@ -14,6 +14,13 @@ from . import pauses
 from .market import Bar
 
 
+def _f_brk(key: str, d: float) -> float:
+    try:
+        return max(float(os.getenv(key, str(d)) or 0), 0.0)
+    except ValueError:
+        return d
+
+
 @dataclass
 class Ctx:
     account: object          # PaperAccount
@@ -498,9 +505,12 @@ class BreakoutBot(Bot):
             s["ll5"] = min(b.low for b in hist[-self.n_in:])
             s["hh2"] = max(b.high for b in hist[-self.n_out:])
             if self._chand_k() and len(hist) >= 15:
-                # дневная шкала (как у CTA): часовой ATR × √24 ≈ дневной; люстра 3 дневных ATR, а не 3 часовых (шум)
+                # 05.12 сервер (SOL шорт 62,24 → 55,07, стоп 69,24): 3 ДНЕВНЫХ ATR (часовой × √24) в обвале не тянули
+                # люстру ближе канала никогда. Пробой торгует часовыми свечами — люстра в часовых ATR (BRK_CHAND_SCALE=
+                # hour, по умолчанию); «day» — прежняя дневная шкала.
+                sc = 24 ** 0.5 if os.getenv("BRK_CHAND_SCALE", "hour").lower() == "day" else 1.0
                 s["atr"] = sum(max(b.high, p.close) - min(b.low, p.close)
-                               for p, b in zip(hist[-15:-1], hist[-14:])) / 14 * 24 ** 0.5
+                               for p, b in zip(hist[-15:-1], hist[-14:])) / 14 * sc
             s["reg"] = self._slow_regime(hist) if self.two_sided else 1
             if self.reg_fast:
                 s["reg"] = self._fast_regime(hist, coin)
@@ -546,6 +556,13 @@ class BreakoutBot(Bot):
         prev = s.get("cstop")
         if prev:
             c = max(c, prev) if q > 0 else min(c, prev)
+        # 05.12 пол люстры — безубыток: ход в нашу сторону ≥ BRK_BE_ATR (2) часовых ATR от средней — стоп не хуже
+        # входа ± 0,2% (как у CTA: после 2–3 ATR хода позиция не может уйти в минус). 0 — выкл.
+        avg = getattr(getattr(self, "_avg", {}), "get", lambda *_: None)(coin)
+        be_k = _f_brk("BRK_BE_ATR", 2.0)
+        if avg and be_k > 0 and (pk - avg) * (1 if q > 0 else -1) >= be_k * s["atr"]:
+            be = avg * (1.002 if q > 0 else 0.998)
+            c = max(c, be) if q > 0 else min(c, be)
         s["cstop"] = c
 
     def guard_stop(self, coin, qty):
@@ -567,6 +584,8 @@ class BreakoutBot(Bot):
             reg = 1 if q > 0 else (-1 if q < 0 else 0)
             if not q:
                 return
+        if q:
+            self.__dict__.setdefault("_avg", {})[coin] = acc.sleeves[self.name].pos(coin).avg
         self._chand_bar(coin, q, bar)
         if q > 0 and bar.low < self._stop_of(coin, q):
             lv = self._stop_of(coin, q)

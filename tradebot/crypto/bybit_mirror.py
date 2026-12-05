@@ -696,6 +696,14 @@ class BybitDemoMirror(AutoScale):
             elif not have and (sym, idx) in sl_orders:
                 n_ok += 1                                # стоп уже стоит отдельной заявкой (частичный режим)
                 continue
+            mark = float(p.get("markPrice") or 0)
+            if mark > 0 and (px >= mark if ps == "LONG" else px <= mark):
+                # 05.12 (дежурство, 10001 «StopLoss … should lower than base_price»): цена уже за стопом бота — биржа
+                # такой стоп не принимает, позиция оставалась без нового стопа. Ставим ближайший допустимый уровень
+                # (тик за маркой): позиция защищена, закрытие — за стратегией/стопом бумаги, как и задумано.
+                n = (mark - tick if ps == "LONG" else mark + tick) / tick
+                px = round((math.floor(n + 1e-6) if ps == "LONG" else math.ceil(n - 1e-6)) * tick, _decimals(tick))
+                self.stat["stops_past_mark"] = self.stat.get("stops_past_mark", 0) + 1
             err = self._place_stop(sym, ps, idx, px, tick, float(p.get("size") or 0))
             if err:
                 unprotected.append(f"{sym} {ps}")

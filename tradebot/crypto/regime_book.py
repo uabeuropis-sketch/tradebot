@@ -764,6 +764,8 @@ def refuse(e, bot_name: str, coin: str | None = None, q: float = 0.0) -> str:
         if fuse:
             return fuse
         w = calm_why(e, coin) if coin else ""
+        if w and getattr(bobj, "shock_half", False) and not _is_main(e):
+            return ""            # 05.12 Р-26: копия арены в шоке торгует и неспокойную монету — размером ×0,5 (мозг)
         if w:
             return (f"шок у BTC: {coin} — {w}; сетка в шоке работает только на монетах в своём боковике "
                     f"и без связи с BTC")

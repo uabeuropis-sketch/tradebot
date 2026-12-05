@@ -192,6 +192,7 @@ def _util_below_plan(text: str) -> bool:
 # ---------- проверки (чистые функции, тестируются по отдельности) ----------
 STARVE_H = float(os.getenv("OVERSIGHT_STARVE_H", "3"))
 STARVE_MIN = 3
+ESCALATE_H = float(os.getenv("OVERSIGHT_ESCALATE_H", "6"))   # законный отказ дольше — вызов (методичка тревог)
 
 
 def starve_level(why: str) -> str:
@@ -207,13 +208,25 @@ def starve_level(why: str) -> str:
     # одного смысла расходились. Теперь простой бота проверяется по обоим, список один по смыслу.
     # №642: «нога нейтральной пары $0 < $200» (край — гэп-стресс уровня C, риск-офис) — закон из реестра owners.HARD_GATES,
     # а надзор его не знал: списки законных отказов вели руками в двух местах. Теперь законы и мандаты реестра входят сами.
-    return "watch" if any(q in why for q in BY_DESIGN + REJECT_QUIET + _owner_quiet()) else "call"
+    return "watch" if any(q in why for q in quiet_reasons()) else "call"
 
 
 # Законный жёсткий отказ, который всё же зовёт Центра при простое 3 ч: за ним может стоять сбой, а не закон, или закон,
 # чью правоту Центр проверяет (свод «закон …» и «против рынка» — тихие только поимённо в BY_DESIGN, напр. С-5).
 CALL_ANYWAY = ("нельзя поставить стоп", "счёт ≤ 0", "портфель на паузе", "дневной лимит убытка",
                "закон ", "против рынка", "добор против рынка")
+
+
+def quiet_reasons() -> tuple:
+    """ОДИН список законных отказов надзора — для простоя бота И для «мозг отклонил N из N» (№643: второй вызов
+    проверял только REJECT_QUIET и звал Центра по «кошелёк не дублирует ядро», «шок у BTC», «учебный кошелёк»)."""
+    return BY_DESIGN + REJECT_QUIET + MANDATE_KEYS + _owner_quiet()
+
+
+# Короткие ключи мандатов распределителя, как они приходят в сводку «мозг отклонил N из N» (начало причины до «:»):
+# «шок у BTC» — книга режимов (regime_book.grid_shock, VAR_GATES rb), «учебный кошелёк» — мандат рукава кошелька
+# (сторона, режим, снят конвейером: toolkit), всё это решения распределителя, а не сбой.
+MANDATE_KEYS = ("шок у BTC", "учебный кошелёк")
 
 
 def _owner_quiet() -> tuple:
@@ -238,7 +251,7 @@ def reject_level(rej: str, lvl: str) -> str:
     Хоть одна другая причина (законы, директивы, данные) — прежний уровень."""
     tail = rej.split("причины:", 1)[1] if "причины:" in rej else ""
     parts = [p.strip().rsplit(" ×", 1)[0] for p in tail.split(", ") if p.strip()]
-    if parts and all(any(p.startswith(q) for q in REJECT_QUIET) for p in parts):
+    if parts and all(starve_level(p) == "watch" for p in parts):     # одна мерка с простоем бота (№643)
         return "watch"
     return lvl
 
@@ -553,6 +566,15 @@ class Oversight:
                 # тихо в папку чекапа, без вызова Центра.
                 add(starve_level(why), f"простой: «{nm(bot)}» {STARVE_H:g} ч не получил ни одного входа — отклонено {n_ask} "
                             f"заявок, чаще всего «{why}». Проверить, верна ли причина.")
+            # 05.12 методичка тревог (docs/ALERTS_TRIAGE_RU.md, Станислав: «аккуратно, законный отказ тоже может застрять»):
+            # законный отказ тих 3 ч, но если держит бота ESCALATE_H часов подряд — вызов: закон мог застрять или
+            # ошибиться (кошелёк всегда отказывает, мандат не снимается сменой режима).
+            dpath = Path(eng.cfg.state_dir) / "decisions.csv"
+            early = starved(dpath, now - (ESCALATE_H - STARVE_H) * 3600, STARVE_H)     # простой был и в начале окна
+            for bot, (n_ask, why) in starved(dpath, now, ESCALATE_H).items():
+                if bot in early and starve_level(why) == "watch":
+                    add("call", f"застрял законный отказ: «{nm(bot)}» {ESCALATE_H:g} ч без входов — отклонено {n_ask} "
+                                f"заявок, чаще всего «{why}». Проверить, не застрял ли сам закон или мандат.")
         summ = {"equity": round(eq, 2), "day_pct": round(day * 100, 2), "n_long": n_long, "n_short": n_short,
                 "btc_24h_pct": round(b24 * 100, 2) if b24 is not None else None,
                 "paused": eng.paused, "bots_paused": dict(eng.bot_paused),

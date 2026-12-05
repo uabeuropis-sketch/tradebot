@@ -95,3 +95,40 @@ def test_every_law_and_mandate_gate_of_owners_is_quiet_data_calls():
             assert oversight.starve_level(why) == "watch", k
     assert oversight.starve_level("нога нейтральной пары $0 < $200: комиссии съедят доход, рукав не торгует "
                                   "(край «гэп-стресс SEI»)") == "watch"
+
+
+def test_reject_summary_and_starve_share_one_quiet_list():
+    """№643: «мозг отклонил 16 из 16 — кошелёк не дублирует ядро ×7, шок у BTC ×6, учебный кошелёк ×3» звал Центра,
+    хотя все три — мандаты распределителя; второй вызов надзора проверял свой короткий список. Сторож: оба вызова
+    тихи по одному списку, сбой данных и законы из CALL_ANYWAY — по-прежнему вызов."""
+    rej = "основной: мозг отклонил 16 из 16 заявок за час — причины: кошелёк не дублирует ядро ×7, шок у BTC ×6, учебный кошелёк ×3"
+    assert oversight.reject_level(rej, "call") == "watch"
+    for k in oversight.quiet_reasons():
+        if k.strip() and k not in oversight.CALL_ANYWAY:
+            assert oversight.reject_level(f"мозг отклонил 3 из 3 — причины: {k.strip()} ×3", "call") == "watch", k
+    assert oversight.reject_level("мозг отклонил 5 из 5 — причины: нет свежих цен ×5", "call") == "call"
+    assert oversight.reject_level("мозг отклонил 5 из 5 — причины: шок у BTC ×3, против рынка ×2", "call") == "call"
+
+
+def test_lawful_refusal_escalates_to_call_after_escalate_h(tmp_path):
+    """Методичка тревог 05.12: законный отказ тих 3 ч, но держит бота ESCALATE_H (6 ч) — вызов «застрял законный
+    отказ»: закон или мандат мог застрять, а тишина не должна прятать это дольше. Сторож предохранителя."""
+    import json
+    from tests.test_tradedb import _eng
+    e, _ = _eng(tmp_path)
+    now = 40_000
+    why = "кошелёк не дублирует ядро: ядро уже держит шорт по BNB — рукав берёт другие монеты"
+    _write(tmp_path / "decisions.csv",
+           [(now - 1800 * i, "sch_grid_short", "отклонено", why) for i in range(13)])     # 6 ч подряд
+    ov = oversight.Oversight(tmp_path)
+    for k in range(oversight.ORANGE_RUN):                  # оранжевый: вызов, если держится ORANGE_RUN проверок подряд
+        ov.tick([(e, "основной")], now + 300 * k)
+    items = json.loads((tmp_path / "oversight.json").read_text())["items"]
+    esc = [i for i in items if "застрял законный отказ" in i["text"]]
+    assert esc and esc[0]["level"] == "call"
+    assert all(i["level"] == "watch" for i in items if i["text"].startswith("основной: простой: «") and "3 ч" in i["text"])
+    # 3 ч — без эскалации
+    _write(tmp_path / "decisions.csv", [(now - 1800 * i, "sch_grid_short", "отклонено", why) for i in range(5)])
+    oversight.Oversight(tmp_path).tick([(e, "основной")], now + 900)
+    items = json.loads((tmp_path / "oversight.json").read_text())["items"]
+    assert not any("застрял законный отказ" in i["text"] for i in items)

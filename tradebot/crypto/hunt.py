@@ -67,6 +67,8 @@ FEE_MAKER, FEE_TAKER = 0.0002, 0.00055                    # Bybit перпы, о
 SLIP_MIN = 0.0005
 ORDER_TTL_S = int(os.getenv("HUNT_ORDER_TTL_S", "900"))   # 04.12: заявка на откате живёт 15 минут (было 3 мин у цены)
 PULLBACK_ATR = float(os.getenv("HUNT_PULLBACK_ATR", "0.25"))  # 04.12: вход на откате, а не на выдохе серии (×ATR от цены)
+CHAND_ATR = float(os.getenv("HUNT_CHAND_ATR", "3") or 0)   # 05.12: люстра сильного пробоя, ATR 15 мин; 0 — как было
+CHAND_HOLD_S = 48 * 3600                                      # люстра держит ход до двух суток (время — не выход)
 COOL_S = pauses.after_stop_s()                            # после стопа ≤ 1 мин (04.12, было 2 ч; закон «паузы недопустимы»)
 TIME_STOP_S, MAX_HOLD_S = 4 * 3600, 12 * 3600
 STREAK = 5
@@ -618,6 +620,12 @@ class Hunt:
                 risk_usd = eq * RISK * self._risk_mult(b) * (LISTING_RISK if lst else float(c.get("size", 1.0)))
                 if down_k is not None:
                     risk_usd *= down_k
+                rev_k = float(os.getenv("HUNT_REV_DOWN_K", "0.25") or 0.25)
+                if (b.side > 0 and down_k is None and "разворот" in c.get("kind", "") and rev_k < 1
+                        and self.main_regime() == -1):
+                    # 05.12 разбор 04–05.12 (чекапы): лонги «разворот после −22%» в обвале ловили ножи (hunt_long −$200,
+                    # hunt_long_be −$184 за 29 ч) — в падении такой лонг идёт ×0,25 (правило 8: размер, а не запрет)
+                    risk_usd *= rev_k
                 qty = risk_usd / stop_d
                 notional = qty * entry
                 cap = min(eq * 0.25, (eq * MAX_GROSS - b.gross(self.px)), q["turnover"] * 0.0005)
@@ -630,8 +638,11 @@ class Hunt:
                     continue
                 if notional > cap:
                     qty = cap / entry
+                chand = (CHAND_ATR > 0 and b.name in ("hunt_long", "hunt_short") and c.get("tier") == "сильный"
+                         and "пробой" in c.get("why", ""))      # двойники *_be/_tp — старый выход для сверки
                 b.orders[c["symbol"]] = {"px": entry, "qty": qty, "stop": entry - b.side * stop_d, "atr": c["atr"],
                                          "t": now, "why": c["why"], "score": c["score"], "coin": c["coin"],
+                                         **({"chand": True, "hold": CHAND_HOLD_S} if chand else {}),
                                          **({"take": c["take"], "hold": LISTING_HOLD_S} if lst else {})}
                 self.events.append(f"🎯 {NAMES[b.name]}: заявка {c['coin']} {'лонг' if b.side > 0 else 'шорт'} "
                                    f"по {entry:g}, стоп {b.orders[c['symbol']]['stop']:g} — {c['why']}")
@@ -649,7 +660,7 @@ class Hunt:
                     b.cash_pnl -= o["qty"] * o["px"] * FEE_MAKER
                     b.pos[sym] = {"d": b.side, "entry": o["px"], "qty": o["qty"], "stop": o["stop"], "stop0": o["stop"],
                                   "atr": o["atr"], "best": o["px"], "t": now, "why": o["why"], "coin": o["coin"],
-                                  **{k: o[k] for k in ("take", "hold") if k in o}}
+                                  **{k: o[k] for k in ("take", "hold", "chand") if k in o}}
                 elif now - o["t"] > ORDER_TTL_S:
                     del b.orders[sym]                  # мейкер не исполнился — честно не вошли
             for sym, p in list(b.pos.items()):
@@ -666,6 +677,13 @@ class Hunt:
                     p["best"] = max(p["best"], x["h"]) if d > 0 else min(p["best"], x["l"])
                     r = abs(p["entry"] - p["stop0"])
                     gain = (p["best"] - p["entry"]) * d
+                    if p.get("chand"):
+                        # 05.12 разбор: топ-тренды (CKB +101%, STRK, O) найдены, но вышли через +1R/трейлинг 1,5R с
+                        # +$3…10. Сильный пробой ведём люстрой CHAND_ATR ATR за лучшей ценой, без раннего безубытка
+                        if gain >= r:
+                            tr = p["best"] - d * CHAND_ATR * p["atr"]
+                            p["stop"] = max(p["stop"], tr) if d > 0 else min(p["stop"], tr)
+                        continue
                     if gain >= r and b.name in PARTIAL and not p.get("part"):
                         self._partial(b, sym, p["entry"] + d * r)     # +1R — половину в карман (двойник)
                     if gain >= r:                       # +1R — безубыток с комиссиями

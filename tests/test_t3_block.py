@@ -53,3 +53,21 @@ def test_cta_only_with_extra(monkeypatch):
     assert t3_block_why(e, "cta", "ETH", -1) == ""
     monkeypatch.setenv("CODEX_T3_EXTRA", "cta")
     assert "Т-3 жёсткий" in t3_block_why(e, "cta", "ETH", -1)
+
+
+def test_add_to_winner_not_blocked(monkeypatch):
+    """05.12: доливка в прибыльную позицию той же стороны — мягкий Т-3 (вдвое), не отказ; новый вход — отказ."""
+    from tradebot.crypto.paper import Position
+    monkeypatch.setenv("CODEX_T3_BLOCK", "5")
+    monkeypatch.delenv("CODEX_T3_ADDS", raising=False)
+    e = _eng(-1.0)
+    last = e.hist["ETH"][-1].close
+    pos = {"ETH": Position(qty=-1.0, avg=last + 10)}           # шорт в плюсе
+    sl = SimpleNamespace(pos=lambda c: pos.get(c, Position()))
+    e.account = SimpleNamespace(sleeves={"trend": sl}); e.prices = {"ETH": last}
+    assert t3_block_why(e, "trend", "ETH", -1) == ""
+    pos["ETH"] = Position(qty=-1.0, avg=last - 10)              # шорт в минусе — усреднение, не доливка
+    assert "Т-3 жёсткий" in t3_block_why(e, "trend", "ETH", -1)
+    pos["ETH"] = Position(qty=-1.0, avg=last + 10)
+    monkeypatch.setenv("CODEX_T3_ADDS", "block")
+    assert "Т-3 жёсткий" in t3_block_why(e, "trend", "ETH", -1)

@@ -277,8 +277,25 @@ def starved(path: Path, now: float, hours: float) -> dict:
                     why.setdefault(bot, Counter())[(r.get("why") or "")[:80]] += 1
     except OSError:
         return {}
-    return {b: (n, why[b].most_common(1)[0][0]) for b, n in asked.items()
+    return {b: (n, top_reason(why[b])) for b, n in asked.items()
             if n >= STARVE_MIN and not ok[b] and b in why}
+
+
+def reason_class(why: str) -> str:
+    """Класс причины отказа — текст до первого двоеточия: «шок у BTC: SOL — ход 5.7…» и «шок у BTC: XRP …» — один класс."""
+    return (why or "").split(":", 1)[0].strip()
+
+
+def top_reason(c) -> str:
+    """05.12 (вызов №649): «чаще всего» — по КЛАССУ причины, а не по полному тексту. Отказ «шок у BTC: <монета> — ход N»
+    дробился по монетам (×1040 в сумме, ≤7 на текст), а постоянный текст «пауза после серии убытков» (×24) выходил
+    в главные — и надзор судил простой по меньшинству. Возвращает самый частый полный текст внутри главного класса."""
+    from collections import Counter
+    cls: Counter = Counter()
+    for w, n in c.items():
+        cls[reason_class(w)] += n
+    best = cls.most_common(1)[0][0]
+    return max((w for w in c if reason_class(w) == best), key=lambda w: c[w])
 
 
 def loss_streaks(rows: list[dict], since: dict | None = None) -> dict[str, tuple[int, float, str]]:

@@ -132,3 +132,29 @@ def test_lawful_refusal_escalates_to_call_after_escalate_h(tmp_path):
     oversight.Oversight(tmp_path).tick([(e, "основной")], now + 900)
     items = json.loads((tmp_path / "oversight.json").read_text())["items"]
     assert not any("застрял законный отказ" in i["text"] for i in items)
+
+
+def test_main_reason_is_judged_by_reason_class_not_full_text(tmp_path):
+    """Вызов №649: «шок у BTC: <монета> — ход N» дробился по монетам, и постоянный текст «пауза после серии убытков»
+    меньшинства (24 из 1064) выходил в «чаще всего» — простой судили по меньшинству. Сторож класса: главная причина —
+    по классу (до двоеточия) во всех местах: надзор (starved) и мозг (blocked, starved)."""
+    from collections import Counter
+    from tradebot.crypto import oversight
+    c = Counter({f"шок у BTC: {m} — свой ход 5 диапазона": 7 for m in ("SOL", "XRP", "ICP", "AVAX", "ADA")})
+    c["пауза после серии убытков"] = 24
+    top = oversight.top_reason(c)
+    assert top.startswith("шок у BTC") and oversight.starve_level(top) == "watch"
+    p = tmp_path / "decisions.csv"
+    rows = ["time_utc,bot,coin,side,asked_usd,approved_usd,verdict,why,bot_basis"]
+    for i in range(40):
+        rows.append(f"2026-12-05T04:{i:02d}:00+00:00,grid,SOL,sell,10,0,отклонено,шок у BTC: C{i} — свой ход 5,")
+    for i in range(10):
+        rows.append(f"2026-12-05T04:{i:02d}:30+00:00,grid,SOL,sell,10,0,отклонено,пауза после серии убытков,")
+    p.write_text("\n".join(rows) + "\n")
+    now = oversight._ts("2026-12-05T04:50:00+00:00")
+    n, why = oversight.starved(p, now, 3)["grid"]
+    assert n == 50 and why.startswith("шок у BTC")
+    import inspect
+    from tradebot.crypto import brain
+    src = inspect.getsource(brain.Brain.blocked) + inspect.getsource(brain.Brain.starved)
+    assert "most_common(1)[0][0]" not in src

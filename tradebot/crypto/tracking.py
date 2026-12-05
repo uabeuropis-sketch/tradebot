@@ -40,8 +40,15 @@ class Tracking:
 
     def rebase(self, ex_eq: float, ref_eq: float, now: float | None = None, why: str = "") -> None:
         now = time.time() if now is None else now
-        self.base = {"t0": now, "day": _day(now), "ex0": float(ex_eq), "ref0": float(ref_eq), "why": why}
+        self.base = {"t0": now, "day": _day(now), "ex0": float(ex_eq), "ref0": float(ref_eq), "why": why,
+                     "own": 1}           # 05.12: точка по своему капиталу зеркала (без денег других отделов)
         self._save()
+
+    def t0_for(self, now: float) -> float:
+        """Отправная точка, от которой update(now) будет считать разрыв (новые сутки UTC — новая точка = now)."""
+        if self.base.get("ex0") and self.base.get("day") == _day(now) and self.base.get("t0"):
+            return float(self.base["t0"])
+        return float(now)
 
     def update(self, ex_eq: float, ref_eq: float, now: float | None = None) -> dict:
         """Разрыв с отправной точки. Новые сутки UTC — новая отправная точка (вчерашний итог остаётся в 'prev')."""

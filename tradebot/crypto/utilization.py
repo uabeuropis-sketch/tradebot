@@ -199,6 +199,9 @@ def snapshot(eng, folder: Path | None) -> dict:
         out["beta"]["strong"] = factor.strong(eng)
     except Exception:  # noqa: BLE001
         pass
+    lad = (getattr(eng, "load_state", None) or {}).get("ladder")
+    if lad:                                # 05.12 лестница загрузки: ступень, почему, что ждём до следующей
+        out["ladder"] = lad
     if folder is not None:
         Path(folder).mkdir(parents=True, exist_ok=True)
         (Path(folder) / "utilization.json").write_text(json.dumps(out, ensure_ascii=False))

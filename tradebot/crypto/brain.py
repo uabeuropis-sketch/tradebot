@@ -68,10 +68,18 @@ def _series_culprit(e, bot: str):
         return None
 
 
-def _series_skip(e, bot: str, c, what: str) -> bool:
+def _series_skip(e, bot: str, c, what: str, coin: str = "", q: float = 0.0) -> bool:
     """True — серия не вина стратегии: размер бота не режем, вопрос к виновному слою (отмечается в series_owner
-    движка для размышлений мозга и надзора). Обрыв в стратегии или разборов мало — False (правило 8: ×0,5 + тень)."""
-    from . import inquest
+    движка для размышлений мозга и надзора). Обрыв в стратегии или разборов мало — False (правило 8: ×0,5 + тень).
+    05.12 цикл исправления (remedy.py): правка корня влита — серия обнулена, полный размер (шаг 6); спорный случай —
+    довод лучших кошельков и «вход не похож на проигравшие» — в _situation_pass (серию не обнуляют)."""
+    from . import inquest, remedy
+    if remedy.on() and getattr(e, "persist", False):
+        n = max(int(os.getenv("OVERSIGHT_COOLDOWN_STREAK", "5")), (getattr(e, "loss_run", None) or {}).get(bot, 0))
+        losses = remedy._losses(e, bot, n)
+        since = remedy._ts(losses[0].get("close_utc", "")) if losses else 0.0   # начало серии; не знаем — не сбрасываем
+        if since and remedy.fix_reset(e, bot, since):
+            return True
     if not inquest.series_not_bot(c):
         return False
     so = e.__dict__.setdefault("series_owner", {})
@@ -80,6 +88,22 @@ def _series_skip(e, bot: str, c, what: str) -> bool:
               f"разборов — бота не режу, вопрос к слою", flush=True)
     so[bot] = {**c, "t": int(e.now or 0), "what": what}
     return True
+
+
+def _situation_pass(e, bot: str, c, coin: str, q: float) -> bool:
+    """Цикл исправления, шаги 3 и 5 (remedy.py): True — этот вход полным размером, хотя серия бота идёт. Серию не
+    обнуляет: следующий вход, похожий на проигравшие, снова получит ×0,5 + тень."""
+    from . import inquest, remedy
+    if not (remedy.on() and getattr(e, "persist", False) and coin and q):
+        return False
+    n = max(int(os.getenv("OVERSIGHT_COOLDOWN_STREAK", "5")), (getattr(e, "loss_run", None) or {}).get(bot, 0))
+    losses = remedy._losses(e, bot, n)
+    sd = getattr(getattr(e, "cfg", None), "state_dir", None)
+    if c is None and len(losses) >= inquest.SERIES_MIN_ROWS and sd and remedy.wallets_vote(sd, coin, q) > 0:
+        return True                          # спорно, а лучшие кошельки на нашей стороне — не режем, решит тень
+    if c is not None and c.get("break") == "стратегия" and not remedy.situation_hit(losses, coin, q):
+        return True                          # вина стратегии, но вход не похож на проигравшие — полный размер
+    return False
 
 
 def _is_neutral_book(bot: str) -> bool:
@@ -733,7 +757,8 @@ class Brain:
                 return r_
         _relax_pauses(e, bot, coin)
         culprit = _series_culprit(e, bot)   # 05.12: серия — сначала виновный слой, не наказание бота по умолчанию
-        if cd.get(bot, 0) > (e.now or 0) and not _series_skip(e, bot, culprit, "пауза после серии"):
+        if (cd.get(bot, 0) > (e.now or 0) and not _series_skip(e, bot, culprit, "пауза после серии", coin, q)
+                and not _situation_pass(e, bot, culprit, coin, q)):
             # право мозга (oversight.py, 01.12): пауза новых входов после серии убытков; не аномалия, бот исправен.
             # 04.12 боевой режим демо (fastmode.py): на арене и в учебном кошельке — учебная ставка ×0,25, не отказ
             r_ = _gate(e, bot, "пауза после серии убытков", soft, coin=coin, q=q, price=price)   # правило 8: ×0,5
@@ -751,9 +776,11 @@ class Brain:
             from .oversight import COOLDOWN_H
             st = self.__dict__.setdefault("streak_block", {})
             t0 = st.setdefault(bot, e.now or 0)
-            if (e.now or 0) - t0 < COOLDOWN_H * 3600 and not _series_skip(e, bot, culprit, f"серия {lr}"):
-                r_ = _gate(e, bot, f"серия убытков: {lr} убытков подряд — вместо паузы размер ×0,5", soft,
-                           coin=coin, q=q, price=price)                             # правило 8
+            if (e.now or 0) - t0 < COOLDOWN_H * 3600 and not _series_skip(e, bot, culprit, f"серия {lr}", coin, q):
+                # 05.12 шаг 3/5 (remedy.py): вход не похож на проигравшие — полный размер, серия жива
+                r_ = None if _situation_pass(e, bot, culprit, coin, q) else _gate(
+                    e, bot, f"серия убытков: {lr} убытков подряд — вместо паузы размер ×0,5", soft,
+                    coin=coin, q=q, price=price)                                    # правило 8
                 if r_:
                     return r_
             else:

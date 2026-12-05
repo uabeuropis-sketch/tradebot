@@ -16,6 +16,7 @@ from collections import deque
 
 # сохраняются в state.json["mem"]
 PERSIST = (
+    "remedy_seen",       # 05.12 цикл исправления: какие правки корня уже обнулили серию бота (иначе повтор после перезапуска)
     "loss_run",          # серия убытков бота подряд — мозг перекрывает входы на 5-м (engine, brain, oversight)
     "codex_day",         # дневной итог бота для свода законов (codex)
     "codex_cool",

@@ -841,6 +841,15 @@ class Brain:
             (self.__dict__.get("streak_block") or {}).pop(bot, None)
         if e.stale:
             return 0.0, "отклонено", "нет свежих цен"
+        if getattr(e, "arena_names", None) is None and os.getenv("MAIN_TRADFI", "off").lower() in ("off", "no", "0"):
+            # 05.12 11:00 NY (чекап, В5): CTA ядра открыла лонг USDJPY — демо Bybit отклонил заявку 110126 «нужно
+            # подписать соглашение для этого контракта»: на бумаге позиция есть, на бирже нет, разрыв растёт. Класс:
+            # инструмент, которого нет у биржи счёта. Пока соглашение TradFi не подписано — основной счёт новых
+            # позиций по TradFi не открывает (арена — открывает); выходы не трогаем. MAIN_TRADFI=on — после подписи.
+            from . import tradfi
+            if tradfi.market_of(coin) != "crypto":
+                return 0.0, "отклонено", (f"TradFi на основном счёте выключен (MAIN_TRADFI=off): Bybit демо требует "
+                                          f"подписать соглашение для {coin} (ошибка 110126)")
         if e.blocked.get(coin, 0) > e.now:
             return 0.0, "отклонено", f"{coin} заблокирована после обвала"
         if bad_px:

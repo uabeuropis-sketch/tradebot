@@ -350,7 +350,7 @@ def test_low_since_not_before_account_reset(tmp_path, monkeypatch):
     (tmp_path / "utilization.json").write_text(json.dumps({"low_since": e.now - 40 * 3600}))
     assert utilization._low_since(e, tmp_path, {"low_since": e.now - 40 * 3600}) == reset
     assert utilization._low_since(e, tmp_path, {"low_since": e.now - 3600}) == e.now - 3600
-    assert "срок" in promises._eta("Д-68") and promises._eta("Д-1") == ""
+    assert "срок" in promises._eta("Д-68").lower() and promises._eta("Д-1") == ""
 
 
 def test_fixed_side_grid_never_sends_long_lots_before_first_hour(tmp_path, monkeypatch):

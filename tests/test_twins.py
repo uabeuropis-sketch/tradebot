@@ -82,3 +82,20 @@ def test_nightly_saves_partial_after_live(tmp_path, monkeypatch):
     r = json.loads((tmp_path / "arena" / "lab" / "twins.json").read_text())
     assert r["partial"] is True and r["live"]["base"] and r["windows_planned"] == 4
     monkeypatch.setattr(twins, "run", real)
+
+
+def test_replay_survives_coin_without_history(tmp_path, monkeypatch):
+    """05.12 (#542): монета ядра без истории (TradFi XAU — пустой файл, новый листинг — свечи только в конце)
+    обнуляла пересечение шкалы — прогон «мало свечей», history-gate падал на всех PR. Теперь шкала — по монетам
+    с полной историей, новая монета торгует с первой своей свечи."""
+    monkeypatch.setenv("MAIN_STRATEGY", "v2")
+    _market(tmp_path / "m", hours=1700)
+    from tradebot.crypto.config import CryptoConfig
+    coins = CryptoConfig().coins
+    (tmp_path / "m" / "XAU.csv").write_text("t,open,high,low,close\n")               # TradFi: файла истории нет
+    late = (tmp_path / "m" / f"{coins[0]}.csv").read_text().splitlines()
+    new = tmp_path / "m" / "NEWC.csv"
+    new.write_text("\n".join([late[0]] + late[-50:]) + "\n")                          # листинг: последние 50 ч
+    monkeypatch.setenv("CORE_CTA_COINS", "XAU,NEWC")
+    r = twins.replay(tmp_path / "m", 1_700_000_400 + 1600 * 3600, twins.VARIANTS["V1"][1] | {"env": {"MAIN_STRATEGY": "v2"}})
+    assert "error" not in r and "ret" in r

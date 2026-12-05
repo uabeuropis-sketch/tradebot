@@ -203,3 +203,13 @@ def test_call_key_ignores_the_sample_of_the_main_reason():
     assert a == b and a != c
     tpl2 = "основной: мозг отклонил {n} из {n} заявок, чаще всего «{w}». Проверить, верна ли причина."
     assert k(tpl2.format(n=5, w="шок у BTC: SOL — ход 5")) == k(tpl2.format(n=9, w="шок у BTC: ADA — ход 2"))
+
+
+def test_one_minority_refusal_does_not_call_and_reason_order_keeps_the_key():
+    """Вызовы №653 и №655: 26 из 26 законных отказов и один «против рынка» звали Центра, а смена порядка и чисел
+    причин давала новый номер каждые 6 минут. Сторож: меньшинство (<33% отказов) не зовёт; ключ — без списка причин."""
+    a = "мозг отклонил 14 из 14 заявок за час — причины: кошелёк не дублирует ядро ×9, шок у BTC ×4, против рынка ×1"
+    b = "мозг отклонил 26 из 26 заявок за час — причины: шок у BTC ×16, кошелёк не дублирует ядро ×9, против рынка ×1"
+    assert oversight.reject_level(a, "call") == "watch" and oversight.reject_level(b, "call") == "watch"
+    assert oversight.reject_level("мозг отклонил 6 из 6 — причины: шок у BTC ×4, против рынка ×2", "call") == "call"
+    assert oversight._key("основной: " + a) == oversight._key("основной: " + b)

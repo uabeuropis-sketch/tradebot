@@ -138,7 +138,7 @@ def _key(text: str) -> str:
     """Ключ без чисел: та же беда с новыми цифрами — не новая беда.
     03.12 (вызовы №238–247: простой депозита звонил каждые 3 мин): список причин отказов и «мозг снял директивы»
     меняются каждую минуту — это подробности той же беды, в ключ они не входят."""
-    text = re.split(r"\. (?:Отказы за|Главные причины отказов|Мозг снял)", text)[0]
+    text = re.split(r"\. (?:Отказы за|Главные причины отказов|Мозг снял)| — причины: ", text)[0]   # №653/№655: порядок причин — подробность
     # 05.12 (вызовы №650 → №651): «чаще всего «шок у BTC: SOL — …»» — пример причины меняется с монетой, и та же беда
     # звонила новым номером. В ключ идёт только КЛАСС главной причины (reason_class), пример — подробность.
     m = re.search(r"чаще всего «", text)
@@ -266,10 +266,21 @@ def reject_level(rej: str, lvl: str) -> str:
     не включает семью в этом режиме, распределитель не дал рукаву доли), отказы законны — наблюдение, а не вызов Центра.
     Хоть одна другая причина (законы, директивы, данные) — прежний уровень."""
     tail = rej.split("причины:", 1)[1] if "причины:" in rej else ""
-    parts = [p.strip().rsplit(" ×", 1)[0] for p in tail.split(", ") if p.strip()]
-    if parts and all(starve_level(p) == "watch" for p in parts):     # одна мерка с простоем бота (№643)
+    parts = []
+    for p in (x.strip() for x in tail.split(", ") if x.strip()):
+        w, _, k = p.rpartition(" ×")
+        parts.append((w, int(k)) if w and k.isdigit() else (p, 1))
+    if parts and all(starve_level(w) == "watch" for w, _ in parts):     # одна мерка с простоем бота (№643)
+        return "watch"
+    # 05.12 (вызовы №653, №655): «26 из 26 — шок у BTC ×16, кошелёк не дублирует ядро ×9, против рынка ×1» звал Центра
+    # из-за ОДНОГО отказа меньшинства. Вызов — если не-законные причины держат хотя бы REJECT_LOUD_SHARE отказов.
+    loud = sum(k for w, k in parts if starve_level(w) != "watch")
+    if parts and loud < REJECT_LOUD_SHARE * sum(k for _, k in parts):
         return "watch"
     return lvl
+
+
+REJECT_LOUD_SHARE = float(os.getenv("OVERSIGHT_REJECT_LOUD_SHARE", "0.33"))
 
 
 def starved(path: Path, now: float, hours: float) -> dict:

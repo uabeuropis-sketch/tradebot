@@ -2243,3 +2243,54 @@ time_utc,client_order_id,symbol,side,position_side,qty,note
 2026-12-05T22:32:42,sync-USDJPYUSDT-L-1796509961,USDJPYUSDT,BUY,LONG,0.601,пропуск: биржа требует подписать соглашение по контракту
 2026-12-05T22:32:42,sync-USDJPYUSDT-L-1796509961,USDJPYUSDT,SYNC,LONG,0.601966,догон: на бирже 0, нужно 0.601966
 2026-12-05T22:33:07,mrc-15900-ICP-cta.in.half.na,ICPUSDT,SELL,SHORT,100.1,отправлен по рынку: лимитки maker отклонены биржей (цена шла через уровень)
+2026-12-05T22:35:47,sync-BTCUSDT-S-1796510146,BTCUSDT,BUY,SHORT,0.000908813,пропуск: доля меньше шага биржи
+2026-12-05T22:35:47,sync-BTCUSDT-S-1796510146,BTCUSDT,SYNC,SHORT,0.000908813,урезано: на бирже 0.002, нужно 0.00109119
+2026-12-05T22:38:52,sync-BTCUSDT-S-1796510331,BTCUSDT,BUY,SHORT,0.000908618,пропуск: доля меньше шага биржи
+2026-12-05T22:38:52,sync-BTCUSDT-S-1796510331,BTCUSDT,SYNC,SHORT,0.000908618,урезано: на бирже 0.002, нужно 0.00109138
+2026-12-05T22:41:57,sync-BTCUSDT-S-1796510516,BTCUSDT,BUY,SHORT,0.000908605,пропуск: доля меньше шага биржи
+2026-12-05T22:41:57,sync-BTCUSDT-S-1796510516,BTCUSDT,SYNC,SHORT,0.000908605,урезано: на бирже 0.002, нужно 0.0010914
+2026-12-05T22:45:03,sync-BTCUSDT-S-1796510702,BTCUSDT,BUY,SHORT,0.000909004,пропуск: доля меньше шага биржи
+2026-12-05T22:45:03,sync-BTCUSDT-S-1796510702,BTCUSDT,SYNC,SHORT,0.000909004,урезано: на бирже 0.002, нужно 0.001091
+2026-12-05T22:46:02,mrc-15901-BNB-sch.in.half.na,BNBUSDT,SELL,SHORT,0.44,отправлен лимиткой maker 425.98
+2026-12-05T22:46:04,mrc-15902-BTC-sch.in.half.na,BTCUSDT,SELL,SHORT,0.003,отправлен лимиткой maker 43412.8
+2026-12-05T22:47:07,mrc-15901-BNB-sch.in.half.na-mkt,BNBUSDT,SELL,SHORT,0.44,лимитка не исполнилась — остаток по рынку
+2026-12-05T22:52:55,sync-USDJPYUSDT-L-1796511175,USDJPYUSDT,BUY,LONG,0.602,пропуск: биржа требует подписать соглашение по контракту
+2026-12-05T22:52:55,sync-USDJPYUSDT-L-1796511175,USDJPYUSDT,SYNC,LONG,0.602285,догон: на бирже 0, нужно 0.602285
+2026-12-05T22:59:03,mrc-15969-BNB-sch.add.half.na,BNBUSDT,SELL,SHORT,0.28,отправлен лимиткой maker 422.57 (попытка 2)
+2026-12-05T22:59:04,mrc-15970-BTC-sch.add.half.na,BTCUSDT,SELL,SHORT,0.002,отправлен лимиткой maker 42903
+2026-12-05T23:00:03,mrc-15971-ALGO-cta.add.half.na,ALGOUSDT,BUY,LONG,1181.9,отправлен лимиткой maker 0.12869 (попытка 2)
+2026-12-05T23:00:06,mrc-15972-BNB-cta.add.half.na,BNBUSDT,SELL,SHORT,0.33,отправлен по рынку: лимитки maker отклонены биржей (цена шла через уровень)
+2026-12-05T23:00:07,mrc-15973-NEAR-sch.in.half.na,NEARUSDT,SELL,SHORT,68.7,отправлен лимиткой maker 2.794
+2026-12-05T23:00:07,mrc-15974-NEAR-sch.out.exit.na,NEARUSDT,BUY,SHORT,9,отправлен (закрытие 87% позиции биржи)
+2026-12-05T23:00:08,mrc-15975-CRV-cta.add.half.na,CRVUSDT,SELL,SHORT,952.2,отправлен лимиткой maker 0.1269
+2026-12-05T23:00:09,mrc-15976-ETC-cta.add.half.na,ETCUSDT,SELL,SHORT,39.8,отправлен лимиткой maker 4.245
+2026-12-05T23:00:11,mrc-15977-ETH-cta.add.half.na,ETHUSDT,SELL,SHORT,0.11,отправлен лимиткой maker 1320.24 (попытка 2)
+2026-12-05T23:00:14,mrc-15978-FIL-cta.add.half.na,FILUSDT,SELL,SHORT,328.9,отправлен лимиткой maker 0.3937 (попытка 3)
+2026-12-05T23:00:15,mrc-15979-INJ-cta.add.half.na,INJUSDT,SELL,SHORT,24.5,отправлен лимиткой maker 4.854
+2026-12-05T23:00:16,mrc-15980-NEAR-sch.in.half.na,NEARUSDT,SELL,SHORT,68.7,отправлен лимиткой maker 2.787
+2026-12-05T23:00:16,mrc-15981-NEAR-sch.out.exit.na,NEARUSDT,BUY,SHORT,1.2,отправлен (закрытие 87% позиции биржи)
+2026-12-05T23:00:18,mrc-15982-PEPE-cta.add.half.na,1000PEPEUSDT,SELL,SHORT,63200,отправлен лимиткой maker 0.002967 (попытка 2)
+2026-12-05T23:00:20,mrc-15983-NEAR-sch.in.half.na,NEARUSDT,SELL,SHORT,68.8,отправлен лимиткой maker 2.787 (попытка 2)
+2026-12-05T23:00:20,mrc-15984-NEAR-sch.out.exit.na,NEARUSDT,BUY,SHORT,119.8,отправлен (закрытие 87% позиции биржи)
+2026-12-05T23:00:21,mrc-15985-SEI-cta.add.half.na,SEIUSDT,SELL,SHORT,6060,отправлен лимиткой maker 0.02891
+2026-12-05T23:00:23,mrc-15986-NEAR-sch.in.half.na,NEARUSDT,SELL,SHORT,68.8,отправлен лимиткой maker 2.789
+2026-12-05T23:00:23,mrc-15987-NEAR-sch.out.exit.na,NEARUSDT,BUY,SHORT,15.5,отправлен (закрытие 87% позиции биржи)
+2026-12-05T23:00:24,mrc-15988-NEAR-sch.in.half.na,NEARUSDT,SELL,SHORT,68.8,отправлен лимиткой maker 2.787
+2026-12-05T23:00:24,mrc-15989-NEAR-sch.out.exit.na,NEARUSDT,BUY,SHORT,2,отправлен (закрытие 87% позиции биржи)
+2026-12-05T23:00:25,mrc-15990-NEAR-sch.in.half.na,NEARUSDT,SELL,SHORT,68.8,отправлен лимиткой maker 2.785
+2026-12-05T23:00:25,mrc-15991-NEAR-sch.out.exit.na,NEARUSDT,BUY,SHORT,0.3,отправлен (закрытие 87% позиции биржи)
+2026-12-05T23:00:27,mrc-15992-NEAR-sch.in.half.na,NEARUSDT,SELL,SHORT,68.7,отправлен лимиткой maker 2.783 (попытка 2)
+2026-12-05T23:00:27,mrc-15993-NEAR-sch.out.exit.na,NEARUSDT,BUY,SHORT,0.0870198,пропуск: доля меньше шага биржи
+2026-12-05T23:01:02,mrc-15994-AAVE-rel.in.half.na,AAVEUSDT,SELL,SHORT,2.53,отправлен лимиткой maker 75.64
+2026-12-05T23:01:03,mrc-15995-ATOM-rel.in.half.na,ATOMUSDT,BUY,LONG,195.8,отправлен лимиткой maker 0.98
+2026-12-05T23:01:04,mrc-15996-ETH-sch.in.half.na,ETHUSDT,SELL,SHORT,0.08,отправлен лимиткой maker 1318.99
+2026-12-05T23:01:12,mrc-15973-NEAR-sch.in.half.na-mkt,NEARUSDT,SELL,SHORT,68.7,лимитка не исполнилась — остаток по рынку
+2026-12-05T23:01:12,mrc-15975-CRV-cta.add.half.na-mkt,CRVUSDT,SELL,SHORT,952.2,лимитка не исполнилась — остаток по рынку
+2026-12-05T23:01:13,mrc-15976-ETC-cta.add.half.na-mkt,ETCUSDT,SELL,SHORT,39.8,лимитка не исполнилась — остаток по рынку
+2026-12-05T23:01:17,mrc-15978-FIL-cta.add.half.na--mkt,FILUSDT,SELL,SHORT,328.9,лимитка не исполнилась — остаток по рынку
+2026-12-05T23:04:21,sync-NEARUSDT-S-1796511860,NEARUSDT,BUY,SHORT,333.6,отправлен (закрытие 97% позиции биржи)
+2026-12-05T23:04:21,sync-NEARUSDT-S-1796511860,NEARUSDT,SYNC,SHORT,333.627,урезано: на бирже 343.9, нужно 10.2732
+2026-12-05T23:08:02,mrc-15997-XRP-hed.in.half.na,XRPUSDT,BUY,LONG,421.1,отправлен лимиткой maker 0.7305
+2026-12-05T23:15:01,mrc-15998-ETH-sch.out.rev.na,ETHUSDT,BUY,SHORT,0.08,отправлен (закрытие 22% позиции биржи)
+2026-12-05T23:23:06,mrc-15999-XRP-hed.add.half.na,XRPUSDT,BUY,LONG,263.4,отправлен по рынку: лимитки maker отклонены биржей (цена шла через уровень)
+2026-12-05T23:23:06,mrc-16000-ZEC-sch.in.half.na,ZECUSDT,BUY,LONG,0.22,отправлен лимиткой maker 825.6

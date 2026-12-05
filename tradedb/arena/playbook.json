@@ -4,7 +4,8 @@
    "ladder",
    "grid",
    "dca",
-   "ladder·v1"
+   "ladder·v1",
+   "grid·адаптив 5м"
   ],
   "выключать": [],
   "неясно": [
@@ -13,19 +14,25 @@
    "flush",
    "ladder·адаптив 1м",
    "fastbo·15м",
+   "trend",
    "dca·v1",
    "ladder·адаптив 15м",
-   "trend",
-   "grid·адаптив 5м",
    "grid·адаптив 15м",
    "ladder·адаптив 5м",
    "breakout·адаптив 1м",
+   "turtle_soup",
    "grid·адаптив 1м",
+   "whale_follow",
+   "rsi2_crypto",
    "coin",
    "pairs",
+   "early_turn",
+   "cta_always",
+   "pairs_ethbtc",
    "breakout",
    "grid·v1",
    "relval",
+   "cta15",
    "pyramid"
   ]
  },
@@ -34,30 +41,52 @@
    "ladder",
    "grid",
    "dca",
-   "grid·адаптив 5м"
-  ],
-  "выключать": [],
-  "неясно": [
-   "trend",
+   "ladder·адаптив 1м",
+   "ladder·адаптив 15м",
+   "ladder·адаптив 5м",
+   "grid·адаптив 5м",
    "breakout",
+   "trend",
+   "grid·адаптив 15м",
+   "grid·адаптив 1м"
+  ],
+  "выключать": [
+   "scalp",
+   "early_turn",
+   "scalp_trail",
+   "scalp_trail1",
+   "hedge",
+   "pairs"
+  ],
+  "неясно": [
    "flush",
    "pyramid",
-   "hedge",
-   "retest_short",
    "coin",
-   "fastbo·5м",
-   "rsi2_crypto",
-   "relval",
-   "fastbo·15м",
+   "retest_short",
    "rally_short",
-   "ladder·v1",
+   "whale_follow",
+   "rsi2_crypto",
+   "turtle_soup",
+   "fastbo·5м",
+   "rally_short50",
+   "relval",
+   "london_break",
+   "holy_grail",
+   "strong_weak",
+   "nr7",
+   "fastbo·15м",
    "edge",
    "trend_mtf",
+   "breakdown_short",
+   "ladder·v1",
+   "grid_to_trend",
+   "session_handoff",
+   "lower_high_short",
+   "retest_short_w3",
+   "vol_breakout",
    "fastbo",
    "dca·v1",
-   "rally_short50",
-   "turtle_soup",
-   "early_turn"
+   "boll_fade"
   ]
  },
  "бурно, BTC растёт": {
@@ -129,7 +158,9 @@
    "breakout·адаптив 5м",
    "dca·v1",
    "breakout·адаптив 15м",
-   "coin·15м"
+   "early_turn",
+   "coin·15м",
+   "turtle_soup"
   ]
  },
  "средне, BTC падает": {
@@ -148,12 +179,24 @@
   "неясно": [
    "dca·v1",
    "grid·адаптив 5м",
+   "trend",
+   "breakout",
    "coin",
    "scalp",
-   "trend",
+   "ladder·адаптив 5м",
+   "ladder·адаптив 1м",
+   "grid_to_trend",
+   "ladder·адаптив 15м",
    "pyramid",
-   "breakout",
-   "pairs"
+   "pairs",
+   "strong_weak",
+   "edge",
+   "turtle_soup",
+   "supertrend",
+   "rally_short",
+   "retest_short_w3",
+   "squeeze_ride",
+   "early_turn"
   ]
  },
  "средне, BTC растёт": {
@@ -165,7 +208,6 @@
    "grid·адаптив 5м"
   ],
   "выключать": [
-   "trend",
    "ladder",
    "ladder·адаптив 5м",
    "fastbo",
@@ -174,6 +216,7 @@
    "trend·v1"
   ],
   "неясно": [
+   "trend",
    "dca·v1",
    "ladder·адаптив 1м",
    "dca",
@@ -181,9 +224,9 @@
    "breakout·адаптив 15м",
    "flush",
    "breakout",
+   "pairs",
    "breakout·адаптив 5м",
    "coin·15м",
-   "pairs",
    "grid·v1",
    "coin",
    "relval",
@@ -195,27 +238,39 @@
   "выключать": [],
   "неясно": [
    "ladder",
-   "grid",
    "trend",
+   "grid",
    "dca",
    "coin",
    "ladder·v1",
    "ladder·адаптив 1м",
    "ladder·адаптив 15м",
+   "rsi2_crypto",
+   "grid·адаптив 5м",
+   "edge",
    "fastbo",
    "pyramid"
   ]
  },
  "тихо, BTC падает": {
-  "включать": [],
+  "включать": [
+   "ladder",
+   "grid"
+  ],
   "выключать": [],
   "неясно": [
-   "ladder",
    "dca",
-   "rsi2_crypto",
-   "grid",
-   "fastbo",
+   "breakout",
+   "news_confirm",
+   "breakdown_short",
    "pyramid",
+   "vol_breakout",
+   "cta15",
+   "rsi2_crypto",
+   "turtle",
+   "grid_to_trend",
+   "rally_short50",
+   "fastbo",
    "coin",
    "flush"
   ]

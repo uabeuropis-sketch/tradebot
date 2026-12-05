@@ -624,6 +624,13 @@ def d_crane(tmp):
         sl = e.account.sleeves["trend"]
         sl.realized -= 0.08 * sl.equity(e.prices)
         e.crane.tick(e)
+        from . import crane as _cr
+        if _cr._no_pause():
+            # 05.12 правило 8: позиции закрыты (закон −7,5%), капсула не выключена, дальше четверть размера
+            if sl.pos(coin).qty or e.crane.mult("trend") > 0.25 + 1e-9:
+                return "fail", "капсула −8% от пика, а позиции открыты или размер не урезан до четверти"
+            _ = bot
+            return "ok", "капсула −8% от пика: позиции закрыты, дальше четверть размера до +2,5% (без выключения)"
         if sl.pos(coin).qty or "trend" not in e.bot_paused:
             return "fail", "капсула −8% от пика, а позиции открыты или она не выключена"
         q, v, _ = e.brain._check_open("trend", coin, 100 / px, px, False)

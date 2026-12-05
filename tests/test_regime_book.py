@@ -365,6 +365,7 @@ def test_reflow_message_not_repeated_after_restart(tmp_path, monkeypatch):
 
 def test_shock_grid_works_on_calm_coins_only(tmp_path, monkeypatch):
     """04.12 «нет плохих ботов»: шок у BTC — сетка работает на монетах в своём боковике, монету в ходе не трогает."""
+    monkeypatch.setenv("GRID_SHOCK_HALF_MAIN", "off")    # 05.12: здесь проверяется сам отказ (в ядре теперь ×0,5)
     from tradebot.crypto.market import Bar
     e = _main(tmp_path, monkeypatch)
     e.desk.state = -1
@@ -497,6 +498,7 @@ def test_book_message_only_on_regime_change(tmp_path, monkeypatch):
 def test_main_grid_in_shock_takes_calm_extra_instruments(tmp_path, monkeypatch):
     """04.12 аудитор (закон №2): все 20 альтов сетки основного в шоке связаны с BTC — мозг даёт ей спокойные
     запасные инструменты (золото, валюта Bybit) со своим шагом; вне шока они уходят; отказ называет причину по монете."""
+    monkeypatch.setenv("GRID_SHOCK_HALF_MAIN", "off")    # 05.12: здесь проверяется сам отказ (в ядре теперь ×0,5)
     from tradebot.crypto import drills
     from tradebot.crypto.market import Bar
     monkeypatch.setenv("GRID_SHOCK_EXTRA", "XAU,EURUSD")

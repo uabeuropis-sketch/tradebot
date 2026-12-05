@@ -435,11 +435,27 @@ class BybitDemoMirror(AutoScale):
                     continue
             self.pending.pop(cid, None)
             step = self.rules[o["sym"]]["step"]
+            mcid = (cid[:30] + "-mkt")[:36]
+            if o["reduce"]:
+                # 05.12 (дежурство, 110017 «current position is zero»): пока лимитка закрытия ждала, позицию закрыл
+                # стоп биржи или сверка — остаток закрытия не больше живой позиции, как в _close.
+                try:
+                    have = self._pos_size(o["sym"], o["pos_side"])
+                except Exception:  # noqa: BLE001 — не знаем позицию: сверка позиций доделает
+                    continue
+                if have < left:
+                    self.stat["skipped"] += 1
+                    self._log(mcid, o["sym"], o["side"], o["pos_side"], left - have,
+                              "лимитка закрытия: позицию уже закрыли (стоп биржи/сверка) — остаток не добираю")
+                left = min(left, have)
             left = math.floor(left / step + 1e-6) * step
             if left <= 0:
                 continue
-            mcid = (cid[:30] + "-mkt")[:36]
-            self._send(o["sym"], o["side"], o["pos_side"], left, o["reduce"], mcid, False)
+            try:
+                self._send(o["sym"], o["side"], o["pos_side"], left, o["reduce"], mcid, False)
+            except RuntimeError as e:      # одна заявка не останавливает разбор остальных лимиток
+                self.stat["last_error"] = f"{time.strftime('%m-%d %H:%M', time.gmtime())} лимитки: {e}"[:300]
+                continue
             self.last_fill[o["sym"]] = now
             self.stat["maker_market"] += 1
             self._log(mcid, o["sym"], o["side"], o["pos_side"], left,

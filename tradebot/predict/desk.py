@@ -127,9 +127,23 @@ def realized_sigma(closes: list[float]) -> float | None:
     return math.sqrt(sum((x - m) ** 2 for x in r) / (len(r) - 1)) * math.sqrt(24 * 365)
 
 
+def units_ok(markets: list[dict], spot: float) -> bool:
+    """05.12: страйки серии в тех же единицах, что наша цена (SHIB за 1 млн, «1000PEPE» и т.п. — модель дала бы
+    вероятность ~0/1 и ложный перевес). Медиана страйков должна лежать в 0,5–2 цены монеты."""
+    ks = sorted(_f(m.get("floor_strike") or m.get("cap_strike")) for m in markets
+                if (m.get("floor_strike") or m.get("cap_strike")) is not None)
+    ks = [k for k in ks if k > 0]
+    if not ks or spot <= 0:
+        return True
+    r = ks[len(ks) // 2] / spot
+    return 0.5 <= r <= 2.0
+
+
 def pick(markets: list[dict], spot: float, sigma_y: float, now: float) -> list[dict]:
     """Лучшая ставка на каждое событие: сторона, цена, модель, перевес."""
     best: dict[str, dict] = {}
+    if not units_ok(markets, spot):
+        return []
     for m in markets:
         if str(m.get("status", "")).lower() not in ("open", "active"):
             continue
@@ -333,6 +347,7 @@ class EventsDesk:
                 continue
             self.st["seen"] += len(mk)
             dg["markets"] = max(dg.get("markets", 0), len(mk))
+            dg["units_ok"] = units_ok(mk, ss[0])
             dg["in_window"] = max(dg.get("in_window", 0), sum(1 for m in mk if T_MIN_H <= (ts(m.get("close_time")) - now) / 3600 <= T_MAX_H))
             coin_used = sum(x["qty"] * (x["px"] + FEE) for x in self.st["pos"].values() if x["coin"] == coin)
             tm = self.type_mult(series)

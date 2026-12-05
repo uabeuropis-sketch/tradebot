@@ -541,6 +541,15 @@ def _is_main(e) -> bool:
     return getattr(e, "arena_names", None) is None and bool(getattr(e, "v2", False))
 
 
+def _tf_own_market(e, bot_name: str) -> bool:
+    """TradFi-заявка судится по своему рынку (режим инструмента, часы базовой биржи, без плана крипты): на арене —
+    всегда; на основном — всем, кроме запасной сетки шока (её допуск задаёт режим крипты, shock_pool)."""
+    if not _is_main(e):
+        return True
+    b = next((x for x in getattr(e, "bots", []) if x.name == bot_name), None)
+    return b is None or family(b) not in MEANREV
+
+
 def shock_pool(e, b) -> list[str]:
     """Монеты, из которых мозг выбирает спокойные для сетки в шоке: свои + (основной счёт, семья «сетка») запасные."""
     own = list(getattr(b, "coins", []) or [])
@@ -758,12 +767,20 @@ def refuse(e, bot_name: str, coin: str | None = None, q: float = 0.0) -> str:
     if not on():
         return ""
     key = regime_for(e, coin)
+    from . import tradfi
+    tf_own = bool(coin) and tradfi.is_tradfi(coin) and _tf_own_market(e, bot_name)
+    if tf_own and _is_main(e):
+        # 05.12 (PR 542: TradFi в CTA ядра основного) — на основном TradFi вне запасных сеток шока судится по СВОЕМУ
+        # рынку, как на арене: режим инструмента, а не режим крипты (корень — проверки «not _is_main» писались, когда
+        # TradFi на основном был только запасной сеткой шока). Сторож — tests/test_tradfi_regime.py.
+        h = (getattr(e, "hist", None) or {}).get(coin) or []
+        key = tradfi.own_key(coin, h) or key
     if not key:
         return ""
-    from . import tradfi
-    if coin and q and not _is_main(e) and tradfi.is_tradfi(coin):
-        # 04.12: арена — вход в TradFi только пока базовый рынок открыт на всю жизнь лота (гэп на открытии стоп не
+    if coin and q and tf_own:
+        # 04.12: вход в TradFi только пока базовый рынок открыт на всю жизнь лота (гэп на открытии стоп не
         # закроет; раньше это проверялось лишь у сетки основного в шоке). Строже по риску, выходы не трогает.
+        # 05.12: и на основном (CTA ядра) — в субботу 15:13 UTC CTA открыл USDJPY при закрытом межбанке.
         w = tradfi.lot_window(coin, getattr(e, "now", 0) or 0, float(os.getenv("TRADFI_LOT_MIN", "60")) * 60)
         if w:
             return w
@@ -797,8 +814,8 @@ def refuse(e, bot_name: str, coin: str | None = None, q: float = 0.0) -> str:
             return f"книга режимов: в режиме «{REGIME_NAMES[mk]}» доля бота 0, капитал у подходящих стратегий"
     if coin is None or not q or os.getenv("BRAIN_PLAN", "on").lower() in ("off", "no", "0"):
         return ""
-    if tradfi.is_tradfi(coin) and not _is_main(e):
-        return ""                # 04.12: план мозга «в падении только шорт» — про крипту; у TradFi арены своя сторона
+    if tf_own:
+        return ""                # 04.12: план мозга «в падении только шорт» — про крипту; у TradFi своя сторона (и на основном)
     bp = plan_of(e).get("bots", {}).get(bot_name)
     if bp is None:
         return ""

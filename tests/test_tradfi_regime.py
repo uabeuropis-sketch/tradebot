@@ -124,3 +124,30 @@ def test_arena_fx_grid_step_from_atr(tmp_path):
     st = g.coin_step
     assert "XAU" not in st and 0.0015 <= st["EURUSD"] < 0.005 and g.step_of("EURUSD") == st["EURUSD"]
     assert g.step_of("XAU") == 0.02
+
+
+def _main_e(ts, state=-1, shock=0):
+    cta = SimpleNamespace(name="cta", family="trend")
+    grid = SimpleNamespace(name="grid", family="grid")
+    desk = SimpleNamespace(t=1, state=state, shock_until=shock)
+    return SimpleNamespace(desk=desk, now=ts, hist={"USDJPY": _trend(700, up=True), "XAU": _trend(700)},
+                           arena_names=None, v2=True, bots=[cta, grid], events=[])
+
+
+def test_main_core_tradfi_follows_own_market_hours_and_plan(monkeypatch):
+    """05.12 класс «правила TradFi только для арены»: PR 542 поставил TradFi в CTA ядра основного, а проверки своего
+    рынка были за `not _is_main` — в субботу 15:13 UTC CTA открыл USDJPY при закрытом межбанке, а шорты EURUSD/GBPUSD
+    резал план мозга крипты («шок: только по ходу BTC»). На основном TradFi стратегий (не запасных сеток шока)
+    судится по своему рынку: часы базовой биржи, свой режим, без плана крипты."""
+    import datetime as dt
+    from zoneinfo import ZoneInfo
+    monkeypatch.setenv("REGIME_BOOK", "on")
+    sat = dt.datetime(2026, 12, 5, 10, 13, tzinfo=ZoneInfo("America/New_York")).timestamp()
+    assert "закрыт" in regime_book.refuse(_main_e(sat), "cta", "USDJPY", 1.0)
+    tue = dt.datetime(2026, 12, 8, 10, 0, tzinfo=ZoneInfo("America/New_York")).timestamp()
+    e = _main_e(tue)
+    monkeypatch.setattr(regime_book, "plan_of", lambda e_: {"bots": {"cta": {"on": True, "sides": [-1], "coins": []}}})
+    why = regime_book.refuse(e, "cta", "USDJPY", 1.0)
+    assert "план мозга" not in why and "закрыт" not in why, why
+    # запасная сетка шока на основном — по-прежнему по режиму крипты (как было)
+    assert regime_book._tf_own_market(e, "grid") is False and regime_book._tf_own_market(e, "cta") is True

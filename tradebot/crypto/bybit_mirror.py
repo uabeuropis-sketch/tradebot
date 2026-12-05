@@ -40,6 +40,9 @@ from .mirror import STOP_MOVE, AutoScale, _decimals, client_id, close_fraction, 
 PX_KEEP = 3000
 
 
+NEED_AGREEMENT = "110126"     # Bybit: «You must sign the required agreement before trading this contract»
+
+
 def _base_cid(cid: str) -> str:
     """Номер заявки без хвостов перевыставления и добора по рынку (-r1, -mkt)."""
     for tail in ("-mkt",):
@@ -83,6 +86,7 @@ class BybitDemoMirror(AutoScale):
         self.base = None
         self.q: queue.Queue = queue.Queue(maxsize=2000)
         self.rules: dict[str, dict] = {}
+        self.agreement: set[str] = set()          # символы, где биржа требует подписать соглашение (110126)
         self.rest: dict[tuple, float] = {}
         self.targets: dict | None = None     # (монета, сторона) -> (позиция всех ботов основного, цена); None — ещё не знаем
         self.drift: dict[tuple, int] = {}    # (символ, сторона) -> сколько сверок подряд позиция не та
@@ -144,7 +148,8 @@ class BybitDemoMirror(AutoScale):
                     p["cursor"] = cursor
                 res = self._req("GET", "/v5/market/instruments-info", p)
                 for s in res.get("list", []):
-                    if s.get("quoteCoin") != "USDT" or s.get("status", "Trading") != "Trading":
+                    if (s.get("quoteCoin") != "USDT" or s.get("status", "Trading") != "Trading"
+                            or s["symbol"] in self.agreement):
                         continue
                     lot, pf = s.get("lotSizeFilter") or {}, s.get("priceFilter") or {}
                     self.rules[s["symbol"]] = {"step": float(lot.get("qtyStep") or 0.001),
@@ -250,7 +255,21 @@ class BybitDemoMirror(AutoScale):
         self.rest[k] = want - n
         closing = (side == "SELL") == (pos_side == "LONG")
         self.side_report("paper_px", self._remember_px, cid, price)
-        kind = self._send(sym, side, pos_side, n, closing, cid, maker)
+        try:
+            kind = self._send(sym, side, pos_side, n, closing, cid, maker)
+        except RuntimeError as e:
+            if NEED_AGREEMENT not in str(e):
+                raise
+            # 05.12: контракт требует подписанного соглашения биржи (TradFi Bybit: золото, нефть, валюта, индексы —
+            # «110126 You must sign the required agreement»). Корень: ошибка сверки прерывала цикл reconcile на этом
+            # символе, и остальные монеты не догонялись; заявка повторялась каждую минуту. Символ снимается с зеркала
+            # до перезапуска (основной на бумаге его держит), причина — в mirror_*.json → agreement.
+            self.rules.pop(sym, None)
+            self.agreement.add(sym)
+            self.stat["agreement"] = sorted(self.agreement)
+            self.stat["skipped"] += 1
+            self._log(cid, sym, side, pos_side, n, "пропуск: биржа требует подписать соглашение по контракту")
+            return
         self.stat["sent"] += 1
         self.stat["last_order"] = f"{time.strftime('%m-%d %H:%M', time.gmtime())} {side} {pos_side} {n:g} {sym} ({cid})"
         self._log(cid, sym, side, pos_side, n, "отправлен" + kind)
@@ -470,7 +489,9 @@ class BybitDemoMirror(AutoScale):
             if r is None:
                 self.stat["skipped"] += 1
                 self.stat["no_coin"] += 1
-                self._log(cid, f["coin"], side, pos_side, qty, "пропуск: монеты нет на Bybit")
+                agr = any(sym in self.agreement for sym, _ in candidates(f["coin"]))
+                self._log(cid, f["coin"], side, pos_side, qty, "пропуск: " + (
+                    "биржа требует подписать соглашение по контракту" if agr else "монеты нет на Bybit"))
                 continue
             sym, mult = r
             self.last_fill[sym] = time.time()

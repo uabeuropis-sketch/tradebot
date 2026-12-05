@@ -42,6 +42,14 @@
    "why": "набирает выборку: 10 из 30 сделок"
   },
   {
+   "bot": "pyramid",
+   "status": "",
+   "trades": 0,
+   "avg": null,
+   "verdict": "без паспорта",
+   "why": "стратегии нет в config/passports.csv"
+  },
+  {
    "bot": "relval",
    "status": "боевая (только боковик)",
    "trades": 4,
@@ -68,10 +76,10 @@
   {
    "bot": "sch_grid_short",
    "status": "учебная (пауза мозга после 11 убытков подряд)",
-   "trades": 28,
-   "avg": 0.64,
+   "trades": 34,
+   "avg": 0.7,
    "verdict": "держать",
-   "why": "набирает выборку: 28 из 30 сделок"
+   "why": "34 сделок, средний $+0.70"
   },
   {
    "bot": "sch_strong_weak",
@@ -156,10 +164,10 @@
   {
    "bot": "sch_flush",
    "status": "учебная",
-   "trades": 6,
-   "avg": -1.25,
+   "trades": 7,
+   "avg": -1.9,
    "verdict": "держать",
-   "why": "набирает выборку: 6 из 30 сделок"
+   "why": "набирает выборку: 7 из 30 сделок"
   },
   {
    "bot": "sch_hedge_a1",
@@ -180,10 +188,10 @@
   {
    "bot": "sch_pairs",
    "status": "учебная",
-   "trades": 7,
-   "avg": -0.14,
+   "trades": 8,
+   "avg": -0.17,
    "verdict": "держать",
-   "why": "набирает выборку: 7 из 30 сделок"
+   "why": "набирает выборку: 8 из 30 сделок"
   },
   {
    "bot": "sch_liq_snap",
@@ -229,5 +237,7 @@
  "retire": [
   "grid"
  ],
- "no_passport": []
+ "no_passport": [
+  "pyramid"
+ ]
 }

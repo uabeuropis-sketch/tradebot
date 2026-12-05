@@ -1,6 +1,6 @@
 # Сервер: версия и настройки
 
-- Стоит версия: 7b435367472d; отклонённых версий: 23
+- Стоит версия: e67e0b2dea5e; отклонённых версий: 23
 - Службы и таймеры из репозитория ставятся сами: да
 - Команда замены ключей tradebot-key: есть
 
@@ -57,7 +57,9 @@
   CORE_CTA_SHARE_DOWN = 0.20
   CORE_NEUTRAL_SHARE_DOWN = 0.10
   CORE_NEUTRAL_SHARE_RANGE = 0.10
+  CORE_NEUTRAL_SHARE_SHOCK = 0.10
   CORE_NEUTRAL_SHARE_UP = 0.10
+  CORE_PYRAMID_SHARE = 0.10
   CORE_SIDE_RISK = 0.03
   COUNCIL = on
   COUNCIL_AI = on

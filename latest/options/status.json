@@ -1,13 +1,13 @@
 {
- "time_utc": "2026-12-05T12:35:19Z",
+ "time_utc": "2026-12-05T13:35:23Z",
  "capital": 100000.0,
- "equity": 96583.59,
- "pnl": -3416.41,
- "pnl_pct": -0.0342,
+ "equity": 96532.33,
+ "pnl": -3467.67,
+ "pnl_pct": -0.0347,
  "peak": 112964.66,
- "day_pnl": -86.64,
- "open_risk": 2376.21,
- "net_delta": -553.73,
+ "day_pnl": -137.9,
+ "open_risk": 2140.25,
+ "net_delta": -904.85,
  "paused": "",
  "open": [
   {
@@ -19,7 +19,7 @@
    "entry_cf": -986.0,
    "pnl": 21.9,
    "risk": 986.2,
-   "days_left": 19.4,
+   "days_left": 19.3,
    "why": "стрэддл 277, 20 дн., премия $9.86 (3.6% цены), IV 16%",
    "decision": "ОП-Р-354"
   },
@@ -30,24 +30,11 @@
    "venue": "deribit",
    "kind": "credit",
    "entry_cf": 100.86,
-   "pnl": 40.62,
+   "pnl": 39.66,
    "risk": 816.43,
    "days_left": 12.8,
    "why": "колл-спред 56000/59000, 13 дн., дельта 0.20, премия $336.21 из ширины $3,000.00",
    "decision": "ОП-Р-617"
-  },
-  {
-   "id": "ОП14",
-   "bot": "opt_cal",
-   "under": "ETH",
-   "venue": "deribit",
-   "kind": "debit",
-   "entry_cf": -229.23,
-   "pnl": -70.86,
-   "risk": 235.96,
-   "days_left": 5.8,
-   "why": "календарь 1400: продаём 6 дн. (IV 144%), покупаем 20 дн. (IV 119%), дебет $57.31",
-   "decision": "ОП-Р-649"
   },
   {
    "id": "ОП15",
@@ -56,14 +43,14 @@
    "venue": "deribit",
    "kind": "credit",
    "entry_cf": 72.99,
-   "pnl": -37.21,
+   "pnl": -58.04,
    "risk": 337.63,
    "days_left": 12.8,
    "why": "кондор 32000/36000 — 54000/58000, 13 дн., премия $729.89 из ширины $4,000.00",
    "decision": "ОП-Р-788"
   }
  ],
- "closed": 11,
+ "closed": 12,
  "by_strategy": {
   "opt_ccs": {
    "n": 4,
@@ -71,8 +58,8 @@
    "wins": 3
   },
   "opt_cal": {
-   "n": 7,
-   "pnl": -3090.38,
+   "n": 8,
+   "pnl": -3190.7,
    "wins": 0
   }
  },
@@ -85,13 +72,13 @@
   "IWM": "alpaca"
  },
  "bybit_demo": {
-  "sent": 36,
-  "filled": 31,
+  "sent": 38,
+  "filled": 33,
   "skipped": 6,
   "errors": 0,
   "last_error": "",
   "last": "ОП13: 1 из 2 ног",
-  "open": 2
+  "open": 1
  },
  "errors": {}
 }

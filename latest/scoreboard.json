@@ -1,16 +1,16 @@
 {
- "t": "2026-12-05T12:23:00+00:00",
+ "t": "2026-12-05T13:23:00+00:00",
  "from": "2026-12-04T12:45:00+00:00",
  "note": "",
  "rows": [
   {
    "bot": "sch_flush",
-   "trades": 6,
+   "trades": 7,
    "wins": 3,
-   "avg": -1.25,
-   "sum": -7.47,
-   "dd": -10.8,
-   "open": 7.14
+   "avg": -1.9,
+   "sum": -13.31,
+   "dd": -13.31,
+   "open": 0
   },
   {
    "bot": "sch_trend_cap",
@@ -28,6 +28,15 @@
    "avg": -0.53,
    "sum": -1.59,
    "dd": -2.11,
+   "open": 1.07
+  },
+  {
+   "bot": "sch_pairs",
+   "trades": 8,
+   "wins": 0,
+   "avg": -0.17,
+   "sum": -1.36,
+   "dd": -1.36,
    "open": 0
   },
   {
@@ -37,15 +46,6 @@
    "avg": -1.33,
    "sum": -1.33,
    "dd": -1.33,
-   "open": 0
-  },
-  {
-   "bot": "sch_pairs",
-   "trades": 7,
-   "wins": 0,
-   "avg": -0.14,
-   "sum": -0.96,
-   "dd": -0.96,
    "open": 0
   },
   {
@@ -68,6 +68,15 @@
   },
   {
    "bot": "ladder",
+   "trades": 0,
+   "wins": 0,
+   "avg": null,
+   "sum": 0,
+   "dd": 0.0,
+   "open": 0
+  },
+  {
+   "bot": "pyramid",
    "trades": 0,
    "wins": 0,
    "avg": null,
@@ -190,7 +199,7 @@
    "avg": 0.11,
    "sum": 0.44,
    "dd": 0.0,
-   "open": 17.03
+   "open": 22.38
   },
   {
    "bot": "sch_dca_nochase",
@@ -208,7 +217,7 @@
    "avg": 1.46,
    "sum": 2.93,
    "dd": 0.0,
-   "open": 217.48
+   "open": 320.13
   },
   {
    "bot": "trend",
@@ -217,7 +226,7 @@
    "avg": 1.26,
    "sum": 3.78,
    "dd": 0.0,
-   "open": 25.01
+   "open": 37.31
   },
   {
    "bot": "cta",
@@ -226,7 +235,7 @@
    "avg": 0.49,
    "sum": 4.91,
    "dd": 0.0,
-   "open": 62.32
+   "open": 82.01
   },
   {
    "bot": "sch_cta15",
@@ -235,16 +244,16 @@
    "avg": 1.89,
    "sum": 13.21,
    "dd": 0.0,
-   "open": -0.12
+   "open": 9.35
   },
   {
    "bot": "sch_grid_short",
-   "trades": 28,
-   "wins": 24,
-   "avg": 0.64,
-   "sum": 17.95,
+   "trades": 34,
+   "wins": 30,
+   "avg": 0.7,
+   "sum": 23.85,
    "dd": -0.22,
-   "open": -1.04
+   "open": 0.63
   },
   {
    "bot": "grid",
@@ -256,11 +265,11 @@
    "open": 0
   }
  ],
- "closed_total": 108.18,
- "trades": 168,
- "dd_total": -15.63,
- "equity": 10453.57,
- "capital": 10000.0,
+ "closed_total": 107.84,
+ "trades": 176,
+ "dd_total": -15.76,
+ "equity": 11283.43,
+ "capital": 10684.0,
  "recon_ok": true,
  "recon": "счёт сходится с журналом исполнений"
 }

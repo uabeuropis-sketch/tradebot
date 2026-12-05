@@ -105,8 +105,23 @@ class RiskBot(Bot):
         if usd <= 5:
             return False
         from .codex import neutral_min_leg
-        if usd < neutral_min_leg(self.name):      # 04.12: мелкая нога нейтральной пары — не шлём (комиссии)
-            return False
+        nm = neutral_min_leg(self.name)
+        if usd < nm:
+            # 05.12 10:45 NY (нейтраль ядра 0 после 540: relval с капиталом $759 при риске 0,5% и стопе 3 ATR давал ногу
+            # ~$60 < $200 и молча не слал ничего — ни сделки, ни отказа). Как у ног кошелька (size_usd, 04.12 аудитор):
+            # нога поднимается до порога, если её риск до стопа ≤ закона сделки от всего счёта (1% × режим обучения)
+            # и в пределах места рукава. Иначе — не шлём (комиссии съедят мелкую ногу).
+            from . import learning
+            tot = ctx.account.equity(ctx.prices) if hasattr(ctx.account, "equity") else 0.0
+            dist = abs(px - stop_px) / px if px else 0.0
+            law = 0.01 * learning.trade_k() * tot
+            legs = 2 * int(getattr(self, "k", 0) or 0)       # книга пар: место — капитал рукава на число ног
+            sl_eq = max(ctx.account.sleeves[self.name].equity(ctx.prices), 0.0)
+            room = max(self.alloc(ctx), sl_eq / legs if legs else 0.0) * ctx.mult
+            if nm * dist <= law and nm <= room:
+                usd = nm
+            else:
+                return False
         acc = ctx.account
         fill = acc.fill(self.name, coin, d * usd / px, px, maker,
                         f"{why}; стоп {stop_px:.6g}, {_take_text(px, take_px)}, риск {self.risk * 100:g}% счёта",

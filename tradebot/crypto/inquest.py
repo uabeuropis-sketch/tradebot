@@ -1015,6 +1015,20 @@ _CULPRIT_CACHE: dict = {}
 SERIES_MIN_ROWS = 3
 
 
+def cached_rows(tradedb_dir) -> list[dict]:
+    """inquest.csv с кэшем по времени изменения: серия и цикл исправления читают его на каждой заявке."""
+    try:
+        p = Path(tradedb_dir) / "inquest.csv"
+        mt = p.stat().st_mtime
+    except (OSError, TypeError):
+        return []
+    c = _CULPRIT_CACHE.get(str(p))
+    if not c or c[0] != mt:
+        c = (mt, load(p.parent))
+        _CULPRIT_CACHE[str(p)] = c
+    return c[1]
+
+
 def series_culprit(tradedb_dir, bot: str, n: int) -> dict | None:
     """Виновный слой последних n убыточных сделок бота: {"break", "dept", "share", "rows"} или None (мало разборов
     или нет большинства). Чтение кэшируется по времени изменения файла: вызов идёт на каждой заявке."""
@@ -1023,11 +1037,7 @@ def series_culprit(tradedb_dir, bot: str, n: int) -> dict | None:
         mt = p.stat().st_mtime
     except (OSError, TypeError):
         return None
-    c = _CULPRIT_CACHE.get(str(p))
-    if not c or c[0] != mt:
-        c = (mt, load(p.parent))
-        _CULPRIT_CACHE[str(p)] = c
-    neg = [r for r in c[1] if r.get("bot") == bot and _f(r.get("pnl")) < 0][-max(1, int(n)):]
+    neg = [r for r in cached_rows(p.parent) if r.get("bot") == bot and _f(r.get("pnl")) < 0][-max(1, int(n)):]
     if len(neg) < SERIES_MIN_ROWS:
         return None
     cnt: dict = {}

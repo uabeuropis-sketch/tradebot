@@ -45,7 +45,7 @@ def _losses(e, bot: str, n: int) -> list[dict]:
         return []
     from . import inquest
     try:
-        rows = inquest.load(Path(sd) / "tradedb")
+        rows = inquest.cached_rows(Path(sd) / "tradedb")
     except Exception:  # noqa: BLE001
         return []
     return [r for r in rows if r.get("bot") == bot and inquest._f(r.get("pnl")) < 0][-max(1, n):]

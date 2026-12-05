@@ -1,6 +1,6 @@
 # Сервер: версия и настройки
 
-- Стоит версия: f3a52ccf611d; отклонённых версий: 24
+- Стоит версия: 4e57789b8b49; отклонённых версий: 24
 - Службы и таймеры из репозитория ставятся сами: да
 - Команда замены ключей tradebot-key: есть
 
@@ -147,6 +147,7 @@
   SCHOOL_DD_PAUSE_H = 0.0167
   SCHOOL_NO_DUP = on
   SCHOOL_SHARE = 0.20
+  SCHOOL_UNPICKED_K = 0
   SCHOOL_VAR_BORROW = 0.5
   SCHOOL_VAR_MAX = 0.40
   SCHOOL_VAR_SHARE = 0.15

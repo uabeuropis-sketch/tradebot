@@ -2020,3 +2020,25 @@ time_utc,client_order_id,symbol,side,position_side,qty,note
 2026-12-05T15:16:04,mrc-15104-BTC-sch.in.half.na,BTCUSDT,SELL,SHORT,0.001,отправлен лимиткой maker 42562.9 (попытка 3)
 2026-12-05T15:16:06,mrc-15105-NEAR-sch.in.half.na,NEARUSDT,SELL,SHORT,18.4,отправлен лимиткой maker 2.632 (попытка 2)
 2026-12-05T15:16:08,mrc-15106-SEI-sch.in.half.na,SEIUSDT,SELL,SHORT,2340,отправлен лимиткой maker 0.02759
+2026-12-05T15:53:15,mrc-15284-XRP-hed.in.half.na,XRPUSDT,BUY,LONG,290.4,отправлен лимиткой maker 0.7082
+2026-12-05T15:54:02,mrc-15285-NEAR-sch.add.half.na,NEARUSDT,SELL,SHORT,13,отправлен лимиткой maker 2.57
+2026-12-05T16:01:03,mrc-15286-NEAR-sch.in.half.na,NEARUSDT,SELL,SHORT,2.9,отправлен лимиткой maker 2.578
+2026-12-05T16:01:03,mrc-15287-SKY-sch.in.half.na,SKYUSDT,SELL,SHORT,6780,отправлен лимиткой maker 0.04084
+2026-12-05T16:02:04,mrc-15288-BNB-sch.in.half.na,BNBUSDT,SELL,SHORT,0.07,отправлен лимиткой maker 412.83 (попытка 2)
+2026-12-05T16:02:06,mrc-15289-ZEC-sch.in.half.na,ZECUSDT,SELL,SHORT,0.04,отправлен лимиткой maker 774.76 (попытка 2)
+2026-12-05T16:02:07,mrc-15287-SKY-sch.in.half.na-mkt,SKYUSDT,SELL,SHORT,6780,лимитка не исполнилась — остаток по рынку
+2026-12-05T16:08:03,mrc-15290-ZEC-sch.out.tp.na,ZECUSDT,BUY,SHORT,0.04,отправлен лимиткой maker 767.21 (закрытие 100% позиции биржи)
+2026-12-05T16:09:06,mrc-15290-ZEC-sch.out.tp.na-mkt,ZECUSDT,BUY,SHORT,0.04,лимитка не исполнилась — остаток по рынку
+2026-12-05T16:10:04,mrc-15291-ZEC-sch.in.half.na,ZECUSDT,SELL,SHORT,0.04,отправлен лимиткой maker 770.78
+2026-12-05T16:13:35,mrc-15438-ZEC-sch.out.tp.na,ZECUSDT,BUY,SHORT,0.04,отправлен лимиткой maker 758.11 (закрытие 100% позиции биржи)
+2026-12-05T16:14:05,mrc-15439-BNB-sch.out.tp.na,BNBUSDT,BUY,SHORT,0.07,отправлен лимиткой maker 409.89 (закрытие 13% позиции биржи)
+2026-12-05T16:14:06,mrc-15440-ZEC-sch.in.half.na,ZECUSDT,BUY,LONG,0.25,отправлен лимиткой maker 758.37
+2026-12-05T16:15:05,mrc-15441-BTC-sch.out.rev.na,BTCUSDT,BUY,SHORT,0.001,отправлен (закрытие 20% позиции биржи)
+2026-12-05T16:15:06,mrc-15442-SEI-sch.out.rev.na,SEIUSDT,BUY,SHORT,2441,отправлен (закрытие 26% позиции биржи)
+2026-12-05T16:15:06,mrc-15443-ZEC-sch.out.exit.na,ZECUSDT,SELL,LONG,0,пропуск: на бирже нет позиции этой стороны
+2026-12-05T16:15:07,mrc-15439-BNB-sch.out.tp.na-mkt,BNBUSDT,BUY,SHORT,0.07,лимитка не исполнилась — остаток по рынку
+2026-12-05T16:15:08,mrc-15440-ZEC-sch.in.half.na-mkt,ZECUSDT,BUY,LONG,0.25,лимитка не исполнилась — остаток по рынку
+2026-12-05T16:16:06,mrc-15444-ZEC-sch.in.half.na,ZECUSDT,SELL,SHORT,0.04,отправлен лимиткой maker 766.43
+2026-12-05T16:19:20,sync-ZECUSDT-L-1796487560,ZECUSDT,SELL,LONG,0.25,отправлен (закрытие 100% позиции биржи)
+2026-12-05T16:19:20,sync-ZECUSDT-L-1796487560,ZECUSDT,SYNC,LONG,0.25,урезано: на бирже 0.25, нужно 0
+2026-12-05T16:27:03,mrc-15445-ZEC-sch.out.tp.na,ZECUSDT,BUY,SHORT,0.04,отправлен лимиткой maker 752.33 (попытка 2) (закрытие 100% позиции биржи)

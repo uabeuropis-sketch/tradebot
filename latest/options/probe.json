@@ -1,10 +1,10 @@
 {
- "time_utc": "2026-12-05T15:13:27Z",
+ "time_utc": "2026-12-05T16:14:09Z",
  "deribit": {
   "ok": true,
   "instruments": {
    "BTC": 1246,
-   "ETH": 890,
+   "ETH": 892,
    "USDC": 3754
   }
  },

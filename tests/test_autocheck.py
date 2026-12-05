@@ -56,3 +56,21 @@ def test_arena_engine_skipped(tmp_path):
     e = _eng(tmp_path)
     e.arena_names = {}
     assert autocheck.step(tmp_path, e, 1_796_331_000.0) is None
+
+
+def test_t5_lawful_refusals_are_not_red_data_failures_are(tmp_path):
+    """Методичка тревог: Т5 (пульс зовёт ИИ «срочно») судит законные отказы той же мерой, что надзор
+    (oversight.quiet_reasons по реестру owners) — 777 из 777 по «шок у BTC»/«кошелёк не дублирует ядро» не красное;
+    те же отказы из-за сбоя цены — красные. Сторож класса «третье место со своим списком законных отказов»."""
+    now = 1_796_331_000.0
+    h = int(now // 3600)
+
+    def t5(counter, asked):
+        e = _eng(tmp_path)
+        e.brain = SimpleNamespace(starve={"grid": {h: (asked, sum(counter.values()), counter)}})
+        return next(r for r in autocheck.items(tmp_path, e, now) if r["code"] == "Т5")
+
+    lawful = t5(Counter({"шок у BTC: ALGO — ход 4%": 484, "кошелёк не дублирует ядро: ядро уже держит": 293}), 777)
+    assert lawful["ok"] is True and "законных 777" in lawful["detail"]
+    broken = t5(Counter({"нет свежей цены": 20}), 20)
+    assert broken["ok"] is False

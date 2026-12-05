@@ -96,6 +96,20 @@ LOCK_GIVE = float(os.getenv("LOCK_GIVE", "0.35"))       # отдали 35% чи�
 LOCK_NOISE_ATR = 0.3                                     # откат меньше 0,3 диапазона — минутный шум, держим
 LOCK_TURN = 3                                            # 3 минуты подряд против нас — разворот: фиксируем с половины порога
 LOCK_SKIP = ("grid",)
+# 05.12 фирменная модель Mercury (разбор упущенной прибыли 04–05.12: тренд ядра фиксировал половину на +2 часовых
+# диапазона ≈ +1–2%, а ход шёл 17–20%). У CTA/«черепах» трендовую позицию ведут по дневной волатильности, а не по
+# часовой: безубыток, частичная фиксация, «отдаёт прибыль» и скользящий стоп у трендовых рукавов — ×TREND_MGMT_K
+# (дневной ATR ≈ 5 часовых). 1 — как было. Сетка/лесенка/пары не трогаются.
+TREND_FAMILY = ("trend", "breakout", "pyramid", "ahl_trend", "cta", "sch_cta", "sch_cta15", "hunt_long", "hunt_short")
+
+
+def trend_k(base: str) -> float:
+    if not (base in TREND_FAMILY or base.startswith(("sch_cta", "cta"))):
+        return 1.0
+    try:
+        return min(max(float(os.getenv("TREND_MGMT_K", "1") or 1), 1.0), 8.0)
+    except ValueError:
+        return 1.0
 # тренд выигрывает редко, но крупно (досье Д-4: «прибыль не резать») — ему отдача шире, чтобы замок не срезал хвост
 LOCK_GIVE_BASE = {"trend": 0.5, "breakout": 0.5, "ahl_trend": 0.5}                                    # у сетки каждый лот сам берёт прибыль на шаге
 PROMO_N, PROMO_WIN = 30, 0.55
@@ -472,9 +486,9 @@ def risk_room(eng, bot: str, coin: str, q: float, price: float) -> tuple[float, 
         from . import loadtarget
         if loadtarget.k_of(eng, bot) > 1:
             acc_eq = eng.account.equity(eng.prices or {coin: price})
-            k_tr = loadtarget.TRADE_RISK_MAX * acc_eq / (fl * abs(q))
+            k_tr = loadtarget.trade_risk_max() * acc_eq / (fl * abs(q))     # учебный режим — learning.trade_k()
             if k_tr < k:
-                return max(0.0, k_tr), (f"риск сделки до стопа ≤ {loadtarget.TRADE_RISK_MAX:.0%} счёта "
+                return max(0.0, k_tr), (f"риск сделки до стопа ≤ {loadtarget.trade_risk_max() * 100:g}% счёта "
                                         f"(множитель загрузки ×{loadtarget.k_of(eng, bot):g})")
     return k, ("" if k >= 1 else why)
 
@@ -486,9 +500,23 @@ def protective_stop(eng, b, coin: str, qty: float, avg: float) -> tuple[float | 
         bs = b.guard_stop(coin, qty)
     except Exception:  # noqa: BLE001
         bs = None
-    if bs and (g is None or (bs - g) * (1 if qty > 0 else -1) >= 0):
-        return float(bs), "стоп бота"
-    return g, "золотой стоп мозга"
+    d = 1 if qty > 0 else -1
+    lv, src = (float(bs), "стоп бота") if bs and (g is None or (bs - g) * d >= 0) else (g, "золотой стоп мозга")
+    # 05.12 чекап (SOL/INJ: шорт пробоя +9–10%, в плане «безубыток» сработал, а защитный уровень — исходный стоп выше
+    # входа). Класс «правило сработало, стоп не сдвинулся»: безубыток пилота жил только в проверке по закрытию часа,
+    # сторож и риск до стопа его не видели. Как у фондов: после переноса стоп в безубыток — это и есть стоп позиции.
+    # Только когда мозг правило применяет (_acts): в тени уровень не двигаем.
+    try:
+        pl = getattr(eng, "pilot", None)
+        p = pl.plans.get(pl.key(b.name, coin)) if pl is not None else None
+        if p and "безубыток" in (p.get("fired") or {}) and p.get("be") and int(p.get("side") or d) == d \
+                and pl._acts(eng, p, "стоп в безубыток"):
+            be = float(p["be"])
+            if lv is None or (be - lv) * d > 0:
+                lv, src = be, "безубыток плана мозга"
+    except Exception:  # noqa: BLE001 — защитный уровень не должен падать из-за плана
+        pass
+    return lv, src
 
 
 # ---------------- критик ----------------
@@ -872,10 +900,12 @@ class Pilot:
             if self._situations(eng, p, pos, bar):
                 changed = True
             fire = None
-            if self._base(eng, p["bot"]).split("·")[0] not in LOCK_SKIP:   # замок первым: фиксирует в плюс раньше безубытка
+            tk = trend_k(self._base(eng, p["bot"]).split("·")[0])
+            # у трендовых рукавов при TREND_MGMT_K>1 замок не работает: хвост ведёт скользящий стоп по дневной шкале (CTA)
+            if self._base(eng, p["bot"]).split("·")[0] not in LOCK_SKIP and tk == 1.0:   # замок первым: фиксирует в плюс раньше безубытка
                 fire = lock_check(p, pos.qty, pos.avg or e, bar, getattr(eng.account, "taker", 0.0006),
                                   self.lock_give(eng, p["bot"], coin))
-            if "безубыток" not in p["fired"] and p["best"] >= BE_ATR:
+            if "безубыток" not in p["fired"] and p["best"] >= BE_ATR * tk:
                 p["fired"]["безубыток"] = {"price": bar.close, "t": eng.now}
                 self.log(eng.now, p, "безубыток", bar.close, p["act"], note=f"ход +{p['best']:.1f} диап.")
                 changed = True
@@ -889,19 +919,22 @@ class Pilot:
                     fire = ("тезис отменён", f"−{CUT_ATR:g} диап. и {why}")
             if fire is None and age_h >= STALL_H and p["best"] < STALL_MIN_ATR and now_g < 0:
                 fire = ("застой", f"{age_h:.0f} ч без хода, в минусе")
-            if fire is None and p["best"] >= GIVE_ATR and now_g <= GIVE_BACK_TO:
+            if fire is None and p["best"] >= GIVE_ATR * tk and now_g <= GIVE_BACK_TO * tk:
                 fire = ("отдаёт прибыль", f"была +{p['best']:.1f} диап., сейчас {now_g:+.1f}")
             # частичная фиксация и скользящий стоп за прибылью (не для сетки и лесенки — у них лоты)
-            if self._base(eng, p["bot"]).split("·")[0] not in NO_PART:
+            # 05.12: CTA-фонды у тренда частичную прибыль не берут — только стоп за пиком (люстра стратегии);
+            # при TREND_MGMT_K>1 трендовым рукавам частичная фиксация пилота не нужна
+            if self._base(eng, p["bot"]).split("·")[0] not in NO_PART and tk == 1.0:
                 part = p["fired"].get("частичная фиксация")
                 if part:
                     pk = max(p.get("peak", e), bar.high) if s > 0 else min(p.get("peak", e), bar.low)
                     p["peak"] = pk
                     tw = self.trail_for(eng, p["bot"], coin)
+                    tw = tw * tk
                     trail = pk - s * tw * a
                     if fire is None and (bar.close - trail) * s <= 0:
                         fire = ("скользящий стоп", f"остаток: −{tw:g} диап. от пика {pk:.6g}")
-                elif fire is None and p["best"] >= PART_ATR:
+                elif fire is None and p["best"] >= PART_ATR * tk:
                     half = pos.qty * PART_SHARE
                     p["fired"]["частичная фиксация"] = {"price": bar.close, "t": eng.now, "qty": half}
                     p["peak"] = bar.high if s > 0 else bar.low

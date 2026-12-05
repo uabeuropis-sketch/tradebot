@@ -29,6 +29,8 @@ import os
 from datetime import datetime, timezone
 from pathlib import Path
 
+from . import ddbasis
+
 HALF = 0.05        # −5% от пика капсулы → размер вдвое
 CLOSE = 0.075      # −7,5% → закрыть и выключить
 RECOVER = 0.025    # вернулась выше −2,5% от пика → снова полный размер
@@ -194,10 +196,11 @@ class Crane:
                 continue
             if b in eng.bot_paused:                       # на паузе по другой причине — пик не трогаем
                 continue
+            pv = ddbasis.peak_value(b, sl, p, bot)    # 05.12: у трендовых пик — закрытый капитал (ddbasis)
             if b not in self.peak:
-                self.peak[b] = eq
+                self.peak[b] = pv
                 changed = True
-            self.peak[b] = max(self.peak[b], eq)
+            self.peak[b] = max(self.peak[b], pv)
             den = self._den(eng, b, self.peak[b])
             dd = (eq - self.peak[b]) / den
             if dd <= -CLOSE:

@@ -99,11 +99,16 @@ def positions(eng) -> list[dict]:
                 except Exception:  # noqa: BLE001 — стоп не посчитался = как будто его нет, это и проверяем
                     stop = None
             upnl = (px - p.avg) * p.qty
-            risk = abs(px - stop) * abs(p.qty) if stop else None
+            # 05.12 (вызов №658, контролёр M2): закон «риск сделки ≤1%» — это УБЫТОК от цены входа до стопа. Отсчёт
+            # от текущей цены прибавлял открытую прибыль (шорт пробоя SOL в плюсе: 0,58% от входа считался 1,06%) и
+            # звал Центра на каждую прибыльную трендовую сделку. Отдачу прибыли до стопа показываем отдельно.
+            risk = max(0.0, (p.avg - stop) * p.qty) if stop else None
+            give = max(0.0, (px - stop) * p.qty - max(0.0, (p.avg - stop) * p.qty)) if stop else None
             out.append({"bot": bot, "name": getattr(eng, "names", {}).get(bot, bot), "coin": coin,
                         "side": "лонг" if p.qty > 0 else "шорт", "usd": round(abs(p.qty) * px, 2),
                         "avg": p.avg, "price": px, "upnl": round(upnl, 2), "stop": stop,
                         "risk_pct": round(risk / eq * 100, 2) if risk is not None and eq > 0 else None,
+                        "giveback_pct": round(give / eq * 100, 2) if give is not None and eq > 0 else None,
                         "upnl_pct": round(upnl / eq * 100, 2) if eq > 0 else 0.0})
     return out
 

@@ -374,7 +374,9 @@ def test_one_bet_gives_neutral_wallet_books_a_real_share_under_selector(tmp_path
     w0 = toolkit.weights(e, "down")
     monkeypatch.setattr(factor, "one_bet", lambda e_, x=None: True)
     w1 = toolkit.weights(e, "down")
-    assert w1["sch_relval"] > 4 * w0["sch_relval"] and w1["sch_pairs_rev"] > 4 * w0["sch_pairs_rev"]
+    # 05.12: нейтральная книга при отборщике получает S×v/k при ЛЮБОМ one_bet (постоянная доля, как у фондов)
+    assert w0["sch_relval"] > 0 and abs(w1["sch_relval"] - w0["sch_relval"]) < 1e-9
+    assert abs(w1["sch_pairs_rev"] - w0["sch_pairs_rev"]) < 1e-9
     assert w1["sch_grid_short"] == w0["sch_grid_short"] or w1["sch_grid_short"] < w0["sch_grid_short"]
     assert sum(w1.values()) <= toolkit.share() + 1e-9
 
@@ -398,6 +400,22 @@ def test_neutral_leg_below_min_is_not_traded(tmp_path, monkeypatch):
     monkeypatch.setenv("NEUTRAL_MIN_LEG", "0")
     q, verdict, why = e.brain._check_open("sch_relval", c, 40 / px, px, False)
     assert "нейтральной пары" not in why
+
+
+def test_soft_multiplier_does_not_push_neutral_leg_below_min_ticket(tmp_path, monkeypatch):
+    """05.12 аудитор (сервер: нейтраль 0) + LIVE-прогон: ногу $245 мягкий множитель (уверенность ×0,65) опускал до
+    $159 < $200 → отказ. Множитель уменьшает до минимального тикета, если остальные лимиты пускают; кран — отказ."""
+    from tradebot.crypto import budget
+    e = _main(tmp_path, monkeypatch)
+    c = e.cfg.coins[0]
+    px = e.prices[c]
+    monkeypatch.setenv("NEUTRAL_LEG_LIFT", "on")
+    monkeypatch.setattr(budget, "caps", lambda *a, **k: {"уверенность ×0.5 (тест)": 150.0})
+    q, verdict, why = e.brain._check_open("sch_relval", c, 300 / px, px, False)
+    assert verdict == "одобрено" and abs(abs(q) * px - 200) < 1e-6
+    monkeypatch.setattr(budget, "caps", lambda *a, **k: {"стоп-кран риск-офиса: капсула ×0.5 (тест)": 150.0})
+    q, verdict, why = e.brain._check_open("sch_relval", c, 300 / px, px, False)
+    assert q == 0 and "нейтральной пары" in why
 
 
 def test_wallet_ceiling_is_share_of_account_var_one_owner(tmp_path, monkeypatch):
@@ -612,3 +630,25 @@ def test_wallet_borrows_free_account_risk(tmp_path, monkeypatch):
     assert abs(mid - 0.05 * full) < 1e-6
     monkeypatch.setenv("SCHOOL_VAR_BORROW", "0")
     assert riskdial._school_borrow(e, 0.0) == 0.0
+
+
+def test_selector_added_pairs_book_gets_share_in_shock_and_down(tmp_path, monkeypatch):
+    """05.12 вызов №657 (чекап): «отборщик: Пары (коинтеграция)» 6 ч без входов — «учебный рукав без доли». Рукав,
+    который добавил отборщик, — нейтральная книга (codex.is_neutral): в шоке и падении он получает долю, даже когда
+    полки в этот час его не советуют (как у market-neutral книг фондов — смысл именно в обвале)."""
+    from types import SimpleNamespace
+    from tradebot.kb import select as kbsel
+    e = _main(tmp_path, monkeypatch)
+    spec = {"id": "pairs", "neutral": True, "name": "отборщик: Пары (коинтеграция)", "status": "school",
+            "regimes": {"up", "down", "range", "shock"}, "fam": "", "selected": True}
+    from tradebot.crypto.codex import is_neutral
+    assert is_neutral("pairs") and is_neutral("sch_pairs") and kbsel.added_specs
+    monkeypatch.setattr(toolkit, "promoted", lambda: {"pairs": spec})
+    e.bots = list(e.bots) + [SimpleNamespace(name="sch_pairs")]
+    e._kb_select = {"picks": ["a", "b", "c"]}
+    monkeypatch.setattr(toolkit, "_sel", lambda e_, n: None)
+    for key in ("shock", "down", "up", "range"):
+        w = toolkit.weights(e, key)
+        assert w.get("sch_pairs", 0) > 0, key
+        assert abs(w["sch_pairs"] - w["sch_relval"]) < 1e-9, key     # наравне с нейтральными книгами каталога
+        assert sum(w.values()) <= toolkit.share() + 1e-9

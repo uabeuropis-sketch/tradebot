@@ -41,7 +41,10 @@ def test_brain_picks_by_regime_and_capital_moves(tmp_path, monkeypatch):
     e.desk.state = 1                                  # рост: медвежьим стратегиям нечего делать — доля у ядра
     w = regime_book.main_weights("up", e)
     # 04.12: в росте из кошелька работают только охотник разведки на лонг и тренд CTA на 15-мин (дополняющий рукав)
-    assert all(v == 0 for n, v in w.items() if toolkit.is_school(n) and n not in ("sch_hunt_long", "sch_cta15"))
+    # 05.12: нейтральные книги кошелька (пары, relval, сила против слабости) работают в любом режиме (NEUTRAL_ALWAYS)
+    assert all(v == 0 for n, v in w.items() if toolkit.is_school(n) and n not in ("sch_hunt_long", "sch_cta15")
+               and not (toolkit.spec(n) or {}).get("neutral"))
+    assert any(v > 0 for n, v in w.items() if (toolkit.spec(n) or {}).get("neutral"))
     assert abs(sum(w.values()) - 1) < 1e-9
     c = e.cfg.coins[0]
     q, _, why = e.brain._check_open("sch_rally_short", c, -1.0, e.prices[c], False)

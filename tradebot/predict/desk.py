@@ -12,7 +12,8 @@
   2. Ловушка «дешёвых лотерей» (favorite–longshot bias): контракты дешевле 10 центов в среднем теряют больше 60%
      — их не покупаем никогда (цена входа 0,10–0,90).
   3. Размер — четверть Келли, не больше 1% капсулы на сделку, одно событие — одна позиция (страйки одного события
-     связаны), не больше 3 событий на монету. Риск ограничен уплаченной премией — это и есть стоп (как спред опционов).
+     связаны), на монету не больше EVENTS_COIN_CAP (15%) капсулы деньгами (05.12: было «3 события» — потолок
+     6 ставок в день при цели 10). Риск ограничен уплаченной премией — это и есть стоп (как спред опционов).
   4. Выход: держим до исхода; продаём раньше, если рынок переплачивает (bid ≥ модель + 3 цента) или модель
      ушла против нас на 25 центов (модельный стоп).
   5. Калибровка — главное мерило: каждая ставка пишет прогноз и исход → Brier и log-loss (как у прогнозистов
@@ -41,6 +42,36 @@ MODEL_STOP = 0.25               # модель ушла против нас на
 PX_MIN, PX_MAX = 0.10, 0.90     # без «лотерей» и без «почти наверняка»
 TAIL = 1.15                     # толстые хвосты крипты: σ × 1,15
 T_MIN_H, T_MAX_H = 1.0, 48.0
+
+# 05.12 (Станислав: «хотя бы 10 ставок в день, больше возможностей»): 10 — ЦЕЛЬ, не план. Слабыми не добираем —
+# больше типов событий. Автопоиск крипто-серий Kalshi: только «цена к сроку» (бинарный опцион на закрытие), а не
+# «коснётся/максимум/минимум» — у касания другая математика, модель закрытия там врёт.
+BASE_SERIES = "KXBTCD:BTC,KXETHD:ETH,KXBTC:BTC,KXETH:ETH"
+COIN_WORDS = {"bitcoin": "BTC", "ethereum": "ETH", "ether ": "ETH", "solana": "SOL", "xrp": "XRP", "ripple": "XRP",
+              "dogecoin": "DOGE", "cardano": "ADA", "litecoin": "LTC", "bnb": "BNB", "avalanche": "AVAX",
+              "chainlink": "LINK", "polkadot": "DOT", "shiba": "SHIB", "hyperliquid": "HYPE", "sui": "SUI"}
+SKIP_WORDS = ("high", "low", "max", "min", "reach", "hit", "touch", "all-time", "ath", "dominance", "etf", "reserve",
+              "market cap", "flip", "15 min", "15-min", "volatility", "gas", "fee", "halving", "airdrop", "listing",
+              "up or down", "launch", "approval", "staking", "hack", "supply", "close above previous")
+DISCOVER_H = 6
+TYPE_MIN_N = 15                 # исходов на тип, после которых ему верим по его собственной калибровке
+REENTRY_EXTRA = 2 * FEE         # повторный вход в событие, из которого вышли сегодня: перевес + двойная комиссия
+
+
+def coin_of_series(title: str) -> str:
+    """Монета серии по названию или '' (не наш тип: касание, максимум, ETF и т.п.)."""
+    import re
+    t = f" {str(title or '').lower()} "
+    if "price" not in t or any(re.search(rf"\b{re.escape(w)}\b", t) for w in SKIP_WORDS):
+        return ""
+    for w, c in COIN_WORDS.items():
+        if re.search(rf"\b{re.escape(w.strip())}\b", t):
+            return c
+    return ""
+
+
+def series_of(ticker: str) -> str:
+    return str(ticker or "").split("-")[0]
 
 
 def _f(x, d=0.0) -> float:
@@ -132,10 +163,13 @@ class EventsDesk:
         self.per_trade = _f(os.getenv("EVENTS_PER_TRADE", "0.01"), 0.01)
         self.day_stop = _f(os.getenv("EVENTS_DAY_STOP", "100"), 100)
         self.max_open = _f(os.getenv("EVENTS_MAX_OPEN", "0.5"), 0.5)
-        self.series = [x.split(":") for x in os.getenv(
-            "EVENTS_SERIES", "KXBTCD:BTC,KXETHD:ETH,KXBTC:BTC,KXETH:ETH").split(",") if ":" in x]
+        self.coin_cap = _f(os.getenv("EVENTS_COIN_CAP", "0.15"), 0.15)
+        self.target = int(_f(os.getenv("EVENTS_TARGET_DAY", "10"), 10))
+        self.base = [tuple(x.split(":")) for x in os.getenv("EVENTS_SERIES", BASE_SERIES).split(",") if ":" in x]
+        self.discover_on = os.getenv("EVENTS_DISCOVER", "on").lower() in ("on", "yes", "1")
         self.st = {"realized": 0.0, "fees": 0.0, "pos": {}, "paused": "", "day": "", "day_pnl": 0.0, "errors": 0,
-                   "last_error": "", "scans": 0, "seen": 0}
+                   "last_error": "", "scans": 0, "seen": 0, "found": {}, "found_t": 0, "bets_day": 0, "exited": {},
+                   "no_coin": []}
         self._load()
 
     # ---------- состояние ----------
@@ -166,6 +200,57 @@ class EventsDesk:
     def equity(self) -> float:
         return self.capital + self.st["realized"]
 
+    # ---------- типы событий ----------
+    @property
+    def series(self) -> list[tuple[str, str]]:
+        base = {s for s, _ in self.base}
+        return list(self.base) + [(s, c) for s, c in sorted(self.st.get("found", {}).items()) if s not in base]
+
+    def discover(self, now: float) -> None:
+        """Раз в DISCOVER_H часов: крипто-серии Kalshi с ценой к сроку по монете, для которой есть часовые цены."""
+        if not self.discover_on or now - self.st.get("found_t", 0) < DISCOVER_H * 3600:
+            return
+        self.st["found_t"] = now
+        try:
+            lst = self.k.series_list("Crypto")
+        except Exception as e:  # noqa: BLE001
+            self._err(f"Kalshi серии: {e}")
+            return
+        found = {}
+        for x in lst:
+            tk, c = str(x.get("ticker") or ""), coin_of_series(x.get("title") or "")
+            if tk and c:
+                found[tk] = c
+        self.st["found"], self.st["no_coin"] = found, []     # монеты без цен — проверим заново
+
+    def _rows(self) -> list[tuple[float, int, float, str]]:
+        try:
+            with (self.sd / "calib.csv").open() as fh:
+                return [(_f(r["p"]), int(r["won"]), _f(r["px"]), series_of(r.get("ticker"))) for r in csv.DictReader(fh)]
+        except (OSError, KeyError, ValueError):
+            return []
+
+    def type_mult(self, series: str) -> float:
+        """Размер по калибровке типа (фильтр уменьшает размер, а не запрещает): новый тип вне базы — ×0,5, пока не
+        наберёт TYPE_MIN_N исходов; тип, где модель на ≥TYPE_MIN_N исходах хуже рынка по Brier, — ×0,5."""
+        rows = [r for r in self._rows() if r[3] == series]
+        base = {s for s, _ in self.base}
+        if len(rows) < TYPE_MIN_N:
+            return 1.0 if series in base else 0.5
+        b = sum((p - y) ** 2 for p, y, _, _ in rows) / len(rows)
+        m = sum((px - y) ** 2 for _, y, px, _ in rows) / len(rows)
+        return 0.5 if b > m + 0.02 else 1.0
+
+    def calib_by_type(self) -> dict:
+        out: dict = {}
+        for p, y, px, s in self._rows():
+            d = out.setdefault(s, [0, 0.0, 0.0])
+            d[0] += 1
+            d[1] += (p - y) ** 2
+            d[2] += (px - y) ** 2
+        return {s: {"n": n, "brier": round(b / n, 4), "brier_market": round(m / n, 4), "mult": self.type_mult(s)}
+                for s, (n, b, m) in out.items()}
+
     # ---------- калибровка ----------
     def calibration(self) -> dict:
         rows = []
@@ -188,7 +273,8 @@ class EventsDesk:
         now = now or time.time()
         day = time.strftime("%Y-%m-%d", time.gmtime(now))
         if self.st["day"] != day:
-            self.st.update(day=day, day_pnl=0.0)
+            self.st.update(day=day, day_pnl=0.0, bets_day=0, exited={})
+        self.discover(now)
         self.settle(now)
         self.manage(now)
         if not self.st["paused"] and self.equity() <= self.capital * 0.8:
@@ -218,9 +304,14 @@ class EventsDesk:
         bank = self.equity()
         room = bank * self.max_open - self.open_cost()
         held_ev = {x["event"] for x in self.st["pos"].values()}
+        base = set(self.base)
         for series, coin in self.series:
+            if (series, coin) not in base and coin in self.st.get("no_coin", []):
+                continue
             ss = self._spot_sigma(coin)
             if not ss:
+                if (series, coin) not in base and coin not in self.st.setdefault("no_coin", []):
+                    self.st["no_coin"].append(coin)     # нет часовых цен — тип не берём (до перезапуска поиска)
                 continue
             try:
                 mk = self.k.markets(series)
@@ -228,13 +319,22 @@ class EventsDesk:
                 self._err(f"Kalshi {series}: {e}")
                 continue
             self.st["seen"] += len(mk)
-            n_coin = sum(1 for x in self.st["pos"].values() if x["coin"] == coin)
+            coin_used = sum(x["qty"] * (x["px"] + FEE) for x in self.st["pos"].values() if x["coin"] == coin)
+            tm = self.type_mult(series)
             for c in pick(mk, ss[0], ss[1], now):
-                if n_coin >= 3 or room <= 0:
+                coin_room = bank * self.coin_cap - coin_used
+                if coin_room <= 0 or room <= 0:
                     break
                 if c["event"] in held_ev:
                     continue
-                q = kelly_qty(bank, c["p"], c["ask"], min(bank * self.per_trade, room))
+                mult = tm
+                if c["event"] in self.st.setdefault("exited", {}):
+                    # 05.12 (координатор): повторный вход в событие, из которого вышли сегодня, — не пауза, а условие:
+                    # перевес покрывает двойную комиссию, размер вдвое
+                    if c["edge"] < EDGE_MIN + REENTRY_EXTRA:
+                        continue
+                    mult *= 0.5
+                q = int(kelly_qty(bank, c["p"], c["ask"], min(bank * self.per_trade, room, coin_room)) * mult)
                 if q < 1:
                     continue
                 try:
@@ -252,8 +352,9 @@ class EventsDesk:
                                                "px": px, "p": c["p"], "t": now, "close": c["close"], "title": c["title"]}
                 self.st["fees"] += done * FEE
                 held_ev.add(c["event"])
-                n_coin += 1
+                coin_used += done * (px + FEE)
                 room -= done * (px + FEE)
+                self.st["bets_day"] = self.st.get("bets_day", 0) + 1
                 self._csv("trades.csv", {"time": int(now), "ticker": c["ticker"], "side": c["side"], "action": "buy",
                                          "qty": done, "px": round(px, 2), "p_model": round(c["p"], 3),
                                          "edge": round(c["edge"], 3), "pnl": "", "why": c["title"]})
@@ -308,6 +409,8 @@ class EventsDesk:
     def _close(self, tk: str, qty: int, px: float, now: float, why: str, p_now, settled: bool = False,
                won: bool | None = None) -> None:
         x = self.st["pos"][tk]
+        if not settled:
+            self.st.setdefault("exited", {})[x["event"]] = int(now)
         fee = 0.0 if settled else qty * FEE
         pnl = qty * (px - x["px"]) - qty * FEE - fee          # комиссия входа (учтена в fees при покупке) и выхода
         self.st["fees"] += fee
@@ -330,7 +433,8 @@ class EventsDesk:
                 "open": len(self.st["pos"]), "open_cost": round(self.open_cost(), 2), "paused": self.st["paused"],
                 "day_pnl": round(self.st["day_pnl"], 2), "calibration": self.calibration(),
                 "errors": self.st["errors"], "last_error": self.st["last_error"], "scans": self.st["scans"],
-                "markets_seen": self.st["seen"]}
+                "markets_seen": self.st["seen"], "bets_day": self.st.get("bets_day", 0), "target_day": self.target,
+                "series": [s for s, _ in self.series], "by_type": self.calib_by_type()}
 
 
 def evening_text(state_dir) -> str:
@@ -344,4 +448,6 @@ def evening_text(state_dir) -> str:
            if c.get("n") else ", исходов ещё нет")
     return (f"🎲 Капсула событий (Kalshi на бумаге Alpaca): ${d.get('equity', 0):,.0f} из ${d.get('capital', 0):,.0f} "
             f"({d.get('realized', 0):+,.2f}$, комиссии {d.get('fees', 0):.2f}$), открыто {d.get('open', 0)} на "
-            f"${d.get('open_cost', 0):,.0f}{cal}" + (f". ПАУЗА: {d['paused']}" if d.get("paused") else ""))
+            f"${d.get('open_cost', 0):,.0f}{cal}; ставок сегодня {d.get('bets_day', 0)} (цель {d.get('target_day', 10)}, "
+            f"слабыми не добираем), типов событий {len(d.get('series') or [])}"
+            + (f". ПАУЗА: {d['paused']}" if d.get("paused") else ""))

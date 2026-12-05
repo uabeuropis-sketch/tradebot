@@ -662,11 +662,20 @@ class PairsBot(RiskBot):
         self.plan_legs = {c: (want[c] * legs[c], self.stop) for c in seq
                           if not sl.pos(c).qty and c in self.st and c in legs}
         try:
-            self._open_legs(ctx, seq, want, legs, sl, acc, fresh, what)
+            opened = self._open_legs(ctx, seq, want, legs, sl, acc, fresh, what)
         finally:
             self.plan_legs = {}
+        # критик 05.12: потолки VaR судили ногу вместе с парой — значит, пара входит целиком или не входит. Вошла
+        # одна сторона (вторую отклонили) — откатываем вошедшие ноги этого пересмотра сразу, а не через час сироты
+        sides = {1 if (sl.pos(c).qty or 0) > 0 else -1 for c in opened if sl.pos(c).qty}
+        if opened and len(sides) < 2:
+            for c in opened:
+                if sl.pos(c).qty:
+                    acc.close(self.name, c, ctx.prices[c], "пары: вторая сторона не вошла — откат ноги, пара целиком или никак")
+                    self._flat(c)
 
-    def _open_legs(self, ctx, seq, want, legs, sl, acc, fresh, what):
+    def _open_legs(self, ctx, seq, want, legs, sl, acc, fresh, what) -> list:
+        opened = []
         for c in seq:
             d = want[c]
             if sl.pos(c).qty or c not in self.st:
@@ -682,6 +691,8 @@ class PairsBot(RiskBot):
                             f"вторая сторона книги гасит общий ход рынка", edge=self.stop)
             if acc.last_filled:
                 self.st[c] = {"d": d, "entry": fill, "stop": fill * (1 - d * self.stop), "t0": ctx.now}
+                opened.append(c)
+        return opened
 
     def on_bar(self, coin, bar, ctx):
         s = self.st[coin]

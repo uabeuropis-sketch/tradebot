@@ -100,3 +100,24 @@ def test_hedge_off_by_default_and_in_settings(monkeypatch):
     assert not betahedge.on() and betahedge.share() == 0.0
     env = (Path(__file__).resolve().parents[1] / "config" / "settings.env").read_text(encoding="utf-8")
     assert "\nBETA_HEDGE=off\n" in env
+
+
+def test_hedge_size_from_risk_and_no_opposite_position(tmp_path, monkeypatch):
+    """Критик 05.12: (1) риск хеджа до своего стопа ≤ BETA_HEDGE_RISK счёта (в шоке широкий стоп — хедж меньше, закон
+    сделки ≤1% не задевается); (2) хедж не встаёт встречно к позиции рукава на той же монете — берёт ETH."""
+    e, hb = _eng(tmp_path, monkeypatch)
+    px = e.prices
+    gate, e.account.gate = e.account.gate, None
+    for b, c in (("breakout", e.cfg.coins[0]), ("grid", e.cfg.coins[4]), ("trend", e.cfg.coins[1])):
+        e.account.fill(b, c, -2000 / px[c], px[c], True, "тест")
+    e.account.fill("sch_cta_trend", "BTC", -200 / px["BTC"], px["BTC"], True, "тест")   # шорт BTC у рукава
+    e.account.gate = gate
+    _tick(e, hb)
+    sl = e.account.sleeves["hedge"]
+    assert not sl.pos("BTC").qty                                   # встречно к шорту BTC не встаёт
+    q = sl.pos("ETH").qty
+    assert q > 0
+    stop = hb.st["ETH"]["stop"]
+    risk = q * (sl.pos("ETH").avg - stop)
+    eq = e.account.equity(px)
+    assert risk <= betahedge._f("BETA_HEDGE_RISK", 0.005, 0, 0.01) * eq * 1.01, (risk, eq)

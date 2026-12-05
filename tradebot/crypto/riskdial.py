@@ -566,14 +566,10 @@ def pair_extras(eng, bot: str, order: tuple) -> list:
     if not is_neutral(bot):
         return out
     bobj = _bot_obj(eng, bot)
+    # только книги, что подают все ноги одним пересмотром и откатывают пару, если вторая сторона не вошла
+    # (PairsBot.plan_legs + _open_legs). relval открывает ноги по одной в разные часы — там первая нога могла бы
+    # остаться голой сверх потолка (критик 05.12), поэтому её судим по одной.
     legs = dict(getattr(bobj, "plan_legs", None) or {})
-    if not legs and isinstance(getattr(bobj, "want", None), dict):
-        # книги, что открывают ноги по одной на своих свечах (relval): ноги без позиции считаем того же размера
-        sl = eng.account.sleeves.get(bot)
-        stop = order[2] / order[3] if order[3] else 0.02
-        for c, d in bobj.want.items():
-            if d and sl is not None and not (getattr(sl.positions.get(c), "qty", 0) or 0):
-                legs[c] = (d * order[3], stop)
     if not legs:
         return out
     for c, (usd, stop) in legs.items():

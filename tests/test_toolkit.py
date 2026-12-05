@@ -548,12 +548,13 @@ def test_pair_legs_are_judged_together_by_var_ceilings(tmp_path, monkeypatch):
     # направленный рукав не получает «пару» из чужого плана
     ok_dir, _ = riskdial.wallet_var_room(e, "sch_retest_short", *one)
     assert ok_dir < 6.0
-    # книга, что открывает ноги по одной (relval: want), судится так же — по своим ногам без позиции
+    # книга, что открывает ноги по одной в разные часы (relval: want), судится по одной ноге: её первая нога могла бы
+    # остаться голой сверх потолка (критик 05.12), пары не откатываются
     rv = next(b for b in e.bots if b.name == "sch_relval")
     old, rv.want = getattr(rv, "want", {}), {c1: -1, c2: 1}
     try:
-        ok_rv, why3 = riskdial.wallet_var_room(e, "sch_relval", *one)
-        assert ok_rv == 6.0, why3
+        ok_rv, _ = riskdial.wallet_var_room(e, "sch_relval", *one)
+        assert ok_rv < 6.0
     finally:
         rv.want = old
 
@@ -565,3 +566,20 @@ def test_pair_joint_is_off_by_default_each_leg_alone(monkeypatch):
     monkeypatch.delenv("RISK_PAIR_JOINT", raising=False)
     order = ("BTC", -1, 6.0, 300.0)
     assert riskdial.pair_extras(object(), "sch_pairs_rev", order) == [order]
+
+
+def test_pair_enters_whole_or_not_at_all(tmp_path, monkeypatch):
+    """Критик 05.12: потолки VaR судят ногу вместе с парой — значит, если вторую сторону отклонили, первая нога не
+    должна остаться голой (сирота держалась бы час сверх потолка). Пара входит целиком или откатывается сразу."""
+    e = _main(tmp_path, monkeypatch)
+    bot = next(b for b in e.bots if b.name == "sch_pairs_rev")
+    sl = e.account.sleeves[bot.name]
+    hour = int(e.now // 3600)
+    coins = [c for c in bot.st if c in e.prices]
+    bot.score = {c: (hour, 0.01 * i) for i, c in enumerate(coins)}
+    bot.last_rebal, bot.k = None, 2
+    # открытие шорт-ноги отклоняется (закрытие лонга — нет: выходы мозг не блокирует)
+    e.account.gate = lambda b, c, q, px, mk, why: (0.0 if b == bot.name and q < 0 and sl.pos(c).qty <= 0 else q)
+    bot._rebalance(e._ctx(), hour)
+    assert not any(p.qty for p in sl.positions.values()), "лонг-нога осталась без второй стороны"
+    assert not bot.plan_legs

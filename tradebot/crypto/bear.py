@@ -19,6 +19,8 @@
 """
 from __future__ import annotations
 
+import os
+
 from . import pauses
 from .arena import ARENA_NAMES, RiskBot, atr4
 
@@ -329,6 +331,36 @@ class CtaTrendBot(BearBot):
         self.need = need        # 2/3 — все три горизонта согласны; 1/3 — большинство (в рынке почти всегда, как у CTA)
         self.long_only: set = set()   # 04.12: монеты, которые исполняются на Alpaca (спот, шорта нет) — venues.py
 
+    def _topup(self, coin, d, sig, q, b, ctx):
+        """05.12 аудитор (H7: медиана позиций тренда ядра — 4% цели; FIL $10, ETC $14, HBAR $14 при цели ~$1 000+):
+        как у CTA-фондов (AHL, AQR — ежедневный ребаланс к цели по волатильности), позиция ядра, открытая старым
+        размером, доводится до цели: полный сигнал в ту же сторону, позиция < CTA_TOPUP_MIN (50%) цели — докупка
+        до цели по текущему стопу. Не чаще раза в CTA_TOPUP_H (4) ч на монету; законы сделки, капсулы, монеты, беты
+        и гэп-стресса режет мозг, как всегда. Только ядро основного (risk от счёта); CTA_TOPUP=off — откат."""
+        from .arena import trend_risk_account
+        if not trend_risk_account(self) or os.getenv("CTA_TOPUP", "on").lower() in ("off", "no", "0"):
+            return
+        if not ctx.can_open or sig * d < self.need - 1e-9 or abs(sig) < 1 - 1e-9:
+            return                                      # только полный сигнал (все горизонты в одну сторону)
+        s = self.st[coin]
+        if ctx.now - s.get("topup_t", 0) < float(os.getenv("CTA_TOPUP_H", "4") or 4) * 3600:
+            return
+        px, stop = b.close, s.get("stop")
+        if not stop or (stop - px) * d >= 0:
+            return
+        target = self.size_usd(ctx, px, stop)
+        have = abs(q) * px
+        if target <= 0 or have >= float(os.getenv("CTA_TOPUP_MIN", "0.5") or 0.5) * target:
+            return
+        s["topup_t"] = ctx.now
+        add = target - have
+        if add <= 5:
+            return
+        ctx.account.fill(self.name, coin, d * add / px, px, False,
+                         f"{ARENA_NAMES.get(self.name, self.name)}: довожу позицию до цели по волатильности "
+                         f"(${have:,.0f} → ${target:,.0f}, сигнал {sig:+.2f}, стоп {stop:.6g}) — ребаланс CTA",
+                         edge=abs(px - stop) / px)
+
     def _signal(self, hist):
         c = hist[-1].close
         return sum((1 if c > hist[-1 - n].close else -1) for n in self.looks) / len(self.looks)
@@ -355,6 +387,7 @@ class CtaTrendBot(BearBot):
                 trail = b.close - d * self.stop_d * a   # скользящий стоп: назад не отпускается
                 if (trail > s["stop"]) if d > 0 else (trail < s["stop"]):
                     s["stop"] = trail
+            self._topup(coin, d, sig, q, b, ctx)
             return
         d = self.side or (1 if sig > 0 else -1)        # side=0 — ядро: лонг и шорт, как у CTA
         if not a or sig * d < self.need - 1e-9:

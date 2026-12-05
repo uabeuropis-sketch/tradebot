@@ -681,3 +681,16 @@ def test_unpicked_sleeve_gets_duty_share_not_zero(tmp_path, monkeypatch):
     assert sum(w.values()) <= toolkit.share() + 1e-9
     monkeypatch.setenv("SCHOOL_UNPICKED_K", "0")
     assert set(toolkit.weights(e)) == set(ch)
+
+
+def test_unpicked_share_only_for_listed_sleeves(tmp_path, monkeypatch):
+    """05.12 11:45 NY: дежурная доля адресно (SCHOOL_UNPICKED_ONLY) — рукав с живым плюсом, а не все невыбранные."""
+    e = _main(tmp_path, monkeypatch)
+    ch = toolkit.choose(e)
+    monkeypatch.setenv("SCHOOL_UNPICKED_K", "0.25")
+    allw = toolkit.weights(e)
+    rest = [n for n in allw if n not in ch]
+    assert rest
+    monkeypatch.setenv("SCHOOL_UNPICKED_ONLY", rest[0])
+    w = toolkit.weights(e)
+    assert set(w) == set(ch) | {rest[0]} and w[rest[0]] > 0

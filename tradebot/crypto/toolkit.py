@@ -447,6 +447,12 @@ def weights(e, key: str | None = None) -> dict:
     have = {b.name for b in getattr(e, "bots", []) if is_school(b.name)}
     off = dropped()
     rest = [PREFIX + i for i in enabled_ids() if PREFIX + i in have and PREFIX + i not in off and PREFIX + i not in w]
+    # 05.12 11:45 NY (аудитор: sch_flush «без доли» — 11 из 12 срезов в плюс, упущено $246; история: дежурная доля всем
+    # невыбранным стоила OOS −0,55%/мес через sch_grid_short и sch_capit_bounce): доля — только рукавам из списка
+    # SCHOOL_UNPICKED_ONLY (живое доказательство), пусто — всем невыбранным.
+    only = {x.strip() for x in os.getenv("SCHOOL_UNPICKED_ONLY", "").split(",") if x.strip()}
+    if only:
+        rest = [n for n in rest if n in only]
     if not rest:
         return w
     S = share()

@@ -729,6 +729,11 @@ class PairsBot(RiskBot):
         order = sorted(fresh, key=lambda c: fresh[c], reverse=self.mode > 0)
         from .bear import crowded, free_side  # 04.12: в учебном кошельке не брать монету, занятую ядром во встречную
         # 05.12: и сначала монеты, где ядро не стоит в ту же сторону (иначе нога упирается в гэп-стресс монеты, $0)
+        # 05.12 (чекапы: sch_pairs_rev NEAR 7 откатов за час, −$2 комиссиями): нога, которую мозг не пустил и из-за которой
+        # пара откатилась, час не предлагается — пересмотр берёт следующую по рейтингу монету (перелив), а не повтор
+        ref = {c: t for c, t in self.__dict__.setdefault("_refused", {}).items() if t > ctx.now}
+        self._refused = ref
+        order = [c for c in order if c not in ref]
         lg0 = [c for c in order if free_side(ctx, self.name, c, 1)]
         lg = ([c for c in lg0 if not crowded(ctx, self.name, c, 1)] + [c for c in lg0 if crowded(ctx, self.name, c, 1)])[:self.k]
         sh0 = [c for c in reversed(order) if c not in lg and free_side(ctx, self.name, c, -1)]
@@ -773,6 +778,7 @@ class PairsBot(RiskBot):
         # иначе первая нога (шорт BTC) несёт всю бету и упирается в VaR, а гасящая её вторая до проверки не доходит
         self.plan_legs = {c: (want[c] * legs[c], self.stop) for c in seq
                           if not sl.pos(c).qty and c in self.st and c in legs}
+        self._tried_no = []
         try:
             opened = self._open_legs(ctx, seq, want, legs, sl, acc, fresh, what)
         finally:
@@ -781,10 +787,22 @@ class PairsBot(RiskBot):
         # одна сторона (вторую отклонили) — откатываем вошедшие ноги этого пересмотра сразу, а не через час сироты
         sides = {1 if (sl.pos(c).qty or 0) > 0 else -1 for c in opened if sl.pos(c).qty}
         if opened and len(sides) < 2:
+            cool = float(os.getenv("PAIR_REFUSED_S", "3600") or 0)
+            for c in self.__dict__.get("_tried_no", []):
+                if cool > 0:
+                    self._refused[c] = ctx.now + cool      # нога, которую не пустил мозг, — час не предлагаем
             for c in opened:
                 if sl.pos(c).qty:
                     acc.close(self.name, c, ctx.prices[c], "пары: вторая сторона не вошла — откат ноги, пара целиком или никак")
                     self._flat(c)
+
+    # отдых отклонённых ног переживает перезапуск (сервер обновляется до 6 раз в час; после перезапуска пересмотр сразу)
+    def to_dict(self):
+        return {**self.st, "_refused": dict(self.__dict__.get("_refused") or {})}
+
+    def load(self, d):
+        super().load(d)
+        self._refused = {c: float(t) for c, t in ((d or {}).get("_refused") or {}).items()}
 
     def _open_legs(self, ctx, seq, want, legs, sl, acc, fresh, what) -> list:
         opened = []
@@ -805,6 +823,8 @@ class PairsBot(RiskBot):
             if acc.last_filled:
                 self.st[c] = {"d": d, "entry": fill, "stop": fill * (1 - d * dd), "t0": ctx.now, "dist": dd}
                 opened.append(c)
+            else:
+                self.__dict__.setdefault("_tried_no", []).append(c)   # мозг не пустил ногу
         return opened
 
     def on_bar(self, coin, bar, ctx):

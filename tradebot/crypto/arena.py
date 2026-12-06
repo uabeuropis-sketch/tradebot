@@ -630,6 +630,17 @@ RANGE_STOPS = 3.0        # мозг не ставит золотой стоп б
 BOOK_RISK_SHARE = 0.85   # книга пар занимает не больше 85% бюджета риска бота (2% капитала до стопов)
 
 
+# 06.12 критик PR 576: отдых получает только монета, которую мозг не пустил из-за неё самой. Отказ по размеру
+# («нога пары $121 < $200»), пыль ниже тикета и пустая причина от монеты не зависят — иначе пересмотры положили бы
+# на час всю нейтральную вселенную.
+_SIZE_REFUSALS = ("нога нейтральной пары",)
+
+
+def _leg_refused_by_coin(why: str) -> bool:
+    w = (why or "").strip()
+    return bool(w) and not w.startswith(_SIZE_REFUSALS)
+
+
 class PairsBot(RiskBot):
     """Рыночно-нейтральная книга (01.12, просьба Станислава «монеты не похожие на биткоин»): раз в every_h часов
     сравнивает монеты по ходу за lookback_h часов и берёт k самых сильных в лонг и k самых слабых в шорт на равные
@@ -823,8 +834,8 @@ class PairsBot(RiskBot):
             if acc.last_filled:
                 self.st[c] = {"d": d, "entry": fill, "stop": fill * (1 - d * dd), "t0": ctx.now, "dist": dd}
                 opened.append(c)
-            else:
-                self.__dict__.setdefault("_tried_no", []).append(c)   # мозг не пустил ногу
+            elif _leg_refused_by_coin(getattr(acc, "last_why", "")):
+                self.__dict__.setdefault("_tried_no", []).append(c)   # мозг не пустил ногу из-за самой монеты
         return opened
 
     def on_bar(self, coin, bar, ctx):

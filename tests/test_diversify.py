@@ -285,3 +285,11 @@ def test_pairs_refused_leg_rests_hour_next_coin_taken(monkeypatch):
     b.last_rebal = None
     b._rebalance(ctx, 101)
     assert "A" not in seen and any(d > 0 for d in seen.values()), seen
+
+
+def test_pairs_rest_only_for_coin_specific_refusal():
+    """06.12 критик PR 576: отказ по размеру ноги (общий минимум $200) или пыль не кладут монету на отдых."""
+    from tradebot.crypto.arena import _leg_refused_by_coin
+    assert _leg_refused_by_coin("гэп-стресс монеты: ход 30% за час")
+    assert not _leg_refused_by_coin("нога нейтральной пары $121 < $200: край «риск-офис»")
+    assert not _leg_refused_by_coin("")

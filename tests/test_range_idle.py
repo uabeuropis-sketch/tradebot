@@ -243,3 +243,19 @@ def test_event_calendar_cuts_size_never_pauses(tmp_path, monkeypatch):
     e.now = t + 10 * 60
     q, verdict, why = e.brain._check_open("grid", c, q0, e.prices[c], False)
     assert verdict == "урезано" and "календарь" in why and abs(q - q0 * 0.5) < 1e-9
+
+
+def test_corr_cap_trims_to_room_not_rejects(tmp_path, monkeypatch):
+    """05.12 вызов №679: лимит связанных монет урезает заявку до остатка, отказ — только когда остатка нет."""
+    e = _eng(tmp_path, monkeypatch)
+    c = next(x for x in e.prices if x != "BTC")
+    e.scout_pool = [{"coin": c, "corr": 0.9}]
+    eq = e.account.equity(e.prices)
+    room, why = e.brain.corr_room("grid", c, 0.7 * eq / e.prices[c], e.prices[c])
+    assert why and abs(room - 0.6 * eq) < 1e-6 * eq          # пустая книга: остаток — весь лимит 60%
+    assert e.brain.corr_room("grid", c, 0.1 * eq / e.prices[c], e.prices[c]) == (None, "")
+    # сквозь весь _check_open: заявка 70% счёта урезается до остатка 60%, сумма связанных позиций ≤ 60%
+    e.brain._corr = None
+    a, v, why = e.brain._check_open("grid", c, -0.7 * eq / e.prices[c], e.prices[c], False)
+    assert v != "одобрено"
+    assert abs(a) * e.prices[c] <= 0.6 * eq + 1e-6

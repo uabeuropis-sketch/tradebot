@@ -256,3 +256,40 @@ def test_pairs_leg_prefers_coin_not_crowded_by_core(monkeypatch):
     b._rebalance(ctx, 100)
     sh = [c for c, d in seen["want"].items() if d < 0]
     assert sh and "NEAR" not in sh, seen
+
+
+def test_pairs_refused_leg_rests_hour_next_coin_taken(monkeypatch):
+    """05.12 чекапы: sch_pairs_rev NEAR — 7 откатов за час (вторую ногу мозг не пускал), −$2 комиссиями. Нога, которую
+    не пустил мозг, час не предлагается: пересмотр берёт следующую по рейтингу монету."""
+    from tradebot.crypto.arena import PairsBot
+    me = Sleeve(1000.0)
+    ctx = SimpleNamespace(account=SimpleNamespace(sleeves={"sch_pairs_rev": me}), now=100 * 3600,
+                          prices={c: 10.0 for c in "ABCDEF"}, can_open=True)
+    b = PairsBot(list("ABCDEF"), k=1, mode=-1)
+    b.name = "sch_pairs_rev"
+    b.score = {c: (100, r) for c, r in zip("ABCDEF", (-0.2, -0.1, 0.0, 0.05, 0.1, 0.5))}
+    monkeypatch.setattr(PairsBot, "_legs", lambda self, want, eq, k: {c: 300.0 for c in want})
+
+    def fake_open(self, ctx, seq, want, legs, sl, acc, fresh, what):
+        self._tried_no.append(next(c for c in seq if want[c] > 0))    # лонг-ногу мозг не пустил
+        return [next(c for c in seq if want[c] < 0)]                  # шорт вошёл
+    monkeypatch.setattr(PairsBot, "_open_legs", fake_open)
+    ctx.account.close = lambda *a, **k: None
+    b._rebalance(ctx, 100)
+    assert b._refused == {"A": ctx.now + 3600}
+    b2 = PairsBot(list("ABCDEF"), k=1, mode=-1)
+    b2.load(b.to_dict())                                              # переживает перезапуск сервера
+    assert b2._refused == b._refused and "_refused" not in b2.st
+    seen = {}
+    monkeypatch.setattr(PairsBot, "_open_legs", lambda self, ctx, seq, want, *a: seen.update(want) or [])
+    b.last_rebal = None
+    b._rebalance(ctx, 101)
+    assert "A" not in seen and any(d > 0 for d in seen.values()), seen
+
+
+def test_pairs_rest_only_for_coin_specific_refusal():
+    """06.12 критик PR 576: отказ по размеру ноги (общий минимум $200) или пыль не кладут монету на отдых."""
+    from tradebot.crypto.arena import _leg_refused_by_coin
+    assert _leg_refused_by_coin("гэп-стресс монеты: ход 30% за час")
+    assert not _leg_refused_by_coin("нога нейтральной пары $121 < $200: край «риск-офис»")
+    assert not _leg_refused_by_coin("")

@@ -339,6 +339,10 @@ class Brain:
             except Exception as ex:  # noqa: BLE001
                 print(f"pessimist error: {type(ex).__name__}: {ex}", flush=True)
         self._log(bot, coin, open_part, price, approved, verdict, why, reason)
+        try:                                     # 06.12 пары: почему не пустили — по монете или по размеру
+            e.account.last_why = "" if approved else (why or "")
+        except Exception:  # noqa: BLE001
+            pass
         if approved:
             self.opens.setdefault(bot, deque()).append(e.now)
             if p.qty == 0 and hasattr(e, "arena_names") and self._crowd_fam(bot):  # Р-20: кто из копий арены вошёл в монету и сторону за час

@@ -1,0 +1,509 @@
+{
+ "time_utc": "2026-12-06T00:30:30+00:00",
+ "epoch": 1796517030,
+ "bots_age_s": {
+  "main": 5,
+  "arena": 2
+ },
+ "service_active": true,
+ "speed": {
+  "t": 1796517025,
+  "price_s": 0.0,
+  "loop_s": 0.1,
+  "price_med_1h": 0.0,
+  "price_max_1h": 6.9,
+  "loop_max_1h": 8.2,
+  "n_1h": 120,
+  "slow": [
+   {
+    "t": 1796500803,
+    "loop_s": 11.5,
+    "parts": {
+     "цены": 5.3,
+     "надзор": 3.4,
+     "пакет и пульт": 2.7
+    }
+   },
+   {
+    "t": 1796501041,
+    "loop_s": 6.9,
+    "parts": {
+     "цены": 2.6,
+     "надзор": 4.2
+    }
+   },
+   {
+    "t": 1796501602,
+    "loop_s": 20.5,
+    "parts": {
+     "цены": 14.3,
+     "надзор": 5.7
+    }
+   },
+   {
+    "t": 1796502604,
+    "loop_s": 8.2,
+    "parts": {
+     "цены": 1.3,
+     "надзор": 4.0,
+     "пакет и пульт": 2.8
+    }
+   },
+   {
+    "t": 1796504001,
+    "loop_s": 18.9,
+    "parts": {
+     "цены": 13.5,
+     "надзор": 4.8
+    }
+   },
+   {
+    "t": 1796504401,
+    "loop_s": 8.7,
+    "parts": {
+     "цены": 5.6,
+     "пакет и пульт": 3.1
+    }
+   },
+   {
+    "t": 1796505799,
+    "loop_s": 19.3,
+    "parts": {
+     "цены": 14.2,
+     "надзор": 4.7
+    }
+   },
+   {
+    "t": 1796508004,
+    "loop_s": 9.5,
+    "parts": {
+     "цены": 2.6,
+     "надзор": 3.5,
+     "пакет и пульт": 3.2
+    }
+   },
+   {
+    "t": 1796508795,
+    "loop_s": 19.8,
+    "parts": {
+     "цены": 15.0,
+     "надзор": 4.5
+    }
+   },
+   {
+    "t": 1796509921,
+    "loop_s": 5.2,
+    "parts": {
+     "цены": 1.1,
+     "надзор": 4.0
+    }
+   },
+   {
+    "t": 1796511601,
+    "loop_s": 20.1,
+    "parts": {
+     "цены": 4.0,
+     "тревоги и графики": 12.8,
+     "пакет и пульт": 3.2
+    }
+   },
+   {
+    "t": 1796511682,
+    "loop_s": 7.5,
+    "parts": {
+     "тревоги и графики": 7.5
+    }
+   },
+   {
+    "t": 1796514302,
+    "loop_s": 5.2,
+    "parts": {
+     "цены": 0.9,
+     "надзор": 4.2
+    }
+   },
+   {
+    "t": 1796515203,
+    "loop_s": 37.9,
+    "parts": {
+     "цены": 5.8,
+     "тревоги и графики": 25.5,
+     "надзор": 3.5,
+     "пакет и пульт": 2.8
+    }
+   },
+   {
+    "t": 1796515297,
+    "loop_s": 10.4,
+    "parts": {
+     "тревоги и графики": 7.3,
+     "надзор": 3.0
+    }
+   },
+   {
+    "t": 1796515368,
+    "loop_s": 13.6,
+    "parts": {
+     "тревоги и графики": 10.4,
+     "надзор": 3.2
+    }
+   },
+   {
+    "t": 1796516040,
+    "loop_s": 5.4,
+    "parts": {
+     "цены": 1.7,
+     "надзор": 3.6
+    }
+   },
+   {
+    "t": 1796516583,
+    "loop_s": 7.6,
+    "parts": {
+     "цены": 6.9
+    }
+   },
+   {
+    "t": 1796517001,
+    "loop_s": 8.2,
+    "parts": {
+     "цены": 1.4,
+     "надзор": 3.8,
+     "пакет и пульт": 2.9
+    }
+   }
+  ],
+  "slow_top_24h": {
+   "цены": 96.2,
+   "тревоги и графики": 63.5,
+   "надзор": 60.1,
+   "пакет и пульт": 20.7
+  },
+  "main_s": 0.0,
+  "main_med_1h": 0.0,
+  "main_max_1h": 6.94,
+  "ws_bybit": {
+   "mode": "on",
+   "up": true,
+   "up_s": 461,
+   "quiet_s": 0,
+   "reconnects": 0,
+   "coins": 58,
+   "symbols": 58,
+   "no_symbol": [],
+   "cmp": {},
+   "cover": null,
+   "exact": null,
+   "used": {
+    "ws": 5336,
+    "rest": 0
+   },
+   "lag_med": 0.71,
+   "lag_p95": 1.16,
+   "close_d_med": null,
+   "close_d_p95": null,
+   "errors": {},
+   "last_diffs": []
+  }
+ },
+ "version": "9cd79c7e",
+ "utilization": {
+  "t": 1796516880,
+  "gross": 0.1038,
+  "gross1": 0.4152,
+  "measure": "risk",
+  "use": 0.9443,
+  "risk_use": 0.9443,
+  "risk_usd": 464.63,
+  "risk_budget_usd": 492.02,
+  "bots": {
+   "sch_grid_short": {
+    "orders": 2532,
+    "approved": 0.012
+   },
+   "sch_hunt_short": {
+    "orders": 3,
+    "approved": 0.667
+   },
+   "sch_flush": {
+    "orders": 297,
+    "approved": 0.007
+   },
+   "grid": {
+    "orders": 7556,
+    "approved": 0.0
+   },
+   "trend": {
+    "orders": 6,
+    "approved": 0.167
+   },
+   "sch_trend_cap": {
+    "orders": 10,
+    "approved": 0.0
+   },
+   "sch_capit_bounce": {
+    "orders": 1,
+    "approved": 0.0
+   },
+   "breakout": {
+    "orders": 3,
+    "approved": 0.0
+   },
+   "sch_early_turn": {
+    "orders": 12,
+    "approved": 0.917
+   },
+   "sch_pairs_rev": {
+    "orders": 154,
+    "approved": 0.123
+   },
+   "sch_pairs": {
+    "orders": 110,
+    "approved": 0.0
+   },
+   "sch_cta15": {
+    "orders": 2,
+    "approved": 0.0
+   },
+   "hedge": {
+    "orders": 5,
+    "approved": 1.0
+   },
+   "sch_retest_short": {
+    "orders": 2,
+    "approved": 1.0
+   },
+   "cta": {
+    "orders": 16,
+    "approved": 0.688
+   },
+   "sch_dca_nochase": {
+    "orders": 4,
+    "approved": 0.75
+   },
+   "sch_ladder_brake": {
+    "orders": 4,
+    "approved": 0.75
+   },
+   "relval": {
+    "orders": 166,
+    "approved": 0.012
+   },
+   "sch_strong_weak": {
+    "orders": 4,
+    "approved": 0.25
+   },
+   "sch_relval": {
+    "orders": 40,
+    "approved": 0.025
+   },
+   "sch_rally_short": {
+    "orders": 1,
+    "approved": 1.0
+   }
+  },
+  "low_since": null,
+  "why": [
+   "grid: нет места ×1886",
+   "grid: закон Т-2 ×131",
+   "relval: нога нейтральной пары $130 < $200 ×83",
+   "relval: нога нейтральной пары $0 < $200 ×42",
+   "relval: нога нейтральной пары $1 < $200 ×36"
+  ],
+  "paused": false,
+  "exposure": {
+   "gross_pct": 0.4152,
+   "net_pct": -0.3581,
+   "margin_pct": 0.1038,
+   "risk_pct": 0.045
+  },
+  "dial": {
+   "pool": {},
+   "conv": {
+    "×0.50": 1
+   },
+   "dd": {},
+   "modes": {
+    "RISK_POOL": "on",
+    "RISK_CONV": "on",
+    "RISK_DD": "on"
+   },
+   "last": [],
+   "caps": {
+    "beta": {
+     "weak": 0.3,
+     "neutral": 0.3,
+     "strong": 0.5
+    },
+    "gross_mult": 1.25
+   },
+   "conv_proof": {
+    "trend": "trend_dial: 0 сделок из 30",
+    "breakout": "breakout_dial: 3 сделок из 30",
+    "grid": "grid_dial: 202 сделок, с открытыми +122$"
+   },
+   "core": {
+    "budget": 388.86,
+    "used": 325.07,
+    "loans": 109.39,
+    "school": 103.16,
+    "over": 0.0,
+    "over_bots": {
+     "trend": [
+      16.47,
+      0.0
+     ],
+     "cta": [
+      92.92,
+      0.0
+     ]
+    },
+    "day_risk": 428.74,
+    "day_risk_how": "дневной риск книги $429: VaR 99% $429, стресс BTC ±10% $350, гэп −30% крупнейшей B/C $107, худшие сутки истории $263",
+    "capsules": {
+     "trend": {
+      "var": 384.22,
+      "gross": 3839.93,
+      "share_gross": 0.897,
+      "share_var": 0.862,
+      "unprot_var": 274.43,
+      "budget_share": 0.28,
+      "cap": 0.6
+     },
+     "pairs": {
+      "var": 20.43,
+      "gross": 201.41,
+      "share_gross": 0.047,
+      "share_var": 0.046,
+      "unprot_var": 20.43,
+      "budget_share": 0.021,
+      "cap": 0.5
+     },
+     "grid": {
+      "var": 20.14,
+      "gross": 193.67,
+      "share_gross": 0.045,
+      "share_var": 0.045,
+      "unprot_var": 20.14,
+      "budget_share": 0.021,
+      "cap": 0.5
+     },
+     "hunters": {
+      "var": 20.84,
+      "gross": 47.81,
+      "share_gross": 0.011,
+      "share_var": 0.047,
+      "unprot_var": 20.84,
+      "budget_share": 0.021,
+      "cap": 0.6
+     }
+    },
+    "capsule_cap": 489.64,
+    "school_var": 110.47,
+    "school_cap": 293.79,
+    "open_net": 420.19,
+    "open_gross": 420.19,
+    "open_cap": 979.29,
+    "open_how": "чистый $420 из валового $420: направленная доля 82%, σ книги ×1,65 $534",
+    "cap_hits": {
+     "хедж: не ограничен": 1,
+     "кошелёк: сильный сигнал": 1
+    },
+    "gross_pct": 0.415,
+    "net_pct": -0.358,
+    "margin_pct": 0.141
+   }
+  },
+  "beta": {
+   "beta_usd": -3733.73,
+   "beta_pct": -0.3619,
+   "beta_share": 0.872,
+   "neutral_share": 0.047,
+   "gross_pct": 0.4152,
+   "cap": 0.5,
+   "strong": -1
+  },
+  "ladder": {
+   "stage": 1.0,
+   "why": "старт лестницы",
+   "wait": "до ступени 250%: 8.5/2 ч, 9/10 сделок, валовая 41% из нужных 80%",
+   "bad": "просадка от пика ступени 6.3%"
+  }
+ },
+ "mirrors": {
+  "alpaca_crypto": {
+   "connected": true,
+   "positions": 0,
+   "stops": 0,
+   "unprotected": [],
+   "stops_t": 1796269910,
+   "errors": 0,
+   "last_error": "",
+   "stops_error": "",
+   "equity": 100000.0,
+   "scale": 10.365,
+   "t": 1796269910
+  },
+  "alpaca_only": {
+   "connected": true,
+   "positions": 0,
+   "stops": 0,
+   "unprotected": [],
+   "stops_t": 1796517025,
+   "errors": 0,
+   "last_error": "",
+   "stops_error": "",
+   "equity": 9869.15,
+   "t": 1796517025,
+   "track": {
+    "skip": "частичное зеркало: сверка по позициям, не по капиталу",
+    "alarm": false
+   }
+  },
+  "bybit": {
+   "connected": true,
+   "positions": 17,
+   "stops": 17,
+   "unprotected": [],
+   "stops_t": 1796517026,
+   "errors": 0,
+   "last_error": "",
+   "stops_error": "",
+   "maker_sent": 4,
+   "maker_market": 1,
+   "equity": 9927.51,
+   "scale": 0.962,
+   "t": 1796517026,
+   "track": {
+    "since": 1796515208.4280334,
+    "exchange_pct": -0.0031,
+    "paper_pct": -0.00134,
+    "gap_pct": -0.00175,
+    "gap_usd": -17.45,
+    "alarm": false
+   }
+  },
+  "bybit_px": {}
+ },
+ "desk": {
+  "t": 1796511600,
+  "state": -1,
+  "cand": -1,
+  "cand_n": 0,
+  "score": -4,
+  "breadth": 0.14,
+  "since": 1796388300
+ },
+ "prices": {
+  "source": "bybit",
+  "primary": 69,
+  "backup": 0,
+  "no_symbol": [],
+  "errors": 0,
+  "last_error": "",
+  "coins_cmp": 0,
+  "avg_bp": null,
+  "max_bp": null,
+  "t": 1796517028
+ }
+}

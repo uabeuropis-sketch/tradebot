@@ -121,6 +121,33 @@ def signal(coin: str, side: int, now: float) -> dict | None:
     return best
 
 
+OWN_FRESH_S = 1800          # 06.12: список «свой ход» сканера живёт две свечи по 15 минут
+OWN_HOLD_H = 48.0           # свой тренд держим до двух суток (время — не выход, выход — стоп за ходом)
+OWN_ADDS = ((1.0, 1.0), (2.0, 0.5))   # доливки своего тренда: на +1R — ещё 100% первой части, на +2R — 50%
+
+
+def own_listed(coin: str, side: int, now: float) -> bool:
+    """Сканер разведки сейчас видит у монеты свой сильный ход в сторону side (hunt.own_state, проход ≤ 30 мин)."""
+    for o in view().get("own_trend") or []:
+        try:
+            if o.get("coin") == coin and int(o.get("d", 0)) == side and now - float(o.get("t", 0)) <= OWN_FRESH_S:
+                return True
+        except (TypeError, ValueError):
+            continue
+    return False
+
+
+def own_coins(side: int, now: float) -> list[str]:
+    out = []
+    for o in view().get("own_trend") or []:
+        try:
+            if int(o.get("d", 0)) == side and now - float(o.get("t", 0)) <= OWN_FRESH_S and str(o.get("coin", "")).isalpha():
+                out.append(o["coin"])
+        except (TypeError, ValueError):
+            continue
+    return out
+
+
 class HuntWalletBot(BearBot):
     """Рукав кошелька по сигналам разведки: side=+1 — охотник на лонг, −1 — на шорт."""
     hold_h = 12.0
@@ -153,6 +180,14 @@ class HuntWalletBot(BearBot):
     def on_bar(self, coin, bar, ctx):
         s = self.st[coin]
         if ctx.account.sleeves[self.name].pos(coin).qty:
+            if s.get("own"):
+                # 06.12 свой тренд: без частичной фиксации на +1R (она отдавала ход), доливки на +1R и +2R, после
+                # первой доливки стоп в безубыток, после второй — на +1R; трейлинг 1,5R; держим до 48 ч
+                if not self.time_stop(coin, ctx, OWN_HOLD_H, bar.close):
+                    self._own_add(coin, bar, ctx)
+                    if ctx.account.sleeves[self.name].pos(coin).qty:
+                        self.manage(coin, bar, ctx, be_r=1.0)
+                return
             if not self.time_stop(coin, ctx, self.hold_h, bar.close):
                 self.manage(coin, bar, ctx, be_r=1.0, part_r=PART_R)
             return
@@ -173,7 +208,7 @@ class HuntWalletBot(BearBot):
         if swing is not None and (px - float(swing)) * self.side <= 0:
             s["seen"], s["seen_t"] = key, ctx.now         # цена за структурой — тезис сломан, сигнал отработан
             return
-        if ref and PULL_ATR > 0 and (ref - px) * self.side < PULL_ATR * a:
+        if ref and PULL_ATR > 0 and not c.get("own") and (ref - px) * self.side < PULL_ATR * a:
             return                                        # ждём отката к сигналу, пока он свежий; вдогонку не входим
         s["seen"], s["seen_t"] = key, ctx.now
         if swing is not None:
@@ -191,3 +226,29 @@ class HuntWalletBot(BearBot):
             super().on_bar(coin, bar, ctx)
         finally:
             self.risk_mult = base
+        if c.get("own") and self.st[coin].get("entry") is not None and ctx.account.sleeves[self.name].pos(coin).qty:
+            self.st[coin].update(own=True, q0=abs(ctx.account.sleeves[self.name].pos(coin).qty), adds=0)
+            e0 = float(self.st[coin]["entry"])         # свой тренд: цель не режет ход, выход — стоп и трейлинг
+            self.st[coin]["take"] = e0 * (10.0 if self.side > 0 else 0.1)
+
+    def _own_add(self, coin, bar, ctx):
+        s = self.st[coin]
+        n = int(s.get("adds", 0))
+        if n >= len(OWN_ADDS) or not ctx.can_open or not s.get("r"):
+            return
+        at_r, part = OWN_ADDS[n]
+        d = int(s.get("d", self.side))
+        if d * (bar.close - s["entry"]) < at_r * s["r"]:
+            return
+        acc = ctx.account
+        q = d * float(s.get("q0", 0)) * part
+        if not q:
+            return
+        acc.fill(self.name, coin, q, bar.close, False,
+                 f"разведка трендов: свой тренд, доливка {n + 1} на +{at_r:g}R (×{part:g} первой части); "
+                 f"стоп {'в безубыток' if n == 0 else 'на +1R'}")
+        s["adds"] = n + 1                              # отказ мозга — тоже попытка: не долбим каждую минуту
+        if acc.last_filled:
+            lvl = s["entry"] * (1 + d * 0.002) if n == 0 else s["entry"] + d * s["r"]
+            if (lvl - s["stop"]) * d > 0:
+                s["stop"], s["be"] = lvl, True

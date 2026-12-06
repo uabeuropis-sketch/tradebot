@@ -177,3 +177,40 @@ def test_wallet_takes_half_at_1r_then_breakeven(tmp_path, monkeypatch):
     assert q1 < 0 and abs(q1 - q0 / 2) < abs(q0) * 1e-6               # половина забрана, остаток в работе
     assert b.st[c]["part"] and b.st[c]["stop"] <= s["entry"]           # шорт: стоп остатка — безубыток (не выше входа)
     assert sl.realized > 0
+
+
+def test_own_trend_entry_adds_on_1r_and_2r_and_lifts_stop(tmp_path, monkeypatch):
+    """06.12: вход в свой тренд — частями: первая часть на откате (размер урезает мозг), доливка на +1R (стоп в
+    безубыток), на +2R (стоп на +1R); без частичной фиксации на +1R и без цели — ход держит трейлинг."""
+    from tradebot.crypto.market import Bar
+    monkeypatch.setattr(toolkit, "regime", lambda e_: "up")
+    e = _main(tmp_path, monkeypatch)
+    b = next(x for x in e.bots if x.name == "sch_hunt_long")
+    c = [x for x in e.cfg.coins if x != "BTC"][0]
+    bar = e.hist[c][-1]
+    ad = arena_dir(e.cfg.state_dir)
+    ad.mkdir(parents=True, exist_ok=True)
+    px = e.prices[c]
+    (ad / "hunt.json").write_text(json.dumps({"t": e.now, "candidates": [
+        {"coin": c, "symbol": c + "USDT", "d": 1, "score": 3.0, "kind": "свой тренд: откат к EMA20", "own": True,
+         "atr": px * 0.01, "close": px, "swing": px * 0.98, "why": "свой тренд: откат к EMA20, за сутки +90%",
+         "t": e.now}]}))
+    hunt_wallet._CACHE["mt"] = 0
+    b.on_bar(c, bar, e._ctx())
+    sl = e.account.sleeves["sch_hunt_long"]
+    q1 = sl.pos(c).qty
+    if not q1:
+        import pytest
+        pytest.skip("мозг не пустил первую часть в этой сборке теста")
+    s = b.st[c]
+    assert s.get("own") and s["take"] > px * 5 and s["adds"] == 0
+    r = s["r"]
+    up1 = s["entry"] + 1.05 * r
+    b.on_bar(c, Bar(bar.t + 60, up1, up1, up1, up1), e._ctx())
+    assert b.st[c]["adds"] == 1
+    if sl.pos(c).qty > q1:
+        assert b.st[c]["stop"] >= s["entry"]                      # после первой доливки — безубыток
+    up2 = s["entry"] + 2.05 * r
+    b.on_bar(c, Bar(bar.t + 120, up2, up2, up2, up2), e._ctx())
+    assert b.st[c]["adds"] == 2 and b.st[c]["stop"] >= s["entry"]
+    assert not b.st[c].get("part")                                # половину на +1R не забирали

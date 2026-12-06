@@ -228,6 +228,61 @@ def pattern(bars: list[dict], chg24: float = 0.0) -> dict | None:
     return max(out, key=lambda x: x["score"])
 
 
+# 06.12 (Станислав: «закрыть прежнее слабое место»; сторож топ-5: CKB +92%, STRK +86% за сутки, книга взяла 0,2% хода).
+# pattern() ловит начало хода: серия/пробой с объёмом, «не догоняем дальше 4 ATR от EMA20», RSI ≤ 75. Тренд, идущий
+# сутки, через этот фильтр не проходит никогда — у него каждый час RSI > 75 и цена далеко от средней. Фонды (CTA,
+# свинг-трейдеры уровня Минервини/Дарваса) входят в такой тренд не вдогонку, а на ОТКАТЕ к средней или на новом
+# пробое после паузы. own_trend() — это состояние «у монеты свой сильный ход» (за сутки ≥ OWN_CHG в сторону, EMA20 за
+# EMA50 на 15 мин, цена за EMA50) и вход: откат к EMA20 (минимум последних 4 свечей у средней, последняя свеча в нашу
+# сторону и закрылась за EMA20) или новый пробой 48 свечей без вертикальной свечи. Не входим после вертикальной свечи
+# (диапазон > 2 ATR) и дальше 2,5 ATR от EMA20. Стоп — за свингом 6 свечей. Скам-флаг и уровень размера — как у всех.
+OWN_CHG = float(os.getenv("HUNT_OWN_CHG", "0.08"))
+OWN_MAX_NEW = int(os.getenv("HUNT_OWN_MAX_NEW", "3"))
+OWN_WATCH = int(os.getenv("HUNT_OWN_WATCH", "10"))
+OWN_SCORE = 3.0                                    # уровень «средний»: размер ×0,5 (половина на раннем сигнале)
+
+
+def own_state(bars: list[dict], chg24: float) -> int:
+    """±1 — у монеты свой сильный ход в эту сторону (по сути, без условия входа), 0 — нет."""
+    if len(bars) < 60:
+        return 0
+    cl = [b["c"] for b in bars]
+    e20, e50 = ema(cl[-120:], 20), ema(cl[-120:], 50)
+    for d in (1, -1):
+        if chg24 * d >= OWN_CHG and (e20 - e50) * d > 0 and (cl[-1] - e50) * d > 0:
+            return d
+    return 0
+
+
+def own_trend(bars: list[dict], chg24: float) -> dict | None:
+    """Вход в уже идущий свой тренд монеты: откат к EMA20 или новый пробой 48 свечей, не после вертикальной свечи."""
+    d = own_state(bars, chg24)
+    if not d:
+        return None
+    a = atr(bars)
+    if a <= 0:
+        return None
+    cl = [b["c"] for b in bars]
+    last = bars[-1]
+    e20 = ema(cl[-120:], 20)
+    if (last["h"] - last["l"]) > 2 * a or abs(last["c"] - e20) > 2.5 * a:
+        return None                                   # вертикальная свеча или растянуто — ждём отката
+    if (last["c"] - last["o"]) * d <= 0 or (last["c"] - e20) * d <= 0:
+        return None                                   # последняя свеча не в нашу сторону или закрылась за средней
+    w4 = bars[-4:]
+    touch = (min(b["l"] for b in w4) - e20 <= 0.5 * a) if d > 0 else (e20 - max(b["h"] for b in w4) <= 0.5 * a)
+    prior = bars[-49:-1]
+    lvl = max(b["h"] for b in prior) if d > 0 else min(b["l"] for b in prior)
+    brk = (last["c"] - lvl) * d > 0
+    if not (touch or brk):
+        return None
+    kind = "свой тренд: откат к EMA20" if touch else "свой тренд: новый пробой 48 свечей"
+    w = bars[-6:]
+    return {"d": d, "score": OWN_SCORE, "kind": kind, "own": True, "atr": a, "close": last["c"], "vol_x": 0.0,
+            "swing": min(x["l"] for x in w) if d > 0 else max(x["h"] for x in w),
+            "why": f"{kind}, за сутки {chg24:+.0%}"}
+
+
 def listing_pattern(bars: list[dict], launch: float) -> dict | None:
     """Первая нижняя вершина после пика листинга (закрытые 15-мин свечи с момента старта торгов) → шорт."""
     bs = [b for b in bars if b["t"] >= launch - TF_MIN * 60]
@@ -451,6 +506,7 @@ class Hunt:
         self.cands: list[dict] = []
         self.list_cands: list[dict] = []           # листинги — отдельно: в hunt.json «candidates» их не кладём
         self.watch: list[str] = []
+        self.own: list[dict] = []
         self.scan_info: dict = {}
         self.px: dict[str, float] = {}
         self.quote: dict[str, dict] = {}
@@ -475,6 +531,7 @@ class Hunt:
         tmp.write_text(json.dumps(st, ensure_ascii=False))
         tmp.replace(self.dir / "hunt_state.json")
         view = {"t": now, "tf_min": TF_MIN, "scan": self.scan_info, "candidates": self.cands[:20], "watch": self.watch,
+                "own_trend": getattr(self, "own", [])[:30],
                 "books": {n: {"name": NAMES[n], "equity": round(b.equity(self.px), 2), "paused": b.paused,
                               "open": [{"symbol": s, "d": p["d"], "entry": p["entry"], "stop": p["stop"],
                                         "why": p["why"]} for s, p in b.pos.items()],
@@ -505,7 +562,7 @@ class Hunt:
         movers = sorted(uni, key=lambda u: -abs(u["chg24"]))[:DEEP_N * 3 // 4]
         liquid = sorted(uni, key=lambda u: -u["turnover"])[:DEEP_N]
         deep = list({u["symbol"]: u for u in movers + liquid}.values())[:DEEP_N]
-        cands = []
+        cands, own_now = [], []
         for u in deep:
             best, a15, b15 = None, 0.0, []
             for tf in [x for x in (TF_MIN, TF_FAST) if x]:
@@ -524,6 +581,12 @@ class Hunt:
                     best = {**p, "tf": tf}
                     w = bars[-6:]                      # 04.12 структура: экстремум 6 последних свечей — за ним стоп
                     best["swing"] = max(x["h"] for x in w) if p["d"] < 0 else min(x["l"] for x in w)
+            if b15 and own_state(b15, u["chg24"]):
+                own_now.append({"coin": u["coin"], "d": own_state(b15, u["chg24"]), "chg24": u["chg24"], "t": now})
+                if best is None:
+                    o = own_trend(b15, u["chg24"])     # 06.12: свой тренд на откате, когда начало хода уже позади
+                    if o:
+                        best = {**o, "tf": TF_MIN}
             if best:
                 best["atr"] = max(best["atr"], a15)    # стоп не уже 15-мин волатильности
             p = best
@@ -535,10 +598,16 @@ class Hunt:
                               "size": k * SCAM_MULT[sl], "scam": sl, "scam_why": sw,
                               "why": f"{p['why']} [{p['tf']} мин, {tn}]" + (f" ⚠ скам-риск {sl}: {', '.join(sw)}" if sl else "")})
         cands.sort(key=lambda c: -c["score"])
-        per = {1: 0, -1: 0}
+        per, per_own = {1: 0, -1: 0}, {1: 0, -1: 0}
         for c in cands:
+            if c.get("own"):                           # 06.12: свой тренд — своя квота, не спорит с началом хода
+                c["entry_ok"] = per_own[c["d"]] < OWN_MAX_NEW
+                per_own[c["d"]] += 1
+                continue
             c["entry_ok"] = per[c["d"]] < MAX_NEW
             per[c["d"]] += 1
+        own_now.sort(key=lambda o: -abs(o["chg24"]))
+        self.own = own_now
         self.cands = cands
         lc = []
         for u in listings(tick, inst, now):
@@ -554,7 +623,9 @@ class Hunt:
                 lc.append({**p, "symbol": u["symbol"], "coin": u["coin"], "turnover": round(u["turnover"]),
                            "spread": round(u["spread"], 5), "chg24": u["chg24"], "t": now})
         self.list_cands = lc
-        self.watch = [u["coin"] for u in liquid if u["coin"].isalpha()][:SCHOOL_N]
+        # 06.12: монеты со своим ходом — первыми в списке рукавов кошелька (иначе у них нет цен: CKB не в топ-20 оборота)
+        self.watch = list(dict.fromkeys([o["coin"] for o in own_now if o["coin"].isalpha()][:OWN_WATCH]
+                                        + [u["coin"] for u in liquid if u["coin"].isalpha()]))[:SCHOOL_N + OWN_WATCH]
         self.scan_info = {"t": now, "all": len(tick), "passed_filter": len(uni), "looked": len(deep),
                           "candidates": len(cands), "long": sum(c["d"] > 0 for c in cands),
                           "short": sum(c["d"] < 0 for c in cands), "listing": len(lc)}

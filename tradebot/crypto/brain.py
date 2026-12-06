@@ -980,7 +980,11 @@ class Brain:
             c_room = self.corr_room(bot, coin, q, price)[0] or 0.0
             if c_room < MIN_ORDER_USD:
                 return 0.0, "отклонено", cc
-            self._corr = (cc, c_room)     # урезание до остатка — в общем списке лимитов размера ниже
+            # урезание до остатка СРАЗУ: все проверки ниже (потолок монеты, мягкие ворота, лимиты размера) видят уже
+            # урезанную заявку — ни один путь одобрения не проходит мимо лимита 60% (критик PR 573)
+            self._corr = (cc, usd, c_room)
+            q = (1 if q > 0 else -1) * c_room / price
+            usd = c_room
         cw = self.crowd_cap(bot, coin, q)
         if cw:
             return 0.0, "отклонено", cw
@@ -1382,8 +1386,6 @@ class Brain:
         from . import budget                     # 01.12 бюджет волатильности капсулы и лимит ликвидности (Д-56)
         caps.update(budget.caps(e, bot, coin, sign, price))
         caps.update(fastmode.caps(e, bot, coin, usd, price, soft))
-        if getattr(self, "_corr", None):
-            caps[self._corr[0]] = self._corr[1]
         if risk_k < 1:
             caps["риск бота до золотых стопов (стоп не ближе 1,5 часового диапазона)"] = usd * risk_k
         hard_room = min(min(caps.values()), usd)
@@ -1420,6 +1422,9 @@ class Brain:
         if soft and room >= mo:
             fastmode.note(e, bot, coin, sign * min(room, usd) / price, price, soft[0][0], soft[0][1])
         if room >= usd:
+            if getattr(self, "_corr", None):
+                c_, u0, u1 = self._corr
+                return q, "урезано", f"{c_}: ${u0:,.0f} → ${u1:,.0f}"
             return q, "одобрено", (f"в пределах всех лимитов: ${usd:,.0f}, ближе всего к краю «{name}» — "
                                    f"запас ${room - usd:,.0f}")
         if room < mo:

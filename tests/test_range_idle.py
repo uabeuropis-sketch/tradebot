@@ -254,5 +254,8 @@ def test_corr_cap_trims_to_room_not_rejects(tmp_path, monkeypatch):
     room, why = e.brain.corr_room("grid", c, 0.7 * eq / e.prices[c], e.prices[c])
     assert why and abs(room - 0.6 * eq) < 1e-6 * eq          # пустая книга: остаток — весь лимит 60%
     assert e.brain.corr_room("grid", c, 0.1 * eq / e.prices[c], e.prices[c]) == (None, "")
-    src = open("tradebot/crypto/brain.py", encoding="utf-8").read()
-    assert 'return 0.0, "отклонено", cc' in src and "c_room < MIN_ORDER_USD" in src and "self._corr = (cc, c_room)" in src   # отказ только без остатка
+    # сквозь весь _check_open: заявка 70% счёта урезается до остатка 60%, сумма связанных позиций ≤ 60%
+    e.brain._corr = None
+    a, v, why = e.brain._check_open("grid", c, -0.7 * eq / e.prices[c], e.prices[c], False)
+    assert v != "одобрено"
+    assert abs(a) * e.prices[c] <= 0.6 * eq + 1e-6

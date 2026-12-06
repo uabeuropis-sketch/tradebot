@@ -95,3 +95,20 @@ def test_breakout_position_topped_up_when_regime_agrees(monkeypatch):
     q = acc.sleeves["breakout"].pos("X").qty
     b._topup_brk("X", h, Ctx(acc, {"X": p}, 1.0, True, h[-1].t + 9 * 3600))
     assert acc.sleeves["breakout"].pos("X").qty == q
+
+
+def test_breakout_topup_target_ignores_tight_protective_stop(monkeypatch):
+    """05.12 сервер: стоп пробоя в прибыли в 1% от цены давал цель $19–23 тыс. на монету — цель по волатильности
+    и не больше 30% счёта на монету."""
+    from tradebot.crypto.strategies import BreakoutBot
+    monkeypatch.setenv("LEARNING_MODE", "off")
+    b = BreakoutBot(["X"])
+    b.risk_acct = 0.01
+    acc = PaperAccount({"breakout": 10_000.0}, 0.0002, 0.00055, 0.0)
+    h = _hist(200)
+    p = h[-1].close
+    acc.fill("breakout", "X", -10.0 / p, p, False, "старый размер")
+    b.st["X"].update(reg=-1, hh2=p * 1.003)                            # защитный стоп в 0,3% от цены
+    b._topup_brk("X", h, Ctx(acc, {"X": p}, 1.0, True, h[-1].t + 3600))
+    have = abs(acc.sleeves["breakout"].pos("X").qty) * p
+    assert 100 < have <= 0.3 * acc.equity({"X": p}) * 1.01

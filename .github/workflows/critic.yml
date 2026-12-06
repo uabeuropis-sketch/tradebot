@@ -38,7 +38,6 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           GH_TOKEN: ${{ github.token }}
-          CRITIC_PR_DAY_USD: "3"   # 05.12 Станислав «до $20 в день» на дорелиз; 06.12 вернуть 1.5 (аудитор)
           PR_BODY: ${{ github.event.pull_request.body }}
           PR: ${{ github.event.pull_request.number }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}

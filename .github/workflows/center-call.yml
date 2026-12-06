@@ -1,0 +1,48 @@
+# Звонок Центру (01.12.2026, docs/OVERSIGHT_RU.md). Сервер (scripts/sentinel.py → push_call) пушит в ветку
+# center-calls, только когда появился новый вызов Центра. Этот шаг сразу пишет вызов комментарием в линию связи
+# (черновик PR из ветки center-line), и подписанный Claude просыпается за минуты. Расписание GitHub для этого
+# не годится: оно запускает heartbeat.yml раз в несколько часов. Файл кладёт в ветку сам сервер (копия из main).
+name: center-call
+on:
+  push:
+    branches: [center-calls]
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+concurrency:
+  group: center-call
+  cancel-in-progress: false
+jobs:
+  call:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: post new calls to the Center line
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -u
+          ov=$(gh api "repos/$REPO/contents/oversight.json?ref=center-calls" --jq .content | base64 -d)
+          owner=${REPO%%/*}
+          pr=$(gh api "repos/$REPO/pulls?state=open&head=$owner:center-line" --jq '.[0].number // empty')
+          [ -z "$pr" ] && { echo "линии связи (PR из center-line) нет"; exit 0; }
+          last=0
+          page=1
+          while :; do
+            got=$(gh api "repos/$REPO/issues/$pr/comments?per_page=100&page=$page" --jq '[.[] | .body | capture("call-no: (?<n>[0-9]+)").n | tonumber] | max // 0')
+            n=$(gh api "repos/$REPO/issues/$pr/comments?per_page=100&page=$page" --jq 'length')
+            [ "$got" -gt "$last" ] && last=$got
+            [ "$n" -lt 100 ] && break
+            page=$((page + 1))
+          done
+          no=$(echo "$ov" | jq -r '.call_no // 0')
+          echo "вызовов на сервере: $no, в линии связи: $last"
+          [ "$no" -le "$last" ] && exit 0
+          new=$(echo "$ov" | jq -r --argjson last "$last" '[.calls[] | select(.no > $last) | "📞 Вызов №\(.no) (\(.time_utc[11:16]) UTC): \(.text)"] | join("\n")')
+          body="${new:-(вызовы старше сводки)}
+
+          Сейчас: $(echo "$ov" | jq -r .level), открытых пунктов $(echo "$ov" | jq '.items | length'). Сводка: ветка heartbeat, файл oversight.json.
+          <!-- call-no: $no -->"
+          gh api "repos/$REPO/issues/$pr/comments" -f body="$body" --silent

@@ -943,7 +943,9 @@ class Brain:
         if toolkit.is_school(bot) and toolkit.own_trend_mode(e, bot):
             # 05.12 охотник кошелька в падении/шоке: лонг только по монете со своим сильным трендом вверх — она свой
             # рынок (как у CTA), фильтры «против BTC» к ней не применяются; размер ×0,5 и тень полного размера (правило 8)
-            if not trendstrength.strong(e, coin, 1 if q > 0 else -1):
+            from . import hunt_wallet         # 06.12: свой ход по сканеру разведки (сутки ≥ 8%, EMA20 за EMA50) — тоже
+            side_ = 1 if q > 0 else -1          # свой рынок; trendstrength (2 недели) у свежего тренда ещё не «сильный»
+            if not (trendstrength.strong(e, coin, side_) or hunt_wallet.own_listed(coin, side_, float(e.now or 0))):
                 return 0.0, "отклонено", (f"охотник кошелька против рынка: только монеты со своим сильным трендом — "
                                           f"у {coin} его нет (режим «{toolkit.regime(e)}»)")
             own = True

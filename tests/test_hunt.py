@@ -339,3 +339,43 @@ def test_reversal_long_in_falling_market_is_quarter(tmp_path, monkeypatch):
     o2 = h.books["hunt_long"].orders["RUNUSDT"]
     r_q = o2["qty"] * (o2["px"] - o2["stop"])
     assert r_q <= 0.25 * hunt.CAPITAL * hunt.RISK * 1.0001 and r_q < r_full     # ×0,25 (полную режет потолок объёма)
+
+
+def _pump_then_pullback(n_up=60, step=0.012, back=4):
+    """Сутки своего хода: +~100%, потом откат к EMA20 и зелёная свеча над ней (CKB 05.12)."""
+    base = [100 + (0.3 if i % 2 else -0.3) for i in range(40)]
+    up = [base[-1] * (1 + step) ** (k + 1) for k in range(n_up)]
+    top = up[-1]
+    cl = [x for x in base + up]
+    e20 = hunt.ema(cl[-120:], 20)
+    pull = [top - (top - e20) * (k + 1) / back for k in range(back)]   # откат до средней
+    return cl + pull + [pull[-1] * 1.015]
+
+
+def test_own_trend_entry_on_pullback_not_on_vertical():
+    """06.12: CKB +92%, STRK +86% — pattern() молчит (дальше 4 ATR от EMA20, RSI > 75), own_trend() берёт откат."""
+    cl = _pump_then_pullback()
+    b = _bars(cl)
+    chg = cl[-1] / cl[-97] - 1
+    assert hunt.pattern(_bars(cl[:-5]), chg) is None                   # на вершине — не догоняем, как было
+    o = hunt.own_trend(b, chg)
+    assert o and o["d"] == 1 and o["own"] and "откат" in o["kind"], o
+    assert o["swing"] < cl[-1]
+    v = _bars(cl)
+    v[-1]["h"] = v[-1]["c"] * 1.15                                     # вертикальная свеча — не входим
+    assert hunt.own_trend(v, chg) is None
+    assert hunt.own_state(b, 0.02) == 0                                # за сутки < 8% — своего хода нет
+    assert hunt.own_trend(_bars(cl[:-5]), chg) is None                 # вершина без отката — ждём
+
+
+def test_own_candidates_have_own_quota_and_lead_watch(tmp_path):
+    """Проход сканера: монета со своим ходом — в списке own_trend и первой в watch (цены у рукава кошелька), вход
+    на откате — кандидат с own=True и своей квотой (не спорит с MAX_NEW начала хода)."""
+    api = FakeApi(_bars(_pump_then_pullback()), {})
+    h = hunt.Hunt(tmp_path, api)
+    h.tick(NOW)
+    own = [c for c in h.cands if c.get("own")]
+    assert own and own[0]["coin"] == "RUN" and own[0]["entry_ok"] and own[0]["d"] == 1
+    v = json.loads((tmp_path / "hunt.json").read_text())
+    assert v["own_trend"][0]["coin"] == "RUN" and v["own_trend"][0]["d"] == 1
+    assert v["watch"][0] == "RUN"
